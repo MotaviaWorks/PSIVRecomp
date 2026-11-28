@@ -94,6 +94,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#include <io.h>                       /* _commit: the bytes on the disk, not only in the system's hands */
+#else
+#include <unistd.h>                   /* fsync, the same */
+#endif
 
 #define NTSC_FRAME_NS 16688154ull     /* 1 / 59.922751 Hz */
 #define HANG_SECONDS 8
@@ -140,6 +145,40 @@ static int file_exists(const char *p) {
     FILE *f = fopen(p, "rb");
     if (f) fclose(f);
     return f != NULL;
+}
+
+/* A file written whole or not at all: beside the old one, then over it.
+ * A half-written save is the one thing a player cannot put right, so the
+ * real file is left alone until the new one is on the disk. */
+static int write_bytes(FILE *f, const void *data, size_t n) {   /* ... and on the disk before it is closed */
+    int ok = fwrite(data, 1, n, f) == n && fflush(f) == 0;
+#ifdef _WIN32
+    if (ok) ok = _commit(_fileno(f)) == 0;
+#else
+    if (ok) ok = fsync(fileno(f)) == 0;
+#endif
+    if (fclose(f)) ok = 0;
+    return ok;
+}
+
+static int write_whole(const char *path, const void *data, size_t n) {
+    char tmp[1200];
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    FILE *f = fopen(tmp, "wb");
+    if (f) {
+        if (write_bytes(f, data, n)) {
+            if (SDL_RenamePath(tmp, path)) return 1;
+            SDL_Log("cannot put %s in place: %s", path, SDL_GetError());
+        }
+        remove(tmp);
+        SDL_Log("cannot write %s: it is left as it was", path);
+        return 0;
+    }
+    f = fopen(path, "wb");             /* the folder takes no new file: the old way, in place, or not at all */
+    if (!f) { SDL_Log("cannot write %s", path); return 0; }
+    if (write_bytes(f, data, n)) return 1;
+    SDL_Log("cannot write %s", path);
+    return 0;
 }
 
 #if !defined(SDL_PLATFORM_ANDROID)
@@ -672,6 +711,8 @@ static void sram_load(void) {
     if (n) SDL_Log("loaded %s (%u bytes, %s layout)", p, (unsigned)n, bus_sram_format_name(sram_format));
 }
 
+static void note_say(const char *msg, int ms);   /* a word over the game, for a moment (by the rewind's note) */
+
 static int arena_mode;                     /* the Boss Arena: the cartridge holds a fight's save, never written */
 static int wave_mode;                      /* ... and Wave Mode's runs (wave.h): such a session too */
 static int arena_scanning, arena_scan_done, arena_scan_total;   /* its bosses' pictures being gathered, unseen */
@@ -683,11 +724,17 @@ static void sram_flush(void) {
         SDL_CreateDirectory(dir);
     }
     sram_path(p, sizeof p);
-    FILE *f = fopen(p, "wb");
-    if (!f) { SDL_Log("cannot write %s", p); return; }
     static uint8_t buf[2 * BUS_SRAM_SIZE];
-    fwrite(buf, 1, bus_sram_export(sram_format, buf), f);
-    fclose(f);
+    size_t n = bus_sram_export(sram_format, buf);
+    if (!write_whole(p, buf, n)) {           /* still dirty: the old save stands and the next second tries again */
+        static uint64_t said;                /* ... so say so now and then, not once a second */
+        uint64_t now = SDL_GetTicks();
+        if (!said || now - said > 10000) {
+            said = now ? now : 1;
+            note_say("The save could not be written", 4000);
+        }
+        return;
+    }
     bus_sram_dirty = 0;
 }
 
@@ -796,11 +843,7 @@ static void auto_write(const uint8_t *made) {
         SDL_CreateDirectory(dir);
     }
     auto_path(p, sizeof p);
-    FILE *f = fopen(p, "wb");
-    if (!f) { SDL_Log("cannot write %s", p); return; }
-    size_t n = fwrite(made, 1, AUTOSAVE_SIZE, f);
-    fclose(f);
-    if (n != AUTOSAVE_SIZE) { SDL_Log("cannot write %s", p); return; }
+    if (!write_whole(p, made, AUTOSAVE_SIZE)) return;
     if (setting_int("saves.last") != AUTO_PAGE * 3 + 1) save_setting_int("saves.last", AUTO_PAGE * 3 + 1);
     auto_note_until = SDL_GetTicks() + 2200;
 }
@@ -839,10 +882,7 @@ static void explored_store(void) {
     SDL_CreateDirectory(path);
     path_in_home(path, sizeof path, "saves/explored.bin");
     worldmap_explored_pack(buf);
-    FILE *f = fopen(path, "wb");
-    if (!f) return;
-    fwrite(buf, 1, sizeof buf, f);
-    fclose(f);
+    write_whole(path, buf, sizeof buf);
 }
 
 static void quit(int code) {
@@ -1423,6 +1463,10 @@ static void test_shots(void) {
 /* ------------------------------------------------------------------ rewind (rewind.h) */
 static char rewind_msg[64];
 static uint64_t rewind_msg_until;
+static void note_say(const char *msg, int ms) {
+    SDL_snprintf(rewind_msg, sizeof rewind_msg, "%s", msg);
+    rewind_msg_until = SDL_GetTicks() + (uint64_t)ms;
+}
 static int journal_notes;             /* Settings > Game > Journal notes */
 
 static void rewind_now(void) {

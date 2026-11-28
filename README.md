@@ -465,7 +465,15 @@ The additions:
   cartridge; the port only changes which page that is (five hooks, see
   `tools/emit.py`; `runtime/savepages.c`). The page last used is kept in
   `psiv.ini` (`saves.page`); at the title, a page with no save gives way
-  to one that has. Classic mode keeps to the first page.
+  to one that has. Classic mode keeps to the first page. Every save file --
+  these, the auto save and the world map's explored record -- is written
+  whole or not at all (`write_whole`): into a new file beside the old one,
+  flushed onto the disk, then renamed over it. A write that cannot finish
+  leaves the old save exactly as it was and is tried again a second later;
+  if it still cannot be written, a note says so over the game, since the
+  game's own "Saved in slot 1." only means it wrote its own memory. Where a
+  folder takes no new file but the save itself can be written, it is written
+  in place, as it was before.
 - **Auto save** (on / off; `runtime/autosave.c`): the game saved for the
   player as they go, in a save of its own beside the others
   (`saves/psiv-auto.srm`, the cartridge's layout with its one save in the
