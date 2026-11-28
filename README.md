@@ -414,13 +414,16 @@ The additions:
   world goes on (the party's ring moves), and your keys and buttons are the
   map's until it is put away. A battle, a window or an event puts it away
   by itself. Beside the world's name it says whether random battles are
-  on or off; E, L3 or a click on that switches them there too. Drag it or steer it with the arrows
-  or the d-pad, zoom with the wheel, + / -, the shoulder buttons or a pinch
-  (whole steps, so the pixels stay sharp: from the whole world down to about
-  the game's own size), and the towns, caves and towers are named. Click a
-  spot (or Enter / C on the cross in the middle) and the party walks there
-  over the game's own collision, however far: a battle on the way and they
-  walk on after it; onto a place's way in (the dot over its name) and they go in; your own d-pad or
+  on or off; E, L3 or a click on that switches them there too. Drag it, or
+  steer the cross with the arrows or the d-pad: the map comes along as the
+  cross nears its edge, so the cross reaches every row, the top and bottom
+  of Dezolis and Rykros included. Zoom with the wheel, + / -, the shoulder
+  buttons or a pinch (whole steps, so the pixels stay sharp: out as far as
+  the closest step that still shows the whole world, in to about the game's
+  own size), and the towns, caves and towers are named. Click a spot (or
+  Enter / C where the cross points) and the party walks there over the
+  game's own collision, however far: a battle on the way and they walk on
+  after it; onto a place's way in (the dot over its name) and they go in; your own d-pad or
   buttons take over at once. *Explored* shows only what the party has seen,
   the rest hatched dark, and walks only over what it shows; it is kept in
   `saves/explored.bin` (one record for the install, noted even while the map

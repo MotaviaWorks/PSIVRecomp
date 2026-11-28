@@ -588,9 +588,11 @@ static void resolve_bindings(void) {
 }
 
 static uint64_t test_ff_frame, test_ff_len;            /* --test-ff F:N: fast forward held N frames from F */
+static int test_key_down(int in);                      /* --test-keys, below */
 
 static int held(int in) {
     if (in == IN_FF && test_ff_len && frame_count >= test_ff_frame && frame_count < test_ff_frame + test_ff_len) return 1;
+    if (test_key_down(in)) return 1;                   /* testing: scripted keys, as if held */
     const bool *k = SDL_GetKeyboardState(NULL);
     if (key_of[in] != SDL_SCANCODE_UNKNOWN && k[key_of[in]]) return 1;
     if (in <= IN_RIGHT && wasd_of[in] != SDL_SCANCODE_UNKNOWN && k[wasd_of[in]]) return 1;
@@ -1234,6 +1236,17 @@ static void script_do(const char *tok);
 static const char *test_capture_path;
 static struct { uint64_t frame, len; uint8_t keys; } test_keys[4096]; /* --test-keys */
 static int n_test_keys;
+
+/* is this input one of the scripted keys this frame? so that whatever asks held() -- the world map's arrows, say --
+ * sees them too, not only the byte the game reads */
+static int test_key_down(int in) {
+    static const uint8_t bits[8] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_C, PAD_START};
+    if (!n_test_keys || in < 0 || in > 7) return 0;
+    for (int i = 0; i < n_test_keys; i++)
+        if (frame_count >= test_keys[i].frame && frame_count < test_keys[i].frame + test_keys[i].len &&
+            (test_keys[i].keys & bits[in])) return 1;
+    return 0;
+}
 static uint64_t test_rewind_frame;    /* --test-rewind F: a rewind asked for at frame F */
 static uint64_t test_rewind_menu;     /* --test-rewind-menu F: the rewind button held at frame F (its menu) */
 static int test_surprise;             /* --test-surprise: every battle starts as the party's surprise attack */
@@ -6759,7 +6772,11 @@ static uint32_t *map_buf, *mini_buf;
 static int map_bw, map_bh, map_tw, map_th, mini_n, mini_tn;   /* the buffers; the textures' sizes */
 static float map_cx, map_cy;                /* the view's middle, a map pixel */
 static int map_zi;                          /* its zoom: a step of MAP_ZOOMS */
-static int map_cursor;                      /* keys or a gamepad steer it: a cross in the middle */
+static int map_cursor;                      /* keys or a gamepad steer it: the cross below */
+/* Where the cross points, a map pixel. It is not the middle of the view: a map that does not go round holds the
+ * view's middle half a view away from its edges (map_clamp), and the top and bottom rows of Dezolis and Rykros
+ * could then never be aimed at. The cross keeps to the map and to what is in view; the view follows it. */
+static float map_tx, map_ty;
 static uint64_t map_sig, mini_sig;
 static SDL_FRect mini_rect;                 /* where the small map is (render pixels); w 0: not shown */
 static char map_note[64];
@@ -6785,9 +6802,11 @@ static float map_scale_of(int zi) { return MAP_ZOOMS[zi].lvl ? 1.0f / (float)(1 
 static void map_zoom_limits(int *lo, int *hi) {
     int W, H;
     worldmap_size(&W, &H);
-    int big = W > H ? W : H;
-    *lo = 0;
-    while (*lo < N_MAP_ZOOMS - 1 && (float)big * map_scale_of(*lo) < 0.55f * (float)map_bh) (*lo)++;
+    *lo = 0;                                             /* out: the closest step that still shows all of it */
+    for (int i = N_MAP_ZOOMS - 1; i > 0; i--) {          /* (further out only shrinks it in the window) */
+        float sc = map_scale_of(i);
+        if ((float)W * sc <= (float)map_bw && (float)H * sc <= (float)map_bh) { *lo = i; break; }
+    }
     *hi = N_MAP_ZOOMS - 1;
     while (*hi > *lo && map_scale_of(*hi) > (float)map_bh / 200.0f) (*hi)--;
 }
@@ -6800,6 +6819,41 @@ static int map_round(void) {
     float sc = map_scale_of(map_zi);
     return (worldmap_wraps() && (float)W * sc >= (float)map_bw ? 1 : 0)
          | (worldmap_wraps_y() && (float)H * sc >= (float)map_bh ? 2 : 0);
+}
+
+/* the shortest way from a to b on an axis that goes round (its length n) */
+static float map_near(float a, float b, int round, float n) {
+    float d = b - a;
+    if (round && n > 0) {
+        d = fmodf(d, n);
+        if (d > n / 2) d -= n;
+        else if (d < -n / 2) d += n;
+    }
+    return d;
+}
+
+/* the cross: on the map, and within the view as it now stands */
+static void map_cross_fit(void) {
+    int W, H;
+    worldmap_size(&W, &H);
+    if (W <= 0 || H <= 0) return;
+    int rnd = map_round();
+    float sc = map_scale_of(map_zi), hw = (float)map_bw / sc / 2, hh = (float)map_bh / sc / 2;
+    float dx = map_near(map_cx, map_tx, rnd & 1, (float)W), dy = map_near(map_cy, map_ty, rnd & 2, (float)H);
+    if (dx > hw) dx = hw;
+    else if (dx < -hw) dx = -hw;
+    if (dy > hh) dy = hh;
+    else if (dy < -hh) dy = -hh;
+    map_tx = map_cx + dx;
+    map_ty = map_cy + dy;
+    if (rnd & 1) {
+        map_tx = fmodf(map_tx, (float)W);
+        if (map_tx < 0) map_tx += (float)W;
+    } else map_tx = map_tx < 0 ? 0 : map_tx > (float)W ? (float)W : map_tx;
+    if (rnd & 2) {
+        map_ty = fmodf(map_ty, (float)H);
+        if (map_ty < 0) map_ty += (float)H;
+    } else map_ty = map_ty < 0 ? 0 : map_ty > (float)H ? (float)H : map_ty;
 }
 
 /* the zoom within its steps; the middle on the world (round a planet), or so that the view stays on the
@@ -6823,6 +6877,7 @@ static void map_clamp(void) {
         if (map_cy < 0) map_cy += (float)H;
     } else if (hh * 2 >= (float)H) map_cy = (float)H / 2;
     else map_cy = map_cy < hh ? hh : map_cy > (float)H - hh ? (float)H - hh : map_cy;
+    map_cross_fit();
 }
 
 /* the view: worldmap_render's origin for it */
@@ -6886,8 +6941,8 @@ static void map_show(int cursor) {
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
     if (!map_fit(ow, oh)) return;
     worldmap_party(&x, &y);
-    map_cx = (float)x;
-    map_cy = (float)y;
+    map_cx = map_tx = (float)x;
+    map_cy = map_ty = (float)y;
     map_zoom_limits(&lo, &hi);
     map_zi = hi;
     while (map_zi > lo && map_scale_of(map_zi) > (float)map_bh / 1000.0f) map_zi--;
@@ -6948,6 +7003,9 @@ static void map_click(float rx, float ry, int ow, int oh) {
             return;
         }
     map_from_buf(bx, by, &mx, &my);
+    map_tx = mx;
+    map_ty = my;
+    map_cross_fit();
     map_walk(mx, my);
 }
 
@@ -6999,18 +7057,6 @@ static void map_paint(int hint_kind) {
         ui_triangle(&cv, bx, by - 3.6f * u, 5.4f * u, 0, 0x101830, 255);
         ui_triangle(&cv, bx, by - 3.8f * u, 3.8f * u, 0, 0xFF6048, 255);
     }
-    if (map_cursor) {                                                 /* steered: a cross in the middle */
-        float mx = (float)(map_bw / 2), my = (float)(map_bh / 2), a = 2.0f * u, b = 6.5f * u, t = 0.45f * u, o = 0.5f * u;
-        for (int k = 0; k < 2; k++) {
-            uint32_t c = k ? 0xFFFFFF : 0x101830;
-            float e = k ? 0 : o;
-            ui_round_rect(&cv, mx - b - e, my - t - e, mx - a + e, my + t + e, 0, c, 255);
-            ui_round_rect(&cv, mx + a - e, my - t - e, mx + b + e, my + t + e, 0, c, 255);
-            ui_round_rect(&cv, mx - t - e, my - b - e, mx + t + e, my - a + e, 0, c, 255);
-            ui_round_rect(&cv, mx - t - e, my + a - e, mx + t + e, my + b + e, 0, c, 255);
-        }
-    }
-
     for (int i = 0; i < 4; i++) map_btn[i].w = 0;
     if (!ttf) return;
     {   /* the world's name */
@@ -7062,6 +7108,24 @@ static void map_paint(int hint_kind) {
         ui_round_rect(&cv, mx - w / 2 - 5.0f * u, y0, mx + w / 2 + 5.0f * u, y0 + 13.0f * u, 2.5f * u, 0x301418, 235);
         ui_text_center(&cv, mx, y0 + 8.7f * u, 4.2f * u, map_note, 0xFFE0C0, 255);
     }
+    if (map_cursor) {                                                 /* steered: the cross, where it points */
+        float mx, my;
+        map_to_buf(map_tx, map_ty, &mx, &my);
+        float a = 2.0f * u, b = 6.5f * u, t = 0.45f * u, o = 0.5f * u;
+        float m = b + o + 0.5f;                                       /* whole, even at the map's own edge */
+        if (mx < m) mx = m;
+        else if (mx > (float)map_bw - m) mx = (float)map_bw - m;
+        if (my < m) my = m;
+        else if (my > (float)map_bh - m) my = (float)map_bh - m;
+        for (int k = 0; k < 2; k++) {
+            uint32_t c = k ? 0xFFFFFF : 0x101830;
+            float e = k ? 0 : o;
+            ui_round_rect(&cv, mx - b - e, my - t - e, mx - a + e, my + t + e, 0, c, 255);
+            ui_round_rect(&cv, mx + a - e, my - t - e, mx + b + e, my + t + e, 0, c, 255);
+            ui_round_rect(&cv, mx - t - e, my - b - e, mx + t + e, my - a + e, 0, c, 255);
+            ui_round_rect(&cv, mx - t - e, my + a - e, mx + t + e, my + b + e, 0, c, 255);
+        }
+    }
 }
 
 static uint64_t map_hash(const int *v, int n) {
@@ -7099,7 +7163,7 @@ static void map_draw_full(int ow, int oh) {
     int going = worldmap_going(&gx, &gy);
     int hint_kind = touch_visible() ? 2 : menu_last_pad && pad ? 1 : 0;
     map_view(&ox, &oy, &lvl, &mag);
-    int v[] = {(int)worldmap_rev(), map_bw, map_bh, map_zi, ox, oy, map_cursor, hint_kind, going, gx, gy,
+    int v[] = {(int)worldmap_rev(), map_bw, map_bh, map_zi, ox, oy, map_cursor, (int)map_tx, (int)map_ty, hint_kind, going, gx, gy,
                map_note[0] && SDL_GetTicks() < map_note_until, ui_ready(), cheats_get(CHEAT_NO_BATTLES)};
     uint64_t sig = map_hash(v, (int)(sizeof v / sizeof v[0]));
     if (!map_tex || map_tw != map_bw || map_th != map_bh) {
@@ -7215,9 +7279,23 @@ static void map_tick(void) {
     int dx = held(IN_RIGHT) - held(IN_LEFT), dy = held(IN_DOWN) - held(IN_UP);
     if (!dx && !dy) return;
     map_cursor = 1;
+    int W, H;
+    worldmap_size(&W, &H);
     float step = (float)map_bh * 0.016f / map_scale_of(map_zi);
-    map_cx += (float)dx * step;
-    map_cy += (float)dy * step;
+    map_tx += (float)dx * step;
+    map_ty += (float)dy * step;
+    /* the cross first, on the map; then the view, brought along once the cross is near its edge */
+    int rnd = map_round();
+    if (rnd & 1) { map_tx = fmodf(map_tx, (float)W); if (map_tx < 0) map_tx += (float)W; }
+    else if (W > 0) map_tx = map_tx < 0 ? 0 : map_tx > (float)W ? (float)W : map_tx;
+    if (rnd & 2) { map_ty = fmodf(map_ty, (float)H); if (map_ty < 0) map_ty += (float)H; }
+    else if (H > 0) map_ty = map_ty < 0 ? 0 : map_ty > (float)H ? (float)H : map_ty;
+    float sc = map_scale_of(map_zi), mx = (float)map_bw / sc / 2 * 0.7f, my = (float)map_bh / sc / 2 * 0.7f;
+    float ax = map_near(map_cx, map_tx, rnd & 1, (float)W), ay = map_near(map_cy, map_ty, rnd & 2, (float)H);
+    if (ax > mx) map_cx += ax - mx;
+    else if (ax < -mx) map_cx += ax + mx;
+    if (ay > my) map_cy += ay - my;
+    else if (ay < -my) map_cy += ay + my;
     map_clamp();
 }
 
@@ -7237,7 +7315,7 @@ static int map_event(const SDL_Event *e, int ow, int oh) {
             if (!e->key.repeat) toggle_encounters();
         } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE || sc == key_of[IN_C]
                    || sc == key_of[IN_START]) {
-            if (!e->key.repeat) map_walk(map_cx, map_cy);
+            if (!e->key.repeat) map_walk(map_tx, map_ty);
         } else if (sc == SDL_SCANCODE_EQUALS || sc == SDL_SCANCODE_KP_PLUS || sc == SDL_SCANCODE_PAGEUP) {
             map_zoom(1, (float)(map_bw / 2), (float)(map_bh / 2));
         } else if (sc == SDL_SCANCODE_MINUS || sc == SDL_SCANCODE_KP_MINUS || sc == SDL_SCANCODE_PAGEDOWN) {
@@ -7287,7 +7365,7 @@ static int map_event(const SDL_Event *e, int ow, int oh) {
         menu_last_pad = 1;
         map_cursor = 1;
         if (b == pad_of[IN_B] || b == pad_of[IN_MAP] || b == SDL_GAMEPAD_BUTTON_BACK || b == SDL_GAMEPAD_BUTTON_GUIDE) map_open = 0;
-        else if (b == pad_of[IN_C] || b == pad_of[IN_START]) map_walk(map_cx, map_cy);
+        else if (b == pad_of[IN_C] || b == pad_of[IN_START]) map_walk(map_tx, map_ty);
         else if (b == pad_of[IN_ENCOUNTERS]) toggle_encounters();
         else if (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) map_zoom(-1, (float)(map_bw / 2), (float)(map_bh / 2));
         else if (b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) map_zoom(1, (float)(map_bw / 2), (float)(map_bh / 2));
@@ -7850,8 +7928,14 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     }
     if (test_map_frame && frame_count == test_map_frame && !map_open) {   /* testing: --map */
         map_show(1);
-        if (map_open && test_map_zoom >= 0) { map_zi = test_map_zoom; map_cx = test_map_x; map_cy = test_map_y; map_clamp(); }
-        if (map_open && test_map_go) { map_walk(map_cx, map_cy); SDL_Log("map: %s", map_open ? map_note : "walking"); }
+        if (map_open && test_map_zoom >= 0) {
+            map_cursor = 1;                            /* testing: so a shot shows the cross */
+            map_zi = test_map_zoom;
+            map_cx = map_tx = test_map_x;
+            map_cy = map_ty = test_map_y;
+            map_clamp();
+        }
+        if (map_open && test_map_go) { map_walk(map_tx, map_ty); SDL_Log("map: %s", map_open ? map_note : "walking"); }
         test_map_frame = 0;
     }
     if ((paused || menu_is_open()) && !menu_live()) {    /* the game holds: so do the rumble and the sound */
