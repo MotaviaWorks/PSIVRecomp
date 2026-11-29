@@ -3,244 +3,449 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PSIV Recomp sprite editor</title>
+<title>Sprite Workshop (PSIV Recomp)</title>
 <!--
-  PSIV Recomp: the sprite editor (the party and the townspeople, walking on the field). One file, no network.
-  It reads the walking drawings of the party and of the townspeople out of the player's own Phantasy Star IV (USA) ROM (in the
-  browser; the ROM goes nowhere), lets them redraw the frames -- the game's own count, or two or four
-  pictures to each of the game's frames -- plays the game's and theirs side by side at the game's pace,
-  and exports a mod: a folder for the port's mods folder, zipped. A sprite file holds only what was
-  changed: a pixel left as the game has it is written as "the game's own", so none of the game's art is in it.
+  PSIV Recomp: the sprite workshop (the party, the story's people and the townspeople walking on the field, the
+  party's portraits, and the enemies). One file, no network. It reads the drawings out of the player's own Phantasy Star IV (USA) ROM
+  (here; the ROM goes nowhere), lets them redraw the frames, plays the game's and theirs side by side, and exports a
+  mod: a folder for the port's mods folder. A sprite file holds only what was changed: a pixel left as the game has
+  it is written as "the game's own" and shown from the player's ROM.
+  The look: a circuit board, its panels chips with pins. The icons, the lettering, the board and the floor are our
+  own, drawn here. The host is the Corporate Enforcer. The same page runs in a browser and in the Windows app
+  (app/Workshop.cs).
   The port's side: runtime/spritemod.h. The translation editor is its sibling: tools/translate.
 -->
 <style>
+/* the board: the panels are chips on a circuit board */
 :root {
-  --paper: #e8ecf5; --panel: #ffffff; --ink: #141a33; --soft: #556082; --rule: #c9d1e4;
-  --navy: #00246d; --bevel-hi: #b6b6b6; --bevel-lo: #6d6d6d; --gold: #ffd45a; --pick: #dfe6f7;
-  --bad: #b3261e; --good: #1b6a4c; --stage: #5b7a4a; --check-a: #cfd6e6; --check-b: #b9c2d6;
-  --party: #7a5600; --story: #9c1f63; --town: #0a6a78; --still: #2f6b1e;
+  --ink: #16142e; --body: #30324e; --body-hi: #545882; --body-lo: #202038; --panel: #232342;
+  --text: #f1f3ff; --soft: #b4b9dc; --board: #1f6155; --board-hi: #2b7a6b; --board-lo: #174d43;
+  --mint: #60f4aa; --cyan: #6edcff; --gold: #ffce54; --pink: #f57cb6; --pin: #ced4e6; --pin-lo: #8c94b0;
+  --bad: #ff8a80; --check-a: #383b5e; --check-b: #2f3252;
+  --party: #ffce54; --story: #f57cb6; --town: #6edcff; --still: #60f4aa; --foe: #ff9d6b; --fx: #c9a7ff;
   --ui: "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Helvetica Neue", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #0f1428; --panel: #171d38; --ink: #e6eaf7; --soft: #9aa5c7; --rule: #2c3560; --pick: #232c55;
-          --bad: #ff8a80; --good: #6fd3a8; --check-a: #2a3152; --check-b: #222847;
-          --party: #ffd45a; --story: #ff9ad1; --town: #6fdcec; --still: #a5e08c; }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--ui); }
+body { margin: 0; color: var(--text); font: 14px/1.4 var(--ui); background-color: var(--board); overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 12px; }
-button:hover { border-color: var(--soft); }
-button.main { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
-button[aria-pressed=true] { background: var(--pick); border-color: var(--soft); font-weight: 600; }
-button:disabled { opacity: .45; cursor: default; }
-select { border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 5px 6px; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
-.hidden { display: none !important; }
 canvas { image-rendering: pixelated; }
+.hidden { display: none !important; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* a button: a chunky key that goes down */
+button { cursor: pointer; border: 0; background: var(--body); color: var(--text); padding: 6px 11px; border-radius: 3px; font-weight: 600;
+         box-shadow: inset 0 2px 0 var(--body-hi), 0 3px 0 var(--ink); }
+button:hover:not(:disabled) { background: #3b3e62; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 2px 0 var(--body-hi), 0 1px 0 var(--ink); }
+button[aria-pressed=true] { background: var(--mint); color: var(--ink); box-shadow: inset 0 2px 0 #d6ffe8, 0 3px 0 #1f7c58; }
+button[aria-pressed=true]:hover:not(:disabled) { background: var(--mint); }
+button:disabled { opacity: .38; cursor: default; }
+button.main { background: var(--gold); color: #3a2700; box-shadow: inset 0 2px 0 #fff0c4, 0 3px 0 #96661a; padding: 9px 18px; font-size: 15px; }
+button.main:hover:not(:disabled) { background: #ffd976; }
+select, input[type=text], textarea { border: 2px solid var(--ink); background: var(--body-lo); border-radius: 3px; padding: 5px 8px; }
+textarea { resize: none; }
+
+/* a panel: a chip on the board, silver pins down its sides */
+.chip { position: relative; background: var(--panel); box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 10px 0 rgba(8, 30, 26, .35); min-height: 0; }
+.chip::before, .chip::after { content: ""; position: absolute; top: 18px; bottom: 18px; width: 10px; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, var(--pin) 0 5px, var(--pin-lo) 5px 8px, transparent 8px 24px); }
+.chip::before { left: -14px; } .chip::after { right: -14px; }
+.chip h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.chip h3 { margin: 14px 0 7px; font-size: 13px; font-weight: 700; color: var(--cyan); }
+#frameinfo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#benchhead > div:first-child { min-width: 0; }
+.meta { color: var(--soft); margin: 2px 0 0; font-size: 13px; }
 
 #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-header { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 16px; background: var(--panel);
-         border-bottom: 1px solid var(--rule); }
-header h1 { font-size: 17px; margin: 0 8px 0 0; font-weight: 650; }
-header label { color: var(--soft); }
-header input[type=text] { border: 1px solid var(--rule); background: var(--paper); border-radius: 6px; padding: 6px 9px; width: 12em; }
-#saved { margin-left: auto; color: var(--soft); }
+#app::before { content: ""; position: fixed; inset: 0; z-index: -1; image-rendering: pixelated; background: var(--traces) 0 0 / 384px 384px; }
+header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px; height: 82px; }
+#chipface { width: 80px; height: 80px; flex: none; cursor: pointer; }
+#mark { height: 42px; }
+#bubble { position: relative; background: var(--text); color: var(--ink); padding: 9px 14px; font-weight: 600; max-width: 58ch; min-height: 38px;
+          box-shadow: 0 -4px 0 var(--text), 0 4px 0 var(--text), 4px 0 0 var(--text), -4px 0 0 var(--text); margin-left: 8px; }
+#bubble::before { content: ""; position: absolute; left: -12px; top: 12px; width: 8px; height: 12px; background: var(--text); box-shadow: -4px 4px 0 -2px var(--text), -8px 6px 0 -4px var(--text); }
+#headacts { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+#saved { color: #d7efe9; font-size: 13px; max-width: 13em; text-align: right; line-height: 1.25; }
 
-#start { display: grid; place-items: center; padding: 24px; overflow: auto; }
-#start .card { max-width: 40em; }
-#start h2 { font-size: 30px; line-height: 1.15; margin: 0 0 14px; font-weight: 650; }
-#start p { margin: 0 0 12px; max-width: 34em; }
-#drop { border: 2px dashed var(--rule); border-radius: 10px; padding: 18px; background: var(--panel); margin-top: 18px; }
-#drop.over { border-color: var(--navy); background: var(--pick); }
+/* the welcome */
+#start { display: grid; place-items: center; overflow: auto; padding: 20px 40px 40px; }
+#start .card { max-width: 40em; padding: 28px 34px; margin-top: 120px; }
+#chipbig { position: absolute; width: 200px; height: 200px; right: 26px; top: -204px; }   /* (standing behind the card) */
+#start h2 { font-size: 30px; line-height: 1.15; margin: 0 0 12px; }
+#start p { margin: 0 0 12px; }
+#drop { border: 3px dashed var(--body-hi); padding: 20px; margin-top: 18px; background: var(--body-lo); }
+#drop.over { border-color: var(--mint); }
 #romerror { color: var(--bad); font-weight: 600; }
 
-#work { display: grid; grid-template-columns: 14.5em minmax(300px, auto) 1fr; min-height: 0; }
-#who, #draw, #side { overflow: auto; min-height: 0; }
-#who { border-right: 1px solid var(--rule); padding: 8px; }
-#who button { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; width: 100%; text-align: left;
-              border: 0; background: none; border-radius: 6px; padding: 5px 8px; }
-#who button[aria-current=true] { background: var(--pick); }
-#who canvas { width: 32px; height: 64px; background: var(--stage); border-radius: 3px; }
-#who .mark { color: var(--good); font-size: 13px; }
-/* the groups: a heading each in its own colour, folded away by its caret */
-#who .group { margin-top: 10px; }
-#who .group:first-child { margin-top: 0; }
-#who .group.party { --head: var(--party); }
-#who .group.story { --head: var(--story); }
-#who .group.town { --head: var(--town); }
-#who .group.still { --head: var(--still); }
-#who summary { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; align-items: center; cursor: pointer;
-               list-style: none; padding: 7px 9px; border-radius: 6px; font-weight: 650; color: var(--head);
-               border-left: 4px solid var(--head); background: color-mix(in srgb, var(--head) 12%, transparent); }
+#work { display: grid; min-height: 0; padding: 10px 34px 26px; gap: 22px 36px;
+        grid-template-columns: 268px minmax(0, 1.15fr) minmax(360px, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+#who { grid-row: 1 / 3; overflow-y: auto; overflow-x: hidden; padding: 10px; scrollbar-color: var(--body-hi) var(--body-lo); }
+#whochip { grid-row: 1 / 3; display: grid; min-height: 0; }
+#whochip #who { grid-row: auto; }
+
+/* the cast */
+#who .group { margin-bottom: 8px; }
+#who .group.party { --head: var(--party); } #who .group.story { --head: var(--story); }
+#who .group.town { --head: var(--town); } #who .group.still { --head: var(--still); } #who .group.foe { --head: var(--foe); }
+#who .group.fx { --head: var(--fx); }
+#who summary { display: grid; grid-template-columns: auto 1fr auto; gap: 0 9px; align-items: center; cursor: pointer; list-style: none;
+               padding: 7px 10px; font-weight: 700; color: var(--ink); background: var(--head); border-radius: 3px; box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 3px 0 var(--ink); }
 #who summary::-webkit-details-marker { display: none; }
-#who summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0;
-                       transform: rotate(-45deg); transition: transform .15s; margin: 0 3px 0 1px; }
+#who summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(-45deg); transition: transform .15s; margin-left: 2px; }
 #who .group[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
-#who summary .n { opacity: .85; font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
-#who .items { margin-top: 2px; }
-@media (prefers-reduced-motion: reduce) { #who summary::before { transition: none; } }
-#draw { padding: 14px 16px; border-right: 1px solid var(--rule); }
-#draw h2, #side h2 { font-size: 15px; margin: 0 0 2px; font-weight: 650; }
-.meta { color: var(--soft); margin: 0 0 10px; }
-#tools, #palette, #frameacts, #palrow, #resrow, #viewrow, #zoomrow, #moverow, #editrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-#viewrow button, #zoomrow button, #moverow button { padding: 3px 10px; font-size: 13px; }
-#moverow button { min-width: 2.4em; }
-.rowlabel { color: var(--soft); font-size: 13px; align-self: center; }
-#palrow button { padding: 3px 10px; font-size: 13px; border-radius: 999px; }
-#draw h3 { font-size: 13px; font-weight: 650; color: var(--soft); margin: 14px 0 6px; }
-#resnote { max-width: 20em; }
-#palette button { width: 30px; height: 30px; padding: 0; border-radius: 6px; border: 2px solid var(--rule); }
-#palette button[aria-pressed=true] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--gold); }
-#palette .none { background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 50% / 12px 12px; }
-#canvaswrap { position: relative; width: calc(var(--cw, 256px) * var(--zoom, 1)); height: calc(var(--ch, 512px) * var(--zoom, 1)); margin-bottom: 10px; }
-#canvaswrap canvas, #base { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 4px; }
-#ghost { pointer-events: none; opacity: .55; }
-#ghost.over { z-index: 1; opacity: .6; }             /* a portrait's: over the picture (it has no empty pixels to show through) */
+#who summary .n { font-size: 13px; font-variant-numeric: tabular-nums; }
+#who .items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px 6px; padding: 9px 0 4px; }
+#who .items button { position: relative; display: grid; justify-items: center; align-content: end; gap: 4px; padding: 6px 2px 5px; min-height: 92px; font-size: 12px; font-weight: 600; line-height: 1.15;
+                     background: var(--body-lo); box-shadow: inset 0 0 0 2px var(--body); }
+#who .group.still .items button { min-height: 0; }
+#who .group.foe canvas, #who .group.fx canvas { width: 62px; height: 56px !important; object-fit: contain; max-width: 100%; }
+#who .group.fx .items button { min-height: 0; }
+#who .items button:hover { background: var(--body); }
+#who .items button:hover canvas { transform: translateY(-3px); }
+#who .items button[aria-current=true] { background: var(--body); box-shadow: inset 0 0 0 3px var(--head); }
+#who canvas { width: 32px; transition: transform .1s; }
+#who .group.still canvas { width: 48px; height: 48px !important; }
+#who .mark { position: absolute; top: 4px; right: 6px; color: var(--mint); font-size: 13px; line-height: 1; }
+
+/* the bench: tools at the left, the picture, what to look at it with */
+#draw { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; padding: 12px 18px 14px 14px; }
+#railbox { display: flex; flex-direction: column; gap: 9px; align-items: center; }
+#tools { display: grid; gap: 8px; }
+.tool { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; }
+.tool canvas { width: 36px; height: 36px; }
+#editrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 9px; border-top: 3px solid var(--ink); }
+#editrow button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+#editrow canvas { width: 24px; height: 24px; }
+#moverow { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 26px); margin-top: auto; }
+#moverow button { padding: 0; border-radius: 0; font-size: 13px; background: var(--ink); box-shadow: none; }
+#moverow button:hover { background: var(--body-hi) !important; }
+#moverow button:active { transform: none !important; color: var(--mint); }
+#moverow .hub { background: var(--ink); grid-area: 2 / 2; }
+#moverow [data-move="-1,0"] { grid-area: 2 / 1; border-radius: 4px 0 0 4px; } #moverow [data-move="0,-1"] { grid-area: 1 / 2; border-radius: 4px 4px 0 0; }
+#moverow [data-move="0,1"] { grid-area: 3 / 2; border-radius: 0 0 4px 4px; } #moverow [data-move="1,0"] { grid-area: 2 / 3; border-radius: 0 4px 4px 0; }
+#bench { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; min-height: 0; min-width: 0; }
+#benchhead { display: flex; gap: 10px; align-items: start; justify-content: space-between; }
+#zoomrow { flex: none; flex-wrap: nowrap; }
+#screen { position: relative; overflow: auto; display: grid; background: var(--ink); padding: 12px; min-height: 0; scrollbar-color: var(--body-hi) var(--ink); }
+#canvaswrap { position: relative; margin: auto; width: calc(var(--cw, 256px) * var(--zoom, 1)); height: calc(var(--ch, 512px) * var(--zoom, 1)); }
+#canvaswrap canvas, #base { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #base { background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 32px 32px; }
 #edit { cursor: crosshair; touch-action: none; }
-#side { padding: 14px 18px 40px; }
-#side h3 { font-size: 13px; font-weight: 650; color: var(--soft); margin: 16px 0 6px; }
-#stages { display: flex; flex-wrap: wrap; gap: 14px; }
-.stage { background: var(--stage); border-radius: 8px; padding: 10px 12px 6px; }
-.stage canvas { width: 320px; height: 128px; display: block; }
-#stages.stills .stage canvas { width: 240px; height: 240px; }
-.stage div { color: #fff; font-size: 13px; margin-top: 4px; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
-#playrow, #multrow, #facerow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-#strip { display: flex; flex-wrap: wrap; gap: 6px; }
-#strip button { padding: 3px; border-radius: 6px; border: 2px solid var(--rule); background: var(--stage); line-height: 0; position: relative; }
-#strip button[aria-current=true] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-#strip button.key::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: -7px; height: 3px; background: var(--soft); border-radius: 2px; }
-#strip canvas { width: 48px; height: 96px; }
-#strip .gap { width: 8px; }
-#modbox { display: grid; gap: 8px; max-width: 34em; }
-#modbox input, #modbox textarea { border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 9px; width: 100%; }
-#modbox .row { display: flex; flex-wrap: wrap; gap: 8px; }
-#note { color: var(--soft); max-width: 40em; margin-top: 14px; }
-#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--paper);
-         padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
-#toast.on { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
-@media (max-width: 1000px) {
-  #work { grid-template-columns: 1fr; overflow: auto; }
-  #who { border-right: 0; border-bottom: 1px solid var(--rule); }
-  #who .items { display: flex; overflow-x: auto; }
-  #who button { width: auto; flex: none; }
-  #draw { border-right: 0; border-bottom: 1px solid var(--rule); }
-  #who, #draw, #side { overflow: visible; }
+#ghost { pointer-events: none; opacity: .55; } #ghost.over { z-index: 1; opacity: .6; }
+#palbox { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+#palette { display: flex; flex-wrap: wrap; gap: 5px; }
+#palette button { width: 32px; height: 32px; padding: 0; border-radius: 3px; box-shadow: inset 0 3px 0 rgba(255,255,255,.28), 0 3px 0 var(--ink); }
+#palette button:hover { transform: translateY(-2px); }
+#palette button[aria-pressed=true] { outline: 3px solid var(--text); outline-offset: 1px; transform: translateY(-4px); }
+#palette .none { background: repeating-conic-gradient(var(--check-a) 0% 25%, #5a5e8c 0% 50%) 50% / 12px 12px; }
+#palrow, #viewrow, #zoomrow, #resrow, #multrow, #facerow, #framecount, #playrow, .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#palrow button, #viewrow button, #zoomrow button { padding: 4px 9px; font-size: 13px; }
+.rowlabel { color: var(--soft); font-size: 13px; }
+#viewbox { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+
+/* the show */
+#side { padding: 12px 18px 14px; overflow-y: auto; overflow-x: hidden; scrollbar-color: var(--body-hi) var(--body-lo); }
+#sidechip { display: grid; min-height: 0; }
+#stages { display: grid; gap: 12px; margin-top: 8px; }
+#stages.stills { grid-template-columns: 1fr 1fr; }
+#stages.foes { grid-template-columns: 1fr; }
+#stages.stills.foes .stage { background: var(--floor) 0 0 / 64px 64px; }
+#stages.stills.foes .stage canvas { aspect-ratio: 320 / 160; max-width: 480px; }
+.stage { position: relative; background: var(--floor) 0 0 / 64px 64px; padding: 14px 10px 10px; box-shadow: inset 0 0 0 3px var(--ink); display: grid; justify-items: center; image-rendering: pixelated; }
+.stage canvas { width: 320px; max-width: 100%; height: auto; display: block; filter: drop-shadow(0 5px 0 rgba(10, 30, 20, .35)); }
+#stages.stills .stage { background: var(--body-lo); } #stages.stills .stage canvas { width: 100%; max-width: 240px; height: auto; aspect-ratio: 1; filter: none; }
+.stage > div { position: absolute; left: 3px; top: 3px; background: var(--ink); padding: 1px 9px 3px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.stage:last-child > div { color: var(--mint); }
+#playrow { margin-top: 10px; }
+#resnote { display: none; }
+#note { color: var(--soft); font-size: 13px; margin: 8px 0 0; }
+#modbox { display: grid; gap: 7px; grid-template-columns: 1.3fr 1fr; } #modbox textarea { grid-column: 1 / 3; }
+
+/* the film */
+#film { grid-column: 2 / 4; padding: 10px 18px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; align-items: center; }
+#filmtop { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+#filmtop h3 { margin: 0; }
+#strip { display: flex; gap: 6px; overflow-x: auto; padding: 14px 8px; background:
+  radial-gradient(circle, transparent 0 0) , var(--ink); position: relative; scrollbar-color: var(--body-hi) var(--ink);
+  background-image: repeating-linear-gradient(to right, transparent 0 7px, #4b4f78 7px 15px, transparent 15px 22px), repeating-linear-gradient(to right, transparent 0 7px, #4b4f78 7px 15px, transparent 15px 22px);
+  background-size: 22px 5px, 22px 5px; background-repeat: repeat-x; background-position: 0 4px, 0 calc(100% - 4px); }
+#strip button { padding: 4px; background: var(--body-lo); box-shadow: none; line-height: 0; border-radius: 2px; flex: none; }
+#strip button.key { box-shadow: inset 0 -3px 0 var(--cyan); }
+#strip button[aria-current=true] { background: var(--gold); box-shadow: none; }
+#strip canvas { width: 32px; height: 64px !important; }
+#strip.faces canvas { width: 64px; height: 64px !important; }
+#strip.foes canvas { width: auto; height: 72px !important; max-width: 190px; object-fit: contain; }
+#strip .gap { width: 6px; flex: none; }
+#frameacts2 { display: grid; gap: 6px; }
+#frameacts2 .row { flex-wrap: nowrap; }
+#frameacts2 .row button { flex: 1; white-space: nowrap; }
+#timing { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+#stillframes { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; } #stillframes > p { display: none; }
+#toast { display: none; }
+/* the how to: a panel over the board. The app and a browser save differently: each sees its own way */
+body:not(.app) .apponly, body.app .webonly { display: none; }
+#howto { padding: 0; border: 0; background: transparent; color: var(--text); width: min(860px, calc(100vw - 56px)); max-width: none;
+         max-height: calc(100vh - 56px); overflow: visible; }
+#howto::backdrop { background: rgba(9, 32, 27, .78); }
+#howto > .chip { display: grid; grid-template-rows: auto auto minmax(0, 1fr); max-height: calc(100vh - 56px); }
+#howtohead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 20px 10px 16px; }
+#howtoface { width: 80px; height: 80px; grid-column: 1; grid-row: 1 / 3; margin: -6px 0 -10px; }
+#howtomark { grid-column: 2; grid-row: 1; align-self: end; }
+#howtoline { grid-column: 2; grid-row: 2; margin: 0; color: var(--soft); font-size: 14px; }
+#howtoclose { grid-column: 3; grid-row: 1 / 3; align-self: start; }
+#howtojump { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 12px; border-bottom: 3px solid var(--ink); }
+#howtojump button { padding: 4px 11px; font-size: 13px; }
+#howtobody { overflow-y: auto; padding: 2px 26px 24px 22px; scrollbar-color: var(--body-hi) var(--body-lo); line-height: 1.5; }
+#howtobody section { max-width: 68ch; }
+#howtobody h3 { font-size: 15px; margin: 20px 0 10px; }
+#howtobody p { margin: 0 0 9px; }
+#howtobody ol { list-style: none; padding: 0; margin: 0; counter-reset: step; display: grid; gap: 12px; }
+#howtobody ol li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+#howtobody ol li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; margin-top: -2px; font-weight: 800;
+                           color: #3a2700; background: var(--gold); border-radius: 3px; box-shadow: inset 0 2px 0 #fff0c4, 0 3px 0 #96661a; }
+#howtobody ul { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+#howtobody dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 14px; margin: 0; align-items: center; }
+#howtobody dt { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+#howtobody dd { margin: 0; color: var(--soft); }
+#howtobody dt canvas { width: 26px; height: 26px; padding: 4px; background: var(--body); border-radius: 3px; box-shadow: inset 0 2px 0 var(--body-hi), 0 2px 0 var(--ink); box-sizing: content-box; }
+#howtobody b { color: var(--text); }
+kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; background: var(--body-lo); border: 1px solid var(--body-hi); box-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
+@media (max-width: 700px) {
+  #howto { width: calc(100vw - 20px); max-height: calc(100vh - 20px); } #howto > .chip { max-height: calc(100vh - 20px); }
+  #howtoface { width: 56px; height: 56px; } #howtobody { padding: 2px 16px 20px 14px; }
+  #howtobody dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } #howtobody dd { margin-bottom: 8px; }
 }
+@media (max-width: 1400px) {
+  #work { grid-template-columns: 226px minmax(0, 1.2fr) minmax(330px, 1fr); gap: 20px 32px; padding: 8px 30px 22px; }
+  #who .items { gap: 5px 4px; }
+  #who .items button { font-size: 11px; }
+  #palette button { width: 27px; height: 27px; }
+  .stage canvas { width: 256px; }
+  #timing select { width: 108px; } #timing label { font-size: 13px; } #stillframes { gap: 6px 12px; } #filmtop { gap: 6px 12px; }
+  #resrow button { padding: 4px 8px; font-size: 13px; } #palette { gap: 4px; } #palette button { width: 25px; height: 25px; }
+  #palrow button, #viewrow button, #zoomrow button { padding: 3px 7px; }
+}
+@media (max-height: 860px) {
+  header { height: 66px; }
+  #chipface { width: 80px; height: 80px; margin: -6px 0 -8px; }
+  #tools { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tool { width: 38px; height: 38px; } .tool canvas { width: 24px; height: 24px; }
+  #draw { padding-top: 9px; padding-bottom: 9px; } #bench { gap: 7px; }
+  #film { padding-top: 7px; padding-bottom: 8px; }
+  #frameacts2 { gap: 5px; } #frameacts2 button { padding: 3px 9px; font-size: 13px; }
+  #filmtop button { padding: 4px 9px; }
+  .stage { padding: 8px 8px 6px; } #stages { gap: 8px; }
+  .chip h3 { margin-top: 10px; }
+  #strip { padding: 10px 8px; }
+}
+@media (min-width: 2100px) and (min-height: 980px) {
+  #work { grid-template-columns: 350px minmax(0, 1.1fr) minmax(360px, 1fr); }
+  #who .items { grid-template-columns: repeat(4, 1fr); }
+  .stage canvas { width: 640px; }
+  #stages.stills .stage canvas { max-width: 480px; }
+  #stages.stills.foes .stage canvas { max-width: 640px; }
+}
+/* a phone or a tablet on its side: one column, the page scrolls */
+@media (max-width: 1000px) {
+  body { overflow: auto; }
+  #app { height: auto; min-height: 100%; }
+  header { height: auto; flex-wrap: wrap; padding: 6px 14px 10px; gap: 8px 12px; }
+  #bubble { order: 3; flex: 1 1 100%; margin: 4px 4px 0; max-width: none; } #bubble::before { left: 30px; top: -10px; box-shadow: none; }
+  #headacts { margin-left: 0; flex-wrap: wrap; } #saved { text-align: left; }
+  #start { padding: 130px 24px 30px; display: block; } #start .card { margin: 0 auto; padding: 22px 20px; } #chipbig { width: 160px; height: 160px; top: -164px; }
+  #work { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; padding: 10px 22px 26px; gap: 20px; }
+  #whochip, #film { grid-column: 1; grid-row: auto; }
+  #who { max-height: 300px; } #who .items { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  #draw { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #railbox { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 16px; }
+  #tools { grid-template-columns: repeat(4, auto); } #editrow { grid-template-columns: repeat(5, auto); border: 0; padding: 0; } #moverow { margin: 0; }
+  .tool { width: 44px; height: 44px; } #editrow button { width: 40px; height: 40px; }
+  #bench { grid-template-rows: auto auto auto auto; } #screen { height: min(62vh, 680px); min-height: 300px; }
+  #palette button { width: 34px; height: 34px; }
+  #side { overflow: visible; } .stage canvas { width: 320px; }
+  #film { grid-template-columns: minmax(0, 1fr); } #filmtop { grid-column: 1; } #frameacts2 .row { flex-wrap: wrap; }
+  #timing select { width: auto; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>PSIV Recomp sprite editor</h1>
-    <button id="openmod" title="Carry on from sprite files: yours, or someone else's">Open sprite files</button>
-    <button id="export" class="main" disabled>Export mod</button>
-    <span id="saved"></span>
+    <canvas id="chipface" width="40" height="40" role="img" aria-label="The Enforcer"></canvas>
+    <canvas id="mark" role="img" aria-label="Sprite Workshop"></canvas>
+    <div id="bubble" role="status"></div>
+    <div id="headacts">
+      <span id="saved"></span>
+      <button id="howtobtn" title="How the workshop works, start to finish (?)">How to</button>
+      <button id="openmod" title="Carry on from sprite files: yours, or someone else's">Open sprite files</button>
+      <button id="export" class="main" disabled>Export mod</button>
+    </div>
     <input id="romfile" type="file" accept=".bin,.md,.gen,.smd" class="hidden">
     <input id="sprfile" type="file" accept=".spr" multiple class="hidden">
     <input id="pngfile" type="file" accept="image/png" class="hidden">
   </header>
-
   <main id="start">
-    <div class="card">
-      <h2>Redraw the game's characters and their portraits</h2>
-      <p>Pick a character, change their walking frames, and watch yours beside the game's at the game's own
-         pace. Keep the game's four steps, or draw two or four pictures for each of them for a smoother walk.</p>
-      <p>Open your own Phantasy Star IV (USA) ROM to begin: the same file PSIV Recomp plays. It is read here, in
-         your browser. It is not uploaded anywhere, and this page works with no internet.</p>
+    <div class="card chip">
+      <canvas id="chipbig" width="50" height="50" aria-hidden="true"></canvas>
+      <h2>Redraw the game's characters, portraits, enemies and their attacks</h2>
+      <p>Pick a character, draw over their frames, and watch yours walk beside the game's.</p>
+      <p>Open your own Phantasy Star IV (USA) ROM to begin: the same file PSIV Recomp plays. It is read here and goes nowhere.</p>
+      <p>What you make is a mod for PSIV Recomp 0.8.0-beta and later. It holds only the pixels you change.</p>
+      <p>New here? <b>How to</b>, at the top, walks you through it.</p>
       <div id="drop">
         <button id="openrom" class="main">Open my ROM</button>
         <span> or drop the file here (.bin, .md, .gen or .smd; unzip a .zip first)</span>
         <p id="romerror" role="alert"></p>
       </div>
-      <p style="margin-top:14px;color:var(--soft)">The party, the story's people and the townspeople walking on the field, and the party's portraits.
-         Your work is kept in this browser as you draw. The mod you export holds only the pixels you changed.</p>
     </div>
   </main>
-
+  <dialog id="howto" aria-labelledby="howtomark">
+    <div class="chip">
+      <div id="howtohead">
+        <canvas id="howtoface" width="40" height="40" aria-hidden="true"></canvas>
+        <canvas id="howtomark" role="img" aria-label="How to"></canvas>
+        <button id="howtoclose" title="Back to the workshop (Esc)">Close</button>
+        <p id="howtoline">Here&rsquo;s the job, start to finish.</p>
+      </div>
+      <nav id="howtojump" aria-label="Parts of the guide">
+        <button data-to="ht-start">Start</button><button data-to="ht-draw">Drawing</button><button data-to="ht-frames">Walks and portraits</button>
+        <button data-to="ht-foes">Enemies and attacks</button><button data-to="ht-share">Sharing</button><button data-to="ht-trouble">Nothing changes?</button>
+      </nav>
+      <div id="howtobody">
+        <section id="ht-start">
+          <h3>Start</h3>
+          <ol>
+            <li><div><b>Open your ROM.</b> Press <b>Open my ROM</b> and pick your own Phantasy Star IV (USA) ROM: the same file PSIV Recomp plays (.bin, .md, .gen or .smd). It is read here and goes nowhere.<span class="apponly"> The app remembers it.</span></div></li>
+            <li><div><b>Pick someone</b> from the list of characters: the party, the story&rsquo;s characters, the townspeople, the portraits, the enemies and their attacks. A group&rsquo;s heading folds it away.</div></li>
+            <li><div><b>Draw over their frames.</b> The game&rsquo;s picture is under yours, and whatever you leave alone stays the game&rsquo;s. <b>Side by side</b> shows the game&rsquo;s and yours moving at the game&rsquo;s pace.</div></li>
+            <li><div><b>Name your mod</b> under <b>Your mod</b>, and save it.<span class="apponly"> <b>Save to the game</b> (<kbd>Ctrl</kbd> + <kbd>S</kbd>) writes it into your game&rsquo;s mods folder; the first time, it asks where your game is.</span><span class="webonly"> <b>Export mod</b> gives you a zip: unzip it into the <b>mods</b> folder beside your saves.</span></div></li>
+            <li><div><b>Switch it on</b> in the game&rsquo;s launcher: <b>Mods</b>, then your mod. Mods play in Enhanced, in PSIV Recomp 0.8.0-beta or later.<span class="apponly"> From then on a running game shows each save a moment later.</span></div></li>
+          </ol>
+        </section>
+        <section id="ht-draw">
+          <h3>Drawing</h3>
+          <dl>
+            <dt data-icon="pen">Pencil <kbd>P</kbd></dt><dd>Draws with the chosen colour. Drag for a line.</dd>
+            <dt data-icon="fill">Fill <kbd>F</kbd></dt><dd>Floods an area of one colour with yours.</dd>
+            <dt data-icon="pick">Pick colour <kbd>I</kbd></dt><dd>Takes a colour from the picture. A right click does it with any tool.</dd>
+            <dt data-icon="back">Game&rsquo;s own <kbd>G</kbd></dt><dd>Paints the game&rsquo;s pixels back where you drew.</dd>
+            <dt data-icon="undo">Undo, Redo</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd> and <kbd>Ctrl</kbd> + <kbd>Y</kbd>, for the picture you are on.</dd>
+            <dt data-icon="copypic">Copy, Paste, Flip</dt><dd>Carry a whole picture to another frame or another character (<kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd>), or turn it left to right.</dd>
+            <dt>The cross</dt><dd>Moves the picture a pixel (or <kbd>Shift</kbd> + an arrow key). What leaves one edge comes in at the other.</dd>
+          </dl>
+          <ul style="margin-top:12px">
+            <li><kbd>&larr;</kbd> and <kbd>&rarr;</kbd> step through the pictures. <b>Onion skin</b> shows the picture before (and with <b>Both</b>, the one after) wherever this one is empty.</li>
+            <li>Under the picture: <b>its own colours</b>, the ones the game&rsquo;s sprite uses, or <b>All fifteen</b> of its palette.</li>
+            <li><b>Canvas: Large</b> doubles the canvas for fine work.</li>
+          </ul>
+        </section>
+        <section id="ht-frames">
+          <h3>Walks and portraits</h3>
+          <ul>
+            <li>A walker has four facings and four steps to each. <b>Pictures a frame</b> (2 or 4) adds pictures between the game&rsquo;s steps: the walk looks smoother and takes as long as before. <b>Draft the in-betweens</b> makes a rough start on them for you; <b>Copy frame before</b> starts one by hand.</li>
+            <li><b>Mirror the other side</b> draws Right from Left, or Left from Right.</li>
+            <li><b>Pixels for each of the game&rsquo;s pixels</b> (2 or 4) gives finer detail. The game shows it where it enlarges the picture for your screen.</li>
+            <li>A portrait can have up to eight frames: a blink, the eyes, the hair. For a blink, let the first frame rest a few seconds and the others pass quickly.</li>
+            <li><b>Save as PNG</b> and <b>Load a PNG</b> take all of someone&rsquo;s frames to another drawing program and back.</li>
+          </ul>
+        </section>
+        <section id="ht-foes">
+          <h3>Enemies and attacks</h3>
+          <ul>
+            <li>An enemy has <b>poses</b>: each of its moving parts at a frame. Draw every pose. In the game the parts drift out of step, and the picture is put together from your poses, an 8 x 8 square at a time.</li>
+            <li>After the gap in its row of poses come its <b>attack poses</b>. Draw only the part that moves; the rest is dimmed and shows your pose 1.</li>
+            <li>Under <b>Attacks</b> is a sheet of the sprites each enemy&rsquo;s attacks are drawn with: the bolts, flames and bites. Draw on the sprites; the space between them is dimmed.</li>
+            <li>Struck, your enemy flashes white like the game&rsquo;s.</li>
+          </ul>
+        </section>
+        <section id="ht-share">
+          <h3>Sharing</h3>
+          <ul>
+            <li><b>Export mod</b> makes a zip to share. It holds only the pixels you changed; each player&rsquo;s own ROM fills in the rest.</li>
+            <li>A picture you moved, copied or had drafted is still made of the game&rsquo;s pixels until you redraw it. Please don&rsquo;t share the game&rsquo;s own art.</li>
+            <li><b>Open sprite files</b> loads the .spr files of a mod, yours or someone else&rsquo;s, to carry on with. It asks before it replaces anything you drew.</li>
+            <li class="webonly">Your work is kept in this browser as you go. Browsers clear their storage sometimes, so export now and then.</li>
+            <li class="apponly">Your work is kept as you go, ready when you open the app again.</li>
+          </ul>
+        </section>
+        <section id="ht-trouble">
+          <h3>Nothing changes in the game?</h3>
+          <ul>
+            <li>Is the mod switched on, on the launcher&rsquo;s <b>Mods</b> page?</li>
+            <li>Is the game in <b>Enhanced</b>? Classic plays the game exactly as it was, without mods.</li>
+            <li>Is it PSIV Recomp 0.8.0-beta or later?</li>
+            <li class="webonly">Is the mod&rsquo;s folder straight inside <b>mods</b>, as <b>mods/its name/</b>, with its .spr files in it?</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </dialog>
   <main id="work" class="hidden">
-    <nav id="who" aria-label="Characters"></nav>
-    <section id="draw">
-      <h2 id="title"></h2>
-      <p class="meta" id="frameinfo"></p>
-      <div id="tools" role="group" aria-label="Tools">
-        <button data-tool="pen" aria-pressed="true" title="Draw with the chosen colour (P)">Pencil</button>
-        <button data-tool="fill" aria-pressed="false" title="Fill an area with the chosen colour (F)">Fill</button>
-        <button data-tool="pick" aria-pressed="false" title="Take a colour from the picture (I)">Pick colour</button>
-        <button data-tool="back" aria-pressed="false" title="Paint the game's own pixels back (G)">Game's own</button>
+    <div id="whochip" class="chip"><nav id="who" aria-label="Characters"></nav></div>
+    <section id="draw" class="chip">
+      <div id="railbox">
+        <div id="tools" role="group" aria-label="Tools">
+          <button data-tool="pen" aria-pressed="true" title="Draw with the chosen colour (P)">Pencil</button>
+          <button data-tool="fill" aria-pressed="false" title="Fill an area with the chosen colour (F)">Fill</button>
+          <button data-tool="pick" aria-pressed="false" title="Take a colour from the picture (I). A right click does it with any tool">Pick colour</button>
+          <button data-tool="back" aria-pressed="false" title="Paint the game's own pixels back (G)">Game's own</button>
+        </div>
+        <div id="editrow" role="group" aria-label="This picture">
+          <button id="undo" title="Undo (Ctrl + Z)">Undo</button><button id="redo" title="Redo (Ctrl + Y)">Redo</button>
+          <button id="copypic" title="Copy this picture (Ctrl + C)">Copy</button><button id="pastepic" title="The copied picture in place of this one (Ctrl + V)" disabled>Paste</button>
+          <button id="flippic" title="This picture turned left to right">Flip</button>
+        </div>
+        <div id="moverow" role="group" aria-label="Move the picture" title="Move the picture a pixel (Shift + an arrow key)">
+          <button data-move="-1,0" aria-label="Move the picture a pixel left">&#9664;</button><button data-move="0,-1" aria-label="Move the picture a pixel up">&#9650;</button>
+          <button data-move="0,1" aria-label="Move the picture a pixel down">&#9660;</button><button data-move="1,0" aria-label="Move the picture a pixel right">&#9654;</button><span class="hub"></span>
+        </div>
       </div>
-      <div id="editrow" role="group" aria-label="This picture">
-        <button id="undo" title="Undo (Ctrl + Z)">Undo</button>
-        <button id="redo" title="Redo (Ctrl + Y)">Redo</button>
-        <button id="copypic" title="Copy this picture (Ctrl + C)">Copy</button>
-        <button id="pastepic" title="The copied picture in place of this one (Ctrl + V)" disabled>Paste</button>
-        <button id="flippic" title="This picture turned left to right">Flip</button>
+      <div id="bench">
+        <div id="benchhead">
+          <div><h2 id="title"></h2><p class="meta" id="frameinfo"></p></div>
+          <div id="zoomrow" role="group" aria-label="Canvas size"><span class="rowlabel">Canvas</span><button data-zoom="1">Fit</button><button data-zoom="2">Large</button></div>
+        </div>
+        <div id="screen"><div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas></div></div>
+        <div id="palbox">
+          <div id="palette" role="group" aria-label="Colours"></div>
+        </div>
+        <div id="viewbox">
+          <div id="viewrow" class="framesonly" role="group" aria-label="Onion skin"><span class="rowlabel">Onion skin</span>
+            <button data-onion="0">Off</button><button data-onion="1">Before</button><button data-onion="2">Both</button></div>
+          <div id="palrow" role="group" aria-label="Which colours"><button id="palown" aria-pressed="true"></button><button id="palall" aria-pressed="false">All fifteen</button></div>
+        </div>
       </div>
-      <div id="palrow" role="group" aria-label="Which colours">
-        <button id="palown" aria-pressed="true" title="Only the colours the game's own sprite of this character uses"></button>
-        <button id="palall" aria-pressed="false" title="All fifteen colours of this character's palette">All fifteen</button>
-      </div>
-      <div id="palette" role="group" aria-label="Colours"></div>
-      <div id="viewrow" class="framesonly" role="group" aria-label="Onion skin">
-        <span class="rowlabel">Onion skin</span>
-        <button data-onion="0" title="Only this picture">Off</button>
-        <button data-onion="1" title="The picture before this one shows, in blue, wherever this one is empty">Before</button>
-        <button data-onion="2" title="The picture before (blue) and the one after (orange) show wherever this one is empty">Before and after</button>
-      </div>
-      <div id="zoomrow" role="group" aria-label="Canvas size">
-        <span class="rowlabel">Canvas</span>
-        <button data-zoom="1">Normal</button>
-        <button data-zoom="2" title="The canvas twice as large, for fine work">Large</button>
-      </div>
-      <div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas></div>
-      <div id="frameacts">
-        <button id="copyprev" class="framesonly" title="Start this picture from the one before it">Copy the frame before</button>
-        <button id="resetframe" title="This picture as the game has it">Back to the game's</button>
-      </div>
-      <div id="moverow" role="group" aria-label="Move the picture">
-        <span class="rowlabel">Move the picture</span>
-        <button data-move="-1,0" title="A pixel left (Shift + Left)" aria-label="Move the picture a pixel left">&#8592;</button>
-        <button data-move="0,-1" title="A pixel up (Shift + Up)" aria-label="Move the picture a pixel up">&#8593;</button>
-        <button data-move="0,1" title="A pixel down (Shift + Down)" aria-label="Move the picture a pixel down">&#8595;</button>
-        <button data-move="1,0" title="A pixel right (Shift + Right)" aria-label="Move the picture a pixel right">&#8594;</button>
-      </div>
-      <h3>Pixels for each of the game's pixels</h3>
-      <div id="resrow" role="group" aria-label="Pixels for each of the game's pixels">
-        <button data-res="1">1: the game's own, 16 x 32</button>
-        <button data-res="2">2: 32 x 64</button>
-        <button data-res="4">4: 64 x 128</button>
-      </div>
-      <p class="meta" id="resnote">The port draws the finer detail where it enlarges the game's picture for your screen, so
-        how much of it shows depends on the screen: at four times the game's size, all of a 64 x 128 sprite.</p>
     </section>
-    <section id="side">
+    <div id="sidechip" class="chip"><section id="side">
       <h2>Side by side</h2>
-      <p class="meta" id="pace">Both walk at the game's pace.</p>
+      <p class="meta" id="pace"></p>
       <div id="stages">
         <div class="stage"><canvas id="stageGame" width="320" height="128"></canvas><div>The game's</div></div>
         <div class="stage"><canvas id="stageMine" width="320" height="128"></canvas><div>Yours</div></div>
       </div>
-      <div id="playrow" class="framesonly">
-        <button id="play" aria-pressed="true">Playing</button>
-        <label for="speed">Speed</label>
-        <select id="speed"><option value="1">the game's</option><option value="0.5">half</option><option value="0.25">a quarter</option></select>
-      </div>
-      <h3 class="walkonly">Pictures for each of the game's frames</h3>
-      <div id="multrow" class="walkonly" role="group" aria-label="Pictures for each of the game's frames">
-        <button data-mult="1">1: the game's own count</button>
-        <button data-mult="2">2: twice as smooth</button>
-        <button data-mult="4">4: four times</button>
-      </div>
-      <h3>Frames</h3>
-      <div id="stillframes" class="stillonly">
-        <div id="framecount" role="group" aria-label="Frames of this portrait" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      <div id="playrow" class="framesonly"><button id="play" aria-pressed="true">Playing</button><label for="speed" class="rowlabel">Speed</label>
+        <select id="speed"><option value="1">the game's</option><option value="0.5">half</option><option value="0.25">a quarter</option></select></div>
+      <h3 class="detailonly">Pixels for each of the game's pixels</h3>
+      <div id="resrow" class="detailonly" role="group"><button data-res="1"></button><button data-res="2"></button><button data-res="4"></button></div>
+      <p id="resnote"></p>
+      <h3>Your mod</h3>
+      <div id="modbox"><input id="modname" type="text" placeholder="Its name" aria-label="The mod's name"><input id="modauthor" type="text" placeholder="Your name" aria-label="Your name">
+        <textarea id="modabout" rows="2" placeholder="A line on what it changes" aria-label="What it changes"></textarea></div>
+      <p id="note">Unzip an exported mod into the <b>mods</b> folder beside your saves and switch it on from the launcher's Mods page (Enhanced only).</p>
+    </section></div>
+    <section id="film" class="chip">
+      <div id="filmtop">
+        <h3>Frames</h3>
+        <div id="facerow" class="walkonly" role="group" aria-label="Facing"><button data-face="0">Down</button><button data-face="1">Up</button><button data-face="2">Right</button><button data-face="3">Left</button>
+          <button id="mirror"></button></div>
+        <div id="multrow" class="walkonly" role="group"><span class="rowlabel">Pictures a frame</span><button data-mult="1">1</button><button data-mult="2">2</button><button data-mult="4">4</button>
+          <button id="draft" title="Fill the pictures between the game's frames with a rough draft made from them, to tidy by hand">Draft the in-betweens</button></div>
+        <div id="stillframes" class="stillonly"><div id="framecount" role="group" aria-label="Frames of this portrait">
           <button data-frames="1">1: a still</button><button data-frames="2">2</button><button data-frames="3">3</button>
           <button data-frames="4">4</button><button data-frames="6">6</button><button data-frames="8">8</button>
-        </div>
-        <div id="timing" class="framesonly" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px">
+        </div><div id="timing" class="framesonly" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px">
           <label for="eachticks">Each frame shows for</label>
           <select id="eachticks">
             <option value="3">3 ticks (a twentieth of a second)</option><option value="4">4 ticks</option>
@@ -254,34 +459,19 @@ header input[type=text] { border: 1px solid var(--rule); background: var(--paper
             <option value="120">2 seconds</option><option value="180">3 seconds</option><option value="240">4 seconds</option>
             <option value="360">6 seconds</option><option value="480">8 seconds</option>
           </select>
-        </div>
-        <p class="meta framesonly" style="margin:8px 0 0;max-width:34em">A blink: let the first frame rest a few seconds and the others pass
-          quickly. Hair or eyes that keep moving: no rest. In the game each of the party plays a little out of step with the others.</p>
+        </div></div>
       </div>
-      <div id="facerow" class="walkonly" role="group" aria-label="Facing">
-        <button data-face="0">Down</button><button data-face="1">Up</button><button data-face="2">Right</button><button data-face="3">Left</button>
-        <button id="mirror" title="This facing drawn from the other side's frames, mirrored">Make it the other side, mirrored</button>
+      <div id="strip" class="framesonly"></div>
+      <div id="frameacts2">
+        <div class="row"><button id="copyprev" class="framesonly" title="Start this picture from the one before it">Copy frame before</button>
+        <button id="resetframe" title="This picture as the game has it">Reset this frame</button></div>
+        <div class="row"><button id="sheetout"></button><button id="sheetin"></button></div>
+        <div class="row"><button id="resetchar"></button></div>
       </div>
-      <div id="strip" class="framesonly" style="margin-top:10px"></div>
-      <div id="frameacts2" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:16px">
-        <button id="draft" class="walkonly" title="Fill the pictures between the game's frames with a rough draft made from them, to tidy by hand">Draft the in-betweens</button>
-        <button id="sheetout" title="Every frame of this character as one picture, for another drawing program">Save the sheet (PNG)</button>
-        <button id="sheetin" title="A sheet in the same layout, drawn elsewhere">Load a sheet (PNG)</button>
-        <button id="resetchar">This character back to the game's</button>
-      </div>
-      <h3>Your mod</h3>
-      <div id="modbox">
-        <input id="modname" type="text" placeholder="Its name, as the launcher will list it" aria-label="The mod's name">
-        <input id="modauthor" type="text" placeholder="Your name" aria-label="Your name">
-        <textarea id="modabout" rows="2" placeholder="A line on what it changes" aria-label="What it changes"></textarea>
-      </div>
-      <p id="note">Export mod saves a .zip. Unzip it into the <b>mods</b> folder beside your saves, and switch it on
-        from the launcher's Mods page (Enhanced only). A pixel you leave as the game has it is not stored: the port
-        shows the game's own there.</p>
     </section>
   </main>
 </div>
-<div id="toast" role="status"></div>
+<div id="toast"></div>
 
 <script id="core">
 /* ---------------------------------------------------------------- the game's walking sprites, and a mod's
@@ -449,6 +639,199 @@ function stills(rom, pal) {
   });
   return out;
 }
+/* ---- the enemies in battle (the port's side: runtime/enemyart.h). A record each: the art of its attacks, of its
+ * animated pieces and of the rest (Nemesis), its map (Enigma), its size in cells; a list of its pieces, each with
+ * frames and a time; eleven colours of its own. They are redrawn pose by pose: standing pose p shows every piece at its
+ * frame p; then the poses its body takes when it acts, each the first standing pose with other tiles of its pieces'
+ * art over part of it (FOE_MOVES). Its attacks' sprites are drawn from the art of its attacks: they are redrawn on a
+ * sheet of their own, one for each palette line they are drawn in (FOE_FX). */
+const FOES = 0x27F3AE, FOE_PIECES = 0x10FCE, FOE_COLOURS = 0x27FFA2, FOE_NAMES = 0x280D42, FOE_IDS = 0x9A;
+/* ATTACKS: made by tools/sprites/attack_table.py from tools/sprites/attacks.json (see there); do not edit */
+const FOE_MOVES = {"2":{"poses":[[[9,21,8],[18,30,2]],[[9,33,11]],[[11,47,6],[18,54,2]],[[11,59,6],[19,67,1]]],"attacks":[[[0,4],[1,4],[2,4],[3,70],[2,4],[1,4],[0,4]]]},"3":{"poses":[[[9,21,8],[18,30,2]],[[9,33,11]],[[11,47,6],[18,54,2]],[[11,59,6],[19,67,1]]],"attacks":[[[0,4],[1,4],[2,4],[3,67],[2,4],[1,4],[0,4]]]},"4":{"poses":[[[9,21,8],[18,30,2]],[[9,33,11]],[[11,47,6],[18,54,2]],[[11,59,6],[19,67,1]]],"attacks":[[[0,4],[1,4],[2,4],[3,67],[2,4],[1,4],[0,4]]]},"6":{"poses":[[[20,40,8]],[[20,52,8]],[[17,61,2],[20,64,8]]],"attacks":[[[0,4],[1,4],[2,76],[1,4],[0,4]],[[0,4],[1,4],[2,76],[1,4]]]},"7":{"poses":[[[20,40,8]],[[20,52,8]],[[17,61,2],[20,64,8]]],"attacks":[[[0,4],[1,4],[2,77],[1,4],[0,4]],[[0,4],[1,4],[2,77],[1,4]]]},"8":{"poses":[[[20,40,8]],[[20,52,8]],[[17,61,2],[20,64,8]]],"attacks":[[[0,4],[1,4],[2,80],[1,4],[0,4]],[[0,4],[1,4],[2,77],[1,4],[0,4]],[[0,4],[1,4],[2,77],[1,4]]]},"12":{"poses":[[[33,124,2],[36,127,3]],[[33,132,2],[36,135,3]],[[33,140,2],[37,144,2]],[[33,140,1],[34,149,1],[36,151,3]]],"attacks":[[[0,6],[1,6],[2,6],[3,2]]]},"13":{"poses":[[[33,124,2],[36,127,3]],[[33,132,2],[36,135,3]],[[33,140,2],[37,144,2]],[[33,140,1],[34,149,1],[36,151,3]]],"attacks":[[[0,6],[1,6],[2,6],[3,2]]]},"22":{"poses":[[[5,31,2],[8,34,2]],[[5,37,2],[8,40,2]],[[5,43,2],[8,46,2]]],"attacks":[[[0,6],[1,6],[2,67],[1,6],[0,15]],[[0,6],[1,6],[2,67],[1,6]]]},"23":{"poses":[[[5,31,2],[8,34,2]],[[5,37,2],[8,40,2]],[[5,43,2],[8,46,2]]],"attacks":[[[0,6],[1,6],[2,67],[1,6],[0,15]],[[0,6],[1,6],[2,67],[1,6]]]},"24":{"poses":[[[13,20,6]],[[13,26,6]],[[13,26,2],[15,34,4]]],"attacks":[[[0,5],[1,16],[2,16],[1,42],[0,7]],[[0,5],[1,16],[2,16],[1,42]]]},"25":{"poses":[[[13,20,6]],[[13,26,6]],[[13,26,2],[15,34,4]]],"attacks":[[[0,5],[1,16],[2,16],[1,42],[0,7]],[[0,5],[1,16],[2,16],[1,42]]]},"30":{"poses":[[[6,41,1],[9,44,1],[12,47,1]],[[6,41,1],[9,56,1],[12,59,1]]],"attacks":[[[0,8],[1,27],[0,17]],[[0,8],[1,78],[0,17]],[[0,8],[1,26],[0,17]],[[0,8],[1,78],[0,15]]]},"31":{"poses":[[[6,41,1],[9,44,1],[12,47,1]],[[6,41,1],[9,56,1],[12,59,1]]],"attacks":[[[0,8],[1,55],[0,17]],[[0,8],[1,78],[0,16]],[[0,8],[1,78],[0,17]]]},"32":{"poses":[[[6,41,1],[9,44,1],[12,47,1]],[[6,41,1],[9,56,1],[12,59,1]]],"attacks":[[[0,8],[1,52],[0,17]],[[0,8],[1,52],[0,16]],[[0,8],[1,52],[0,15]],[[0,8],[1,78],[0,14]],[[0,8],[1,78],[0,17]],[[0,8],[1,23],[0,17]],[[0,8],[1,23],[0,15]],[[0,8],[1,78],[0,13]],[[0,8],[1,78],[0,16]],[[0,8],[1,23],[0,13]],[[0,8],[1,78],[0,11]]]},"33":{"poses":[[[11,32,2]],[[11,35,3]]],"attacks":[[[0,6],[1,65],[0,13]],[[0,6],[1,65],[0,12]],[[0,6],[1,65],[0,7]],[[0,6],[1,65],[0,11]],[[0,6],[1,19],[0,13]]]},"34":{"poses":[[[11,32,2]],[[11,35,3]]],"attacks":[[[0,6],[1,65],[0,13]],[[0,6],[1,65],[0,12]],[[0,6],[1,65],[0,11]],[[0,6],[1,19],[0,12]]]},"35":{"poses":[[[11,32,2]],[[11,35,3]]],"attacks":[[[0,6],[1,65],[0,13]]]},"45":{"poses":[[[13,18,5]],[[13,24,5]]],"attacks":[[[0,4],[1,60]]]},"54":{"poses":[[[11,16,4]],[[11,20,4]]],"attacks":[[[0,6],[1,68],[0,11]],[[0,6],[1,27],[0,11]]]},"55":{"poses":[[[11,16,4]],[[11,20,4]]],"attacks":[[[0,6],[1,72],[0,11]],[[0,6],[1,31],[0,11]]]},"56":{"poses":[[[20,32,8]],[[20,42,8]]],"attacks":[[[0,4],[1,43],[0,4]]]},"57":{"poses":[[[20,32,8]],[[20,42,8]],[[20,52,6]],[[18,60,8]]],"attacks":[[[0,4],[1,43],[0,4]],[[2,4],[3,42],[2,4]]]},"58":{"poses":[[[20,52,6]],[[18,60,8]]],"attacks":[[[0,4],[1,55],[0,4]],[[0,4],[1,42],[0,4]]]},"62":{"poses":[[[31,84,4],[38,91,2]],[[31,108,4],[37,114,4]],[[31,132,4],[37,138,4]]],"attacks":[[[0,6],[1,4],[2,56],[1,4],[0,3]],[[0,6],[1,4],[2,56],[1,4]]]},"63":{"poses":[[[31,84,4],[38,91,2]],[[31,108,4],[37,114,4]],[[31,132,4],[37,138,4]],[[19,144,22]],[[19,168,22],[42,191,1]]],"attacks":[[[0,6],[1,4],[2,56],[1,4],[0,3]],[[3,4],[4,46],[3,4]]]},"67":{"poses":[[[22,66,6]],[[22,74,6]]],"attacks":[[[0,6],[1,52],[0,5]]]},"68":{"poses":[[[22,66,6]],[[22,74,6]],[[22,74,1],[23,83,5]],[[22,74,1],[23,83,2],[25,93,3]]],"attacks":[[[0,6],[1,52],[0,5]],[[0,6],[1,6],[2,6],[3,32],[2,6],[1,6],[0,5]]]},"69":{"poses":[[[22,66,6]],[[22,74,6]],[[22,74,1],[23,83,5]],[[22,74,1],[23,83,2],[25,93,3]]],"attacks":[[[0,6],[1,52],[0,5]],[[0,6],[1,6],[2,6],[3,32],[2,6],[1,6],[0,5]],[[0,6],[1,6],[2,6],[3,32]]]},"89":{"poses":[[[35,22,1],[36,22,1],[37,22,1],[38,81,2],[41,84,2]]],"attacks":[[[0,45]]]},"90":{"poses":[[[35,22,1],[36,22,1],[37,22,1],[38,81,2],[41,84,2]]],"attacks":[[[0,45]],[[0,68]]]},"91":{"poses":[[[19,0,1],[20,0,1],[21,0,1],[23,0,1],[24,0,1],[26,0,1],[27,83,1],[28,0,1],[29,0,1],[30,0,1],[31,0,1],[32,0,1],[34,117,2]]],"attacks":[[[0,61]],[[0,68]]]},"92":{"poses":[[[19,0,1],[20,0,1],[21,0,1],[23,0,1],[24,0,1],[26,0,1],[27,83,1],[28,0,1],[29,0,1],[30,0,1],[31,0,1],[32,0,1],[34,117,2]]],"attacks":[[[0,68]],[[0,61]]]}};
+const FOE_FX = {"0":{"sprites":[[0,5,1],[4,6,1],[10,5,1],[14,6,1],[20,2,1],[20,0,1]],"colours":{"1":[3822,3822,0,2,38,10,590,2254,140,38,14,142,0,0,1536,3268]}},"1":{"sprites":[[0,5,1],[4,5,1],[8,5,1],[16,1,1],[12,5,1],[16,0,1]],"colours":{"1":[3822,3822,0,32,66,130,708,1262,46,38,3714,3784,0,0,1536,3268]}},"2":{"sprites":[[0,10,1],[9,10,1],[18,9,1],[24,9,1],[24,0,1]],"colours":{"1":[3822,3822,0,2246,1122,32,3822,2702,3306,1186,1742,620,42,0,1536,3268]}},"3":{"sprites":[[0,10,1],[9,10,1],[9,0,1]],"colours":{"1":[3822,3822,0,3752,2660,1056,2158,1032,3306,1186,1742,620,0,0,1536,3268]}},"4":{"sprites":[[0,1,1],[2,7,1],[10,7,1],[18,10,1],[27,3,1],[31,3,1],[35,3,1],[39,0,1],[27,0,1],[31,0,1]],"colours":{"1":[3822,3822,0,2670,1578,4,3822,2244,3306,1186,1742,620,42,0,1536,3268]}},"5":{"sprites":[[0,5,1],[4,6,1],[10,5,1],[14,6,1],[20,2,1],[20,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,34,70,136,716,3310,160,96,14,142,0,0,1536,3268]}},"6":{"sprites":[[0,10,1],[9,10,1],[9,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,3246,2124,0,0,1742,620,0,0,1536,3268]}},"7":{"sprites":[[0,7,1],[8,14,1],[20,14,1],[32,3,1],[36,3,1],[40,1,1],[32,0,1],[36,0,1]],"colours":{"1":[3822,3822,0,2762,1670,578,3246,2124,3310,2158,0,0,0,0,1536,3268]}},"8":{"sprites":[[0,15,1],[16,15,1],[32,13,1],[40,9,1],[46,15,1],[62,15,1],[78,7,1],[86,7,1],[94,5,1],[78,0,1],[86,0,1]],"colours":{"1":[3822,3822,0,2732,1640,548,3246,2124,3784,3714,0,0,0,0,1536,3268]}},"9":{"sprites":[[0,1,1],[2,2,1],[5,3,1],[9,0,1],[10,3,1],[14,0,1],[10,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,550,1096,2188,1642,3748,1570,0,0,0,0,0,1536,3268]}},"10":{"sprites":[[0,1,2],[2,2,2],[5,1,2],[7,15,2],[5,0,2],[7,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3722,3656,2086,3822,1536,1582]}},"11":{"sprites":[[0,1,1],[2,2,1],[5,3,1],[9,0,1],[10,3,1],[14,0,1],[10,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,1570,2116,3242,2662,174,1570,0,0,0,0,0,1536,3268]}},"12":{"sprites":[[11,0,1],[12,0,1],[13,5,1],[17,0,1],[18,5,1],[24,6,1],[30,5,1],[34,9,1]],"colours":{"1":[3822,3822,0,550,1096,2734,1642,32,64,610,1156,0,14,142,1536,3268]}},"13":{"sprites":[[11,0,1],[12,0,1],[13,5,1],[17,0,1],[18,5,1],[24,6,1],[30,5,1],[34,9,1]],"colours":{"1":[3822,3822,0,1570,2116,3788,2662,514,1062,2120,2666,0,128,2280,1536,3268]}},"14":{"sprites":[[75,12,1],[0,15,1],[16,2,1],[19,9,1],[25,5,1],[29,5,1],[33,10,1],[42,9,1],[48,8,1],[51,4,1],[53,4,1],[55,9,1],[53,0,1],[61,4,1],[61,0,1],[63,8,1],[66,9,1],[63,0,1],[72,8,1],[72,0,1],[66,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,32,608,1184,2280,544,1632,3264,1092,2184,4,14,1536,3268]}},"15":{"sprites":[[75,12,1],[0,15,1],[16,2,1],[19,9,1],[25,5,1],[29,5,1],[33,10,1],[42,9,1],[48,8,1],[51,4,1],[53,4,1],[55,9,1],[53,0,1],[61,4,1],[61,0,1],[63,8,1],[66,9,1],[63,0,1],[72,8,1],[72,0,1],[66,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,32,1570,2116,3206,2,38,618,1092,2184,1028,3148,1536,3268]}},"16":{"sprites":[[75,12,1],[0,15,1],[16,2,1],[19,9,1],[25,5,1],[29,5,1],[33,10,1],[42,9,1],[48,8,1],[51,4,1],[53,4,1],[55,9,1],[53,0,1],[61,4,1],[61,0,1],[63,8,1],[66,9,1],[63,0,1],[72,8,1],[72,0,1],[66,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,0,546,1638,3276,2,8,1582,1092,2184,64,224,1536,3268]}},"17":{"sprites":[[0,5,1],[4,6,1],[10,0,1],[11,5,1],[15,12,1],[19,0,1],[20,5,1],[24,5,1],[28,1,1],[30,4,1],[32,5,1],[24,0,1],[28,0,1],[30,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,3822,2702,0,0,0,0,0,0,1536,3268]}},"18":{"sprites":[[36,5,1],[40,4,1],[42,4,1],[36,0,1],[42,0,1],[0,5,1],[4,6,1],[10,0,1],[11,5,1],[15,12,1],[19,0,1],[20,5,1],[24,5,1],[28,1,1],[30,4,1],[32,5,1],[24,0,1],[28,0,1],[30,0,1],[32,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,3246,2124,0,0,1742,1132,0,0,1536,3268]}},"19":{"sprites":[[0,5,1],[4,10,1],[13,10,1],[13,0,1],[0,0,1],[14,0,1]],"colours":{"1":[3822,3822,0,2726,1634,544,2158,1032,2764,1672,580,0,0,0,1536,3268]}},"20":{"sprites":[[0,5,1],[4,10,1],[13,10,1],[13,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,2158,1032,2766,1674,582,0,0,0,1536,3268]}},"21":{"sprites":[[0,5,1],[0,0,1],[4,10,1],[13,10,1],[14,0,1]],"colours":{"1":[3822,3822,0,2220,1128,36,2158,1032,3274,2182,1090,0,0,0,1536,3268]}},"26":{"sprites":[[0,6,1],[20,13,1],[28,8,1],[10,5,1],[28,0,1],[31,14,1],[6,5,1],[0,0,1],[20,0,1],[43,13,1],[31,0,1],[43,0,1],[10,0,1]],"colours":{"1":[3822,3822,0,3246,2124,2730,1638,546,2214,1122,64,1708,616,36,1536,3268]}},"27":{"sprites":[[0,10,1],[9,10,1],[18,9,1],[24,9,1],[24,0,1]],"colours":{"1":[3822,3822,0,1736,1156,64,2158,1032,2184,546,1742,620,42,8,1536,3268]}},"28":{"sprites":[[0,6,1],[0,0,1]],"colours":{"1":[3822,3822,0,3782,2658,1570,2158,1032,2184,546,1742,620,42,8,1536,3268]}},"29":{"sprites":[[0,5,1],[0,0,1],[4,11,1],[16,7,1],[24,11,1],[36,7,1],[44,7,1],[52,3,1],[56,3,1],[52,0,1],[56,0,1]],"colours":{"1":[3822,3822,0,1710,1128,38,2158,1032,2184,546,1742,654,588,8,1536,3268]}},"30":{"sprites":[[2,4,1],[4,5,1],[8,5,1],[0,1,1],[12,5,1],[16,4,1],[16,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,548,42,1132,2216,1124,1638,174,76,40,3782,0,1536,3268]}},"31":{"sprites":[[28,4,1],[30,2,1],[18,4,1],[20,2,1],[23,4,1],[25,2,1],[30,0,1],[20,0,1],[2,4,1],[4,5,1],[8,5,1],[0,1,1],[12,5,1],[16,4,1],[16,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,64,130,708,1262,136,1638,3782,3712,3648,0,0,1536,3268]}},"32":{"sprites":[[33,1,1],[35,2,1],[38,10,1],[47,9,1],[53,9,1],[59,5,1],[59,0,1],[2,4,1],[4,5,1],[8,5,1],[0,1,1],[12,5,1],[16,4,1],[16,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,1088,2626,3714,3244,2152,1638,3726,3114,2056,0,0,1536,3268]}},"33":{"sprites":[[0,6,1],[6,5,1],[10,2,1],[13,6,1],[19,1,1],[21,0,1],[22,3,1],[26,3,1],[30,0,1],[26,0,1]],"colours":{"1":[3822,3822,0,3726,2668,1542,1130,38,1610,3744,3136,3812,192,0,1536,3268]}},"34":{"sprites":[[0,6,1],[6,5,1],[10,2,1],[13,6,1],[19,1,1],[21,0,1],[22,3,1],[26,3,1],[30,0,1],[26,0,1]],"colours":{"1":[3822,3822,0,3784,3748,2656,1644,552,3202,3812,192,96,2794,0,1536,3268]}},"35":{"sprites":[[0,6,1],[6,5,1],[10,2,1],[13,6,1],[19,1,1],[21,0,1],[22,3,1],[26,3,1],[30,0,1],[26,0,1]],"colours":{"1":[3822,3822,0,1710,1676,36,1668,576,1128,96,2794,2094,8,0,1536,3268]}},"36":{"sprites":[[1,0,1],[0,0,1],[2,0,1],[3,5,1],[7,6,1],[13,5,1],[17,0,1],[18,1,1],[20,0,1],[21,6,1],[27,2,1],[30,7,1],[38,6,1],[44,1,1],[46,7,1],[54,1,1],[56,3,1],[60,2,1],[63,7,1],[54,0,1],[71,1,1],[73,6,1],[71,0,1],[73,0,1]],"colours":{"1":[3822,3822,0,3784,3748,2656,1644,552,3202,750,142,3746,0,0,1536,3268]}},"37":{"sprites":[[79,5,1],[83,5,1],[87,10,1],[79,0,1],[83,0,1],[1,0,1],[0,0,1],[2,0,1],[3,5,1],[7,6,1],[13,5,1],[17,0,1],[18,1,1],[20,0,1],[21,6,1],[27,2,1],[30,7,1],[38,6,1],[44,1,1],[46,7,1],[54,1,1],[56,3,1],[60,2,1],[63,7,1],[54,0,1],[71,1,1],[73,6,1],[71,0,1],[73,0,1],[56,0,1]],"colours":{"1":[3822,3822,0,1256,680,66,2658,1056,132,3746,3680,1252,0,0,1536,3268]}},"38":{"sprites":[[79,5,1],[83,5,1],[87,10,1],[79,0,1],[83,0,1],[1,0,1],[0,0,1],[2,0,1],[3,5,1],[7,6,1],[13,5,1],[17,0,1],[18,1,1],[20,0,1],[21,6,1],[27,2,1],[30,7,1],[38,6,1],[44,1,1],[46,7,1],[54,1,1],[56,3,1],[60,2,1],[63,7,1],[54,0,1],[71,1,1],[73,6,1],[71,0,1],[73,0,1],[56,0,1]],"colours":{"1":[3822,3822,0,1710,1676,36,1668,576,1128,1252,642,552,0,0,1536,3268]}},"40":{"sprites":[[0,1,2],[0,0,2],[2,1,2],[2,0,2],[4,1,2],[4,0,2],[6,3,2],[10,3,2],[8,3,2],[14,3,2],[18,3,2],[16,3,2],[22,3,2],[26,3,2],[23,3,2],[22,0,2],[26,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3776,3712,3104,3822,1536,1582]}},"41":{"sprites":[[29,4,1],[31,11,1],[0,0,1],[1,14,1],[13,13,1],[21,9,1],[27,4,1],[1,0,1],[27,0,1]],"colours":{"1":[3822,3822,0,3210,2118,1026,3782,3712,1162,36,0,0,0,0,1536,3268]}},"42":{"sprites":[[29,4,1],[31,11,1],[0,0,1],[1,14,1],[13,13,1],[21,9,1],[27,4,1],[1,0,1],[27,0,1]],"colours":{"1":[3822,3822,0,2700,1608,516,2276,1184,2150,1058,0,0,0,0,1536,3268]}},"43":{"sprites":[[29,4,1],[31,11,1],[0,0,1],[1,14,1],[13,13,1],[21,9,1],[27,4,1],[1,0,1],[27,0,1],[43,9,1],[49,3,1],[53,6,1],[59,8,1],[21,0,1],[62,9,1],[68,3,1],[72,6,1],[78,8,1],[43,0,1],[29,0,1],[31,0,1]],"colours":{"1":[3822,3822,0,2728,1636,544,2702,1034,618,36,1742,76,1166,0,1536,3268]}},"47":{"sprites":[[0,13,1],[8,8,1],[11,4,1],[13,13,1],[21,8,1],[24,8,1],[0,0,1],[8,0,1],[11,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,2784,2732,1640,548,0,0,0,0,1536,3268]}},"48":{"sprites":[[0,13,1],[8,8,1],[11,4,1],[13,13,1],[21,8,1],[24,8,1],[0,0,1],[8,0,1],[11,0,1]],"colours":{"1":[3822,3822,0,3752,2660,1568,3182,1708,616,36,0,0,0,0,1536,3268]}},"49":{"sprites":[[0,13,1],[8,8,1],[11,4,1],[13,13,1],[21,8,1],[24,8,1],[0,0,1],[8,0,1],[11,0,1],[27,2,1],[30,0,1],[31,5,1],[27,0,1],[31,0,1]],"colours":{"1":[3822,3822,0,2702,1610,518,2784,3242,2150,1058,0,0,0,0,1536,3268]}},"51":{"sprites":[[0,0,1],[1,6,1],[7,9,1],[1,0,1],[7,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,1162,70,2790,1698,0,0,0,0,1536,3268]}},"52":{"sprites":[[0,0,1],[1,6,1],[7,9,1],[1,0,1],[7,0,1]],"colours":{"1":[3822,3822,0,2728,1636,544,2700,1574,1742,654,0,0,0,0,1536,3268]}},"53":{"sprites":[[0,0,1],[1,6,1],[7,9,1],[1,0,1]],"colours":{"1":[3822,3822,0,1708,616,36,2184,1092,2790,1698,0,0,0,0,1536,3268]}},"54":{"sprites":[[0,10,2],[9,10,2],[9,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,1742,620,3822,3822,1536,1582]}},"56":{"sprites":[[0,1,1],[2,7,1],[10,0,1],[11,0,1],[12,7,1],[20,4,1],[22,1,1],[24,0,1],[25,7,1],[22,0,1],[33,0,1],[34,7,1],[42,0,1],[43,6,1],[49,0,1],[43,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,4,40,108,1198,3680,2048,8,1612,2222,2624,3712,1536,3268]}},"57":{"sprites":[[0,1,1],[2,7,1],[10,0,1],[11,0,1],[12,7,1],[20,4,1],[22,1,1],[24,0,1],[25,7,1],[22,0,1],[33,0,1],[34,7,1],[42,0,1],[43,6,1],[49,0,1],[43,0,1],[0,0,1],[50,5,1],[54,6,1],[60,7,1],[68,0,1],[69,7,1],[77,1,1],[79,6,1],[77,0,1],[79,0,1]],"colours":{"1":[3822,3822,0,1538,2086,3146,3724,194,96,3712,64,1152,1762,14,1536,3268]}},"58":{"sprites":[[85,5,1],[89,7,1],[97,3,1],[101,2,1],[104,7,1],[112,6,1],[118,7,1],[126,6,1],[132,5,1],[132,0,1],[50,5,1],[54,6,1],[60,7,1],[68,0,1],[69,7,1],[77,1,1],[79,6,1],[77,0,1],[79,0,1]],"colours":{"1":[3822,3822,0,516,8,1102,1678,172,72,6,14,206,0,0,1536,3268]}},"59":{"sprites":[[0,11,1],[12,5,1],[16,2,1],[19,7,1],[27,5,1],[27,0,1],[16,0,1],[0,0,1],[12,0,1],[19,0,1]],"colours":{"1":[3822,3822,0,2218,1126,34,36,2,0,0,0,0,0,0,1536,3268]}},"60":{"sprites":[[0,11,1],[12,5,1],[16,2,1],[19,7,1],[27,5,1],[19,0,1],[27,0,1],[16,0,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,1644,552,4,1060,514,0,0,0,0,0,0,1536,3268]}},"61":{"sprites":[[0,11,1],[12,5,1],[16,2,1],[19,7,1],[27,5,1],[19,0,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,1708,616,36,1572,1026,0,0,0,0,0,0,1536,3268]}},"62":{"sprites":[[0,5,2],[4,6,2],[10,7,2],[18,6,2],[24,7,2],[32,6,2],[38,7,2],[46,7,2],[54,6,2],[60,7,2],[68,7,2],[76,4,2],[78,3,2],[82,1,2],[84,7,2],[82,0,2],[0,0,2],[84,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3822,2156,10,6,1536,1582]}},"63":{"sprites":[[0,5,2],[4,6,2],[10,7,2],[18,6,2],[24,7,2],[32,6,2],[38,7,2],[46,7,2],[54,6,2],[60,7,2],[68,7,2],[76,4,2],[78,3,2],[82,1,2],[84,7,2],[82,0,2],[0,0,2],[84,0,2],[92,5,2],[96,9,2],[102,9,2],[108,13,2],[116,5,2],[120,5,2],[116,0,2],[120,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3822,2156,10,6,1536,1582]}},"64":{"sprites":[[67,10,1],[76,6,1],[82,2,1],[43,7,1],[51,6,1],[19,7,1],[27,11,1],[39,5,1],[0,4,1],[2,7,1],[10,2,1],[197,7,1],[205,5,1],[209,4,1],[85,15,1],[101,5,1],[105,4,1],[13,4,1],[15,3,1],[197,0,1],[127,13,2],[135,9,2],[141,14,2],[107,12,1],[111,5,1],[115,11,1],[57,7,1],[65,4,1],[153,5,2],[157,6,2],[163,10,2],[205,0,1],[172,9,2],[178,10,2],[209,0,1],[187,5,2],[191,9,2],[107,0,1],[111,0,1]],"colours":{"1":[3822,3822,0,1636,1090,544,1610,1062,516,2184,1092,546,2728,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3788,3242,2696,3822,1536,1582]}},"65":{"sprites":[[67,10,1],[76,6,1],[82,2,1],[43,7,1],[51,6,1],[19,7,1],[27,11,1],[39,5,1],[0,4,1],[2,7,1],[10,2,1],[197,7,1],[205,5,1],[209,4,1],[13,4,1],[15,3,1],[205,0,1],[209,0,1],[197,0,1],[67,0,1],[76,0,1],[85,15,1],[101,5,1],[105,4,1],[127,13,2],[135,9,2],[141,14,2],[107,12,1],[111,5,1],[115,11,1],[57,7,1],[65,4,1],[153,5,2],[157,6,2],[163,10,2],[172,9,2],[178,10,2],[187,5,2],[191,9,2],[107,0,1],[111,0,1]],"colours":{"1":[3822,3822,0,2696,1604,1058,1612,1064,516,1674,582,36,3822,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3274,2728,2182,3822,1536,1582]}},"66":{"sprites":[[67,10,1],[76,6,1],[82,2,1],[43,7,1],[51,6,1],[19,7,1],[27,11,1],[39,5,1],[0,4,1],[2,7,1],[10,2,1],[197,7,1],[205,5,1],[209,4,1],[85,15,1],[101,5,1],[105,4,1],[13,4,1],[15,3,1],[197,0,1],[127,13,2],[135,9,2],[141,14,2],[107,12,1],[111,5,1],[115,11,1],[57,7,1],[65,4,1],[153,5,2],[157,6,2],[163,10,2],[205,0,1],[172,9,2],[178,10,2],[209,0,1],[187,5,2],[191,9,2],[107,0,1],[111,0,1]],"colours":{"1":[3822,3822,0,1164,72,36,1610,1062,516,1674,582,36,2286,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,2286,718,174,3822,1536,1582]}},"67":{"sprites":[[0,1,1],[2,2,1],[5,1,1],[7,0,1],[8,2,1],[11,3,1],[15,3,1],[19,1,1],[21,2,1],[24,2,1],[21,0,1],[0,0,1],[2,0,1]],"colours":{"1":[3822,3822,0,4,554,1646,1092,2184,4,38,72,142,238,2796,1536,3268]}},"68":{"sprites":[[0,1,1],[2,2,1],[5,1,1],[7,0,1],[8,2,1],[11,3,1],[15,3,1],[19,1,1],[21,2,1],[24,2,1],[21,0,1],[0,0,1],[2,0,1],[27,3,1],[41,3,1],[45,3,1],[5,0,1],[55,3,1],[59,7,1],[67,6,1],[31,3,1],[35,6,1],[49,6,1],[49,0,1],[67,0,1],[35,0,1]],"colours":{"1":[3822,3822,0,1056,2114,3204,1092,0,4,6,10,1070,2094,3182,1536,3268]}},"69":{"sprites":[[0,1,1],[2,2,1],[5,1,1],[7,0,1],[8,2,1],[11,3,1],[15,3,1],[19,1,1],[21,2,1],[24,2,1],[21,0,1],[0,0,1],[2,0,1],[27,3,1],[41,3,1],[45,3,1],[5,0,1],[55,3,1],[59,7,1],[67,6,1],[31,3,1],[35,6,1],[49,6,1],[49,0,1],[67,0,1],[35,0,1]],"colours":{"1":[3822,3822,0,66,612,1702,1092,0,1056,2080,3136,3680,3748,3784,1536,3268]}},"70":{"sprites":[[0,14,1],[12,8,1],[15,1,1],[17,5,1],[21,13,1],[29,1,1],[31,6,1],[37,1,1],[39,6,1],[45,3,1],[45,0,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,2182,1090,544,2700,1608,516,2730,1638,546,3822,0,1536,3268]}},"71":{"sprites":[[0,14,1],[12,8,1],[15,1,1],[17,5,1],[21,13,1],[29,1,1],[31,6,1],[37,1,1],[39,6,1],[45,3,1],[45,0,1],[0,0,1],[12,0,1],[17,0,1],[21,0,1],[29,0,1]],"colours":{"1":[3822,3822,0,3206,2114,1536,2728,1636,544,3712,2624,1536,3822,0,1536,3268]}},"72":{"sprites":[[0,14,1],[12,8,1],[15,1,1],[17,5,1],[21,13,1],[29,1,1],[29,0,1],[17,0,1],[21,0,1],[0,0,1],[12,0,1],[31,6,1],[37,1,1],[39,6,1],[45,3,1],[45,0,1]],"colours":{"1":[3822,3822,0,1676,584,4,2728,1636,544,2156,1064,4,3822,0,1536,3268]}},"73":{"sprites":[[0,2,1],[0,0,1],[3,3,1],[7,3,1],[11,3,1],[15,5,1],[19,5,1],[23,6,1],[29,9,1],[35,6,1],[41,5,1],[45,7,1],[53,2,1],[56,13,1],[64,2,1],[67,14,1],[79,13,1],[11,0,1],[45,0,1],[41,0,1],[53,0,1]],"colours":{"1":[3822,3822,0,2218,1126,36,1708,616,70,0,0,0,0,0,1536,3268]}},"74":{"sprites":[[0,2,1],[0,0,1],[3,3,1],[7,3,1],[11,3,1],[15,5,1],[19,5,1],[23,6,1],[29,9,1],[35,6,1],[41,5,1],[45,7,1],[53,2,1],[53,0,1],[45,0,1],[41,0,1],[11,0,1],[56,13,1],[64,2,1],[67,14,1],[79,13,1]],"colours":{"1":[3822,3822,0,2188,1094,1058,2246,1154,64,0,0,0,0,0,1536,3268]}},"75":{"sprites":[[0,6,1],[6,1,1],[8,7,1],[16,6,1],[22,6,1],[28,5,1],[8,0,1],[22,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,2220,1128,36,1192,100,66,0,0,0,0,0,1536,3268]}},"76":{"sprites":[[0,6,1],[6,1,1],[8,7,1],[16,6,1],[22,6,1],[28,5,1],[8,0,1],[22,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,1706,614,66,2698,1606,1060,0,0,0,0,0,1536,3268]}},"77":{"sprites":[[0,6,1],[6,1,1],[8,7,1],[16,6,1],[22,6,1],[28,5,1],[8,0,1],[22,0,1],[0,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,3238,2148,1604,0,0,0,0,0,1536,3268]}},"78":{"sprites":[[0,0,2],[1,5,2],[5,5,2],[9,10,2],[18,10,2],[27,10,2],[36,10,2],[5,0,2],[9,0,2],[18,0,2],[27,0,2],[36,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,206,14,3822,3822,1536,1582]}},"79":{"sprites":[[0,0,2],[1,5,2],[5,5,2],[9,10,2],[18,10,2],[27,10,2],[36,10,2],[5,0,2],[9,0,2],[18,0,2],[27,0,2],[36,0,2],[45,15,2],[61,12,2],[45,0,2],[61,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,622,14,3822,3822,1536,1582]}},"80":{"sprites":[[0,0,2],[32,0,1],[33,14,1],[1,0,2],[2,0,2],[3,0,2],[4,0,2],[5,8,2],[8,4,2],[10,0,2],[11,4,2],[13,4,2],[15,7,2],[23,7,2],[31,0,2],[33,0,1]],"colours":{"1":[3822,3822,0,2218,1126,36,2254,1164,72,1672,2764,2218,1672,1126,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,2702,1610,1062,3822,1536,1582]}},"81":{"sprites":[[0,0,2],[32,0,1],[33,14,1],[1,0,2],[2,0,2],[3,0,2],[4,0,2],[5,8,2],[8,4,2],[10,0,2],[11,4,2],[13,4,2],[15,7,2],[23,7,2],[31,0,2],[33,0,1]],"colours":{"1":[3822,3822,0,2700,1608,516,2790,1190,1094,1672,2764,2218,1672,1126,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,1198,106,38,3822,1536,1582]}},"82":{"sprites":[[0,0,2],[32,0,1],[33,14,1],[1,0,2],[2,0,2],[3,0,2],[4,0,2],[5,8,2],[8,4,2],[10,0,2],[11,4,2],[13,4,2],[15,7,2],[23,7,2],[31,0,2],[33,0,1]],"colours":{"1":[3822,3822,0,3240,2148,1088,1742,622,10,3750,3822,3818,3750,3680,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,2214,1122,576,3822,1536,1582]}},"83":{"sprites":[[50,5,1],[54,10,1],[0,15,1],[16,2,1],[63,6,1],[69,7,1],[0,0,1],[19,5,1],[23,10,1],[32,8,1],[35,2,1],[38,14,1],[35,0,1],[38,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,1706,1124,66,1164,68,3242,2150,0,0,0,0,1536,3268]}},"84":{"sprites":[[50,5,1],[54,10,1],[0,15,1],[16,2,1],[63,6,1],[69,7,1],[0,0,1],[19,5,1],[23,10,1],[32,8,1],[35,2,1],[38,14,1],[35,0,1],[38,0,1],[16,0,1]],"colours":{"1":[3822,3822,0,1676,584,36,2186,1094,2218,1126,0,0,0,0,1536,3268]}},"85":{"sprites":[[0,9,1],[6,4,1],[8,4,1],[10,2,1],[13,5,1],[17,5,1],[21,2,1],[13,0,1],[17,0,1],[6,0,1]],"colours":{"1":[3822,3822,0,1706,1126,36,1164,72,2216,70,3274,2728,0,0,1536,3268]}},"86":{"sprites":[[0,9,1],[6,4,1],[8,4,1],[10,2,1],[13,5,1],[17,5,1],[21,2,1],[13,0,1],[17,0,1],[6,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2698,1606,2218,1126,3274,2728,0,0,1536,3268]}},"87":{"sprites":[[0,2,1],[3,1,1],[5,1,1],[7,1,1],[9,1,1],[11,8,1],[14,4,1],[7,0,1],[16,8,2],[19,0,2],[20,4,2],[22,0,2],[23,0,2],[9,0,1],[24,4,2],[26,0,2],[27,0,2],[28,4,2],[30,0,2],[31,0,2],[14,0,1],[13,0,1],[0,0,1],[3,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,1676,584,36,2186,1606,2218,1126,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3244,2666,2120,3822,1536,1582]}},"89":{"sprites":[[0,11,1],[12,9,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,66,612,1704,32,168,100,0,0,0,0,0,1536,3268]}},"90":{"sprites":[[0,11,1],[12,9,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,36,584,654,34,3204,2112,0,0,0,0,0,1536,3268]}},"91":{"sprites":[[0,11,1],[12,9,1],[18,7,1],[18,0,1],[12,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,552,76,1710,548,2702,1608,0,0,0,0,0,1536,3268]}},"92":{"sprites":[[0,11,1],[12,9,1],[12,0,1],[0,0,1],[18,7,1],[18,0,1]],"colours":{"1":[3822,3822,0,580,1126,1706,34,138,70,0,0,0,0,0,1536,3268]}},"93":{"sprites":[[0,10,1],[9,5,1],[13,7,1],[21,6,1],[13,0,1],[0,0,1],[9,0,1]],"colours":{"1":[3822,3822,0,2700,1608,548,3272,2660,1058,2764,0,0,0,0,1536,3268]}},"94":{"sprites":[[0,0,2],[32,0,1],[33,14,1],[1,0,2],[2,0,2],[3,0,2],[4,0,2],[5,8,2],[8,4,2],[10,0,2],[11,4,2],[13,4,2],[15,7,2],[23,7,2],[31,0,2],[33,0,1]],"colours":{"1":[3822,3822,0,2218,1126,36,2254,1164,72,1672,2764,2218,1672,1126,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,2702,1610,1062,3822,1536,1582]}},"95":{"sprites":[[0,10,1],[9,5,1],[13,7,1],[21,6,1],[13,0,1],[0,0,1],[9,0,1]],"colours":{"1":[3822,3822,0,3784,3172,1600,234,132,66,3784,0,0,0,0,1536,3268]}},"96":{"sprites":[[2,5,1],[0,1,1],[6,11,1],[6,0,1],[18,2,1],[21,15,1],[37,12,1],[0,0,1],[21,0,1],[37,0,1],[18,0,1]],"colours":{"1":[3822,3822,0,3752,3172,1568,1708,108,36,3822,0,0,0,0,1536,3268]}},"97":{"sprites":[[2,5,1],[0,1,1],[6,11,1],[6,0,1],[18,2,1],[21,15,1],[37,12,1],[0,0,1],[21,0,1],[37,0,1],[18,0,1]],"colours":{"1":[3822,3822,0,1708,616,36,2246,1154,64,3822,0,0,0,0,1536,3268]}},"98":{"sprites":[[2,5,1],[0,1,1],[6,11,1],[6,0,1],[18,2,1],[21,15,1],[37,12,1],[0,0,1],[18,0,1],[37,0,1],[21,0,1]],"colours":{"1":[3822,3822,0,2182,1090,544,2702,1612,1032,3274,0,0,0,0,1536,3268]}},"99":{"sprites":[[0,10,1],[9,2,1],[12,3,1],[16,10,1],[25,6,1],[31,3,1],[16,0,1],[31,0,1],[0,0,1],[9,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,2760,1668,576,616,0,0,0,0,1536,3268]}},"100":{"sprites":[[0,10,1],[9,2,1],[12,3,1],[16,10,1],[25,6,1],[31,3,1],[16,0,1],[31,0,1],[0,0,1],[9,0,1],[25,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2188,1096,36,616,0,0,0,0,1536,3268]}},"101":{"sprites":[[0,10,1],[9,2,1],[12,3,1],[16,10,1],[25,6,1],[31,3,1],[0,0,1],[9,0,1],[16,0,1],[31,0,1],[25,0,1]],"colours":{"1":[3822,3822,0,2218,1126,34,2696,1604,1058,616,0,0,0,0,1536,3268]}},"102":{"sprites":[[0,7,1],[8,10,1],[17,6,1],[23,10,1],[32,5,1],[36,10,1],[45,3,1],[49,7,2],[57,4,2],[59,7,2],[45,0,1],[67,3,2],[0,0,1],[36,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,3240,2148,1056,650,0,0,0,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3306,2758,3822,3822,1536,1582]}},"103":{"sprites":[[0,7,1],[8,10,1],[17,6,1],[23,10,1],[32,5,1],[36,10,1],[45,3,1],[49,7,2],[57,4,2],[59,7,2],[45,0,1],[67,3,2],[0,0,1],[36,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2220,1128,36,650,0,0,0,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3306,2758,3822,3822,1536,1582]}},"104":{"sprites":[[0,5,1],[4,1,1],[6,6,1],[12,1,1],[12,0,1],[0,0,1],[4,0,1]],"colours":{"1":[3822,3822,0,1742,1164,72,3756,3210,2664,3822,0,0,0,0,1536,3268]}},"105":{"sprites":[[0,5,1],[4,1,1],[6,6,1],[12,1,1],[12,0,1],[0,0,1],[4,0,1],[6,0,1]],"colours":{"1":[3822,3822,0,3242,2696,2150,2730,2184,1638,3822,0,0,0,0,1536,3268]}},"106":{"sprites":[[0,0,1],[1,0,1]],"colours":{"1":[3822,3822,0,2766,2220,1674,3304,2212,1666,0,0,0,0,0,1536,3268]}},"107":{"sprites":[[0,0,1],[1,0,1]],"colours":{"1":[3822,3822,0,2762,2216,1670,3246,2670,2636,3816,0,0,0,0,1536,3268]}},"108":{"sprites":[[0,0,1],[1,0,1]],"colours":{"1":[3822,3822,0,3786,3240,2694,2254,1710,620,0,0,0,0,0,1536,3268]}},"109":{"sprites":[[0,5,2],[4,6,2],[10,5,2],[14,4,2],[14,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,1704,1158,612,3822,1536,1582]}},"110":{"sprites":[[0,5,2],[4,6,2],[10,5,2],[14,4,2],[14,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,1704,1158,612,3822,1536,1582]}},"111":{"sprites":[[0,0,1],[1,12,1],[5,15,1],[21,3,1],[25,14,1],[37,6,1],[43,0,1],[44,8,1],[47,15,1],[63,4,1],[65,0,1],[66,2,1],[69,0,1],[70,14,1],[82,2,1],[44,0,1],[63,0,1],[82,0,1],[1,0,1],[66,0,1],[47,0,1],[37,0,1],[70,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2220,1128,36,2250,1158,66,3814,0,1536,3268]}},"112":{"sprites":[[0,0,1],[1,12,1],[5,15,1],[21,3,1],[25,14,1],[37,6,1],[43,0,1],[44,8,1],[47,15,1],[63,4,1],[65,0,1],[66,2,1],[69,0,1],[70,14,1],[82,2,1],[44,0,1],[63,0,1],[82,0,1],[1,0,1],[66,0,1],[70,0,1],[47,0,1],[37,0,1]],"colours":{"1":[3822,3822,0,2730,1638,546,1738,646,66,2702,1066,516,2638,0,1536,3268]}},"113":{"sprites":[[0,0,1],[1,12,1],[5,15,1],[21,3,1],[25,14,1],[37,6,1],[43,0,1],[44,8,1],[47,15,1],[63,4,1],[65,0,1],[66,2,1],[69,0,1],[70,14,1],[82,2,1],[44,0,1],[63,0,1],[82,0,1],[1,0,1],[66,0,1],[47,0,1],[37,0,1],[70,0,1]],"colours":{"1":[3822,3822,0,2218,1126,34,2700,1608,516,1230,1132,38,2786,0,1536,3268]}},"114":{"sprites":[[0,9,1],[6,6,1],[12,9,1],[18,6,1],[0,0,1],[6,0,1],[12,0,1],[18,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2730,1638,546,1196,616,70,1674,3822,1536,3268]}},"115":{"sprites":[[0,9,1],[6,6,1],[12,9,1],[18,6,1],[12,0,1],[18,0,1],[0,0,1],[6,0,1]],"colours":{"1":[3822,3822,0,2760,1668,576,2248,1156,64,1196,616,70,1674,3822,1536,3268]}},"116":{"sprites":[[0,9,1],[6,6,1],[12,9,1],[18,6,1],[12,0,1],[18,0,1],[0,0,1],[6,0,1]],"colours":{"1":[3822,3822,0,2700,1608,516,2188,1096,548,1196,616,70,1674,3822,1536,3268]}},"117":{"sprites":[[0,7,1],[8,1,1],[10,2,1],[13,9,1],[19,5,1],[23,1,1],[25,2,2],[28,2,2],[31,1,2],[33,0,2],[34,10,2],[23,0,1],[43,5,2],[19,0,1],[8,0,1],[10,0,1],[13,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2218,1126,34,2188,1096,36,0,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3242,2696,44,3822,1536,1582]}},"118":{"sprites":[[0,7,1],[8,1,1],[10,2,1],[13,9,1],[19,5,1],[23,1,1],[25,2,2],[28,2,2],[31,1,2],[33,0,2],[34,10,2],[23,0,1],[43,5,2],[19,0,1],[8,0,1],[10,0,1],[13,0,1]],"colours":{"1":[3822,3822,0,1196,616,36,2218,1126,34,2698,1606,546,0,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3242,2696,3822,3822,1536,1582]}},"119":{"sprites":[[0,7,1],[8,1,1],[10,2,1],[13,9,1],[19,5,1],[23,1,1],[25,2,2],[28,2,2],[31,1,2],[33,0,2],[34,10,2],[23,0,1],[43,5,2],[19,0,1],[8,0,1],[10,0,1],[13,0,1]],"colours":{"1":[3822,3822,0,2760,1666,576,2218,1126,34,2728,1636,544,0,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3784,3714,3242,2696,3822,3822,1536,1582]}},"120":{"sprites":[[0,0,1],[1,5,1],[5,6,1],[11,7,1],[19,11,1],[31,6,1],[37,7,1],[45,11,1],[57,5,1],[61,15,1],[45,0,1],[77,14,1],[61,0,1],[89,15,1],[105,15,1],[121,0,1],[122,12,1],[105,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,1700,608,576,1742,1164,0,0,0,1536,3268]}},"121":{"sprites":[[0,5,1],[0,0,1]],"colours":{"1":[3822,3822,0,1196,104,36,3780,3168,1024,3302,2756,2720,0,0,1536,3268]}},"122":{"sprites":[[116,6,1],[122,11,1],[134,0,1],[99,7,1],[107,10,1],[122,0,1],[75,14,1],[87,11,1],[75,0,1],[87,0,1],[25,10,1],[34,15,1],[25,0,1],[34,0,1],[50,15,1],[66,10,1],[0,6,1],[6,0,1],[7,0,1],[8,1,1],[10,1,1],[12,0,1],[13,1,1],[15,1,1],[17,0,1],[18,0,1],[19,1,1],[21,5,1],[116,0,1]],"colours":{"1":[3822,3822,0,3752,3684,3618,2594,544,2730,1638,1092,1768,672,160,1536,3268]}},"123":{"sprites":[[116,6,1],[122,11,1],[134,0,1],[99,7,1],[107,10,1],[122,0,1],[75,14,1],[87,11,1],[75,0,1],[87,0,1],[25,10,1],[34,15,1],[25,0,1],[34,0,1],[50,15,1],[66,10,1],[0,6,1],[6,0,1],[7,0,1],[8,1,1],[10,1,1],[12,0,1],[13,1,1],[15,1,1],[17,0,1],[18,0,1],[19,1,1],[21,5,1],[116,0,1]],"colours":{"1":[3822,3822,0,3722,3146,2566,1538,512,2730,1638,1092,1262,138,108,1536,3268]}},"124":{"sprites":[[116,6,1],[122,11,1],[134,0,1],[99,7,1],[107,10,1],[122,0,1],[75,14,1],[87,11,1],[75,0,1],[87,0,1],[25,10,1],[34,15,1],[25,0,1],[34,0,1],[50,15,1],[66,10,1],[0,6,1],[6,0,1],[7,0,1],[8,1,1],[10,1,1],[12,0,1],[13,1,1],[15,1,1],[17,0,1],[18,0,1],[19,1,1],[21,5,1],[116,0,1],[99,0,1]],"colours":{"1":[3822,3822,0,2276,1216,640,576,32,2730,1638,1092,238,1134,14,1536,3268]}},"125":{"sprites":[[116,6,1],[122,11,1],[134,0,1],[99,7,1],[107,10,1],[122,0,1],[75,14,1],[87,11,1],[75,0,1],[87,0,1],[25,10,1],[34,15,1],[25,0,1],[34,0,1],[50,15,1],[66,10,1],[0,6,1],[6,0,1],[7,0,1],[8,1,1],[10,1,1],[12,0,1],[13,1,1],[15,1,1],[17,0,1],[18,0,1],[19,1,1],[21,5,1],[116,0,1],[99,0,1]],"colours":{"1":[3822,3822,0,2190,1102,10,6,2,2730,1638,1092,3782,3712,3648,1536,3268]}},"126":{"sprites":[[59,5,1],[63,13,1],[71,9,1],[77,13,1],[85,0,1],[86,10,1],[95,9,1],[101,13,1],[0,0,1],[2,0,1],[3,4,1],[5,4,1],[7,4,1],[9,4,1],[11,4,1],[109,9,1],[115,13,1],[123,0,1],[124,14,1],[11,0,1],[13,4,1],[15,4,1],[17,4,1],[19,4,1],[43,5,1],[47,5,1],[21,4,1],[23,4,1],[25,4,1],[27,4,1],[51,5,1],[55,5,1],[29,4,1],[31,4,1],[33,4,1],[35,4,1],[37,4,1],[39,0,1],[40,0,1],[41,0,1],[42,0,1],[115,0,1],[124,0,1],[109,0,1]],"colours":{"1":[3822,3822,0,1710,618,38,12,4,2184,1092,3776,3712,0,0,1536,3268]}},"127":{"sprites":[[18,0,2],[17,0,2],[16,0,2],[12,5,2],[12,0,2],[8,5,2],[8,0,2],[4,5,2],[4,0,2],[0,5,2],[0,0,2]],"colours":{"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,1742,654,588,8,1536,1582]}},"128":{"sprites":[[0,9,1],[6,8,1],[9,6,1],[15,9,1],[21,14,1],[33,6,1],[39,14,1],[51,5,1],[21,0,1],[55,7,1],[63,11,1],[63,0,1],[6,0,1],[0,0,1],[55,0,1],[9,0,1],[39,0,1],[51,0,1],[33,0,1],[15,0,1]],"colours":{"1":[3822,3822,0,1708,616,36,1066,518,2,2734,3240,2148,1602,1056,1536,3268]}},"129":{"sprites":[[0,11,1],[12,2,1],[15,9,1],[21,5,1],[25,11,1],[37,9,1],[43,7,1],[51,7,1],[59,4,1],[0,0,1],[12,0,1]],"colours":{"1":[3822,3822,0,3244,2696,1636,1090,544,1036,518,0,0,0,0,1536,3268]}},"130":{"sprites":[[50,15,1],[66,3,1],[106,1,2],[70,15,1],[108,6,2],[86,15,1],[102,3,1],[114,6,2],[86,0,1],[102,0,1],[114,0,2],[70,0,1],[50,0,1],[66,0,1],[6,0,2],[0,1,1],[7,0,2],[2,1,1],[8,1,2],[4,1,1],[0,0,1],[8,0,2],[4,0,1],[28,0,2],[10,6,1],[29,4,2],[16,11,1],[31,5,2],[35,9,2],[41,10,2],[10,0,1],[16,0,1],[41,0,2]],"colours":{"1":[0,3822,0,3204,2120,1574,1060,1026,3752,3206,2148,1602,544,0,1536,3268],"2":[0,3822,0,3242,2696,2150,1604,1058,2158,1030,1742,654,588,3822,1536,1582]}},"131":{"sprites":[[0,1,1],[2,1,1],[4,10,1],[13,0,1],[14,9,1],[20,5,1],[4,0,1],[0,0,1],[14,0,1],[2,0,1],[20,0,1]],"colours":{"1":[0,3822,0,3272,2180,1634,1090,544,0,1610,1062,516,0,0,1536,3268]}},"132":{"sprites":[[4,15,1],[20,8,1],[23,7,1],[31,4,1],[33,15,1],[49,5,1],[53,12,1],[57,12,1],[61,9,1],[67,4,1],[0,5,1],[69,7,1],[77,10,1],[86,12,1],[90,15,1],[106,10,1],[115,10,1],[124,13,1],[132,10,1],[141,9,1],[147,4,1],[149,6,1],[155,14,1],[167,15,1],[183,2,1],[186,12,1],[190,2,2],[193,3,2],[197,3,2],[201,5,2],[205,10,2],[214,5,2],[218,13,2],[226,9,2],[232,6,2],[238,5,2],[242,1,2],[244,15,2],[260,5,2],[183,0,1],[264,5,2],[268,10,2],[277,0,2],[278,5,2],[0,0,1],[167,0,1],[4,0,1],[20,0,1],[77,0,1],[90,0,1],[132,0,1],[149,0,1],[186,0,1],[141,0,1],[106,0,1]],"colours":{"1":[3822,3822,0,3274,2182,1636,1092,34,2732,2186,2152,1604,1026,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3782,3716,1092,546,1536,1582]}},"133":{"sprites":[[0,15,1],[16,3,1],[20,13,1],[28,1,1],[30,9,1],[36,13,1],[44,4,1],[46,14,1],[58,1,1],[60,10,1],[69,10,1],[78,14,1],[90,4,1],[92,14,1],[104,4,1],[20,0,1],[28,0,1],[16,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,2700,2122,1574,1026,3242,2150,548,1038,8,0,0,1536,3268]}},"136":{"sprites":[[0,0,2],[32,0,1],[33,14,1],[1,0,2],[2,0,2],[3,0,2],[4,0,2],[5,8,2],[8,4,2],[10,0,2],[11,4,2],[13,4,2],[15,7,2],[23,7,2],[31,0,2],[33,0,1]],"colours":{"1":[3822,3822,0,2218,1126,36,2254,1164,72,1672,2764,2218,1672,1126,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,2702,1610,1062,3822,1536,1582]}},"137":{"sprites":[[79,5,1],[83,5,1],[87,10,1],[79,0,1],[83,0,1],[1,0,1],[0,0,1],[2,0,1],[3,5,1],[7,6,1],[13,5,1],[17,0,1],[18,1,1],[20,0,1],[21,6,1],[27,2,1],[30,7,1],[38,6,1],[44,1,1],[46,7,1],[54,1,1],[56,3,1],[60,2,1],[63,7,1],[54,0,1],[71,1,1],[73,6,1],[71,0,1],[73,0,1],[56,0,1]],"colours":{"1":[3822,3822,0,1710,1676,36,1668,576,1128,1252,642,1632,0,0,1536,3268]}},"138":{"sprites":[[0,0,1],[1,12,1],[5,15,1],[21,3,1],[25,14,1],[37,6,1],[43,0,1],[44,8,1],[47,15,1],[63,4,1],[65,0,1],[66,2,1],[69,0,1],[70,14,1],[82,2,1],[44,0,1],[63,0,1],[82,0,1],[1,0,1],[66,0,1],[47,0,1],[37,0,1],[70,0,1]],"colours":{"1":[3822,3822,0,3242,2150,1058,2220,1128,36,2250,1158,66,3814,0,1536,3268]}},"139":{"sprites":[[21,1,2],[92,1,2],[25,2,2],[82,7,2],[72,6,2],[44,1,2],[94,7,2],[102,6,2],[62,1,2],[108,7,2],[54,6,2],[46,7,2],[54,0,2],[25,0,2],[21,0,2],[92,0,2],[0,7,2],[8,1,2],[10,1,2],[12,6,2],[18,2,2],[23,1,2],[72,0,2],[28,7,2],[36,1,2],[38,6,2],[60,1,2],[46,0,2],[64,7,2],[78,1,2],[80,1,2],[64,0,2],[80,0,2],[90,1,2],[82,0,2],[8,0,2]],"colours":{"2":[0,3822,0,1710,586,546,1092,2730,2670,4,0,0,0,0,1536,1582]}},"140":{"sprites":[[21,1,2],[92,1,2],[25,2,2],[82,7,2],[72,6,2],[44,1,2],[94,7,2],[102,6,2],[62,1,2],[108,7,2],[54,6,2],[46,7,2],[54,0,2],[25,0,2],[21,0,2],[92,0,2],[8,1,2],[90,1,2],[18,2,2],[72,0,2],[36,1,2],[60,1,2],[108,0,2],[116,7,2],[124,1,2],[126,1,2],[116,0,2],[64,7,2],[78,1,2],[80,1,2],[18,0,2],[82,0,2],[10,1,2],[0,7,2],[12,6,2],[28,7,2],[38,6,2],[8,0,2],[46,0,2],[90,0,2]],"colours":{"2":[0,3822,0,1710,586,546,1092,2730,2670,4,0,0,0,0,1536,1582]}},"141":{"sprites":[[0,1,1],[2,11,1],[14,4,1],[16,9,1],[22,6,1],[2,0,1],[41,2,1],[14,0,1],[44,3,1],[48,0,1],[49,3,1],[47,1,1],[16,0,1],[22,0,1]],"colours":{"1":[3822,3822,0,3818,2662,3108,1536,1134,1066,3808,0,0,0,0,1536,3268]}},"142":{"sprites":[[0,1,1],[2,11,1],[14,4,1],[16,9,1],[22,6,1],[2,0,1],[41,2,1],[14,0,1],[44,3,1],[48,0,1],[49,3,1],[47,1,1],[16,0,1],[22,0,1],[28,0,1],[29,11,1],[29,0,1]],"colours":{"1":[3822,3822,0,2222,1642,1064,6,682,614,3808,0,0,0,0,1536,3268]}},"143":{"sprites":[[0,1,1],[2,11,1],[14,4,1],[16,9,1],[22,6,1],[2,0,1],[41,2,1],[14,0,1],[44,3,1],[48,0,1],[49,3,1],[47,1,1],[16,0,1],[22,0,1],[53,5,1],[57,2,1],[60,11,1],[72,9,1],[78,11,1],[90,10,1],[99,11,1],[111,9,1],[78,0,1],[60,0,1],[53,0,1],[99,0,1]],"colours":{"1":[3822,3822,0,2218,1670,100,32,142,42,3808,0,0,0,0,1536,3268]}},"144":{"sprites":[[0,15,1],[16,1,1],[18,14,1],[18,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,3820,3242,2150,1604,1164,1066,3808,2762,2728,2696,2116,1536,3268]}},"145":{"sprites":[[0,15,1],[16,1,1],[18,14,1],[18,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,2222,1642,1064,6,682,614,3808,2762,2728,2696,2116,1536,3268]}},"146":{"sprites":[[0,15,1],[16,1,1],[18,14,1],[18,0,1],[0,0,1]],"colours":{"1":[3822,3822,0,2762,2212,1124,576,1164,1066,3808,36,34,514,2,1536,3268]}},"147":{"sprites":[[0,5,1],[4,5,1],[8,10,1],[17,10,1],[26,12,1],[30,5,1],[34,5,1],[38,10,1],[47,10,1],[56,12,1],[60,9,1],[66,8,1],[69,4,1],[71,9,1],[77,9,1],[60,0,1],[66,0,1],[71,0,1]],"colours":{"1":[3822,3822,0,2286,1742,1198,652,618,584,546,3214,2632,556,0,1536,3268]}},"148":{"sprites":[[0,5,1],[4,5,1],[8,10,1],[17,10,1],[26,12,1],[30,5,1],[34,5,1],[38,10,1],[47,10,1],[56,12,1],[60,9,1],[66,8,1],[69,4,1],[71,9,1],[77,9,1],[60,0,1],[66,0,1],[71,0,1]],"colours":{"1":[3822,3822,0,3818,3784,3750,3204,2658,2114,546,1224,644,556,0,1536,3268]}},"149":{"sprites":[[0,10,1],[9,10,1],[18,10,1],[27,10,1],[36,9,1],[42,13,1],[50,9,1],[56,15,1],[72,15,1],[88,15,1],[104,15,1],[120,15,1],[136,15,1],[152,15,1],[168,1,1],[170,14,1],[182,14,1],[194,0,1],[0,0,1],[195,15,1],[211,15,1],[227,15,1],[243,15,1],[259,2,1],[262,5,1],[266,14,1],[278,14,1],[290,0,1],[9,0,1],[266,0,1],[36,0,1],[42,0,1],[72,0,1]],"colours":{"1":[3822,3822,0,2286,1742,1198,652,618,584,546,3214,2632,556,0,1536,3268]}},"150":{"sprites":[[0,10,1],[9,5,1],[13,7,1],[21,6,1],[13,0,1],[0,0,1],[9,0,1]],"colours":{"1":[3822,3822,0,3208,2116,1570,174,106,38,2218,0,0,0,0,1536,3268]}},"151":{"sprites":[[0,7,1],[37,7,2],[8,5,2],[12,10,2],[45,7,2],[53,15,2],[69,12,2],[73,11,2],[85,11,2],[97,8,2],[100,8,2],[103,7,2],[111,4,2],[113,15,2],[129,13,2],[137,10,2],[146,10,2],[21,7,2],[155,3,2],[159,3,2],[163,3,2],[167,1,2],[169,7,2],[177,5,2],[181,15,2],[197,15,2],[29,7,2],[167,0,2],[0,0,1],[29,0,2],[159,0,2],[155,0,2]],"colours":{"1":[3822,3822,0,3240,2692,2146,1602,1058,514,1038,8,2,3214,0,1536,3268],"2":[3822,3822,0,3822,3822,3822,3822,3822,3822,3822,3808,3232,2688,3822,1536,1582]}},"152":{"sprites":[[21,1,2],[92,1,2],[25,2,2],[82,7,2],[72,6,2],[44,1,2],[94,7,2],[102,6,2],[62,1,2],[108,7,2],[54,6,2],[46,7,2],[54,0,2],[25,0,2],[21,0,2],[92,0,2],[0,7,2],[8,1,2],[10,1,2],[12,6,2],[18,2,2],[23,1,2],[72,0,2],[28,7,2],[36,1,2],[38,6,2],[60,1,2],[46,0,2],[64,7,2],[78,1,2],[80,1,2],[64,0,2],[80,0,2],[90,1,2],[82,0,2],[8,0,2]],"colours":{"2":[0,3822,0,1710,586,546,1092,2730,2670,4,0,0,0,0,1536,1582]}}};
+/* END ATTACKS */
+/* not offered: no standing picture of their own ($86, $87, $99), or most of them drawn another way (Zio's three) */
+const NOT_FOES = [0x86, 0x87, 0x8B, 0x8C, 0x98, 0x99];
+const FOE_NAMED = {0x81: 'Carnivorous Tree', 0x82: 'Dark Force 1', 0x83: 'Dark Force 2', 0x84: 'Dark Force 3', 0x85: 'Profound Darkness'};
+/* Enigma: a map of cells */
+function enigma(rom, at, max) {
+  const bits = rom[at], flags = rom[at + 1], out = [];
+  let inc = rom[at + 2] << 8 | rom[at + 3], lit = rom[at + 4] << 8 | rom[at + 5], pos = (at + 6) * 8;
+  const take = n => { let v = 0; for (; n > 0; n--) { v = v << 1 | rom[pos >> 3] >> 7 - (pos & 7) & 1; pos++; } return v; };
+  const inline = () => { let v = 0; if (flags & 2 && take(1)) v |= 0x1000; if (flags & 1 && take(1)) v |= 0x800; return v + take(bits) & 0xFFFF; };
+  while (out.length < max && pos >> 3 < rom.length) {
+    if (!take(1)) {
+      const literal = take(1);
+      for (let n = take(4) + 1; n > 0; n--) out.push(literal ? lit : inc++);
+    } else {
+      const mode = take(2), n = take(4);
+      if (mode === 3) { if (n === 15) break; for (let k = 0; k <= n; k++) out.push(inline()); continue; }
+      let v = inline();
+      for (let k = 0; k <= n; k++) { out.push(v); if (mode === 1) v++; if (mode === 2) v--; }
+    }
+  }
+  return out;
+}
+function foes(rom) {
+  const r16 = a => rom[a] << 8 | rom[a + 1], r32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, out = [];
+  const letter = c => c === 0 ? ' ' : c <= 26 ? String.fromCharCode(64 + c) : c >= 0x1B && c <= 0x24 ? String(c - 0x1B) : c === 0x31 ? '-' : c === 0x53 ? '.' : '';
+  let np = FOE_NAMES;
+  const seen = {};
+  for (let id = 0; id < FOE_IDS; id++) {
+    let name = '';
+    while (rom[np] !== 0xFF) name += letter(rom[np++]);
+    np++;
+    if (NOT_FOES.includes(id)) continue;
+    name = FOE_NAMED[id] || name.trim().toLowerCase().replace(/(^|[ .-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    seen[name] = (seen[name] || 0) + 1;
+    if (seen[name] > 1) name += ' (' + seen[name] + ')';
+    const rec = FOES + 20 * id, cw = rom[rec + 18] * 2, ch = rom[rec + 19];
+    const pool = nemesis(rom, r32(rec + 6), 2048), rest = nemesis(rom, r32(rec + 10), 2048), map = enigma(rom, r32(rec + 14), cw * ch);
+    if (!pool || !rest || map.length < cw * ch) continue;
+    const list = FOE_PIECES + (r16(FOE_PIECES + 2 * id) << 16 >> 16), pieces = [];
+    let tiles = rest.length / 32, poses = 1;
+    for (let i = 0; i <= r16(list); i++) {
+      const at = list + 2 + 6 * i, script = r32((r32(at + 2) & 0x7FFFFFFF) >>> 0), k = rom[script] & 0x7F, own = rom[script] & 0x80;
+      const frames = [], times = [];
+      for (let f = 0; f < k; f++) { frames.push(rom[(own ? script + 1 + k : script + 2) + f]); times.push((own ? rom[script + 1 + f] : rom[script + 1]) + 1); }
+      pieces.push({dst: rom[at], cnt: rom[at + 1], frames, times});
+      tiles += rom[at + 1];
+      poses = Math.max(poses, k);
+    }
+    if (map.some(v => (v & 0x7FF) >= tiles) || pieces.some(q => !q.frames.length)) continue;
+    const blocks = [], pictures = [], w = cw * 8, h = ch * 8;
+    const picture = buf => {
+      const px = new Uint8Array(w * h);
+      for (let c = 0; c < cw * ch; c++) {
+        const e = map[c], t = (e & 0x7FF) * 32, ox = c % cw * 8, oy = (c / cw | 0) * 8;
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          const sx = e & 0x800 ? 7 - x : x, sy = e & 0x1000 ? 7 - y : y, v = buf[t + sy * 4 + (sx >> 1)];
+          px[(oy + y) * w + ox + x] = sx & 1 ? v & 15 : v >> 4;
+        }
+      }
+      return px;
+    };
+    for (let q = 0; q < poses; q++) {
+      const buf = new Uint8Array(tiles * 32);
+      buf.set(rest.subarray(0, buf.length));
+      for (const pc of pieces) { const f = pc.frames[q % pc.frames.length]; buf.set(pool.subarray(f * 32, (f + pc.cnt) * 32).subarray(0, buf.length - pc.dst * 32), pc.dst * 32); }
+      blocks.push(buf);
+      pictures.push(picture(buf));
+    }
+    /* acting: the first standing pose with runs of its pieces' art over some of its tiles; its own cells are those */
+    const acts = [];
+    for (const runs of (FOE_MOVES[id] || {poses: []}).poses.slice(0, 32 - poses)) {
+      const buf = blocks[0].slice(), touched = new Uint8Array(tiles);
+      for (const [slot, src, n] of runs)
+        for (let t = 0; t < n; t++)
+          if (slot + t < tiles && (src + t + 1) * 32 <= pool.length) { buf.set(pool.subarray((src + t) * 32, (src + t + 1) * 32), (slot + t) * 32); touched[slot + t] = 1; }
+      blocks.push(buf);
+      pictures.push(picture(buf));
+      acts.push(Uint8Array.from(map, e => touched[e & 0x7FF]));
+    }
+    /* for each pose and cell, the first pose with that very cell (what the port shows when the pieces are out of step) */
+    const first = blocks.map((b, q) => map.map(e => { const t = (e & 0x7FF) * 32; for (let k = 0; k < q; k++) { let same = true; for (let i = 0; same && i < 32; i++) same = blocks[k][t + i] === b[t + i]; if (same) return k; } return q; }));
+    const pieceOf = map.map(e => { const t = e & 0x7FF; for (let k = pieces.length - 1; k >= 0; k--) if (t >= pieces[k].dst && t < pieces[k].dst + pieces[k].cnt) return k; return -1; });
+    const pal = [[0, 0, 0], [252, 252, 252], [0, 0, 0]];
+    for (let i = 0; i < 11; i++) { const v = r16(FOE_COLOURS + 22 * id + 2 * i); pal.push([(v >> 1 & 7) * 36, (v >> 5 & 7) * 36, (v >> 9 & 7) * 36]); }
+    const key = 'E' + id.toString(16).toUpperCase().padStart(2, '0');
+    FOE_SHAPES[key] = {w, h, faces: 1, holds: pictures.length, fixed: true, idle: poses};
+    out.push({key, name, group: 'Enemies', pal, still: pictures[0], poses: pictures, ticks: 0, cw, ch, pieces, first, pieceOf,
+              idle: poses, acts, attacks: acts.length ? (FOE_MOVES[id].attacks || []).filter(a => a.every(s => s[0] < acts.length)) : [], id});
+  }
+  return out;
+}
+/* the frame each of an enemy's pieces is at, t ticks on */
+function foeFrames(e, t) {
+  return e.pieces.map(pc => { const all = pc.times.reduce((a, b) => a + b, 0); let c = t % all, f = 0; while (c >= pc.times[f]) c -= pc.times[f++]; return f; });
+}
+/* for each cell of the block, the pose whose picture the port shows there, standing: the pose the whole block is, or
+ * each cell's */
+function foeCells(e, at) {
+  for (let q = 0; q < e.idle; q++)
+    if (e.pieces.every((pc, k) => pc.frames[at[k]] === pc.frames[q % pc.frames.length])) return new Array(e.cw * e.ch).fill(q);
+  return e.pieceOf.map((k, i) => k < 0 ? 0 : e.first[at[k]][i]);
+}
+/* the same at tick t of the preview, where it stands a while (FOE_REST ticks) before each of its attacks in turn; and
+ * with t < 0, the one pose `pose` (an acting one over the first standing pose) */
+const FOE_REST = 150;
+function foeView(e, t, pose) {
+  if (t < 0) return pose < e.idle ? new Array(e.cw * e.ch).fill(pose) : Array.from(e.acts[pose - e.idle], a => a ? pose : 0);
+  const cells = foeCells(e, foeFrames(e, t));
+  if (!e.attacks.length) return cells;
+  const lens = e.attacks.map(a => FOE_REST + a.reduce((s, x) => s + x[1], 0));
+  let c = t % lens.reduce((a, b) => a + b, 0), k = 0;
+  while (c >= lens[k]) c -= lens[k++];
+  if (c < FOE_REST) return cells;
+  c -= FOE_REST;
+  let s = 0;
+  while (c >= e.attacks[k][s][1]) c -= e.attacks[k][s++][1];
+  const q = e.idle + e.attacks[k][s][0], own = e.acts[q - e.idle];
+  return cells.map((v, i) => own[i] ? e.first[q][i] : v);
+}
+/* an enemy's attack sprites drawn in one palette line, laid out on a sheet: each the biggest of those that share its
+ * tiles, in the order they first showed, in rows. {sprites: [{tile, cw, ch, x, y}], w, h, tiles}; the key is X, the
+ * enemy's number (two hex digits) and the line. Known from the table alone, without the ROM */
+const FX_LAYOUTS = {};
+function fxLayout(key) {
+  if (FX_LAYOUTS[key]) return FX_LAYOUTS[key];
+  const m = /^X([0-9A-F]{2})([0-3])$/.exec(key), fx = m && FOE_FX[parseInt(m[1], 16)];
+  if (!fx) return null;
+  const all = fx.sprites.filter(s => s[2] === +m[2]).map(([tile, size]) => ({tile, cw: (size >> 2) + 1, ch: (size & 3) + 1}));
+  all.forEach(s => s.n = s.cw * s.ch);
+  const keep = all.filter((s, i) => !all.some((o, j) => j !== i && o.tile <= s.tile && s.tile + s.n <= o.tile + o.n && (o.n > s.n || j < i)));
+  if (!keep.length) return null;
+  const width = Math.max(160, ...keep.map(s => s.cw * 8));
+  let x = 0, y = 0, row = 0, w = 0;
+  for (const s of keep) {
+    if (x && x + s.cw * 8 > width) { x = 0; y += row + 4; row = 0; }
+    s.x = x; s.y = y;
+    x += s.cw * 8 + 4; row = Math.max(row, s.ch * 8); w = Math.max(w, s.x + s.cw * 8);
+  }
+  const L = {sprites: keep, w, h: y + row, tiles: Math.max(...keep.map(s => s.tile + s.n))};
+  L.free = new Uint8Array(L.w * L.h).fill(1);         /* the sheet's pixels in no sprite: nothing is drawn there */
+  for (const s of keep) for (let yy = 0; yy < s.ch * 8; yy++) L.free.fill(0, (s.y + yy) * L.w + s.x, (s.y + yy) * L.w + s.x + s.cw * 8);
+  return FX_LAYOUTS[key] = L;
+}
+/* the sheet's pixel for each pixel of each tile (a sprite's cells go column by column), and back */
+function fxEach(L, fn) {
+  for (const s of L.sprites)
+    for (let cx = 0; cx < s.cw; cx++) for (let cy = 0; cy < s.ch; cy++) {
+      const t = s.tile + cx * s.ch + cy;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) fn(t * 64 + y * 8 + x, (s.y + cy * 8 + y) * L.w + s.x + cx * 8 + x);
+    }
+}
+function fxSheet(art, L) {                           /* the game's: from the tiles of its attacks' art */
+  const px = new Uint8Array(L.w * L.h);
+  fxEach(L, (ti, si) => { const t = ti >> 6, y = ti >> 3 & 7, x = ti & 7, b = art[t * 32 + y * 4 + (x >> 1)]; px[si] = b === undefined ? 0 : x & 1 ? b & 15 : b >> 4; });
+  return px;
+}
+function fxStrip(L, sheet) {                         /* a sheet as the port's X file has it: the tiles, one under the other */
+  const out = new Uint8Array(L.tiles * 64).fill(OWN);
+  fxEach(L, (ti, si) => { if (sheet[si] !== OWN) out[ti] = sheet[si]; });
+  return out;
+}
+function fxUnstrip(L, strip) {
+  const out = new Uint8Array(L.w * L.h).fill(OWN);
+  fxEach(L, (ti, si) => { if (ti < strip.length) out[si] = strip[ti]; });
+  return out;
+}
+function attacks(rom, list) {
+  const r32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, out = [];
+  for (const en of list) {
+    const fx = FOE_FX[en.id];
+    if (!fx) continue;
+    const art = nemesis(rom, r32(FOES + 20 * en.id + 2), 2048);
+    if (!art) continue;
+    [...new Set(fx.sprites.map(s => s[2]))].sort().forEach((line, k) => {
+      const key = 'X' + en.id.toString(16).toUpperCase().padStart(2, '0') + line, L = fxLayout(key);
+      if (!L || !fx.colours[line]) return;
+      const pal = [[0, 0, 0]].concat(fx.colours[line].slice(1).map(v => [(v >> 1 & 7) * 36, (v >> 5 & 7) * 36, (v >> 9 & 7) * 36]));
+      out.push({key, name: en.name + ' attack' + (k ? ' ' + (k + 1) : ''), group: 'Attacks', pal, still: fxSheet(art, L), sheet: L, ticks: 0});
+    });
+  }
+  return out;
+}
 /* Everyone the editor can redraw: {key, name, group, art (the tiles of the nine drawings), pal, ticks}. The
  * party's art is plain in the ROM. The townspeople's is found by what points at it: any address in the game's
  * data that leads to a Nemesis stream of exactly 72 tiles (the game names its people's art per map). */
@@ -475,6 +858,9 @@ function allSprites(rom) {
   for (const [at, name] of STORY) { const f = found.find(x => x.at === at); if (f) out.push(person(f, name, 'Story characters')); }
   found.forEach((f, i) => { if (!STORY.some(x => x[0] === f.at)) out.push(person(f, 'Townsperson ' + (i + 1), 'Townspeople')); });
   for (const st of stills(rom, party)) out.push(st);
+  const all = foes(rom);
+  for (const f of all) out.push(f);
+  for (const x of attacks(rom, all)) out.push(x);
   return out;
 }
 /* one of an entry's nine drawings, the picture for a facing and a hold, and the colours its drawings use */
@@ -491,13 +877,15 @@ function drawingOf(art, n) {
   return out;
 }
 function frameOf(e, face, hold) {
+  if (e.poses) return e.poses[Math.min(hold, e.poses.length - 1)];
   if (e.still) return e.still;
   const d = drawingOf(e.art, CYCLE[face][hold]);
   return face === 2 ? mirrored(d) : d;
 }
 function usedOf(e) {
   const seen = new Uint8Array(16), out = [];
-  if (e.still) for (const v of e.still) seen[v] = 1;
+  if (e.poses) for (const pose of e.poses) for (const v of pose) seen[v] = 1;
+  else if (e.still) for (const v of e.still) seen[v] = 1;
   else for (let n = 0; n < 9; n++) for (const v of drawingOf(e.art, n)) seen[v] = 1;
   for (let i = 1; i < 16; i++) if (seen[i]) out.push(i);
   return out;
@@ -596,9 +984,14 @@ function whoOf(key) {
   return a >= 0 && a % ART_STEP === 0 && a / ART_STEP < NAMES.length ? a / ART_STEP : -1;
 }
 /* what a key's pictures are: the size of one in the game's pixels, and how many the game has (facings x frames).
- * R and A: a walker. P: the Status page's picture of one of the party; D: their dialogue portrait -- one picture. */
+ * R and A: a walker. P: the Status page's picture of one of the party; D: their dialogue portrait -- one picture.
+ * E: an enemy, its poses as the game has them (fixed: not for the artist to choose how many; idle: how many of them
+ * are standing). X: the sheet of an enemy's attack sprites in a palette line. */
+const FOE_SHAPES = {};                      /* an enemy's, by its key: known from the ROM, or from a file or kept work read before it */
 function shapeOf(key) {
   const k = String(key)[0];
+  if (k === 'E') return FOE_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true};
+  if (k === 'X') { const L = fxLayout(key); return {w: L ? L.w : 8, h: L ? L.h : 8, faces: 1, holds: 1, fixed: true}; }
   return k === 'P' ? {w: 80, h: 80, faces: 1, holds: 1} : k === 'D' ? {w: 48, h: 48, faces: 1, holds: 1} : {w: W, h: H, faces: FACES, holds: HOLDS};
 }
 function frameCount(mult) { return FACES * HOLDS * mult; }
@@ -609,10 +1002,16 @@ function frameAt(mult, face, hold, sub) { return ((face * HOLDS + hold) * mult +
  * 255: the game's own pixel there. ("PSIVSPR2" is the same with no RES: one.) */
 function sprFile(key, mult, data, res = 1, anim = null) {
   if (typeof key === 'number') key = keyOf(key);
+  if (String(key)[0] === 'X') {                      /* the port wants the tiles: 8 wide, one under the other */
+    const L = fxLayout(key), strip = fxStrip(L, data), head = new TextEncoder().encode('PSIVSPR3\n8 ' + L.tiles * 8 + ' 1 1 1 ' + key + '\n');
+    const out = new Uint8Array(head.length + strip.length);
+    out.set(head); out.set(strip, head.length);
+    return out;
+  }
   const sh = shapeOf(key);
   /* a still with frames: "PSIVSPR4", and after the key TICKS and REST -- how many of the game's frames each of its
    * frames shows for, and the first one (if that is longer) */
-  const frames = sh.faces === 1 && anim && anim.frames > 1 ? anim.frames : 0;
+  const frames = sh.faces === 1 && !sh.fixed && anim && anim.frames > 1 ? anim.frames : 0;
   const head = new TextEncoder().encode(frames
     ? 'PSIVSPR4\n' + sh.w + ' ' + sh.h + ' ' + frames + ' 1 ' + res + ' ' + key + ' ' + (anim.ticks || 6) + ' ' + (anim.rest || 0) + '\n'
     : 'PSIVSPR3\n' + sh.w + ' ' + sh.h + ' ' + sh.holds + ' ' + mult + ' ' + res + ' ' + key + '\n');
@@ -626,11 +1025,29 @@ function readSpr(bytes) {
   const dec = new TextDecoder(), magic = dec.decode(bytes.subarray(0, nl1)), f = dec.decode(bytes.subarray(nl1 + 1, nl2)).trim().split(/\s+/);
   const v4 = magic === 'PSIVSPR4', v3 = v4 || magic === 'PSIVSPR3';
   if ((!v3 && magic !== 'PSIVSPR2') || f.length !== (v4 ? 8 : v3 ? 6 : 5)) return null;
-  const mult = +f[3], res = v3 ? +f[4] : 1, key = f[v3 ? 5 : 4], data = bytes.subarray(nl2 + 1);
-  const sh = /^[RAPD][0-9A-F]+$/.test(key) ? shapeOf(key) : null;
-  if (!sh || (v4 && sh.faces !== 1)) return null;
+  const mult = +f[3], res = v3 ? +f[4] : 1, key = f[v3 ? 5 : 4];
+  let data = bytes.subarray(nl2 + 1);
+  if (/^X[0-9A-F]{3}$/.test(key)) {                  /* an attack's tiles: back onto its sheet */
+    const L = fxLayout(key);
+    if (!L || v4 || +f[0] !== 8 || !(+f[1] >= 8 && +f[1] % 8 === 0) || +f[2] !== 1 || mult !== 1 || res !== 1 || data.length !== 8 * +f[1]) return null;
+    return {key, who: -1, mult: 1, res: 1, data: fxUnstrip(L, data), frames: 1};
+  }
+  /* an enemy's file from before its acting poses were known: its standing poses, and the acting ones the game's own */
+  if (/^E[0-9A-F]{2}$/.test(key) && FOE_SHAPES[key] && FOE_SHAPES[key].idle && +f[2] === FOE_SHAPES[key].idle && FOE_SHAPES[key].holds > FOE_SHAPES[key].idle &&
+      +f[0] === FOE_SHAPES[key].w && +f[1] === FOE_SHAPES[key].h && data.length === +f[0] * +f[1] * +f[2]) {
+    const more = new Uint8Array(FOE_SHAPES[key].w * FOE_SHAPES[key].h * FOE_SHAPES[key].holds).fill(OWN);
+    more.set(data);
+    data = more;
+    f[2] = String(FOE_SHAPES[key].holds);
+  }
+  if (/^E[0-9A-F]{2}$/.test(key) && !FOE_SHAPES[key]) {
+    if (!(+f[0] >= 8 && +f[0] <= 512 && +f[1] >= 8 && +f[1] <= 224 && +f[0] % 8 === 0 && +f[1] % 8 === 0 && +f[2] >= 1 && +f[2] <= 32)) return null;
+    FOE_SHAPES[key] = {w: +f[0], h: +f[1], faces: 1, holds: +f[2], fixed: true};
+  }
+  const sh = /^([RAPD][0-9A-F]+|E[0-9A-F]{2})$/.test(key) ? shapeOf(key) : null;
+  if (!sh || (v4 && (sh.faces !== 1 || sh.fixed)) || (sh.fixed && (+f[2] !== sh.holds || res !== 1))) return null;
   const frames = sh.faces === 1 ? +f[2] : sh.holds, ticks = v4 ? +f[6] : 6, rest = v4 ? +f[7] : 0;
-  if (+f[0] !== sh.w || +f[1] !== sh.h || !(frames >= 1 && frames <= 8) || (sh.faces !== 1 && +f[2] !== sh.holds) || ![1, 2, 4].includes(mult) ||
+  if (+f[0] !== sh.w || +f[1] !== sh.h || !(frames >= 1 && frames <= 32) || (sh.faces !== 1 && +f[2] !== sh.holds) || ![1, 2, 4].includes(mult) ||
       (sh.faces === 1 && mult !== 1) || ![1, 2, 4].includes(res) || !(ticks >= 1 && ticks <= 600) || !(rest >= 0 && rest <= 3600) ||
       data.length !== sh.faces * frames * mult * sh.w * res * sh.h * res) return null;
   return {key, who: whoOf(key), mult, res, data: new Uint8Array(data), frames, ticks: v4 ? ticks : undefined, rest: v4 ? rest : undefined};
@@ -666,7 +1083,7 @@ function zipStore(files) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills};
+if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills, foes, foeFrames, foeCells, foeView, FOE_SHAPES, FOE_MOVES, FOE_FX, fxLayout, fxSheet, fxStrip, fxUnstrip, attacks};
 </script>
 
 <script>
@@ -692,7 +1109,7 @@ const at = (m, f, h, s) => ((f * m.holds + h) * m.mult + s) * fs(m);
 const pictures = m => m.faces * m.holds * m.mult;
 function fresh(key, mult, res, data, anim) {         /* a work of a key's shape; with no data, nothing drawn yet */
   const m = Object.assign({mult, res}, shapeOf(key));
-  if (m.faces === 1) {                               /* a still: its frames and their timing (anim: {frames, ticks, rest}) */
+  if (m.faces === 1 && !m.fixed) {                   /* a still: its frames and their timing (anim: {frames, ticks, rest}) */
     m.holds = anim && anim.frames >= 1 && anim.frames <= 8 ? Math.floor(anim.frames) : 1;
     m.ticks = anim && anim.ticks >= 1 ? Math.floor(anim.ticks) : 6;
     m.rest = anim && anim.rest >= 0 ? Math.floor(anim.rest) : 180;
@@ -705,17 +1122,48 @@ const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+
 const K = n => entries[n].key;                       /* work is kept by key: R... one of the party, A... a townsperson, P / D... a portrait */
 function mine(n) { return work[K(n)] || (work[K(n)] = fresh(K(n), 1, 1)); }
 function changedKey(k) { return !!work[k] && work[k].data.some(v => v !== OWN); }
+/* the pixels of a picture nothing is drawn on (1): an acting pose's cells that are a standing pose's, and a sheet's
+ * pixels in no sprite. null: none */
+function lockedOf(n, h) {
+  const en = entries[n];
+  if (en.sheet) return en.sheet.free;
+  if (!en.poses || !en.idle || h < en.idle) return null;
+  const own = en.acts[h - en.idle], w = en.cw * 8, out = new Uint8Array(w * en.ch * 8);
+  for (let i = 0; i < out.length; i++) out[i] = own[((i / w | 0) >> 3) * en.cw + ((i % w) >> 3)] ? 0 : 1;
+  return out;
+}
+function keepLocks(n, all) {                         /* nothing stays drawn where nothing is to be drawn */
+  const m = work[K(n)];
+  if (!m || !(entries[n].sheet || entries[n].idle < m.holds)) return;
+  for (let h = all ? 0 : hold; h < (all ? m.holds : hold + 1); h++) {
+    const lock = lockedOf(n, h), a = at(m, 0, h, 0);
+    if (lock) for (let i = 0; i < lock.length; i++) if (lock[i]) m.data[a + i] = OWN;
+  }
+}
+/* an enemy's work from before its acting poses were known: its standing poses, then the acting ones untouched */
+function fitFoes() {
+  for (const en of entries) {
+    const m = work[en.key];
+    if (!en.poses || !m || m.holds !== en.idle || en.poses.length === en.idle) continue;
+    const d = new Uint8Array(fs(m) * en.poses.length).fill(OWN);
+    d.set(m.data);
+    work[en.key] = fresh(en.key, 1, 1, d);
+  }
+}
 function changed(n) { return changedKey(K(n)); }
-function toast(words) { $('toast').textContent = words; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 2600); }
+let toast = function (words) { $('toast').textContent = words; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 2600); };
 
-function load() {
+let keepText = text => localStorage.setItem(STORE, text);   /* (the app's: app part, below) */
+function load(text) {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) || 'null');
+    const s = JSON.parse(text === undefined ? localStorage.getItem(STORE) || 'null' : text);
     if (!s) return;
     for (const k in s.work || {}) {
       const w = s.work[k], res = w.res || 1, bin = atob(w.data), d = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) d[i] = bin.charCodeAt(i);
-      const key = /^\d+$/.test(k) ? keyOf(+k) : k, m = fresh(key, w.mult, res, d, w);
+      const key = /^\d+$/.test(k) ? keyOf(+k) : k;
+      if (key[0] === 'E' && !FOE_SHAPES[key] && w.w && w.h && w.frames) FOE_SHAPES[key] = {w: w.w, h: w.h, faces: 1, holds: w.frames, fixed: true};
+      const m = fresh(key, w.mult, res, d, w);
       if (d.length === pictures(m) * fs(m)) work[key] = m;
     }
     $('modname').value = s.name || ''; $('modauthor').value = s.author || ''; $('modabout').value = s.about || '';
@@ -736,11 +1184,12 @@ function save() {
         for (let i = 0; i < d.length; i += 8192) bin += String.fromCharCode.apply(null, d.subarray(i, i + 8192));
         out[k] = {mult: work[k].mult, res: work[k].res, data: btoa(bin)};
         if (work[k].faces === 1) Object.assign(out[k], animOf(work[k]));
+        if (work[k].fixed) Object.assign(out[k], {w: work[k].w, h: work[k].h});
       }
-      localStorage.setItem(STORE, JSON.stringify({work: out, name: $('modname').value, author: $('modauthor').value, about: $('modabout').value, allColours, onion, zoom}));
+      keepText(JSON.stringify({work: out, name: $('modname').value, author: $('modauthor').value, about: $('modabout').value, allColours, onion, zoom}));
       const n = Object.keys(out).length;
-      $('saved').textContent = n ? n + ' changed, kept in this browser' : '';
-    } catch (e) { $('saved').textContent = 'Too much to keep in this browser: export the mod to keep your work'; }
+      $('saved').textContent = n ? n + ' changed, kept as you go' : '';
+    } catch (e) { $('saved').textContent = 'Not kept: export the mod to keep your work'; }
   }, 300);
 }
 
@@ -752,6 +1201,8 @@ function shown(n, f, h, s) {
   if (!m) return {px: frameOf(entries[n], f, h), res: 1, pal, w: sh.w, h: sh.h};
   const base = baseAt(n, f, h, m.res), k = Math.min(s, m.mult - 1), a = at(m, f, h, k), out = new Uint8Array(fs(m));
   for (let i = 0; i < out.length; i++) { const v = m.data[a + i]; out[i] = v === OWN ? base[i] : v; }
+  const lock = entries[n].poses && h >= entries[n].idle ? lockedOf(n, h) : null;
+  if (lock) { const first = shown(n, f, 0, 0).px; for (let i = 0; i < out.length; i++) if (lock[i]) out[i] = first[i]; }   /* around the part that moves: your pose 1 */
   return {px: out, res: m.res, pal, w: sh.w, h: sh.h};
 }
 const scratch = document.createElement('canvas');
@@ -772,6 +1223,7 @@ async function openRom(file) {
   if (!r) { $('romerror').textContent = file.name + ' is not the Phantasy Star IV (USA) ROM that PSIV Recomp plays. A .zip has to be unzipped first.'; return; }
   rom = r;
   entries = allSprites(rom);
+  fitFoes();
   $('start').classList.add('hidden');
   $('work').classList.remove('hidden');
   $('export').disabled = false;
@@ -779,25 +1231,41 @@ async function openRom(file) {
   pickWho(0);
   save();
   requestAnimationFrame(tickLoop);
+  say('Pick someone to draw, or just start on ' + entries[0].name + '.', 4200);
 }
 
+const whoEls = [], whoHeads = {};                    /* the list's pictures and marks by entry, its headings' counts by group */
+function whoPicture(n) {
+  const el = whoEls[n], c = el.c;
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  blit(c.getContext('2d'), shown(n, 0, 0, 0), 0, 0, c.width, c.height);
+  const yes = changed(n);
+  el.m.textContent = yes ? '\u25CF' : '';
+  el.m.title = yes ? 'You have changed this one' : '';
+}
+function whoCount(group) {
+  const set = entries.filter(x => x.group === group), n = set.filter(x => changedKey(x.key)).length, c = whoHeads[group];
+  c.textContent = n ? n + ' / ' + set.length : set.length;
+  c.title = n ? n + ' of ' + set.length + ' changed' : set.length + ({'Portraits': ' pictures', 'Enemies': ' enemies', 'Attacks': ' sheets of attack sprites'}[group] || ' characters');
+}
+function whoNow() { whoPicture(who); whoCount(entries[who].group); }
 function drawWho() {
   const nav = $('who');
   nav.textContent = '';
+  whoEls.length = 0;
   let group = '', into = nav;
   entries.forEach((en, n) => {
     const name = en.name;
     if (en.group !== group) {                          /* a heading of its own colour; its caret folds the group away (and it stays folded) */
       group = en.group;
-      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Portraits': 'still'}[group] || 'party', set = entries.filter(x => x.group === group);
+      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Portraits': 'still', 'Enemies': 'foe', 'Attacks': 'fx'}[group] || 'party';
       const g = document.createElement('details'), sm = document.createElement('summary'), box = document.createElement('div');
       g.className = 'group ' + key;
       g.open = !shut[key];
       const nm = document.createElement('span'); nm.textContent = group;
       const c = document.createElement('span'); c.className = 'n';
-      const mineOf = set.filter(x => changedKey(x.key)).length;
-      c.textContent = mineOf ? mineOf + ' / ' + set.length : set.length;
-      c.title = mineOf ? mineOf + ' of ' + set.length + ' changed' : set.length + (key === 'still' ? ' pictures' : ' characters');
+      whoHeads[group] = c;
+      whoCount(group);
       sm.append(nm, c);
       box.className = 'items';
       g.append(sm, box);
@@ -808,23 +1276,29 @@ function drawWho() {
     const b = document.createElement('button'), c = document.createElement('canvas'), sh = shapeOf(en.key);
     c.width = sh.w * (en.still ? 1 : 4); c.height = sh.h * (en.still ? 1 : 4);
     c.style.height = Math.round(32 * sh.h / sh.w) + 'px';
-    blit(c.getContext('2d'), shown(n, 0, 0, 0), 0, 0, c.width, c.height);
-    const t = document.createElement('span'); t.textContent = name;
-    const m = document.createElement('span'); m.className = 'mark'; m.textContent = changed(n) ? '\u25CF' : ''; m.title = changed(n) ? 'You have changed this one' : '';
+    const t = document.createElement('span'); t.textContent = name.replace('Townsperson ', 'No. ').replace('Professor ', 'Prof. ').replace('The Principal', 'Principal');
+    const m = document.createElement('span'); m.className = 'mark';
+    whoEls.push({b, c, m});
+    whoPicture(n);
     b.setAttribute('aria-current', n === who);
     b.append(c, t, m);
     b.onclick = () => pickWho(n);
     into.append(b);
   });
 }
-function pickWho(n) { who = n; hold = sub = 0; undo.length = redo.length = 0; drawWho(); drawPalette(); drawAll(); }
+function pickWho(n) {
+  if (whoEls[who]) whoEls[who].b.setAttribute('aria-current', false);
+  who = n; hold = sub = 0; ticks = 0; undo.length = redo.length = 0;
+  if (whoEls[who]) whoEls[who].b.setAttribute('aria-current', true);
+  drawPalette(); drawAll();
+}
 
 function drawPalette() {
-  const box = $('palette'), own = usedOf(entries[who]), pal = entries[who].pal;
+  const box = $('palette'), own = usedOf(entries[who]), pal = entries[who].pal, foe = !!entries[who].poses, all = allColours && !foe;
   box.textContent = '';
-  if (!allColours && colour && !own.includes(colour)) colour = own[0] || 1;
+  if (!all && colour && !own.includes(colour)) colour = own[0] || 1;
   for (let i = 0; i < 16; i++) {
-    if (i && !allColours && !own.includes(i)) continue;
+    if (i && !all && !own.includes(i)) continue;
     const b = document.createElement('button');
     b.setAttribute('aria-pressed', i === colour);
     if (i) b.style.background = 'rgb(' + pal[i].join(',') + ')'; else b.className = 'none';
@@ -833,29 +1307,45 @@ function drawPalette() {
     b.onclick = () => { colour = i; if (tool === 'back' || tool === 'pick') setTool('pen'); drawPalette(); };
     box.append(b);
   }
-  $('palown').setAttribute('aria-pressed', !allColours);
-  $('palall').setAttribute('aria-pressed', allColours);
-  $('palown').textContent = (entries[who].still ? 'This picture' : entries[who].name) + '\'s own colours (' + own.length + ')';
+  $('palown').setAttribute('aria-pressed', !all);
+  $('palall').setAttribute('aria-pressed', all);
+  $('palall').classList.toggle('hidden', foe);
+  $('palown').textContent = (entries[who].still ? 'Its' : entries[who].name.replace('Townsperson ', 'No. ') + '’s') + ' own ' + own.length;
 }
-function setTool(t) { tool = t; for (const b of $('tools').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t); }
+let setTool = function (t) { tool = t; for (const b of $('tools').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t); };
 
 function drawAll() {
-  const m = mine(who), still = !!entries[who].still;
+  const m = mine(who), still = !!entries[who].still, foe = !!entries[who].poses, fx = !!entries[who].sheet;
+  const acting = foe && hold >= entries[who].idle;
   if (still) { face = sub = 0; if (hold >= m.holds) hold = m.holds - 1; }
   if (sub >= m.mult) sub = m.mult - 1;
   /* a still has no walk; and with one frame, nothing that is about frames */
   for (const el of document.querySelectorAll('.walkonly')) el.classList.toggle('hidden', still);
-  for (const el of document.querySelectorAll('.stillonly')) el.classList.toggle('hidden', !still);
+  for (const el of document.querySelectorAll('.stillonly')) el.classList.toggle('hidden', !still || foe || fx);
+  for (const el of document.querySelectorAll('.detailonly')) el.classList.toggle('hidden', foe || fx);
   for (const el of document.querySelectorAll('.framesonly')) el.classList.toggle('hidden', still && m.holds < 2);
   $('stages').classList.toggle('stills', still);
+  $('stages').classList.toggle('foes', foe || fx);
   stillDirty = true;
-  if (still) {
+  $('frameinfo').title = '';
+  if (foe) {
+    const idle = entries[who].idle, acts = m.holds - idle, natk = entries[who].attacks.length;
+    $('pace').textContent = 'Both move at the game\'s pace' + (entries[who].pieces.length > 1 && idle > 1 ? ', each of the ' + entries[who].pieces.length + ' moving parts on its own clock' : '') +
+      (natk ? ', and it attacks every few seconds' : '') + '.';
+    $('title').textContent = entries[who].name + (acting ? ', attack pose ' + (hold - idle + 1) + ' of ' + acts : idle > 1 ? ', pose ' + (hold + 1) + ' of ' + idle : '');
+    $('frameinfo').textContent = acting ? 'Attacking: draw the part that moves.' : 'Standing in battle. ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+    $('frameinfo').title = acting ? 'Only the part that moves when it attacks is drawn in this pose. The rest is dimmed: it shows your pose 1, as the game does.' : '';
+  } else if (fx) {
+    $('pace').textContent = 'The sprites its attacks are drawn with, in the colours its attack gives them.';
+    $('title').textContent = entries[who].name;
+    $('frameinfo').textContent = entries[who].sheet.sprites.length + (entries[who].sheet.sprites.length === 1 ? ' sprite' : ' sprites') + ' on one sheet, ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+  } else if (still) {
     $('pace').textContent = m.holds > 1 ? 'The game\'s picture, and yours playing as it will in the game.' : 'The game\'s picture and yours.';
     $('title').textContent = entries[who].name + (m.holds > 1 ? ', frame ' + (hold + 1) + ' of ' + m.holds : '');
     for (const b of $('framecount').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.frames === m.holds);
     $('eachticks').value = m.ticks; $('restticks').value = m.rest;
-    $('frameinfo').textContent = (K(who)[0] === 'P' ? 'The Status page\'s picture: the face the port shows wherever it draws one large. '
-                                                    : 'The dialogue\'s portrait: the port shows it where it draws a face small. ') + pw(m) + ' x ' + ph(m) + ' pixels.';
+    $('frameinfo').textContent = (K(who)[0] === 'P' ? 'The Status page\'s picture, shown large. '
+                                                    : 'The dialogue\'s portrait, shown small. ') + pw(m) + ' x ' + ph(m) + ' pixels.';
   } else {
     $('pace').textContent = 'Both walk at the game\'s pace: each of its four steps is held for ' + entries[who].ticks + ' ticks.';
     $('title').textContent = entries[who].name + ', facing ' + FACE_NAMES[face].toLowerCase();
@@ -863,19 +1353,30 @@ function drawAll() {
     $('frameinfo').textContent = 'The game\'s frame ' + (hold + 1) + ' of 4 (' + step + ')' + (m.mult > 1 ? ', picture ' + (sub + 1) + ' of ' + m.mult : '') +
       '. ' + pw(m) + ' x ' + ph(m) + ' pixels.';
   }
-  $('sheetout').textContent = !still ? 'Save the sheet (PNG)' : m.holds > 1 ? 'Save the frames (PNG)' : 'Save the picture (PNG)';
-  $('sheetin').textContent = !still ? 'Load a sheet (PNG)' : m.holds > 1 ? 'Load the frames (PNG)' : 'Load a picture (PNG)';
+  $('sheetout').textContent = 'Save as PNG';
+  $('sheetin').textContent = 'Load a PNG';
   $('sheetout').title = still && m.holds > 1 ? 'The frames side by side in one picture, for another drawing program' : 'Every frame of this character as one picture, for another drawing program';
-  $('resetchar').textContent = still ? 'This picture back to the game\'s' : 'This character back to the game\'s';
+  $('resetchar').textContent = foe ? 'Reset this enemy' : fx ? 'Reset these sprites' : still ? 'Reset this portrait' : 'Reset this character';
+  $('resetchar').title = 'Everything here back to the game\u2019s own pictures';
   $('resnote').textContent = still ? 'The port shows the finer picture wherever it draws the face larger than the game\'s own pixels.'
     : 'The port draws the finer detail where it enlarges the game\'s picture for your screen, so how much of it shows depends on the screen: ' +
       'at four times the game\'s size, all of a 64 x 128 sprite.';
-  const unit = still ? 480 / m.w : 16;               /* the canvas's pixels to one of the game's, at its normal size */
+  const room = Math.max(160, $('screen').clientHeight - 26); const unit = still ? Math.max(2, Math.floor(Math.min(room / m.h, ($('screen').clientWidth - 26) / m.w))) : Math.max(4, Math.floor(Math.min(room / m.h, ($('screen').clientWidth - 26) / m.w)));               /* the canvas's pixels to one of the game's, at its normal size */
   $('canvaswrap').style.setProperty('--cw', m.w * unit + 'px');
   $('canvaswrap').style.setProperty('--ch', m.h * unit + 'px');
   const edit = $('edit');
   edit.width = pw(m); edit.height = ph(m);
   blit(edit.getContext('2d'), shown(who, face, hold, sub), 0, 0, edit.width, edit.height);
+  const lock = lockedOf(who, hold);
+  if (lock) {                                          /* what is not drawn on here, dimmed */
+    const g = edit.getContext('2d'), img = g.getImageData(0, 0, edit.width, edit.height);
+    for (let i = 0; i < lock.length; i++) if (lock[i]) {
+      const o = i * 4, a = img.data[o + 3] / 255;
+      img.data[o] = img.data[o] * a * 0.35 + 22 * (1 - a * 0.35); img.data[o + 1] = img.data[o + 1] * a * 0.35 + 20 * (1 - a * 0.35);
+      img.data[o + 2] = img.data[o + 2] * a * 0.35 + 48 * (1 - a * 0.35); img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
   /* the onion skin: under the picture, so it shows only where the picture is empty. The walk is a loop, so the
    * first picture's "before" is the last */
   const ghost = $('ghost'), all = m.holds * m.mult, k = hold * m.mult + sub;
@@ -908,26 +1409,28 @@ function drawAll() {
     b.textContent = r + ': ' + (r === 1 ? 'the game\'s own, ' : '') + m.w * r + ' x ' + m.h * r;
   }
   for (const b of $('facerow').querySelectorAll('[data-face]')) b.setAttribute('aria-pressed', +b.dataset.face === face);
-  $('mirror').textContent = face >= 2 ? 'Make it the other side, mirrored' : 'Left and right only';
+  $('mirror').textContent = 'Mirror the other side';
   $('mirror').disabled = face < 2;
   $('copyprev').disabled = hold === 0 && sub === 0;
   const strip = $('strip');
+  strip.classList.toggle('faces', still && !foe);
+  strip.classList.toggle('foes', foe);
   strip.textContent = '';
   for (let h = 0; h < m.holds; h++) {
     for (let s = 0; s < m.mult; s++) {
       const b = document.createElement('button'), c = document.createElement('canvas');
       c.width = still ? m.w : W * 4; c.height = still ? m.h : H * 4;
-      c.style.height = Math.round(48 * m.h / m.w) + 'px';
+      
       blit(c.getContext('2d'), shown(who, face, h, s), 0, 0, c.width, c.height);
       b.append(c);
       if (s === 0 && !still) b.className = 'key';
-      b.title = still ? 'Frame ' + (h + 1) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
+      b.title = still ? (foe ? (h < entries[who].idle ? 'Pose ' + (h + 1) : 'Attack pose ' + (h - entries[who].idle + 1)) : 'Frame ' + (h + 1)) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-current', h === hold && s === sub);
       b.onclick = () => { hold = h; sub = s; undo.length = redo.length = 0; drawAll(); };
       strip.append(b);
     }
-    if (!still && h < HOLDS - 1) { const g = document.createElement('span'); g.className = 'gap'; strip.append(g); }
+    if ((!still && h < HOLDS - 1) || (foe && h === entries[who].idle - 1 && m.holds > entries[who].idle)) { const g = document.createElement('span'); g.className = 'gap'; strip.append(g); }
   }
 }
 
@@ -947,11 +1450,11 @@ function snapshot() {
   if (undo.length > 60) undo.shift();
   redo.length = 0;
 }
-function afterEdit() { save(); drawAll(); drawWho(); }
+function afterEdit() { keepLocks(who, false); save(); drawAll(); whoNow(); }
 function apply(x, y, first) {
   const m = mine(who), w = pw(m), h = ph(m), now = shown(who, face, hold, sub).px;
   if (x < 0 || y < 0 || x >= w || y >= h) return;
-  if (tool === 'pick') { colour = now[y * w + x]; setTool('pen'); if (colour && !usedOf(entries[who]).includes(colour)) allColours = true; drawPalette(); return; }
+  if (tool === 'pick') { pickColour(x, y); setTool('pen'); return; }
   if (tool === 'fill') {
     if (!first) return;
     const from = now[y * w + x];
@@ -968,18 +1471,38 @@ function apply(x, y, first) {
   }
   setPx(x, y, tool === 'back' ? OWN : colour);
 }
-let down = false;
+let down = false, lastX = 0, lastY = 0, redraw = 0;
+function pickColour(x, y) {
+  const m = mine(who);
+  if (x < 0 || y < 0 || x >= pw(m) || y >= ph(m)) return;
+  colour = shown(who, face, hold, sub).px[y * pw(m) + x];
+  if (colour && !usedOf(entries[who]).includes(colour)) allColours = true;
+  drawPalette();
+}
+$('edit').addEventListener('contextmenu', e => e.preventDefault());
 $('edit').addEventListener('pointerdown', e => {
-  if (!rom) return;
+  if (!rom || (e.button !== 0 && e.button !== 2)) return;
+  const [x, y] = cell(e);
+  if (e.button === 2) { pickColour(x, y); return; }    /* a right click takes the colour under it, whatever the tool */
   down = true;
   $('edit').setPointerCapture(e.pointerId);
   if (tool !== 'pick') snapshot();
-  const [x, y] = cell(e);
   apply(x, y, true);
+  lastX = x; lastY = y;
   afterEdit();
 });
-$('edit').addEventListener('pointermove', e => { if (down && tool !== 'fill' && tool !== 'pick') { const [x, y] = cell(e); apply(x, y, false); afterEdit(); } });
+/* the pencil draws every pixel from where the pointer was to where it is (a quick stroke skips some); the page is
+ * drawn again once a frame, however many moves come in it */
+$('edit').addEventListener('pointermove', e => {
+  if (!down || tool === 'fill' || tool === 'pick') return;
+  const [x, y] = cell(e), n = Math.max(Math.abs(x - lastX), Math.abs(y - lastY));
+  for (let i = 1; i <= n; i++) apply(Math.round(lastX + (x - lastX) * i / n), Math.round(lastY + (y - lastY) * i / n), false);
+  if (!n) return;
+  lastX = x; lastY = y;
+  if (!redraw) redraw = requestAnimationFrame(() => { redraw = 0; afterEdit(); });
+});
 window.addEventListener('pointerup', () => { down = false; });
+window.addEventListener('pointercancel', () => { down = false; });
 function doUndo() { stepBack(undo, redo); }
 function doRedo() { stepBack(redo, undo); }
 function stepBack(from, to) {                         /* the picture as it was at the top of one pile; as it is now, onto the other */
@@ -1065,7 +1588,7 @@ function setRes(res) {
 /* a portrait's frames: more or fewer. What is drawn is kept; a new frame starts as the last one there was */
 function setFrames(n) {
   const m = mine(who);
-  if (m.faces !== 1 || m.holds === n) return;
+  if (m.faces !== 1 || m.fixed || m.holds === n) return;
   const size = fs(m);
   if (n < m.holds && m.data.subarray(n * size).some(v => v !== OWN) &&
       !confirm('Fewer frames: frames ' + (n + 1) + ' to ' + m.holds + ' of ' + entries[who].name + ' are dropped with what you drew on them. Go on?')) return;
@@ -1080,16 +1603,39 @@ function setFrames(n) {
 /* side by side, at the game's pace */
 let ticks = 0, last = 0;
 function drawStill(frame) {                            /* a still: the game's picture and yours (the frame of it showing) */
-  const en = entries[who], sh = shapeOf(en.key), side = sh.w * Math.floor(240 / sh.w), off = (240 - side) >> 1;
+  const en = entries[who], sh = shapeOf(en.key), cw = en.sheet ? 320 : 240, ch = en.sheet ? 160 : 240;   /* (a sheet: wide, as an enemy's) */
+  const k0 = Math.min(cw / sh.w, ch / sh.h), k = k0 >= 1 ? Math.floor(k0) : k0, dw = Math.round(sh.w * k), dh = Math.round(sh.h * k);
   for (const [id, pic] of [['stageGame', {px: en.still, res: 1, pal: en.pal, w: sh.w, h: sh.h}], ['stageMine', shown(who, 0, frame, 0)]]) {
     const c = $(id);
-    if (c.width !== 240 || c.height !== 240) { c.width = 240; c.height = 240; }
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 240, 240);
-    blit(g, pic, off, off, side, side);
+    g.clearRect(0, 0, cw, ch);
+    blit(g, pic, (cw - dw) >> 1, (ch - dh) >> 1, dw, dh);
   }
 }
+/* an enemy: the game's, and yours as the port will show it, cell by cell (foeView) */
+function drawFoe(cells) {
+  const en = entries[who], sh = shapeOf(en.key);
+  const k = Math.max(1, Math.floor(Math.min(320 / sh.w, 160 / sh.h)));
+  const views = cells.reduce((set, q) => set.add(q), new Set()), yours = {};
+  for (const q of views) yours[q] = shown(who, 0, q, 0).px;
+  const take = src => { const px = new Uint8Array(sh.w * sh.h); for (let y = 0; y < sh.h; y++) for (let x = 0; x < sh.w; x++) px[y * sh.w + x] = src(cells[(y >> 3) * en.cw + (x >> 3)])[y * sh.w + x]; return px; };
+  for (const [id, px] of [['stageGame', take(q => en.poses[q])], ['stageMine', take(q => yours[q])]]) {
+    const c = $(id), g = c.getContext('2d');
+    if (c.width !== 320 || c.height !== 160) { c.width = 320; c.height = 160; }
+    g.clearRect(0, 0, 320, 160);
+    blit(g, {px, res: 1, pal: en.pal, w: sh.w, h: sh.h}, 320 - sh.w * k >> 1, 160 - sh.h * k >> 1, sh.w * k, sh.h * k);
+  }
+}
+let foeShown = '';
 function tickLoop(t) {
+  if (rom && entries[who].poses) {
+    if (playing && mine(who).holds > 1) { if (!last) last = t; ticks += (t - last) * 0.06 * speed; last = t; } else last = 0;
+    const now = playing && mine(who).holds > 1 ? Math.floor(ticks) : -1, cells = foeView(entries[who], now, hold), what = cells.join();
+    if (stillDirty || what !== foeShown) { stillDirty = false; foeShown = what; drawFoe(cells); }
+    requestAnimationFrame(tickLoop);
+    return;
+  }
   if (rom && entries[who].still) {
     const m = mine(who);
     let f = Math.min(hold, m.holds - 1);               /* paused, or one frame: the frame being drawn on */
@@ -1146,7 +1692,7 @@ async function loadSheet(file) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
   const d = ctx.getImageData(0, 0, c.width, c.height).data, own = usedOf(entries[who]), pal = entries[who].pal;
-  const from = allColours || !own.length ? [...Array(15)].map((_, i) => i + 1) : own;
+  const from = (allColours && !entries[who].poses) || !own.length ? [...Array(15)].map((_, i) => i + 1) : own;
   for (let f = 0; f < m.faces; f++) for (let hd = 0; hd < m.holds; hd++) for (let s = 0; s < m.mult; s++) {
     const base = baseAt(who, f, hd, m.res), a = at(m, f, hd, s), x0 = (hd * m.mult + s) * w, y0 = f * h;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -1155,11 +1701,15 @@ async function loadSheet(file) {
       if (d[i + 3] >= 128) {                              /* the nearest of the colours the palette shows */
         let best = 1e9;
         for (const k of from) { const e = (d[i] - pal[k][0]) ** 2 + (d[i + 1] - pal[k][1]) ** 2 + (d[i + 2] - pal[k][2]) ** 2; if (e < best) { best = e; v = k; } }
+        /* two of a palette's colours can be the very same: then the one the game's own picture has there */
+        const b = base[y * w + x];
+        if (b && b !== v && pal[b] && (d[i] - pal[b][0]) ** 2 + (d[i + 1] - pal[b][1]) ** 2 + (d[i + 2] - pal[b][2]) ** 2 === best) v = b;
       }
       m.data[a + y * w + x] = v === base[y * w + x] ? OWN : v;
     }
   }
   undo.length = redo.length = 0;
+  keepLocks(who, true);
   afterEdit();
   toast('Loaded the picture for ' + entries[who].name);
 }
@@ -1176,15 +1726,22 @@ function exportMod() {
   const fileOf = k => { const e = entries.find(x => x.key === k); return slug(e ? e.name : k); };
   for (const k of ids) files.push({name: folder + '/' + fileOf(k) + '.spr', bytes: sprFile(k, work[k].mult, work[k].data, work[k].res, animOf(work[k]))});
   download(folder + '.zip', new Blob([zipStore(files)], {type: 'application/zip'}));
-  toast('Exported ' + folder + '.zip: ' + ids.length + (ids.length === 1 ? ' sprite file' : ' sprite files'));
+  if (!host) toast('Exported ' + folder + '.zip: ' + ids.length + (ids.length === 1 ? ' sprite file' : ' sprite files'));
 }
 async function openSprs(list) {
-  let n = 0;
+  const got = [];
   for (const f of list) {
     const s = readSpr(new Uint8Array(await f.arrayBuffer()));
-    if (s) { work[s.key] = fresh(s.key, s.mult, s.res, s.data, s); n++; }
+    if (s) got.push(s);
   }
-  if (!n) { toast('No sprite file of this editor among those: it reads the .spr files of a mod made here.'); return; }
+  if (!got.length) { toast('No sprite file of this editor among those: it reads the .spr files of a mod made here.'); return; }
+  const over = got.filter(s => changedKey(s.key) && !(work[s.key].data.length === s.data.length && work[s.key].data.every((v, i) => v === s.data[i])));
+  const named = s => { const e = entries.find(x => x.key === s.key); return e ? e.name : s.key; };
+  if (over.length && !confirm('Your own drawing of ' + over.slice(0, 4).map(named).join(', ') + (over.length > 4 ? ' and ' + (over.length - 4) + ' more' : '') +
+                              ' is replaced by what is in the ' + (got.length === 1 ? 'file' : 'files') + '. Go on?')) return;
+  for (const s of got) work[s.key] = fresh(s.key, s.mult, s.res, s.data, s);
+  if (rom) fitFoes();
+  const n = got.length;
   undo.length = redo.length = 0;
   save();
   if (rom) { drawWho(); drawPalette(); drawAll(); }
@@ -1260,7 +1817,7 @@ $('draft').onclick = () => {
   afterEdit();
   toast('Drafted ' + FACES * HOLDS * (m.mult - 1) + ' in-between pictures for ' + entries[who].name + ': a rough start to tidy by hand');
 };
-$('sheetout').onclick = () => { const m = mine(who); sheetCanvas().toBlob(b => download(slug(entries[who].name) + (!entries[who].still ? '-walk-' + m.mult + 'x-frames-' : m.holds > 1 ? '-' + m.holds + '-frames-' : '-') + m.res + 'x-pixels.png', b)); };
+$('sheetout').onclick = () => { const m = mine(who); sheetCanvas().toBlob(b => download(slug(entries[who].name) + (entries[who].poses ? '-poses-' : !entries[who].still ? '-walk-' + m.mult + 'x-frames-' : m.holds > 1 ? '-' + m.holds + '-frames-' : '-') + m.res + 'x-pixels.png', b)); };
 $('sheetin').onclick = () => $('pngfile').click();
 $('pngfile').onchange = e => { if (e.target.files[0]) loadSheet(e.target.files[0]); e.target.value = ''; };
 for (const id of ['modname', 'modauthor', 'modabout']) $(id).oninput = save;
@@ -1272,10 +1829,11 @@ document.addEventListener('keydown', e => {
   else if (ctrl && key === 'y') { e.preventDefault(); doRedo(); }
   else if (ctrl && key === 'c') { if (!String(getSelection())) { e.preventDefault(); copyPicture(); } }
   else if (ctrl && key === 'v') { if (clip) { e.preventDefault(); pastePicture(); } }
+  else if (ctrl && key === 's') { e.preventDefault(); ($('togame') || $('export')).click(); }
   else if (ctrl || e.altKey) return;
   else if (arrow && e.shiftKey) { e.preventDefault(); movePicture(arrow[0], arrow[1]); }
   else if (arrow && arrow[0]) { e.preventDefault(); stepPicture(arrow[0]); }
-  else if (e.key === 'p') setTool('pen'); else if (e.key === 'f') setTool('fill'); else if (e.key === 'i') setTool('pick'); else if (e.key === 'g') setTool('back');
+  else if (key === 'p') setTool('pen'); else if (key === 'f') setTool('fill'); else if (key === 'i') setTool('pick'); else if (key === 'g') setTool('back');
 });
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach(n => document.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -1288,6 +1846,199 @@ document.addEventListener('drop', e => {
   else openRom(fl[0]);
 });
 window.psivOpenRomBytes = bytes => openRom({name: 'the ROM', arrayBuffer: async () => bytes.buffer});   /* (the tool's own checks) */
+/* ---------------------------------------------------------------- the host, the icons, the board */
+/* the host: the Corporate Enforcer, at his own pixels (51 x 132). His head and shoulders in the corner (40 x 40 from
+ * x 7), and down to his chest over the welcome (50 x 50 from x 0), standing behind its card */
+const HOST_FACE_X = 7, HOST_BUST_X = 0;
+const hostPicture = new Image(); hostPicture.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADMAAACECAYAAAA9bhPnAAAOlElEQVR42u2cfVAU5x3Hv3svAoJyHAjyeoBwyDscKm+C70GNJlrtJKapMUmb1r6nk3QmSduk02k67bRNX6Zjp4lN0olJEzQ1jYlG8QWRFwXuQAQVUEReDPKOIvJyt/1j2b3dvd27vbs9wE6fmZ3Z12f3c9/f7/f8nufZWwIeLAqlinR0jsU8Rch1P8LTEHlhuaLn3fVR4+K1s7JBEZ4CEYO466MGANzovIjoiDRmf0NrKcwWMzFnYJSEksyNyLPZf9/fBwBgunwauWE5HgNSyAkCAJWdFQCAqaAFzDHv4TEAQGbiGlR2V8FvbBIAEB2RhsbWMgYEAJQKJTnrMACQG5GH3Ig8VHZWoLruC4wH+AIAKrsq4D08Bu/hMQZIqKzVrXLPxGVRRcE1LxrKa3AUlV0VDBBbpZ7ubvR0d3PquTZ2B7pgg8vqEHLB0OsZKevgMzjGAKyOK2LOO3PtBLMe7LMEANB37xoAIDmuAA2tpdAFG9B+2+iS78gGE6lNRcdAA2c/G+QHXy9k1o1VV/H60fesxzY8DQD444n9zL5ZhQGASG0qs69joIGBYYPYK396qwSlHaddhpE1APCVWbM0XDIIAKxK1bkMIjsMG+oXW57BTBeVJ0DY5Zuvv4PB+60AgCURy/Gb5x4FANSVNyMjX4+L51uRlh2Hr7z6ytzIzZQKJfl0XCG2f2s7HnnxeQDAL7Y8g6Yr7cw5xS2nONf8tGg3MvL1+P7vD6BrpIlzbE6Y2SMvPo+XNu1mtpOW6nCitRbf++2PAAAhAUkoOXAQ4ZokRh0apPSj426ByGpmjzyzFW+/fBarNqTh7YpEAEDaijjsX/ETlLx1CD97+Cnqod//lEptViZQ110pQNySMHyyb//c85mNP37BxvkzcvSc7T/ztgvWpAMA/nD6w9lPZ8wWM7H95RdxfN8+7Ml+Dq8e+QcA4FBx6YMXzZQKJWm2mImH9u7l5FTxunAcKi7Fjq+uejBDs9liJpQKJVlysQ3r02JEz/vr3z4DAHz32w8DAP5+4Mzc6TarlQQ5aSYJWqmCqDUcmLQVcXav3/7zl93uacqmzKSZJNhAZTepHIuvzrvvHOVsP7VnEz48appbZqZUKMlJM2ViAFCUsBUnmz+3gXlqzyabaw9dOOi2KrI2mrSvsPet02/GLz97FxUtvaLX3WztlW8MQk5lmOy3cCfK648hWrsEsYHxONV6BMWlp2C+SSIlPZabu/3lddyfnCIwV4pSoSSVCiUZuySbVCqU5NrVj5FrVz9G+qp9yV8//h1yW9w60lutsrvM+iAgWw1dzDJmf3tbDVYV7gQAnC8/AgDYoMvBsXbbRjTYLwW3716ihqTcVEjhjhIAYEhezzkWOF/D2c7O34Ls/C0MyO60Z7E77VkAQLhPApJXWHun7qokKZrxb5C6dJ3NOWwIQ/J6GGs/hyFrM7MvL38HAOCf5VRC6eulhT7XwBzPz8xHuamccz9nlVI4gqArTl26jlmklPjoPBhrP7fZ7+ulha+XVvCa/Mx8AMCylEyXlFLYA/EjAhkA02X76YaxsQTGxhK755SVHaZU1EQjUBON06c+ED13WUqm01AOfabtat300OpqUSBD8nr4qSPhp47kQLHVKS//FAUF2zAyNoz+oRvMtWygclM5A0CX+coo5BtWCpq7SwGADVTbeFzwHL0+AXp9AvhBgQbKDadmBQoKtmFsYgCdt414aNNu6AJTOGZWc0k4tZmvjHLNzIR+ARpIo47BteYWwcouNp22iW7MjaKDmPV5ag3mqamAkbDCYOM3fCBT/U33fMaPCBRUaIk+HpZ5zqUg8dF5OFP2MXdfbBaqSspkbbwdmllKbiFScoUH8vru9HO205LW4GLTadkzjHtmF5Vhm1hKbiHaWk1oazVx1AkITLABYQM1XDlpsz8raS2M1SfdBrMXBASV8fH2BwDUG09hZGQQo713bM651VUnqA5dhID4Rbck1ilTcxQERM3M7DWF5cnpWJ6cLnoxDcQvdNvEB4qPzYKx+iTiY7NE6+SHZ6kmJgqjHFcxEEZjo8NKxNQRAgKAluu1duuruWRiFpdzM7Y9ikEsCIsUBQpaEChqcnQaFB+bhdY2+9nE8mVbmfXqmk9ndxaAr85CVYwkH6ITzanRDmZxKzQLtS/scqe7Q9RXxMyNHxTiYlaj9hI1JTgy2cY5JzMxA3NitpkG4kPp4mIRGi7+kHEx+YL7m672u9bTpP3FkTJ3Sdsb2HtQoehH+49VKQqmta0cXgquT45bOjgh+Z75pmg/RyHFxAyZiZIe0lGhoYX8RwxEVjMzZCbCaLosmxlKVVFWnzFkJtqA0CbGl1mpVKO93Wgd0LhpcgjUcOUkQoKiGFVkG9EUynecUcNsnoROZ3BaIbZ5umtiHGVof0lN0yM1TW/j7HxV7A026KIyZ8XkOBkADcFer6yv9PggIl8VoS6AUz1N+uHLjFUoM1rfOspNt74EZ08NqRFNcPAiLUpStkwnnWLdAIW3WkXOJyJRf7GT6qMbclBgyGGgFAoC+Zl5gjexB+coCCxUL2TWr/eOwkwMAgC0oYHQhgbaKEODBC+KkmZmNFBmRiRWLcudzpcqPGJaI5MjnO1Fi8Uno+wBiMJkZlht97ypbfqEUEzhluQW3hPtyO1eSpXCZYWcbcntTHZmjGSTkst37AUIL0UkzhvbXM8A+EBSQq1cyjiqRygIyJo1s1WR2ta4Umhzk3VOk/3rhGgSRc3M0a9MX8M+j13PuKXDYVsk2wQtDQIAOencl7OrRBrdkYF2LNTq7MLmZuShso4bTc8b25BtiHHsM6a6DpdgeoYuo2eIyuXa2ockXUODyJ7O3CM7MJ+IdLsyGqhnyP38KzQ8w0YVhzD3J6cIV6be+NcELFws+y/NzqyF/MZbrSLZTYbsYwDeCxZzlpmMaApn1RCaxaJV8cTDKwnbOsUaTxsYsSDgrVaRkf5J2LxlDzZv2SNruyRX1uC0mdWcuQAAHKDBkS8xOPKlR8wpOGyxZN91yWdoILo8/uQPPZaX8bvS9HK25qzwuBndp7lHOm5ngv2SmPWErCSUlR4EAOzYtReHPtjn9BialEyBPneRL3XvpGxqUL90enKXjmhMBkCDbCp60qayo1+8x1x0+24TSUNdrW3igLhSAgPC0T/YJenc3tHp14ZPNQlm8yp6h7daRW7M2sE8uFihzx2fmIDXvHnWvlBIDkw9VU6pEhgQ7nR/6GsZTzPrB+reFs/NjtUewsYs6rWQb2zlDh19cawWb1Z9zAnJ4xMTAMBRhW0+Qg/mjF/xz92mK0BhjpYFI5JosjMBPggAFG3MAmmx4K0Lh+E/j+riDk+0IinQgMwthTAdOYumfqPLDx6kjUDfQKfka1qud+HRlF34z6X3ybFJ6i1Cm2gmBEKXjZuXMxA0iFDxU0Xb9RG2ebH9JUgbIQmk+DTVaMaHka61M8X/pt57Ofjar6iIIgGEfnD2wi40CBsiSBvBbGsWLoZGIOcruXLQvf7Mh/XVWOgVjqJpdZgHTo2H6chZwWtiwoM585Ri5gUAfQOdkhQ6evSCcxnAS28UUyocruHsf/PCYWZ91DLJOUb7S0ryYqQkU7/m9c4eZtFqwqDVhNncq2+gkwEJ0SQiRJMIrYYaWooODUN0KPeawzdKpfc0aZCX3ihGy3Addm5bxjm+8zX7f9qpqreGZzPha00YyVFJvVV/bYDg8W26AgbkhaInAAC/O/4v3J80C3cB7k9OES3D1Cxzy3AddscUYudrr+DosU48m7MXALAhfhsAwFehtrlhbHgOIvyXYt36XVi3fheGB1uYBQAGhrpdAgGAw+1leKHoCR4Id/iLkDqMQ8Psr9rHCQCBqfHob2hBU78RseE5mLhr7WaqCDXSH8rBJx+96bQqzdcrkJFA3aPuqhH8TqTQOJ5Kyhiyt1pF0hBskKB0Pfrqm5n917usJhbhv9Tq0PMTpv9getWtRNPRQKTK2UrsdbHzpt+xrDCVo3P4CgDgxkcNDAy/ccZMTQPaK/yWnr8NAGpFMNSKYEYRR6rY8xePwdAqNfUbOSZGq2IPim8mUlt8j/1Lg20iQoqcqTkLX3UoZ9+k5TZmosgyOiOmykwXxUzdaCb+iaFyZ84kK507o1Vd3yK7iXX03p4dZfz8J5xSqW+gkzPo/kCYmTsm1s/Kpj0CI2WuZCajmOzKXL7RiLvD8x7MaMZ3fk9GMal1eMxnnDWx4YHBmVXGEwkiPUE1Z3xGzF9m+i+LCk/4izMmNuvtTHV9i0d+Wb7fNDZ3eRaGTufZQGwTo1WRamJ8nxkeGHQ5GBDOOj8N48i07MEIvQxhD1LqD6Oa6RDsKX9x2szEVJkrRSFn+6JCqOwh2Zm6FHKZGA3yP9PTlPrGoJQIF7o4Bh7raYr5y1xQxG1lstMTZcmSZz03y05PxDlTKUcVuUzsgRidmZMwYuY12+m/JBhn+jBS/cVTXQPFXArJ//cZd2H4keyBb2dmu4ssC8z5+ssef6iVhoLZUcZd5+f3aeJjqc9T3PqyzTMwM9WPoUHgiW81CXWV6bSfDgBTuOWSvwh1ncUaUdm7zfzu8RRuyRbR+BArp78zc854Tn5l6FKQRTnmuVrqtXYSZpcjmVBmEaJJRHws9/9m54znJNcvCSZkkQ76KNuBv7LaMpdDM1M3LwAImZpsMCGLqH9T9PS22xw3JGXA2FTnFoxYiQuwfrujdbBeUv2Szczfi/uJ1eHxZrcbTCEgNsTQ2Diz3nf/isP7EFJu6O+lh5qwRvFJ0sIAudPye6tVpNY7DgPT33MWgmIDdY9SJmgR+bKjU4OACf7WV0IuDfXDk6V1sB5xAenQ+Hgx+zQ+1Nu4TX11pBAUIUUVsUKbmjtmJqaMmOn5sl6VrK63ftHLYjETbsG4a2rOTl6JQQFA/aUTIKSC6JPjOcebG1vcVkcMxtXXuCT7DP3wmKH3A1wBIuQygTndn3Hm4ebK51b/C1AnaUPG7lNVAAAAAElFTkSuQmCC';
+const stillWanted = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let chipHop = 0;
+function drawChip(t) {                               /* (he hops when he speaks: up 4 pixels and back) */
+  const c = $('chipface'), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  const up = stillWanted ? 0 : chipHop > t ? Math.round(Math.abs(Math.sin((chipHop - t) / 90)) * 4) : 0;
+  if (hostPicture.complete) g.drawImage(hostPicture, -HOST_FACE_X, 4 - up);
+  if (!rom && hostPicture.complete) { const b = $('chipbig').getContext('2d'); b.clearRect(0, 0, 50, 50); b.drawImage(hostPicture, -HOST_BUST_X, 2); }
+  requestAnimationFrame(drawChip);
+}
+requestAnimationFrame(drawChip);
+/* what the host says: the messages, and a tip for the tool in hand when there is nothing else to say */
+const TIPS = {
+  pen: 'Pencil: click or drag to draw.', fill: 'Fill: one click floods an area with your colour.',
+  pick: 'Pick: click a pixel to take its colour.', back: 'Game’s own: paint the original pixels back.'
+};
+let saidUntil = 0;
+function say(words, hold = 0) {
+  if (!hold && performance.now() < saidUntil) return;
+  $('bubble').textContent = words;
+  if (hold) { saidUntil = performance.now() + hold; chipHop = performance.now() + 560; setTimeout(() => say(TIPS[tool]), hold + 40); }
+}
+toast = words => say(words, 3600);
+const setToolPlain = setTool;
+setTool = t => { setToolPlain(t); saidUntil = 0; say(TIPS[t]); };
+$('chipface').onclick = () => say(['Back to work.', 'Left and Right step through the frames.', 'Hold Shift and press an arrow to nudge the picture.', 'Try the onion skin: it shows where a leg was.'][Math.floor(Math.random() * 4)], 2600);
+
+/* icons of our own, 12 x 12: # the ink, o a light, + a colour */
+const ICONS = {
+  pen:  ['.........##.', '........#++#', '.......#oo+#', '......#oo##.', '.....#oo#...', '....#oo#....', '...#oo#.....', '..#oo#......', '.#+o#.......', '.#++........', '.##.........', '............'],
+  fill: ['.....#......', '....#o#.....', '...#ooo#....', '..#ooooo#...', '.#ooooooo##.', '#+++++++#+#.', '.#+++++#.++.', '..#+++#..++.', '...#+#...++.', '....#....++.', '..........+.', '............'],
+  pick: ['........###.', '.......#++##', '......#++++#', '.....#####+#', '....#oo####.', '...#oo#.#...', '..#oo#......', '.#oo#.......', '.#+#........', '#+#.........', '##..........', '............'],
+  back: ['............', '.##########.', '.#oooooooo#.', '.#o######o#.', '.#o#++++#o#.', '.#o#++++#o#.', '.#o######o#.', '.#oooooooo#.', '.##o#oo#o##.', '..#o#oo#o#..', '..########..', '............'],
+  undo: ['............', '...#........', '..##........', '.#######....', '#########...', '.########...', '..##...##...', '...#....##..', '........##..', '.......##...', '....####....', '............'],
+  redo: ['............', '........#...', '........##..', '....#######.', '...#########', '...########.', '...##...##..', '..##....#...', '..##........', '...##.......', '....####....', '............'],
+  copypic:  ['............', '.#######....', '.#ooooo#....', '.#ooooo####.', '.#ooooo#++#.', '.#ooooo#++#.', '.#ooooo#++#.', '.#######++#.', '....#+++++#.', '....#+++++#.', '....#######.', '............'],
+  pastepic: ['....####....', '.###+++####.', '.#oo####oo#.', '.#oooooooo#.', '.#oo######..', '.#oo#++++##.', '.#oo#++++++#', '.#oo#++++++#', '.###########', '....########', '............', '............'],
+  flippic:  ['.....##.....', '.....##.....', '..#..##..#..', '.##..##..##.', '###..##..###', '####.##.####', '###..##..###', '.##..##..##.', '..#..##..#..', '.....##.....', '.....##.....', '............']
+};
+function icon(name) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = 12;
+  ICONS[name].forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    g.fillStyle = ch === '#' ? '#16142e' : ch === 'o' ? '#f1f3ff' : name === 'pen' ? '#f57cb6' : name === 'back' ? '#60f4aa' : '#6edcff';
+    g.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+function dress(button, name, label) {
+  button.textContent = '';
+  button.setAttribute('aria-label', label);
+  const c = icon(name);
+  if (['undo', 'redo', 'flippic'].includes(name)) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#f1f3ff'; g.fillRect(0, 0, 12, 12); }
+  button.append(c);
+}
+for (const b of $('tools').querySelectorAll('[data-tool]')) { b.classList.add('tool'); dress(b, b.dataset.tool, b.textContent.trim()); }
+for (const id of ['undo', 'redo', 'copypic', 'pastepic', 'flippic']) dress($(id), id, $(id).textContent.trim());
+
+/* the board's traces and the stage's floor: drawn here, our own */
+(function () {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = 96;
+  const hi = '#2b7a6b', pad = '#c9a24a', hole = '#174d43';
+  const line = (...p) => { for (let i = 0; i + 3 < p.length; i += 2) {
+    let [x, y, u, v] = p.slice(i, i + 4); const dx = Math.sign(u - x), dy = Math.sign(v - y);
+    for (;;) { g.fillStyle = hi; g.fillRect(x, y, 1, 1); if (x === u && y === v) break; if (x !== u) x += dx; if (y !== v) y += dy; } } };
+  /* every trace ends at a pad or runs off one edge and in at the other, so the tile has no seam */
+  line(0, 12, 20, 12, 32, 24, 32, 52, 44, 64, 70, 64, 84, 50, 84, 20, 92, 12, 95, 12); line(8, 18, 18, 18, 27, 27, 27, 55, 41, 69, 64, 69);
+  line(60, 0, 60, 18, 72, 30, 72, 42); line(60, 95, 60, 88, 52, 80, 40, 80); line(10, 40, 10, 66, 24, 80, 24, 90); line(80, 72, 80, 88); line(48, 10, 48, 44);
+  for (const [x, y] of [[8, 18], [64, 69], [72, 42], [40, 80], [10, 40], [24, 90], [80, 72], [80, 88], [48, 10], [48, 44]]) { g.fillStyle = pad; g.fillRect(x - 1, y - 2, 3, 5); g.fillRect(x - 2, y - 1, 5, 3); g.fillStyle = hole; g.fillRect(x, y, 1, 1); }
+  document.documentElement.style.setProperty('--traces', 'url(' + c.toDataURL() + ')');
+  c.width = c.height = 16;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const tile = (x >> 3) + (y >> 3) & 1, edge = !(x & 7) || !(y & 7), far = (x & 7) === 7 || (y & 7) === 7;
+    g.fillStyle = edge ? '#688863' : far ? '#587854' : tile ? '#62825d' : '#5e7e59';
+    g.fillRect(x, y, 1, 1);
+  }
+  document.documentElement.style.setProperty('--floor', 'url(' + c.toDataURL() + ')');
+})();
+
+/* the name, in letters of our own: 5 x 7, the top lit */
+const LETTERS = {
+  S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'], p: ['.....', '.....', '####.', '#...#', '####.', '#....', '#....'],
+  r: ['.....', '.....', '#.##.', '##..#', '#....', '#....', '#....'], i: ['..#..', '.....', '.##..', '..#..', '..#..', '..#..', '.###.'],
+  t: ['.#...', '.#...', '####.', '.#...', '.#...', '.#..#', '..##.'], e: ['.....', '.....', '.###.', '#...#', '#####', '#....', '.###.'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'], o: ['.....', '.....', '.###.', '#...#', '#...#', '#...#', '.###.'],
+  k: ['#....', '#....', '#..#.', '#.#..', '##...', '#.#..', '#..#.'], s: ['.....', '.....', '.####', '#....', '.###.', '....#', '####.'],
+  h: ['#....', '#....', '#.##.', '##..#', '#...#', '#...#', '#...#'], ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'], w: ['.....', '.....', '#...#', '#...#', '#.#.#', '#.#.#', '.#.#.']
+};
+function letterpress(c, words) {
+  const k = 3, g = c.getContext('2d');
+  c.width = words.length * 6 * k + k * 2; c.height = 9 * k + k;
+  c.style.width = c.width + 'px'; c.style.height = c.height + 'px';
+  const put = (dx, dy, col) => [...words].forEach((ch, n) => LETTERS[ch].forEach((row, y) => [...row].forEach((v, x) => {
+    if (v === '#') { g.fillStyle = typeof col === 'function' ? col(y) : col; g.fillRect((n * 6 + x) * k + dx, y * k + dy, k, k); } })));
+  for (const [dx, dy] of [[0, 3], [3, 0], [6, 3], [3, 6], [3, 9]]) put(dx, dy, '#16142e');
+  put(3, 3, y => y < 2 ? '#fff0c4' : y < 5 ? '#ffce54' : '#e39a2e');
+}
+letterpress($('mark'), 'Sprite Workshop');
+letterpress($('howtomark'), 'How to');
+/* ---------------------------------------------------------------- the how to */
+function openHowto() {
+  const d = $('howto');
+  if (d.open) return;
+  for (const dt of d.querySelectorAll('dt[data-icon]')) if (!dt.querySelector('canvas')) dt.prepend(icon(dt.dataset.icon));
+  const g = $('howtoface').getContext('2d');
+  g.clearRect(0, 0, 40, 40);
+  if (hostPicture.complete) g.drawImage(hostPicture, -HOST_FACE_X, 4);
+  d.showModal();
+  $('howtobody').scrollTop = 0;
+}
+$('howtobtn').onclick = openHowto;
+$('howtoclose').onclick = () => $('howto').close();
+$('howto').addEventListener('click', e => { if (e.target === $('howto')) $('howto').close(); });   /* (a click outside the panel) */
+for (const b of $('howtojump').querySelectorAll('[data-to]')) b.onclick = () => $(b.dataset.to).scrollIntoView({block: 'start', behavior: stillWanted ? 'auto' : 'smooth'});
+document.addEventListener('keydown', e => { if (e.key === '?' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); openHowto(); } });
+
+say('Open your ROM, and let’s get to work.');
+
+/* ---------------------------------------------------------------- inside the app's window (not in a browser):
+ * the app remembers the ROM and the mods folder, and Save to the game writes the mod there */
+const host = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+if (host) {
+  document.body.classList.add('app');
+  const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(s); };
+  const tell = o => host.postMessage(JSON.stringify(o));
+  download = async (name, blob) => tell({what: 'file', name, data: b64(new Uint8Array(await blob.arrayBuffer()))});
+  keepText = text => tell({what: 'keep', text});
+  /* the work kept so far. With none (404), what this view's own storage had, already loaded. If it is there and cannot
+   * be read, nothing is kept over it */
+  async function workFromApp() {
+    try {
+      const r = await fetch('work?' + Date.now());
+      if (r.status === 404) return;
+      const text = await r.text();
+      JSON.parse(text);
+      load(text);
+    } catch (e) {
+      keepText = () => { throw new Error('not kept'); };
+      setTimeout(() => say('I could not read your saved work, so I will not save over it. Export a zip to keep what you draw now.', 20000), 1500);
+    }
+  }
+  async function romFromApp() {
+    const r = await fetch('rom?' + Date.now());
+    if (!r.ok) return;
+    const bytes = await r.arrayBuffer();
+    await openRom({name: 'That file', arrayBuffer: async () => bytes});
+    if (!rom) tell({what: 'badrom'});
+  }
+  $('openrom').onclick = () => tell({what: 'pickrom'});
+  const give = document.createElement('button');
+  give.id = 'togame'; give.className = 'main'; give.textContent = 'Save to the game';
+  give.title = 'Write this mod into the game’s mods folder, ready to switch on from the launcher’s Mods page';
+  $('export').classList.remove('main');
+  $('export').textContent = 'Export a zip';
+  $('headacts').append(give);
+  give.onclick = () => {
+    const plain = download; let got = null;          /* (exportMod's files, kept from being zipped: they go to the game's folder) */
+    const zipPlain = zipStore; let files = null;
+    zipStore = f => { files = f; return new Uint8Array(0); };
+    download = () => { got = true; };
+    const said = toast; toast = w => { if (!got) said(w); };
+    try { exportMod(); } finally { zipStore = zipPlain; download = plain; toast = said; }
+    if (files) tell({what: 'save', files: files.map(f => ({name: f.name, data: b64(f.bytes)}))});
+  };
+  host.addEventListener('message', e => {
+    const m = JSON.parse(e.data);
+    if (m.what === 'rom') romFromApp();
+    if (m.what === 'say') say(m.words, 6000);
+    if (m.what === 'mods') where(m.path);
+  });
+  function where(path) {                               /* what saving does, and the folder it goes to, which can be another */
+    const note = $('note'), b = document.createElement('button');
+    note.textContent = 'Save to the game (Ctrl + S) writes the mod into your game’s mods folder. Switch it on once from the launcher’s Mods page (Enhanced only); ' +
+                       'a running game then shows each save a moment later.';
+    if (path) note.append(' It goes to ' + path + '.');
+    b.textContent = path ? 'Another folder' : 'Choose the folder';
+    b.style.cssText = 'margin-left:8px;padding:2px 8px;font-size:13px';
+    b.onclick = () => tell({what: 'folder'});
+    note.append(b);
+  }
+  where('');
+  workFromApp().finally(() => tell({what: 'ready'}));
+}
+
+new ResizeObserver(() => { if (rom) drawAll(); }).observe($('screen'));
 </script>
 </body>
 </html>

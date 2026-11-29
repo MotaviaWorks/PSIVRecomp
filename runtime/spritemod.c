@@ -2,6 +2,7 @@
  * Sprites from a mod: see spritemod.h.
  */
 #include "spritemod.h"
+#include "enemyart.h"
 #include "m68k.h"
 #include "vdp.h"
 
@@ -24,7 +25,7 @@
 #define O_ART_ROM    0x18              /* where its art is streamed from in the ROM; 0: it is all in video memory */
 #define O_X          0x30
 #define O_Y          0x34
-#define MAX_FILES    64
+#define MAX_FILES    512             /* (the editor can make 225: everyone it knows, each once) */
 
 static unsigned r8(unsigned a) { return m68k_ram[a & 0xFFFF]; }
 static unsigned r16(unsigned a) { return (unsigned)(m68k_ram[a & 0xFFFF] << 8 | m68k_ram[(a + 1) & 0xFFFF]); }
@@ -43,10 +44,13 @@ static uint32_t rom32(uint32_t a) {
  * or A and a hash of the first tiles of its art in video memory (the townspeople: their table of
  * animations is one for all of them, so their art is what tells them apart).
  * A still is one picture and no more (FRAMES and MULT 1): B and a hash, a member standing in battle (below);
- * P or D and a party member's number, their portraits (spritemod_still). */
-typedef struct { int w, h, frames, mult, res, ticks, rest; char kind; uint32_t target; uint8_t *px, *fine; } Art;
+ * P or D and a party member's number, their portraits (spritemod_still). E and an enemy's number has a picture for
+ * each of its poses (below); X, its number and a palette line, the tiles of its attack's art, 8 wide and 8 high
+ * each, one under the other (fx_frame). */
+typedef struct { int w, h, frames, mult, res, ticks, rest; char kind; uint32_t target, drawn; uint8_t *px, *fine, *cells; } Art;
 /* (px: the pictures at the game's size, for its sprite drawing; fine: as the file has them, res pixels to
- * each of the game's, for spritemod_draw; NULL where res is 1) */
+ * each of the game's, for spritemod_draw; NULL where res is 1; cells: an enemy's, cut into cells of 64 pixels;
+ * drawn: an enemy's, a bit for each pose with a pixel of the file's own in it) */
 static Art arts[MAX_FILES];
 static int narts;
 static VdpSpriteArt slots[80];
@@ -57,7 +61,7 @@ static int logging = -1;
 static unsigned generation;
 static unsigned ticks_gone;                          /* the game's frames gone by: the clock a still's frames play to */
 
-static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D'; }
+static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'X'; }
 
 static int load(Art *a, const char *path) {
     FILE *f = fopen(path, "rb");
@@ -81,10 +85,15 @@ static int load(Art *a, const char *path) {
         ok = fscanf(f, "%d %d %d %d %15s", &a->w, &a->h, &a->frames, &a->mult, key) == 5;
     else ok = 0;
     ok = ok && fgetc(f) == '\n' && (key[0] == 'R' || key[0] == 'A' || still_kind(key[0]))
-          && a->w > 0 && a->w <= 96 && a->h > 0 && a->h <= 96 && a->frames > 0 && a->frames <= 8
+          && a->w > 0 && a->w <= (key[0] == 'E' ? 512 : 96) && a->h > 0 && a->h <= (key[0] == 'E' ? 224 : key[0] == 'X' ? 8192 : 96)
+          && a->frames > 0 && a->frames <= (key[0] == 'E' ? ENEMYART_POSES : 8)
           && a->mult > 0 && a->mult <= 8 && (res == 1 || res == 2 || res == 4);
     if (ok && key[0] == 'P') ok = a->w == 80 && a->h == 80 && a->mult == 1;
     if (ok && key[0] == 'D') ok = a->w == 48 && a->h == 48 && a->mult == 1;
+    /* (an enemy: at the game's pixels. Its size and poses are held against the ROM's where it is drawn: the mods
+     * may be read before the ROM is) */
+    if (ok && key[0] == 'E') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1 && res == 1;
+    if (ok && key[0] == 'X') ok = a->w == 8 && !(a->h & 7) && a->frames == 1 && a->mult == 1 && res == 1;
     if (ok) {
         size_t pics = (still_kind(key[0]) ? 1u : 4u) * (size_t)a->frames * (size_t)a->mult, small = (size_t)a->w * (size_t)a->h;
         size_t big = small * (size_t)res * (size_t)res;
@@ -112,13 +121,28 @@ static int load(Art *a, const char *path) {
             a->fine = fine;
             a->res = res;
         } else { a->px = fine; a->res = 1; }
+        if (ok && key[0] == 'E') {
+            size_t cw = (size_t)a->w / 8, cells = cw * ((size_t)a->h / 8);
+            a->cells = malloc(pics * cells * 64 * 2);    /* (the second half: as they flash when struck) */
+            ok = a->cells != NULL;
+            for (size_t q = 0; ok && q < pics; q++)
+                for (size_t i = 0; i < cells; i++)
+                    for (size_t y = 0; y < 8; y++)
+                        memcpy(&a->cells[(q * cells + i) * 64 + y * 8], &a->px[q * small + (i / cw * 8 + y) * (size_t)a->w + i % cw * 8], 8);
+            for (size_t i = 0; ok && i < pics * cells * 64; i++) {
+                uint8_t v = a->cells[i];
+                a->cells[pics * cells * 64 + i] = v == 0xFF || v == 0 || v == 2 ? v : 1;
+                if (v != 0xFF) a->drawn |= 1u << (i / (cells * 64));
+            }
+        }
     }
     fclose(f);
     if (!ok) {
         fprintf(stderr, "spritemod: %s is not a sprite file of this port\n", path);
         free(a->px);
         free(a->fine);
-        a->px = a->fine = NULL;
+        free(a->cells);
+        a->px = a->fine = a->cells = NULL;
         return 0;
     }
     a->kind = key[0];
@@ -129,13 +153,15 @@ static int load(Art *a, const char *path) {
 }
 
 int spritemod_set_file(const char *paths) {
-    for (int i = 0; i < narts; i++) { free(arts[i].px); free(arts[i].fine); }
+    for (int i = 0; i < narts; i++) { free(arts[i].px); free(arts[i].fine); free(arts[i].cells); }
+    vdp_plane_a_art = NULL;
+    vdp_tile_art = NULL;
     narts = 0;
     generation++;
     vdp_sprite_art = NULL;
     memset(was, 0, sizeof was);
     if (!paths || !*paths) return 0;
-    static char buf[8192];
+    static char buf[SPRITEMOD_LIST];
     snprintf(buf, sizeof buf, "%s", paths);
     for (char *p = buf; p && *p && narts < MAX_FILES;) {       /* several files: a ; between them */
         char *end = strchr(p, ';');
@@ -221,7 +247,141 @@ static uint32_t bytes_hash(const uint8_t *p, int n) {
     return h;
 }
 
+/* ---- battles: the enemies
+ * An enemy is a block of plane A's cells over its own tiles (enemyart.h). Where the block shows, each cell is looked
+ * up by what its tile holds now: the pose whose whole block that is, else, the pieces being out of step with each
+ * other, the first pose with that cell (or that cell as it flashes, struck). An acting pose is its own only where its
+ * part moves (the rest of its cells are a standing pose's), so a whole block is only ever a standing pose. If any tile
+ * holds something else (a death, or an acting pose the file has no picture for: one it leaves all the game's own, or a
+ * file made before those were known, with the standing poses only) the game's own picture shows, all of it, so a
+ * redraw and the game's are never mixed. */
+#define ENEMY_FIRST 5                  /* the fighters: five of the party, then up to four enemies */
+#define ENEMY_LAST  8
+
+static int enemy_cell_is(const EnemyArt *e, int i, int lo, uint16_t w) {
+    return (w & 0x7FF) == (unsigned)((e->map[i] & 0x7FF) + lo) && (w & 0x1800) == (e->map[i] & 0x1800);
+}
+
+static int enemies_frame(void) {
+    static int last[ENEMY_LAST + 1][4];                  /* (for the log: what was said of each) */
+    int any = 0;
+    for (int k = ENEMY_FIRST; k <= ENEMY_LAST; k++) {
+        unsigned f = FIGHTERS + (unsigned)k * 0x40;
+        int id = r16(f) ? (int)r16(f + 0x12) : -1, lo = (int)(r16(f + 0x0E) >> 5);
+        const EnemyArt *e = enemyart(id);
+        const Art *a = NULL;
+        for (int i = 0; i < narts && !a; i++)
+            if (arts[i].kind == 'E' && (int)arts[i].target == id && arts[i].cells && e && arts[i].w == e->w * 8 && arts[i].h == e->h * 8 &&
+                (arts[i].frames == e->poses || arts[i].frames == e->idle)) a = &arts[i];
+        if (!e || (!a && !logging)) { last[k][0] = -1; continue; }
+        int cells = e->w * e->h, n = 0, col = ((int)r16(f + 0x0C) - 128) / 8 - e->w / 2, row = 15 - e->h;
+        const uint8_t *src;
+        for (int i = 0; i < cells; i++) n += enemy_cell_is(e, i, lo, cell_now(row + i / e->w, col + i % e->w, &src));
+        if (n < cells / 4 && a) {                        /* not where it stands at rest: wherever most of it shows */
+            int most = n;
+            for (int r = 0; r < 32; r++)
+                for (int c = 0; c < 64; c++) {
+                    int m = 0;
+                    for (int i = 0; i < cells; i++) {
+                        m += enemy_cell_is(e, i, lo, cell_now(r + i / e->w, c + i % e->w, &src));
+                        if (i == 2 * e->w && !m) break;
+                    }
+                    if (m > most) { most = m; row = r; col = c; }
+                }
+            n = most;
+        }
+        int strange = 0, whole = -1, have = a ? a->frames : e->poses;   /* the poses with a picture */
+        static uint8_t fits[ENEMYART_POSES * 2];         /* (the poses, then the same flashing) */
+        static int8_t first[1024];
+        memset(fits, 1, sizeof fits);
+        for (int i = 0; i < cells && n; i++) {
+            uint16_t w = cell_now(row + i / e->w, col + i % e->w, &src);
+            first[i] = -1;
+            if (!enemy_cell_is(e, i, lo, w)) continue;
+            const uint8_t *tile = &src[((uint32_t)(w & 0x7FF) * 32u) & 0xFFFF];
+            for (int q = 0; q < e->poses * 2; q++) {
+                int pq = q % e->poses;
+                if (pq >= have || (a && pq >= e->idle && !(a->drawn >> pq & 1))) { fits[q] = 0; continue; }
+                if (!memcmp(tile, e->art + ((size_t)q * (size_t)e->tiles + (size_t)(e->map[i] & 0x7FF)) * 32, 32)) {
+                    if (first[i] < 0) first[i] = (int8_t)q;
+                } else fits[q] = 0;
+            }
+            strange += first[i] < 0;
+        }
+        for (int q = 0; q < e->poses * 2 && whole < 0 && n; q++) if (fits[q] && q % e->poses < e->idle) whole = q;
+        if (logging && (last[k][0] != id || last[k][1] != n || last[k][2] != strange)) {
+            fprintf(stderr, "spritemod: battle: enemy %d is E%02X (%d x %d cells, %d poses, %d of them acting): %d of %d cells at column %d row %d, %d of them strange, pose %d%s\n",
+                    k - ENEMY_FIRST, (unsigned)id, e->w, e->h, e->poses, e->poses - e->idle, n, cells, col, row, strange, whole, a && n && !strange ? ": replaced" : "");
+            last[k][0] = id; last[k][1] = n; last[k][2] = strange;
+        }
+        if (!a || !n || strange) continue;
+        for (int i = 0; i < cells; i++) {
+            int r = row + i / e->w, c = col + i % e->w;
+            uint16_t w = cell_now(r, c, &src);
+            if (first[i] < 0 || !enemy_cell_is(e, i, lo, w)) continue;
+            VdpCellArt *ca = &cell_art[(r & 31) * 64 + (c & 63)];
+            int q = whole >= 0 ? whole : first[i];                 /* (the file's: its poses, then the same flashing) */
+            ca->px = a->cells + ((size_t)(q < e->poses ? q : a->frames + q - e->poses) * (size_t)cells + (size_t)i) * 64;
+            ca->attr = (uint8_t)((w >> 13 & 3) << 4 | (w & 0x8000 ? 0x80 : 0));
+            any = 1;
+        }
+    }
+    return any;
+}
+
+/* ---- battles: what the enemies' attacks are drawn with
+ * Sprites made of the tiles of the enemy's attack's art, in video memory from the fighter's +$10 (enemyart.h). A mod's
+ * X files for that enemy (one a palette line: the workshop shows the sprites drawn in each line apart) redraw those
+ * tiles: wherever a sprite is drawn from one that still holds the art as the ROM has it, its pixels are the mod's
+ * (vdp_tile_art). A tile the game has loaded something else into stays its own. */
+static const uint8_t *tile_art[2048];
+static uint8_t fx_px[ENEMY_LAST - ENEMY_FIRST + 1][1024][64];
+static int fx_made[ENEMY_LAST - ENEMY_FIRST + 1] = {-1, -1, -1, -1};   /* whose tiles fx_px holds: id << 8 | files, or -1 */
+static unsigned fx_gen;
+
+static void fx_frame(void) {
+    int any = 0;
+    if (fx_gen != generation) { fx_gen = generation; for (int k = 0; k <= ENEMY_LAST - ENEMY_FIRST; k++) fx_made[k] = -1; }
+    for (int t = 0; t < 2048; t++) tile_art[t] = NULL;
+    for (int k = ENEMY_FIRST; k <= ENEMY_LAST; k++) {
+        unsigned f = FIGHTERS + (unsigned)k * 0x40;
+        int K = k - ENEMY_FIRST, id = r16(f) ? (int)r16(f + 0x12) : -1, files = 0;
+        const EnemyArt *e = id >= 0 ? enemyart(id) : NULL;
+        if (!e || !e->natt) continue;
+        int n = e->natt < 1024 ? e->natt : 1024;
+        if (fx_made[K] < 0 || fx_made[K] >> 8 != id) {   /* its files' tiles together: a pixel the game's own unless one has it */
+            memset(fx_px[K], 0xFF, sizeof fx_px[K]);
+            for (int i = 0; i < narts; i++) {
+                const Art *a = &arts[i];
+                if (a->kind != 'X' || (int)(a->target >> 4) != id) continue;
+                for (int t = 0; t < n && t < a->h / 8; t++)
+                    for (int p = 0; p < 64; p++)
+                        if (a->px[t * 64 + p] != 0xFF) fx_px[K][t][p] = a->px[t * 64 + p];
+                files++;
+            }
+            fx_made[K] = id << 8 | (files > 255 ? 255 : files);
+        }
+        if (!(fx_made[K] & 0xFF)) continue;
+        int lo = (int)(r16(f + 0x10) >> 5), set = 0;
+        for (int t = 0; t < n; t++) {
+            int vt = (lo + t) & 0x7FF;
+            if (memcmp(&vdp.vram[(uint32_t)vt * 32u], e->att + (size_t)t * 32, 32)) continue;   /* holds something else now */
+            tile_art[vt] = fx_px[K][t];
+            set++;
+        }
+        any |= set > 0;
+        static int said[ENEMY_LAST - ENEMY_FIRST + 1] = {-1, -1, -1, -1};
+        if (logging && set != said[K]) {
+            fprintf(stderr, "spritemod: battle: enemy %d is E%02X: %d of the %d tiles of its attack's art redrawn\n", K, (unsigned)id, set, n);
+            said[K] = set;
+        }
+    }
+    if (any) vdp_tile_art = tile_art;
+}
+
 static void battle_frame(void) {
+    static unsigned made;
+    if (made != generation) { made = generation; memset(stance, 0, sizeof stance); }   /* other mods: learn them again */
     vdp_plane_a_art = NULL;
     if (!narts && !logging) return;
     int bases[5], any = 0;
@@ -304,13 +464,16 @@ static void battle_frame(void) {
             any = 1;
         }
     }
+    any |= enemies_frame();
     if (any) vdp_plane_a_art = cell_art;
+    fx_frame();
 }
 
 void spritemod_frame(void) {
     ticks_gone++;
     vdp_sprite_art = NULL;
     vdp_plane_a_art = NULL;
+    vdp_tile_art = NULL;
     fine_any = 0;
     if (logging < 0) logging = getenv("PSIV_SPRITEMOD_LOG") != NULL;
     if ((int)r16(GAME_MODE) / 4 == 5) { battle_frame(); return; }

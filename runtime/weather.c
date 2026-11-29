@@ -3,6 +3,7 @@
  */
 #include "weather.h"
 #include "m68k.h"
+#include "cart.h"
 #include "sfxsynth.h"
 #include "sound.h"
 #include "uikit.h"
@@ -19,8 +20,8 @@
 #define EVENT_BATTLE_INDEX   0xECFCu   /* a set battle (bosses); negative = none */
 #define EVENT_FLAGS          0xF100u
 #define FLAG_DARKFORCE2      0x9E      /* Dezolis looks different after it */
-#define ROM_EVENT_BG         0x6C8Cu   /* EventBattleBGIndexes */
-#define ROM_MAP_BG           0x6CA8u   /* Battle_BackgroundIndexes */
+#define ROM_EVENT_BG         RA(0x6C8Cu)   /* EventBattleBGIndexes */
+#define ROM_MAP_BG           RA(0x6CA8u)   /* Battle_BackgroundIndexes */
 
 static const char *const BG_NAMES[32] = {
     "Motavia desert", "Motavia beach", "Motavia grassland", "Motavia sea", "Dezolis", "Dezolis (later)",

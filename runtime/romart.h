@@ -11,6 +11,9 @@
  * (4 bits per pixel, 32 bytes per tile); returns the bytes written */
 int romart_nemesis(const uint8_t *src, uint32_t src_len, uint8_t *dst, int max);
 
+/* Sega's Enigma compression: name-table words (base added to each) into out, at most max; returns how many */
+int romart_enigma(const uint8_t *src, uint32_t len, unsigned base, uint16_t *out, int max);
+
 /* the dialogue portrait of a party member (0 Chaz .. 10 Seth) as 48x48 RGBA,
  * colour 0 transparent; 1 on success. (This and the Status page's picture below are a mod's where a mod has
  * them: spritemod_still. A pixel the mod leaves as the game's own is the game's.) */

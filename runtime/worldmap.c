@@ -28,6 +28,8 @@
 #include "par.h"
 #include "bus.h"
 #include "m68k.h"
+#include "cart.h"
+#include "uikit.h"
 #include "vdp.h"
 #include "walkto.h"
 
@@ -275,14 +277,14 @@ static int alloc_mips(void) {
 static int load_planet(int w) {
     for (int k = 0; k < 2; k++)
         for (int s = 0; s < 16; s++) {
-            uint32_t p = rom32(SLABS[w][k] + (uint32_t)s * 4);
+            uint32_t p = rom32(RA(SLABS[w][k]) + (uint32_t)s * 4);
             if (p >= m68k_rom_size || m68k_rom_size - p < 0x400) return 0;
             memcpy(lay[k] + s * 0x400, m68k_rom + p, 0x400);
         }
     lw = lh = MAXC;
     int n = 16;                                          /* the slabs at the end that are the one before them again */
-    while (n > 1 && rom32(SLABS[w][0] + (uint32_t)(n - 1) * 4) == rom32(SLABS[w][0] + (uint32_t)(n - 2) * 4)
-           && rom32(SLABS[w][1] + (uint32_t)(n - 1) * 4) == rom32(SLABS[w][1] + (uint32_t)(n - 2) * 4)) n--;
+    while (n > 1 && rom32(RA(SLABS[w][0]) + (uint32_t)(n - 1) * 4) == rom32(RA(SLABS[w][0]) + (uint32_t)(n - 2) * 4)
+           && rom32(RA(SLABS[w][1]) + (uint32_t)(n - 1) * 4) == rom32(RA(SLABS[w][1]) + (uint32_t)(n - 2) * 4)) n--;
     vh = n < 16 ? n * 8 : MAXC;
     return 1;
 }
@@ -295,7 +297,7 @@ static int overlay_planet(int w, int draw) {
         for (int j = 0; j < 4; j++) {
             int s = (cs + j) & 15;
             const uint8_t *ram = &m68k_ram[(k ? 0xB000 : 0xA000) + (s & 3) * 0x400];
-            uint32_t p = rom32(SLABS[w][k] + (uint32_t)s * 4);
+            uint32_t p = rom32(RA(SLABS[w][k]) + (uint32_t)s * 4);
             int diff = 0;
             for (int i = 0; i < 0x400; i++) diff += ram[i] != m68k_rom[p + (uint32_t)i];
             if (diff > 96) continue;                     /* another slab's place still (the game is about to load this one) */
@@ -527,29 +529,30 @@ static int cell_code(int cx, int cy, int use_bg) {
  * left, and a kind of range; the cells that lead in (collision code 1) are a block from the cell
  * below it: up to 4x4 for a city (range 1), 2x2 for a town (2), two side by side for a cave or a
  * tower (9), one (3). The Edge has three entries, side by side. The hidden cave on Motavia is
- * left out. */
-typedef struct { uint8_t world, x, y, w, h; const char *name; } Place;
+ * left out. Each has its number in the game's table of names (PlaceNames), where an edition has
+ * its own name for it (uikit.h). */
+typedef struct { uint8_t world, x, y, w, h; const char *name; int8_t named; } Place;
 #define CITY(x, y) (x), (y) + 1, 4, 4
 #define TOWN(x, y) (x), (y) + 1, 2, 2
 #define CAVE(x, y) (x), (y) + 1, 2, 1
 #define HOLE(x, y) (x), (y) + 1, 1, 1
 static const Place PLACES[] = {
-    {0, CITY(0x2C, 0x8B), "Piata"}, {0, TOWN(0x3C, 0x63), "Mile"}, {0, TOWN(0x62, 0x51), "Zema"},
-    {0, TOWN(0x6C, 0x97), "Krup"}, {0, TOWN(0x52, 0x9D), "Molcum"}, {0, TOWN(0x96, 0x57), "Tonoe"},
-    {0, TOWN(0x50, 0x29), "Nalya"}, {0, CITY(0x22, 0x39), "Aiedo"}, {0, TOWN(0x30, 0x51), "Kadary"},
-    {0, TOWN(0xB4, 0x65), "Monsen"}, {0, TOWN(0xE0, 0x75), "Termi"}, {0, TOWN(0x0E, 0xB5), "Uzo"},
-    {0, TOWN(0xC0, 0xB1), "Torinco"}, {0, TOWN(0x38, 0x5D), "Zio's Fort"}, {0, CITY(0xCE, 0x8A), "Ladea Tower"},
-    {0, CAVE(0x20, 0x48), "Passageway"}, {0, CAVE(0x24, 0x34), "Passageway"}, {0, HOLE(0x77, 0x9A), "Island Cave"},
-    {0, CAVE(0x80, 0x78), "Valley Maze"}, {0, CAVE(0x94, 0x5C), "Valley Maze"}, {0, TOWN(0x4A, 0x23), "Wreckage"},
-    {0, TOWN(0x72, 0xB3), "Machine Center"}, {0, TOWN(0x34, 0x59), "Spaceport"}, {0, TOWN(0xC4, 0x51), "Plate System"},
-    {0, TOWN(0xA2, 0x27), "Vahal Fort"}, {0, 0x36, 0x70, 4, 3, "The Edge"},
-    {1, TOWN(0x7E, 0x2B), "Reshel"}, {1, TOWN(0x24, 0x51), "Ryuon"}, {1, TOWN(0x40, 0x1F), "Zosa"},
-    {1, TOWN(0x92, 0x33), "Meese"}, {1, TOWN(0x0E, 0x43), "Tyler"}, {1, CITY(0x78, 0x49), "Jut"},
-    {1, CAVE(0x22, 0x02), "Myst Vale"}, {1, TOWN(0x54, 0x5F), "Weapon Plant"}, {1, TOWN(0x7E, 0x0D), "Climate Center"},
-    {1, TOWN(0x0C, 0x47), "Spaceport"}, {1, CITY(0xE6, 0x35), "Esper Mansion"}, {1, CITY(0x7C, 0x43), "Gumbious"},
-    {1, TOWN(0x24, 0x5D), "Raja's Temple"}, {1, TOWN(0xBA, 0x05), "Garuberk Tower"},
-    {2, CAVE(0x40, 0x40), "Silence Temple"}, {2, CAVE(0x20, 0x20), "Strength Tower"},
-    {2, CAVE(0x60, 0x60), "Courage Tower"}, {2, CAVE(0x22, 0x60), "Anger Tower"},
+    {0, CITY(0x2C, 0x8B), "Piata", 0}, {0, TOWN(0x3C, 0x63), "Mile", 1}, {0, TOWN(0x62, 0x51), "Zema", 2},
+    {0, TOWN(0x6C, 0x97), "Krup", 6}, {0, TOWN(0x52, 0x9D), "Molcum", 5}, {0, TOWN(0x96, 0x57), "Tonoe", 8},
+    {0, TOWN(0x50, 0x29), "Nalya", 10}, {0, CITY(0x22, 0x39), "Aiedo", 12}, {0, TOWN(0x30, 0x51), "Kadary", 14},
+    {0, TOWN(0xB4, 0x65), "Monsen", 18}, {0, TOWN(0xE0, 0x75), "Termi", 20}, {0, TOWN(0x0E, 0xB5), "Uzo", 42},
+    {0, TOWN(0xC0, 0xB1), "Torinco", 43}, {0, TOWN(0x38, 0x5D), "Zio's Fort", 15}, {0, CITY(0xCE, 0x8A), "Ladea Tower", 21},
+    {0, CAVE(0x20, 0x48), "Passageway", 13}, {0, CAVE(0x24, 0x34), "Passageway", 13}, {0, HOLE(0x77, 0x9A), "Island Cave", 40},
+    {0, CAVE(0x80, 0x78), "Valley Maze", 7}, {0, CAVE(0x94, 0x5C), "Valley Maze", 7}, {0, TOWN(0x4A, 0x23), "Wreckage", 11},
+    {0, TOWN(0x72, 0xB3), "Machine Center", 17}, {0, TOWN(0x34, 0x59), "Spaceport", 50}, {0, TOWN(0xC4, 0x51), "Plate System", 19},
+    {0, TOWN(0xA2, 0x27), "Vahal Fort", 44}, {0, 0x36, 0x70, 4, 3, "The Edge", 49},
+    {1, TOWN(0x7E, 0x2B), "Reshel", 31}, {1, TOWN(0x24, 0x51), "Ryuon", 25}, {1, TOWN(0x40, 0x1F), "Zosa", 28},
+    {1, TOWN(0x92, 0x33), "Meese", 32}, {1, TOWN(0x0E, 0x43), "Tyler", 26}, {1, CITY(0x78, 0x49), "Jut", 35},
+    {1, CAVE(0x22, 0x02), "Myst Vale", 29}, {1, TOWN(0x54, 0x5F), "Weapon Plant", 36}, {1, TOWN(0x7E, 0x0D), "Climate Center", 30},
+    {1, TOWN(0x0C, 0x47), "Spaceport", 50}, {1, CITY(0xE6, 0x35), "Esper Mansion", 34}, {1, CITY(0x7C, 0x43), "Gumbious", 37},
+    {1, TOWN(0x24, 0x5D), "Raja's Temple", 24}, {1, TOWN(0xBA, 0x05), "Garuberk Tower", 39},
+    {2, CAVE(0x40, 0x40), "Silence Temple", 45}, {2, CAVE(0x20, 0x20), "Strength Tower", 47},
+    {2, CAVE(0x60, 0x60), "Courage Tower", 46}, {2, CAVE(0x22, 0x60), "Anger Tower", 51},
 };
 #define NPLACES ((int)(sizeof PLACES / sizeof PLACES[0]))
 
@@ -585,7 +588,7 @@ int worldmap_places(WorldmapPlace *out, int max) {
         if (mode == 1 && !explored[cur][((y >> 4) & 255) * 256 + ((x >> 4) & 255)]) continue;
         out[n].x = x;
         out[n].y = y;
-        out[n].name = p->name;
+        out[n].name = ui_place_name(p->named, p->name);
         n++;
     }
     return n;

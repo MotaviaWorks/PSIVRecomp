@@ -7,6 +7,21 @@
 #include "cheats.h"
 #include "hdtext.h"
 #include "m68k.h"
+#include "cart.h"
+#ifdef PSIV_HAVE_RT
+#include "romaddr_rt_only.h"
+#else                                            /* no edition in this build: its tables are nowhere */
+#define RT_VWFFIELD_ITEMNAMES 0u
+#define RT_VWFFIELD_TECHNAMES 0u
+#define RT_VWFFIELD_SKILLNAMES 0u
+#define RT_VWFDIALOGUE_ITEMNAMES 0u
+#define RT_VWFMENU_PROFESSIONNAMEDATA 0u
+#define RT_VWFMENU_STRIPMAP 0u
+#define RT_VWFMENU_NAMEIDX 0u
+#define RT_VWFMENU_NAMETEXT 0u
+#define RT_INVENTORYNAMES 0u
+#define RT_LOC_2AC0DE 0u
+#endif
 #include "savepages.h"
 #include "translate.h"
 #include "uikit.h"
@@ -72,18 +87,19 @@
 #define WINGROUP_CHEST  0x069650u /* ... and for something found */
 #define SHOP_KIND       0xECD0u   /* 0 an inn; 1, 2 a shop */
 #define SHOP_ID         0xECD1u   /* which: its goods are list n of SHOP_GOODS */
-#define SHOP_GOODS      0x00681A4u /* ShopInventories: item IDs, each shop's list ended by $FF */
+#define SHOP_GOODS      RA(0x0681A4u) /* ShopInventories: item IDs, each shop's list ended by $FF */
 #define SELL_PAGE       0xE3E2u   /* selling: the page of the pack, 8 to a page */
 #define I_PRICE 0x14              /* word: what it costs; it sells for half */
-#define ITEM_DATA       0x2A8E28u /* $16 each: +8 who can wear it, +$A kind, +$B.. bonuses */
+#define ITEM_DATA       RA(0x2A8E28u) /* $16 each: +8 who can wear it, +$A kind, +$B.. bonuses */
 #define I_WHO   0x08
 #define I_KIND  0x0A              /* 1, 2 one hand; 3, 4 both hands; 5 shield; 6 head; 7 body; above: not worn */
-#define TECH_DATA       0x2A9BE8u /* 8 each: +1 TP, +2 bit 5 = can be used in camp */
-#define JOB_NAMES       0x2A8DD8u /* the professions' names, each ended by $FF */
-#define AGES            0x2A8E12u /* a word a character; 0 = not told */
-#define START_LEVELS    0x05D72Eu /* a byte a character: the level they join at */
-#define LEVEL_TABLES    0x05D73Au /* a long a character: $16 bytes a level from there, first the experience for the next */
-#define SKILL_DATA      0x2A9D28u /* the same for skills */
+#define TECH_DATA       RA(0x2A9BE8u) /* 8 each: +1 TP, +2 bit 5 = can be used in camp */
+#define JOB_NAMES       (psiv_cart == CART_RT ? RT_VWFMENU_PROFESSIONNAMEDATA : RA(0x2A8DD8u))
+                                      /* the professions' names, each ended by $FF (an edition: as its Status page has them) */
+#define AGES            RA(0x2A8E12u) /* a word a character; 0 = not told */
+#define START_LEVELS    RA(0x05D72Eu) /* a byte a character: the level they join at */
+#define LEVEL_TABLES    RA(0x05D73Au) /* a long a character: $16 bytes a level from there, first the experience for the next */
+#define SKILL_DATA      RA(0x2A9D28u) /* the same for skills */
 /* the windows' routines */
 #define R_MENU      0x057C12u
 #define R_MESETA    0x057F8Cu
@@ -183,16 +199,19 @@ typedef struct {
     uint8_t pal[28][40];          /* the palette line each letter is in */
     uint8_t tall[28][40];         /* a letter of a line of dialogue: two cells high */
     uint16_t raw[30][42];         /* every cell (frame included) as the plane has it ... */
-    uint8_t pic[30][42];          /* ... and whether it is a piece of a picture (a portrait) */
+    uint8_t pic[30][42];          /* ... and whether it is a piece of a picture (1: a portrait), or of the game's
+                                   * own lettering (2: an edition's words, own_letters) */
     int framed;                   /* it has a frame of its own (a portrait fills its whole window) */
     int usual;                    /* the one most of them are in: any other is greyed */
     int boxes;                    /* checkboxes: it has choices */
     int picture;                  /* it holds tiles that are no letters: a line of dialogue, a portrait, icons */
+    int own;                      /* ... cells of the game's own lettering */
 } Win;
 #define MAX_WINS 16
 
 static int enabled, active, screen, sideways;
 static uint32_t group = WINGROUP_MENU;   /* the table the open windows are from */
+static uint32_t group_us = WINGROUP_MENU;   /* ... as the USA cartridge has it (the WINGROUP_ it is) */
 static Win wins[MAX_WINS];
 static int nwins;
 static char healed[5][12];        /* by party place: what the game has just restored ("88"), "" = nothing shown */
@@ -232,7 +251,27 @@ int  fieldmenu_active(void) { return active; }
 static unsigned r8(unsigned a) { return ui_ram8(a); }
 static unsigned r16(unsigned a) { return ui_ram16(a); }
 
-static uint32_t routine_of(unsigned index) { return ui_rom32(group + index * 8u + 4u); }
+/* (a routine as the USA cartridge has it: on the Japanese one, where the same routine is there) */
+static uint32_t routine_of(unsigned index) { return cart_usa(ui_rom32(group + index * 8u + 4u)); }
+
+/* An edition's own lettering (an engine of variable-width text, drawing each word itself). Its windows' words are
+ * drawn letter by letter into a pool of the window font's tiles, a picture of each word, so a cell of them is no
+ * letter that can be read back. Where this menu shows a window with the game's own words (a message, a question,
+ * a shopkeeper's line), such cells are shown as the game drew them: the ink of their tiles, in the menu's frames
+ * and colours. Figures the game sets from the font's second copy are still read (what an item restored). */
+static int own_letters(void) { return psiv_cart == CART_RT; }
+
+/* a tile drawn in a font's two colours only (the paper 14, the ink 15 of its line); *ink: it has ink in it */
+static int tile_lettering(int t, int *ink) {
+    const uint8_t *p = &vdp.vram[(t & 0x7FF) * 32];
+    *ink = 0;
+    for (int i = 0; i < 32; i++) {
+        int hi = p[i] >> 4, lo = p[i] & 15;
+        if ((hi != 14 && hi != 15) || (lo != 14 && lo != 15)) return 0;
+        *ink |= hi == 15 || lo == 15;
+    }
+    return 1;
+}
 
 enum { K_MAIN, K_EQUIP, K_ITEMS, K_MACROS, K_TECHS, K_SKILLS, K_STATUS, K_SHOP, K_NOTE, K_OTHER, K_SYSTEM };
 static int kind_of(uint32_t r) {
@@ -813,13 +852,14 @@ void fieldmenu_frame(void) {
     active = 0;
     sideways = 0;
     int n = (int)r8(WINDOWS_OPENED);
-    uint32_t g = ui_ram32(WIN_GROUP);
+    uint32_t g = ui_ram32(WIN_GROUP), g_us = cart_usa(g);
     if (!enabled || !ui_ready() || r16(GAME_MODE_INDEX) != 0x0C || n < 1
-        || (g != WINGROUP_MENU && g != WINGROUP_SHOP && g != WINGROUP_CHEST && g != WINGROUP_SYSTEM)) {
+        || (g_us != WINGROUP_MENU && g_us != WINGROUP_SHOP && g_us != WINGROUP_CHEST && g_us != WINGROUP_SYSTEM)) {
         still_ok = 0;                                    /* the menu is not up: the next one takes its own picture */
         return;
     }
     group = g;
+    group_us = g_us;
     if (n > MAX_WINS) { aside("too many windows", (unsigned)n, 0); return; }
     if (!(vdp.reg[1] & 0x40) || (vdp.reg[16] & 3) != 1) { aside("display", vdp.reg[1], vdp.reg[16]); return; }   /* display on, 64-cell planes */
 
@@ -837,14 +877,14 @@ void fieldmenu_frame(void) {
         w->h = (int)ui_rom8(rec + 1) + 1;
         w->x = (int)ui_rom8(rec + 2);
         w->y = (int)ui_rom8(rec + 3);
-        w->routine = ui_rom32(rec + 4);
+        w->routine = cart_usa(ui_rom32(rec + 4));
         if (w->w < 3 || w->h < 3 || w->w > 42 || w->h > 30) { aside("size", (unsigned)w->w, (unsigned)w->h); return; }
         kinds |= 1 << kind_of(w->routine);
         recs[i] = p;
     }
     nwins = n;
-    screen = group == WINGROUP_CHEST ? SCR_CHEST : kinds >> K_OTHER & 1 ? SCR_PLAIN
-           : group == WINGROUP_SYSTEM ? SCR_SYSTEM : group == WINGROUP_SHOP ? SCR_SHOP
+    screen = group_us == WINGROUP_CHEST ? SCR_CHEST : kinds >> K_OTHER & 1 ? SCR_PLAIN
+           : group_us == WINGROUP_SYSTEM ? SCR_SYSTEM : group_us == WINGROUP_SHOP ? SCR_SHOP
            : kinds >> K_EQUIP & 1 ? SCR_EQUIP : kinds >> K_ITEMS & 1 ? SCR_ITEMS
            : kinds >> K_MACROS & 1 ? SCR_MACROS : kinds >> K_TECHS & 1 ? SCR_TECHS : kinds >> K_SKILLS & 1 ? SCR_SKILLS
            : kinds >> K_STATUS & 1 ? SCR_STATUS : SCR_MAIN;
@@ -867,7 +907,7 @@ void fieldmenu_frame(void) {
         memset(w->pal, 0, sizeof w->pal);
         memset(w->tall, 0, sizeof w->tall);
         memset(w->pic, 0, sizeof w->pic);
-        w->boxes = w->picture = 0;
+        w->boxes = w->picture = w->own = 0;
         int in_pal[4] = {0};
         for (int cy = 0; cy < w->h; cy++)
             for (int cx = 0; cx < w->w; cx++) {
@@ -876,9 +916,15 @@ void fieldmenu_frame(void) {
                 int t = (int)(e & 0x7FF), inside = cy > 0 && cx > 0 && cy < w->h - 1 && cx < w->w - 1;
                 covered[i] += e != live;
                 uint32_t cp = 0;
-                int is_pic = 0, is_tall = 0;
+                int is_pic = 0, is_tall = 0, is_own = 0, ink = 0;
                 w->raw[cy][cx] = (uint16_t)e;
-                if (t >= 0x580 && t < 0x600) {
+                /* (the window font: its letters below the frame's art, the labels' H, P, T and / above it, and its
+                 * second copy) */
+                if (own_letters() && ((t >= 0x580 && t < 0x600) || (t >= 0x680 && t < T_BOX) || (t >= 0x6F7 && t <= 0x6FA)
+                                      || (t >= 0x7BF && t <= 0x7FF))
+                    && tile_lettering(t, &ink)) {
+                    is_own = inside && ink;                   /* an edition's words (a window's, a line of dialogue): as it drew them */
+                } else if (t >= 0x580 && t < 0x600) {
                     /* a line of dialogue is drawn into tiles of its own, two to a letter; a
                      * portrait or the commands' icons can be loaded into the same tiles */
                     uint32_t c2;
@@ -886,20 +932,21 @@ void fieldmenu_frame(void) {
                     else if (((t - 0x580) & 1) && hdtext_canvas_char(t - 1, &c2)) cp = 0;     /* a letter's lower half */
                     else is_pic = 1;
                 } else if (t >= 0x680 && t < 0x700) {
-                    if (t != T_BOX && t != T_CURSOR) cp = hdtext_win_char(t - 0x680);
+                    if (t != T_BOX && t != T_CURSOR && !own_letters()) cp = hdtext_win_char(t - 0x680);
                 } else if (t >= 0x7BF && t <= 0x7FF) {
-                    cp = hdtext_win_char(t - 0x7BF);
+                    if (!own_letters()) cp = hdtext_win_char(t - 0x7BF);
                 } else if (t) {
                     is_pic = 1;                               /* art of its own: a shopkeeper's portrait */
                 }
-                w->pic[cy][cx] = (uint8_t)is_pic;
+                w->pic[cy][cx] = (uint8_t)(is_pic ? 1 : is_own ? 2 : 0);
                 w->picture += is_pic;
                 if (!inside) continue;
                 w->ch[cy - 1][cx - 1] = cp == ' ' ? 0 : cp;
                 w->pal[cy - 1][cx - 1] = (uint8_t)(e >> 13 & 3);
                 w->tall[cy - 1][cx - 1] = (uint8_t)(is_tall && cp && cp != ' ');
                 w->boxes += t == T_BOX;
-                if (cp && cp != ' ' && !is_tall) in_pal[e >> 13 & 3]++;
+                w->own += is_own;
+                if ((cp && cp != ' ' && !is_tall) || is_own) in_pal[e >> 13 & 3]++;
             }
         w->framed = !w->pic[0][0];
         w->usual = 0;
@@ -926,8 +973,13 @@ void fieldmenu_frame(void) {
             && (screen == SCR_ITEMS || screen == SCR_TECHS || screen == SCR_SKILLS)) {
             char *out = healed[(wins[i].y - 3) / 5];
             int len = 0;
-            for (int cx = 0; cx < 3 && len < 10; cx++)
-                if (wins[i].ch[0][cx] && wins[i].ch[0][cx] < 0x80) out[len++] = (char)wins[i].ch[0][cx];
+            for (int cx = 0; cx < 3 && len < 10; cx++) {
+                uint32_t c = wins[i].ch[0][cx];
+                int t = wins[i].raw[1][1 + cx] & 0x7FF;
+                /* (an edition's figures are the game's own still: the font's second copy, from its digits on) */
+                if (!c && own_letters() && t >= 0x7BF + 27 && t <= 0x7BF + 46) c = hdtext_win_char(t - 0x7BF);
+                if (c && c < 0x80) out[len++] = (char)c;
+            }
             out[len] = 0;
             wins[i].plain = 0;
         }
@@ -1056,6 +1108,11 @@ static float S;                    /* output pixels per game pixel */
 static void win(float x0, float y0, float x1, float y1) { ui_frame_window(&cv, x0 * S, y0 * S, x1 * S, y1 * S, S); }
 static float text(float x, float base, const char *s, uint32_t c) { return ui_text(&cv, x * S, base * S, CAP * S, s, c, 255) / S; }
 static void text_right(float x, float base, const char *s, uint32_t c) { ui_text_right(&cv, x * S, base * S, CAP * S, s, c, 255); }
+/* a name with something at its row's right: smaller where it would reach that (a translation's longer ones) */
+static void text_room(float x, float base, const char *s, uint32_t c, float room) {
+    float w = ui_text_width(s, CAP * S) / S, k = w > room && w > 0 ? room / w : 1.0f;
+    ui_text(&cv, x * S, base * S, CAP * S * (k < 0.6f ? 0.6f : k), s, c, 255);
+}
 static void text_mid(float x, float base, const char *s, uint32_t c) { ui_text_center(&cv, x * S, base * S, CAP * S, s, c, 255); }
 /* the bar behind a row whose text sits on `base` */
 static void bar(float x0, float x1, float base, uint32_t c) {
@@ -1109,7 +1166,7 @@ static void draw_picture(const Win *w, float x, float y) {
     if (k < 1) k = 1;
     for (int cy = 0; cy < w->h && cy < 30; cy++)
         for (int cx = 0; cx < w->w && cx < 42; cx++) {
-            if (!w->pic[cy][cx]) continue;
+            if (w->pic[cy][cx] != 1) continue;
             unsigned e = w->raw[cy][cx];
             const uint8_t *t = &vdp.vram[(e & 0x7FF) * 32];
             int pal = (int)(e >> 13 & 3), hf = (int)(e >> 11 & 1), vf = (int)(e >> 12 & 1);
@@ -1129,10 +1186,92 @@ static void draw_picture(const Win *w, float x, float y) {
         }
 }
 
+/* One cell of a window as the game drew it, its top left at (x, y) in the menu's units: `own`, its lettering's ink
+ * in colour c; else a picture's cell, in its own colours. Each output pixel takes the nearest of the tile's, so the
+ * cells keep to the menu's own grid at any scale. */
+static void draw_cell(unsigned e, float x, float y, int own, uint32_t c) {
+    const uint8_t *t = &vdp.vram[(e & 0x7FF) * 32];
+    int pal = (int)(e >> 13 & 3), hf = (int)(e >> 11 & 1), vf = (int)(e >> 12 & 1);
+    int px0 = (int)(x * S + 0.5f), py0 = (int)(y * S + 0.5f), px1 = (int)((x + 8.0f) * S + 0.5f), py1 = (int)((y + 8.0f) * S + 0.5f);
+    if (px1 <= px0 || py1 <= py0) return;
+    for (int py = py0; py < py1; py++) {
+        if (py < cv.y0 || py >= cv.y1) continue;
+        int ty = (py - py0) * 8 / (py1 - py0), sy = vf ? 7 - ty : ty;
+        for (int px = px0; px < px1; px++) {
+            if (px < cv.x0 || px >= cv.x1) continue;
+            int tx = (px - px0) * 8 / (px1 - px0), sx = hf ? 7 - tx : tx;
+            int idx = t[sy * 4 + sx / 2] >> (sx & 1 ? 0 : 4) & 15;
+            if (own ? idx != 15 : !idx) continue;
+            cv.px[(size_t)py * (size_t)cv.stride + (size_t)px] = 0xFF000000u | (own ? c : vdp_color(pal * 16 + idx));
+        }
+    }
+}
+
+/* What the game drew in a window's interior, rows r0 .. r1 - 1 and columns c0 .. c1 - 1, with (x, y) the top left:
+ * its own lettering (an edition's words, own_letters) in colour c, a picture's cells as they are. A row with
+ * nothing in it takes a little room only: the two lines of a message, which the game sets a row apart, come as
+ * close as this menu's own lines. Returns the height; with `draw` 0 that is all it does. */
+static float as_drawn(const Win *w, int r0, int r1, int c0, int c1, float x, float y, uint32_t c, int draw) {
+    float h = 0.0f;
+    for (int cy = r0; cy < r1 && cy < 28; cy++) {
+        int any = 0;
+        for (int cx = c0; cx < c1 && cx < w->w - 2 && cx < 40; cx++) {
+            int k = w->pic[cy + 1][cx + 1];
+            if (!k) continue;
+            any = 1;
+            if (draw) draw_cell(w->raw[cy + 1][cx + 1], x + (float)(cx - c0) * 8.0f, y + h, k == 2, c);
+        }
+        h += any ? 8.0f : 2.2f;
+    }
+    return h;
+}
+
+/* the part of a window's interior with the game's own lettering in it (an edition's): its rows *r0 .. *r1 - 1 and
+ * its first column *c0; 0 if it has none */
+static int drawn_extent(const Win *w, int *r0, int *r1, int *c0) {
+    int any = 0;
+    *r0 = *r1 = 0;
+    *c0 = 40;
+    if (!w->own) return 0;
+    for (int cy = 0; cy < w->h - 2 && cy < 28; cy++)
+        for (int cx = 0; cx < w->w - 2 && cx < 40; cx++)
+            if (w->pic[cy + 1][cx + 1]) {
+                if (!any) *r0 = cy;
+                *r1 = cy + 1;
+                if (cx < *c0) *c0 = cx;
+                any = 1;
+            }
+    return any;
+}
+
+/* ... put at a foot (x0 .. x1, down to y1): the box as tall as it needs, the words in the middle of its height.
+ * `hint`: a line of this menu's own under them, where the game's is one line. Returns the box's height (0: the
+ * window has none of the game's own lettering, and nothing is drawn). */
+static float foot_as_drawn(const Win *w, float x0, float x1, float y1, float least, const char *hint) {
+    int r0, r1, c0;
+    if (!drawn_extent(w, &r0, &r1, &c0)) return 0.0f;
+    float dh = as_drawn(w, r0, r1, c0, 40, 0.0f, 0.0f, 0, 0), fh = fmaxf(least, dh + 11.0f);
+    int two = hint && hint[0] && dh <= 10.0f && fh <= 27.0f;
+    win(x0, y1 - fh, x1, y1);
+    as_drawn(w, r0, r1, c0, 40, x0 + 8.0f, two ? y1 - 23.5f : y1 - fh + (fh - dh) / 2.0f, WHITE, 1);
+    if (two) text(x0 + 8.0f, y1 - 6.4f, hint, SOFT);
+    return fh;
+}
+
 /* a window's words in a translation's, what is known of them (translate.h) */
 static void known_words(char *s, size_t n) {
     char t[256];
     if (translate_phrase(s, t, sizeof t)) snprintf(s, n, "%.*s", (int)(n - 1), t);
+}
+
+/* the same for a message's lines, one under another */
+static void known_lines(char (*line)[128], int n) {
+    char under[4][128];
+    for (int i = 0; i + 1 < n && i < 4; i++) snprintf(under[i], sizeof under[i], "%s", line[i + 1]);
+    for (int i = 0; i < n; i++) {
+        translate_next_line(i + 1 < n && i < 4 ? under[i] : NULL);
+        known_words(line[i], sizeof line[i]);
+    }
 }
 
 /* a row of a window that holds a line of dialogue: as text, the game's own capitals; 0 if it holds none */
@@ -1172,6 +1311,26 @@ static void draw_plain(const Win *w, float ox, float oy, int has_cursor, int cco
             }
             ui_text(&cv, (ox + (float)(w->x + 1 + first) * 8.0f + 0.5f) * S, (base + 4.6f) * S, 6.3f * S, said, WHITE, 255);
             continue;
+        }
+        /* an edition's own lettering (own_letters): each run of its cells as the game drew it, in this menu's
+         * colours -- the choice the cursor is at on the bar, the others to be clicked */
+        for (int cx = 0; w->own && cx < iw && cx < 40;) {
+            if (w->pic[cy + 1][cx + 1] != 2) { cx++; continue; }
+            int start = cx, end = cx;
+            while (end < iw && end < 40 && w->pic[cy + 1][end + 1] == 2) end++;
+            float x0 = ox + (float)(w->x + 1 + start) * 8.0f;
+            uint32_t c = w->pal[cy][start] != w->usual ? FAINT : WHITE;
+            if (has_cursor && !lit && start > 0
+                && ((w->raw[cy + 1][start] & 0x7FF) == T_BOX || (start > 1 && (w->raw[cy + 1][start - 1] & 0x7FF) == T_BOX)))
+                hit_cell(fx0 + 3.0f, fx1 - 3.0f, base, w->y + 1 + cy);
+            if (lit && !lit_done && w->x + 1 + start > ccol) {
+                float to = x0 + (float)(end - start) * 8.0f + 4.0f;
+                bar(ox + (float)ccol * 8.0f + 3.0f, to < fx1 - 3.0f ? to : fx1 - 3.0f, base, BAR);
+                c = NAVY;
+                lit_done = 1;
+            }
+            as_drawn(w, cy, cy + 1, start, end, x0, oy + (float)(w->y + 1 + cy) * 8.0f, c, 1);
+            cx = end;
         }
         for (int cx = 0; cx < iw && cx < 40;) {
             if (!w->ch[cy][cx]) { cx++; continue; }
@@ -1342,12 +1501,10 @@ static void draw_items(float x0, float y0, float x1, float y1) {
                 bar(cx0, cx0 + cw, base, now == R_ITEMS ? BAR : BAR_OFF);
                 c = now == R_ITEMS ? NAVY : WHITE;
             }
-            text(cx0 + 5.0f, base, ui_item_name(id), c);
-            if (k.count[g] > 1) {
-                char n_[8];
-                snprintf(n_, sizeof n_, "x%d", k.count[g]);
-                text_right(cx0 + cw - 5.0f, base, n_, c);
-            }
+            char n_[8] = "";
+            if (k.count[g] > 1) snprintf(n_, sizeof n_, "x%d", k.count[g]);
+            text_room(cx0 + 5.0f, base, ui_item_name(id), c, cw - 9.0f - (n_[0] ? ui_text_width(n_, CAP * S) / S + 3.0f : 0.0f));
+            if (n_[0]) text_right(cx0 + cw - 5.0f, base, n_, c);
         }
         if (first > 0) ui_triangle(&cv, (x0 + 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 3, WHITE, 255);
         if (first + cols < pages) ui_triangle(&cv, (x1 - 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 2, WHITE, 255);
@@ -1370,7 +1527,7 @@ static void draw_items(float x0, float y0, float x1, float y1) {
             bar(cx0, cx0 + cw, base, now == R_ITEMS ? BAR : BAR_OFF);
             c = now == R_ITEMS ? NAVY : WHITE;
         }
-        text(cx0 + 5.0f, base, ui_item_name(id), c);
+        text_room(cx0 + 5.0f, base, ui_item_name(id), c, cw - 9.0f);
     }
     if (first > 0) ui_triangle(&cv, (x0 + 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 3, WHITE, 255);
     if (first + cols < pages) ui_triangle(&cv, (x1 - 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 2, WHITE, 255);
@@ -1778,25 +1935,29 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
         }
     }
 
-    /* the keeper's words */
-    win(rx0, y1 - 27.0f, x1, y1);
-    if (words) {
+    /* the keeper's words (an edition's own lettering: two lines of its dialogue's, which are taller -- the box has
+     * their height throughout, so the lists above keep their places) */
+    int several = buy.qty > 1 && now == R_SHOP_BUY_Q && open_now(R_SHOP_BUY);   /* several: what it comes to */
+    float fh = own_letters() ? 43.0f : 27.0f, fo = (fh - 27.0f) / 2.0f;
+    if (!(words && !several && foot_as_drawn(words, rx0, x1, y1, fh, NULL) > 0.0f)) win(rx0, y1 - fh, x1, y1);
+    if (words && (several || !words->own)) {
         char line[2][128];
         int lines = 0, first;
         for (int cy = 0; cy < words->h - 2 && cy < 28 && lines < 2; cy++)
-            if (tall_text(words, cy, line[lines], (int)sizeof line[0], &first) || row_text(words, cy, line[lines], (int)sizeof line[0])) known_words(line[lines++], sizeof line[0]);
-        if (buy.qty > 1 && now == R_SHOP_BUY_Q && open_now(R_SHOP_BUY)) {   /* several: what it comes to */
+            if (tall_text(words, cy, line[lines], (int)sizeof line[0], &first) || row_text(words, cy, line[lines], (int)sizeof line[0])) lines++;
+        known_lines(line, lines);
+        if (several) {
             int it = buy_item_now();
             snprintf(line[0], sizeof line[0], TRF("%d x %s: %d meseta in all."), buy.qty, ui_item_name(it), buy.qty * item_price(it));
             snprintf(line[1], sizeof line[1], "Is that OK?");
             lines = 2;
         }
-        int tr = translate_showing() && !(buy.qty > 1 && now == R_SHOP_BUY_Q && open_now(R_SHOP_BUY));
+        int tr = translate_showing() && !several;
         if (lines > 0 && tr)
             hdtext_translation(NULL, 0, cv.px, cv.stride, (int)S, (rx0 + 8.0f) * S, (y1 - 26.0f) * S, (x1 - 6.0f) * S, (y1 - 1.0f) * S,
                                CAP * S, (y1 - 16.6f) * S, 10.2f * S, WHITE);
-        else if (lines > 0) text(rx0 + 8.0f, y1 - 16.6f, line[0], WHITE);
-        if (lines > 1 && !tr) text(rx0 + 8.0f, y1 - 6.4f, line[1], WHITE);
+        else if (lines > 0) text(rx0 + 8.0f, y1 - 16.6f - fo, line[0], WHITE);
+        if (lines > 1 && !tr) text(rx0 + 8.0f, y1 - 6.4f - fo, line[1], WHITE);
     }
     if (!trade && !buying && !selling) return;           /* an inn: the keeper, their words, yes or no */
 
@@ -1819,7 +1980,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
     }
     if (cursor >= count) cursor = count - 1;
     int members[5], n = party(members);
-    float by1 = y1 - 30.0f, ph = 9.0f + 15.0f + (float)n * 12.6f, gx1, gy1, px0, py0;
+    float by1 = y1 - fh - 3.0f, ph = 9.0f + 15.0f + (float)n * 12.6f, gx1, gy1, px0, py0;
     if (w >= 280.0f) { gx1 = rx0 + w * 0.5f - 1.5f; gy1 = by1; px0 = gx1 + 3.0f; py0 = y0; }
     else { gx1 = x1; gy1 = by1 - ph - 3.0f; px0 = rx0; py0 = gy1 + 3.0f; }
     win(rx0, y0, gx1, gy1);
@@ -1858,9 +2019,9 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
                 if (focus) c = pc = NAVY;
                 else c = WHITE;
             }
-            text(rx0 + 9.0f, base, ui_item_name(list[i]), c);
             int many = i == cursor && buying ? buy.qty : 1;
             snprintf(t, sizeof t, "%d", price * many);
+            text_room(rx0 + 9.0f, base, ui_item_name(list[i]), c, gx1 - rx0 - 22.0f - ui_text_width(t, CAP * S) / S);
             text_right(gx1 - 9.0f, base, t, pc);
             if (i == cursor && focus && buying && !dear) {   /* how many: fewer, more */
                 int most = buy_most(list[i]);
@@ -2020,7 +2181,8 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
 
     char a[160] = "", b[120] = "";
     if (now == R_MACRO_LETTERS) {
-        if (n) snprintf(a, sizeof a, TRF("Macro %c: %d turn%s. Choose it to set it up anew."), 'A' + letter, n, n == 1 ? "" : "s");
+        if (n == 1) snprintf(a, sizeof a, TRF("Macro %c: 1 turn. Choose it to set it up anew."), 'A' + letter);
+        else if (n) snprintf(a, sizeof a, TRF("Macro %c: %d turns. Choose it to set it up anew."), 'A' + letter, n);
         else snprintf(a, sizeof a, TRF("Macro %c is not set. Choose it to set it up."), 'A' + letter);
         snprintf(b, sizeof b, "In battle a macro plays its turns in this order.");
     } else if (now == R_MACRO_WHO && chosen < 5) {
@@ -2162,8 +2324,8 @@ static void draw_equip(float x0, float y0, float x1, float y1) {
             bar(rx0 + 4.0f, x1 - 4.0f, base, focus == F_LIST ? BAR : BAR_OFF);
             if (focus == F_LIST) c = sc = NAVY;
         }
-        text(rx0 + 8.0f, base, ui_item_name(item), c);
         snprintf(t, sizeof t, "%s %d", TR(weapon ? "Atk" : "Def"), item_bonus(item, weapon ? 0x0F : 0x10));
+        text_room(rx0 + 8.0f, base, ui_item_name(item), c, x1 - rx0 - 20.0f - ui_text_width(t, CAP * S) / S);
         text_right(x1 - 8.0f, base, t, sc);
     }
     if (first > 0) ui_triangle(&cv, (x1 - 7.0f) * S, (by0 + 4.5f) * S, 2.6f * S, 1, WHITE, 255);
@@ -2355,8 +2517,11 @@ static void draw_system(float x0, float y0, float x1, float y1) {
     else if (!strncmp(said, "Choose button settings", 22)) snprintf(said, sizeof said, "Choose what A, B and C do.");
     else if (!strncmp(said, "Previous Data", 13)) memcpy(said, "Previous data", 13);
     known_words(said, sizeof said);
-    foot(rx0, x1, y1, said[0] ? said : HELP[sel],
-         at == R_SYS_SAVE && savepages_count() > 1 ? "Left and Right: the other slots." : NULL);
+    const char *more = at == R_SYS_SAVE && savepages_count() > 1 ? "Left and Right: the other slots." : NULL;
+    const Win *note = NULL;                              /* (an edition's own line: as it drew it) */
+    for (int i = 0; i < nwins; i++)
+        if (wins[i].routine == R_SYS_NOTE && wins[i].own) note = &wins[i];
+    if (!(note && foot_as_drawn(note, rx0, x1, y1, 27.0f, more) > 0.0f)) foot(rx0, x1, y1, said[0] ? said : HELP[sel], more);
     if (at == R_SYS_YESNO) {                             /* its yes and no, at the foot's right */
         static const char *const YN[2] = {"Yes", "No"};
         int cur = (int)r8(OPTION_3) & 1;
@@ -2474,9 +2639,14 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
             char line[3][128];
             int lines = 0;
             for (int cy = 0; cy < p->h - 2 && cy < 28 && lines < 3; cy++)
-                if (row_text(p, cy, line[lines], (int)sizeof line[0])) known_words(line[lines++], sizeof line[0]);
+                if (row_text(p, cy, line[lines], (int)sizeof line[0])) lines++;
+            known_lines(line, lines);
+            /* (an edition's own lettering: a message is two of this menu's lines or two of its dialogue's) */
+            int dr0, dr1, dc0, drawn = drawn_extent(p, &dr0, &dr1, &dc0);
+            if (drawn) lines = as_drawn(p, dr0, dr1, dc0, 40, 0.0f, 0.0f, 0, 0) <= 34.0f ? 1 : 3;
             if (!p->boxes && lines <= 2 && p->w >= 20) {     /* a message */
                 if (!pass) continue;
+                if (drawn) { foot_as_drawn(p, rx0, W - m, H - m, 27.0f, NULL); continue; }
                 win(rx0, H - m - 27.0f, W - m, H - m);
                 if (lines > 0) text(rx0 + 8.0f, H - m - 16.6f, line[0], WHITE);
                 if (lines > 1) text(rx0 + 8.0f, H - m - 6.4f, line[1], WHITE);

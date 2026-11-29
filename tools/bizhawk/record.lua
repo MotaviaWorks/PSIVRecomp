@@ -55,12 +55,13 @@ local LOGICAL_END = PSIV_LOGICAL_END
 -- (bot.lua: the test bot plays by itself)
 local BOT, BOT_DONE = PSIV_BOT, PSIV_BOT_DONE
 
-local VINT, VINT_FLAG = 0x524, 0xEF12
+-- (the Japanese cartridge's own addresses come from check.py: PSIV_VINT_PC, PSIV_HV_READ_DONE)
+local VINT, VINT_FLAG = tonumber(os.getenv("PSIV_VINT_PC") or "") or 0x524, 0xEF12
 -- UpdateRNGSeed2 ($4239E) mixes the VDP's beam counter into the battle random
 -- numbers: `move.w $8(a5),d0` with a5 = VDP data port reads $C00008. Its value
 -- depends on cycle timing, which the port doesn't reproduce, so every value
 -- read is logged ("hv:" column) and the port's replay is given the same ones.
-local HV_READ_DONE = 0x423A2                    -- the instruction after the read
+local HV_READ_DONE = tonumber(os.getenv("PSIV_HV_READ_DONE") or "") or 0x423A2   -- the instruction after the read
 
 -- Battery save. BizHawk keeps its own copy on disk (Genesis/SaveRAM, named
 -- after the game) and loads it at power-on.

@@ -1,0 +1,125 @@
+"""Package the two editors for players (on Windows): the sprite workshop and the translation editor, each a Windows app
+and the same page for a browser on any system. No game data: both read the player's own ROM.
+
+  python tools/package_editors.py WEBVIEW2_FOLDER OUT_FOLDER [sprites|translate]
+
+WEBVIEW2_FOLDER holds Microsoft's three web view files (see tools/sprites/app/build.bat). Makes
+OUT_FOLDER/Sprite-Workshop-<version>.zip and OUT_FOLDER/Translation-Editor-<version>.zip, or the one named (no system in
+their names: a launcher that looks for the game's own package among a release's files is not to take these for it).
+Each holds the app's own source too, as the repository has it (source/tools/...): the page is its own source, and the
+app is built from those files."""
+import os, re, shutil, subprocess, sys, tempfile, zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+SPRITES = """Sprite Workshop, for PSIV Recomp {ver} and later
+{line}
+
+Redraw Phantasy Star IV's characters, portraits, enemies and their attacks, and play PSIV Recomp with them. The
+Enforcer shows you round.
+
+1. Windows: run SpriteWorkshop.exe (keep the .dll files beside it). It isn't code-signed, so Windows may say it
+   protected your PC: More info, then Run anyway.
+   macOS and Linux: open "Sprite Workshop.html" in your browser. It is the same page.
+2. Press Open my ROM and pick your own Phantasy Star IV (USA) ROM, the same file PSIV Recomp plays. It is read on your
+   machine and goes nowhere. None of the game is in here.
+3. Pick someone and draw. Your work is kept as you go.
+4. Give your mod a name and press Save to the game. It asks where your PSIV Recomp is the first time (or unzip this
+   folder into PSIV Recomp's own, and it finds it). Then, in the game's launcher: Mods, and switch yours on. From then
+   on a running game shows each save a moment later. (In a browser: Export mod, and unzip it into the mods folder.)
+5. To share your mod, export it as a zip. It holds only the pixels you changed; the rest is shown from each player's
+   own ROM. Please don't share the game's own art: a picture you moved, copied or had drafted for you is made of the
+   game's pixels until you redraw it.
+
+What can be redrawn: the party and the townspeople as they walk (with more frames and finer pixels if you like), the
+party's portraits (a still, or up to eight frames: a blink, the hair), 148 enemies in battle, standing and attacking,
+and the sprites their attacks are drawn with (the bolts, flames and bites). Not yet: the party in battle, Zio and the
+last boss's later forms, the story's illustrations.
+
+Everything else: press How to, at the top of the workshop.
+Show what you make, or report a problem: https://discord.gg/YmgWfQGJAr
+
+Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files under their own terms
+(WebView2-license.txt). The page is its own source; the app's is in the source folder
+(source\\tools\\sprites\\app\\build.bat builds it with the compiler that comes with Windows).
+A fan project, not affiliated with or endorsed by SEGA.
+"""
+
+TRANSLATE = """Translation Editor, for PSIV Recomp {ver} and later
+{line}
+
+Translate Phantasy Star IV for PSIV Recomp, and play it in your language.
+
+1. Windows: run TranslationEditor.exe (keep the .dll files beside it). It isn't code-signed, so Windows may say it
+   protected your PC: More info, then Run anyway.
+   macOS and Linux: open "Translation Editor.html" in your browser. It is the same page.
+2. Press Open my ROM and pick your own Phantasy Star IV (USA) ROM, the same file PSIV Recomp plays. It is read on your
+   machine and goes nowhere. None of the game is in here.
+3. Type your translation beside each line. Your work is kept as you go.
+4. Write your language's name and press Save to the game. It asks where the game's mods folder is the first time (the
+   launcher's Mods page makes it when you open it). In the launcher: Mods, and switch yours on. It needs Text: Modern.
+   From then on a running game shows each save a moment later. (In a browser: Export pack, and put it in a folder of
+   its own in the mods folder.)
+5. A language the game's font does not cover needs a font with it: put a .ttf, .otf or .ttc in the mod's folder.
+6. To share it, export a pack. It holds your words only. Please don't share the game's own script.
+
+Not translated yet: the settings, the launcher and the Journal.
+
+How everything works: https://github.com/MotaviaWorks/PSIVRecomp/tree/main/tools/translate
+Questions: https://discord.gg/YmgWfQGJAr
+
+Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files under their own terms
+(WebView2-license.txt). The page is its own source; the app's is in the source folder
+(source\\tools\\translate\\app\\build.bat builds it with the compiler that comes with Windows).
+A fan project, not affiliated with or endorsed by SEGA.
+"""
+
+EDITORS = [('sprites', 'Sprite Workshop', 'SpriteWorkshop.exe', SPRITES), ('translate', 'Translation Editor', 'TranslationEditor.exe', TRANSLATE)]
+
+
+def add_source(top, folder):
+    """the app's own source as the repository has it, so the build script works from there as it is"""
+    def put(rel):
+        to = os.path.join(top, 'source', *rel.split('/'))
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, *rel.split('/')), to)
+    put('tools/%s/index.html' % folder)
+    for f in sorted(os.listdir(os.path.join(ROOT, 'tools', folder, 'app'))):
+        put('tools/%s/app/%s' % (folder, f))
+    put('tools/sprites/app/WebView2-license.txt')          # (the translation editor's build takes it from there too)
+
+
+def main():
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('sprites', 'translate')):
+        sys.exit(__doc__)
+    web, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    only = sys.argv[3] if len(sys.argv) == 4 else None
+    ver = re.search(r'set\(PSIV_VERSION_BASE "([^"]+)"\)', open(os.path.join(ROOT, 'CMakeLists.txt'), encoding='utf-8').read()).group(1)
+    os.makedirs(out, exist_ok=True)
+    for folder, name, exe, words in EDITORS:
+        if only and folder != only:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            top = os.path.join(tmp, name)
+            subprocess.run([os.path.join(ROOT, 'tools', folder, 'app', 'build.bat'), web, top], check=True, stdout=subprocess.DEVNULL)
+            if not os.path.exists(os.path.join(top, exe)):
+                sys.exit(f'{exe} was not built')
+            shutil.copyfile(os.path.join(ROOT, 'tools', folder, 'index.html'), os.path.join(top, name + '.html'))
+            title = words.split('\n', 1)[0].format(ver=ver, line='')
+            with open(os.path.join(top, 'READ ME.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
+                f.write(words.format(ver=ver, line='=' * len(title)))
+            with open(os.path.join(top, 'LICENSE.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
+                f.write(open(os.path.join(ROOT, 'LICENSE'), encoding='utf-8').read())
+            add_source(top, folder)
+            dest = os.path.join(out, f'{name.replace(" ", "-")}-{ver}.zip')
+            with zipfile.ZipFile(dest, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+                for here, dirs, files in os.walk(top):
+                    dirs.sort()
+                    for f in sorted(files):
+                        full = os.path.join(here, f)
+                        z.write(full, name + '/' + os.path.relpath(full, top).replace(os.sep, '/'))
+            print(f'{dest} ({os.path.getsize(dest) // 1024} KB)')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

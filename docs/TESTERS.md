@@ -28,8 +28,9 @@ Your ROM
   and it gets picked up there.
 - It's checked (SHA-256 `511f35cc11f88316...`) and kept as `rom/psiv.bin`
   next to your saves, so it's only asked for once.
-- Other releases (Japanese, Brazilian), hacks and translations are refused:
-  the port is built for that one cartridge's code.
+- Other releases (Japanese, Brazilian), hacks and translated ROMs are refused:
+  the port is built for that one cartridge's code. (A translation can come as
+  a mod instead: see Mods.)
 
 
 Installing
@@ -85,7 +86,7 @@ party stands under the logo; Load
 game shows every save with the party's faces, and the auto save on a tab of
 its own), **Start game**, **Bonus Modes** (the Boss Arena: the story's boss
 fights again with the party you had then, each on the clock; Wave Mode: five
-battles in a row), the switch between **Enhanced** (the port's
+battles in a row), **Mods**, the switch between **Enhanced** (the port's
 additions) and **Classic** (the original game, unchanged), **Settings** and
 **Quit**. In the game, Settings are in the menu too (Esc, Select, Back or ≡), on seven pages: Game,
 Display, Sound, Battles, Controls, Cheats, and Buttons (what each button and key does, with your
@@ -124,6 +125,34 @@ The menu's **Journal** says where the story stands and what to do next (with a
 hint if you're stuck), and keeps the story so far. The **Cheats** page (all off
 unless you choose them): full HP or TP, no random battles, maximum meseta,
 double or quadruple experience, enemies at 1 HP.
+
+Mods (new in 0.8)
+-----------------
+
+A mod is a folder in `mods`, beside your saves. The launcher's **Mods** page
+lists what is there (it makes the folder the first time you open it) and
+switches each mod on or off; a change shows at once, and the game and your
+saves are not touched. Mods work in Enhanced.
+
+- **Install one:** unzip it into `mods`, so that `mods/its name/` holds its
+  files, then switch it on.
+- **Make one with sprites:** **Sprite Workshop**, a separate download with
+  each release (a Windows app, and the same page for a browser on any system).
+  It opens your own ROM and lets you redraw the party and the townspeople as
+  they walk, the party's portraits (a still, or up to eight frames: a blink,
+  the hair), 148 enemies in battle, standing and attacking, and the sprites
+  their attacks are drawn with (the bolts, flames and bites).
+- **Make one with a translation:** the **Translation Editor**, the same way.
+  A translation needs Text: Modern. The settings, this launcher and the
+  Journal stay in English for now.
+- Both keep your work as you go, and **Save to the game** writes it straight
+  into `mods`; a running game shows it a moment later.
+- A mod holds only the pixels you changed, or your words. Please don't share
+  the game's own art or script in one (a frame you moved, copied or had drafted
+  for you is made of the game's pixels until you redraw it).
+
+Not redrawn yet: the party in battle, Zio and the last boss's later forms,
+the story's illustrations.
 
 Gamepads rumble -- and phones vibrate -- when blows land, on critical hits,
 when enemies are destroyed, and at the field's big moments (doors, explosions,
@@ -172,8 +201,9 @@ Not in this beta
 - Voices and remixed music: optional packs, separate downloads. The voice
   pack has the voiced story scenes and the party's voices in battle (those
   were part of the game up to 0.5; from 0.6 they come with the pack). To
-  install it, choose Settings > Sound > Voice pack and pick its
-  `.zip`, or put the `.zip` in the game's folder before starting.
+  install either pack, choose Mods > Audio > Add a music or voice pack on
+  the launcher and pick its `.zip` (a voice pack's `.zip` put in the game's
+  folder before starting still installs itself).
 
 
 Credits and legal

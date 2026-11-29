@@ -4,6 +4,22 @@
 #include "uikit.h"
 #include "hdtext.h"
 #include "m68k.h"
+#include "cart.h"
+#include "romaddr_jp_only.h"
+#ifdef PSIV_HAVE_RT
+#include "romaddr_rt_only.h"
+#else                                            /* no edition in this build: its tables are nowhere */
+#define RT_VWFFIELD_ITEMNAMES 0u
+#define RT_VWFFIELD_TECHNAMES 0u
+#define RT_VWFFIELD_SKILLNAMES 0u
+#define RT_VWFDIALOGUE_ITEMNAMES 0u
+#define RT_VWFMENU_PROFESSIONNAMEDATA 0u
+#define RT_VWFMENU_STRIPMAP 0u
+#define RT_VWFMENU_NAMEIDX 0u
+#define RT_VWFMENU_NAMETEXT 0u
+#define RT_INVENTORYNAMES 0u
+#define RT_LOC_2AC0DE 0u
+#endif
 #include "romart.h"
 #include "par.h"
 #include "scalex.h"
@@ -15,13 +31,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ITEM_NAMES      0x2AAFB4u   /* InventoryNames (US ROM): $FE-terminated, window charset */
-#define ITEM_NAMES_END  0x2ABA70u
-#define TECH_NAMES      0x2AB622u   /* TechniqueNames: 40, $FE-terminated */
-#define SKILL_NAMES     0x2AB702u   /* SkillNames: 54 */
-#define NAMES_END       0x2ABA70u   /* InventoryNames2 follows */
+#define ITEM_NAMES      RA(0x2AAFB4u)   /* InventoryNames (US ROM): $FE-terminated, window charset */
+#define ITEM_NAMES_END  RA(0x2ABA70u)
+#define TECH_NAMES      RA(0x2AB622u)   /* TechniqueNames: 40, $FE-terminated */
+#define SKILL_NAMES     RA(0x2AB702u)   /* SkillNames: 54 */
+#define NAMES_END       RA(0x2ABA70u)   /* InventoryNames2 follows */
+#define PLACE_NAMES     RA(0x2AB8A2u)   /* PlaceNames: 54 */
+#define CHAR_NAMES      RA(0x2A8DA0u)   /* CharNameData: 11, each ended by $FF */
 
-const char *const UI_CHAR_NAMES[11] = {"Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "Raja", "Kyra", "Seth"};
+static const char *const NAMES_USA[11] = {"Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "Raja", "Kyra", "Seth"};
+
+/* the names the cartridge's script uses: the Japanese one's, from its table of them; an edition's, from the game's
+ * own table, which it has made its own (Rudy, Lyla) */
+const char *const *ui_char_names(void) {
+    static char own[11][32];
+    static const char *own_names[11];
+    static const uint8_t *read_from;
+    static int read_for = -1;
+    if (psiv_cart == CART_USA || !m68k_rom) return NAMES_USA;
+    uint32_t a = psiv_cart == CART_JAPAN ? JP_CHARACTER_NAMES : CHAR_NAMES;
+    if (a + 0x80 > m68k_rom_size) return NAMES_USA;
+    if (read_from != m68k_rom || read_for != psiv_cart) {
+        for (int i = 0; i < 11; i++) {
+            uint32_t s = a;
+            while (a < s + 16 && m68k_rom[a] != 0xFF) a++;
+            ui_decode_name(&m68k_rom[s], (int)(a - s), own[i], (int)sizeof own[i]);
+            own_names[i] = own[i][0] ? own[i] : NAMES_USA[i];
+            a++;
+        }
+        read_from = m68k_rom;
+        read_for = psiv_cart;
+    }
+    return own_names;
+}
 
 /* ------------------------------------------------------------------ memory */
 unsigned ui_ram8(unsigned a) { return m68k_ram[a & 0xFFFF]; }
@@ -33,14 +75,20 @@ uint32_t ui_rom32(uint32_t a) { return (uint32_t)ui_rom16(a) << 16 | ui_rom16(a 
 
 /* ------------------------------------------------------------------ names */
 void ui_decode_name(const uint8_t *src, int max, char *out, int out_size) {
-    int n = 0, up = 1;
+    if (psiv_cart == CART_JAPAN) { hdtext_jp_decode(src, max, out, out_size); return; }   /* (its kana, voiced) */
+    int n = 0, up = 1, cased = psiv_cart == CART_RT;   /* (an edition's names have their small letters already) */
     for (int i = 0; i < max && src[i] != 0xFE && src[i] != 0xFF; i++) {
         unsigned c = src[i];
+        if (cased && c == 0x57) {                          /* ... and a letter more: u with its two dots */
+            if (n < out_size - 2) { out[n++] = (char)0xC3; out[n++] = (char)0xBC; }
+            up = 0;
+            continue;
+        }
         char ch = c >= 1 && c <= 26 ? (char)('A' + c - 1) : c >= 57 && c <= 82 ? (char)('a' + c - 57)
                 : c >= 27 && c <= 36 ? (char)('0' + c - 27) : c >= 37 && c <= 46 ? (char)('0' + c - 37)
                 : c == 0x31 ? '-' : c == 0x32 ? '!' : c == 0x33 ? '?' : c == 0x34 ? ':' : c == 0x53 ? '.'
                 : c == 0x54 ? '\'' : c == 0x55 ? ',' : ' ';
-        if (ch >= 'A' && ch <= 'Z' && !up) ch = (char)(ch - 'A' + 'a');    /* "HUNT-KNIFE" -> "Hunt-Knife" */
+        if (ch >= 'A' && ch <= 'Z' && !up && !cased) ch = (char)(ch - 'A' + 'a');    /* "HUNT-KNIFE" -> "Hunt-Knife" */
         up = ch == ' ' || ch == '-' || ch == '.';
         if (n < out_size - 1) out[n++] = ch;
     }
@@ -51,9 +99,23 @@ void ui_decode_name(const uint8_t *src, int max, char *out, int out_size) {
     out[n - s] = 0;
 }
 
-typedef struct { char name[24]; } Name;
-static Name items[256], techs[41], skills[55];
-static int names_ready;
+typedef struct { char name[48]; } Name;          /* (UTF-8: a Japanese name's kana take three bytes each) */
+static Name items[256], techs[41], skills[55], places[54];
+static int names_ready = -1;                      /* the cartridge they were read for (-1: none yet) */
+
+/* An edition's own words for the name that starts at s in one of the game's tables (which still hold the USA
+ * names), found as its engine finds them (VWFMenu_DrawName): 0 if it has none there */
+static int edition_name(uint32_t s, char *out, int n) {
+    out[0] = 0;
+    if (psiv_cart != CART_RT || s < RT_INVENTORYNAMES || s >= RT_LOC_2AC0DE) return 0;
+    unsigned k = ui_rom16(RT_VWFMENU_STRIPMAP + (s - RT_INVENTORYNAMES) * 2u);
+    if (k == 0xFFFF) return 0;
+    uint32_t t = RT_VWFMENU_NAMETEXT + ui_rom16(RT_VWFMENU_NAMEIDX + k * 2u), e = t;
+    while (e < m68k_rom_size && e < t + 40 && m68k_rom[e] < 0x80) e++;
+    if (e >= m68k_rom_size) return 0;
+    ui_decode_name(&m68k_rom[t], (int)(e - t), out, n);
+    return out[0] != 0;
+}
 
 static int load_table(uint32_t a, uint32_t end, Name *t, int count) {
     int id = 1;
@@ -68,16 +130,36 @@ static int load_table(uint32_t a, uint32_t end, Name *t, int count) {
 }
 
 static void load_names(void) {
-    if (names_ready || !m68k_rom || m68k_rom_size < ITEM_NAMES_END) return;
-    load_table(ITEM_NAMES, ITEM_NAMES_END, items, 256);
-    load_table(TECH_NAMES, SKILL_NAMES, techs, 41);
-    load_table(SKILL_NAMES, NAMES_END, skills, 55);
-    names_ready = 1;
+    if (names_ready == psiv_cart || !m68k_rom || m68k_rom_size < ITEM_NAMES_END) return;
+    memset(items, 0, sizeof items);
+    memset(techs, 0, sizeof techs);
+    memset(skills, 0, sizeof skills);
+    memset(places, 0, sizeof places);
+    if (psiv_cart == CART_RT && m68k_rom_size > RT_VWFDIALOGUE_ITEMNAMES) {   /* an edition: its own names, in full */
+        load_table(RT_VWFFIELD_ITEMNAMES, RT_VWFFIELD_TECHNAMES, items, 256);
+        load_table(RT_VWFFIELD_TECHNAMES, RT_VWFFIELD_SKILLNAMES, techs, 41);
+        load_table(RT_VWFFIELD_SKILLNAMES, RT_VWFDIALOGUE_ITEMNAMES, skills, 55);
+        uint32_t a = PLACE_NAMES;                      /* ... and places', where the game's table has them */
+        for (int k = 0; k < 54 && a < m68k_rom_size; k++) {
+            edition_name(a, places[k].name, (int)sizeof places[k].name);
+            while (a < m68k_rom_size && m68k_rom[a] != 0xFE) a++;
+            a++;
+        }
+    } else {
+        load_table(ITEM_NAMES, ITEM_NAMES_END, items, 256);
+        load_table(TECH_NAMES, SKILL_NAMES, techs, 41);
+        load_table(SKILL_NAMES, NAMES_END, skills, 55);
+    }
+    names_ready = psiv_cart;
 }
 
 const char *ui_item_name(int id) { load_names(); return id > 0 && id < 256 ? TR(items[id].name) : ""; }
 const char *ui_tech_name(int id) { load_names(); return id > 0 && id <= 40 ? TR(techs[id].name) : ""; }
 const char *ui_skill_name(int id) { load_names(); return id > 0 && id <= 54 ? TR(skills[id].name) : ""; }
+const char *ui_place_name(int k, const char *usa) {
+    load_names();
+    return k >= 0 && k < 54 && places[k].name[0] ? places[k].name : usa;
+}
 
 /* ------------------------------------------------------------------ portraits */
 #define FACE_FRAMES 8                                /* a mod's portrait may have frames that play (spritemod_still_now) */

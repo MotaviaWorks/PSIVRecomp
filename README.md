@@ -474,6 +474,17 @@ The additions:
   game's own "Saved in slot 1." only means it wrote its own memory. Where a
   folder takes no new file but the save itself can be written, it is written
   in place, as it was before.
+- **Save in dungeons** (off / on): the game's own Save, on its Start menu,
+  works underground too. The game refuses it there: `WinSystem_Main` tests
+  `Dungeon_Teleport_Index` (`$FFED51`), then names five maps besides. That
+  byte belongs to the map, not to the save -- every map load writes it
+  again from the map's own header -- so a save made in a dungeon comes back
+  whole, the escape teleport with it. While the Start menu is open the port
+  lends the game a zero there and puts the real value back as the menu
+  closes; the five maps the game names (the Academy's basement and its two
+  lower floors, Anger Tower's second floor, the Inner Sanctuary) stay
+  blocked, so the story's own traps stay shut. Off by default: the game
+  forbids this so a worn-out party cannot be stranded with no way out.
 - **Auto save** (on / off; `runtime/autosave.c`): the game saved for the
   player as they go, in a save of its own beside the others
   (`saves/psiv-auto.srm`, the cartridge's layout with its one save in the
@@ -494,6 +505,29 @@ The additions:
   of saves comes back, so the game's Save window lists your own saves as
   ever. Off in Classic mode.
 
+- **Mods** (the launcher's Mods page; Enhanced only): a mod is a folder in
+  `mods/`, beside the saves, switched on and off there and in force at once.
+  It can hold *sprites* (`.spr` files, `runtime/spritemod.h`: the party and
+  the townspeople as they walk, with up to four pictures to each of the
+  game's frames and four pixels to each of its own along a side; the party's
+  portraits, still or moving; the enemies in battle, standing and attacking,
+  and the sprites their attacks are drawn with) and a
+  *translation* (a pack, and a font if the language needs one:
+  `runtime/translate.h`). The game goes on exactly as it does: the port draws
+  other pictures and words where the game's would show, and nothing the game
+  can read changes. A file saved anew while the game runs is read again a
+  moment later. The sprite workshop (`tools/sprites`) and the translation
+  editor (`tools/translate`) make them, from the player's own ROM; a file
+  holds only the pixels its author changed, or the words they wrote, and a
+  pixel left as the game has it is shown from the player's ROM.
+  The page is in four sections -- Translations, Visuals, Audio, Misc -- and a
+  mod shows in each one it has something for (a `type =` line in its
+  `mod.txt` puts it in one). Each section's last row adds one from a file:
+  a mod's `.zip` (its folder, as in `mods/`), a translation pack (`.txt`), a
+  fan translation's patch (`.ips`, `.bps`), the music pack or the voice pack
+  (each unpacked where it is read from: `music/`, `voices/scenes/`). Added
+  means switched on; one translation is on at a time. Audio also holds the
+  music pack's and the voices' switches (Settings > Sound's own).
 - **Music pack** (on / off; it was "Your music"): audio files of your own -- a remix, say -- play
   in place of the game's songs. Put WAVs (16/24-bit or float, any rate) in
   `music/` (git-ignored), named by the song's ID: `music/8F.wav` for Meet
@@ -903,8 +937,8 @@ Windows (`asl` on Linux) and fails unless the result is byte-identical.
 |---|---|
 | `disasm/ps4disasm` | Phantasy Star IV disassembly (submodule, [squidfeatures/ps4disasm](https://github.com/squidfeatures/ps4disasm), originally by lory90) |
 | `tools/` | ROM prep, rebuild, listing parser, 68000 decoder, program model, resolver, C generator |
-| `tools/sprites/` | For artists: a sprite editor that opens in a browser (`index.html`). It reads the party's walking frames out of your ROM, shows the game's and yours side by side, and exports a mod that holds only what you changed; see its `README.md` |
-| `tools/translate/` | For translators: an editor that opens in a browser (`index.html`) and its command-line twin, which read the game's text out of your ROM and write a pack of your translation alone to share. The port does not load packs yet; see its `README.md` |
+| `tools/sprites/` | For artists: the sprite workshop, a page for a browser (`index.html`) and a Windows app around it (`app/`). It reads the walking frames, the party's portraits and the enemies out of your ROM, shows the game's and yours side by side, and exports a mod that holds only what you changed; see its `README.md` |
+| `tools/translate/` | For translators: an editor that opens in a browser (`index.html`) and its command-line twin, and a Windows app around it (`app/`), which read the game's text out of your ROM and write a pack of your translation alone to share; a pack in a mod's folder shows in the game (Text: Modern); see its `README.md` |
 | `runtime/` | CPU (`m68k.*`), bus, VDP + renderer (`vdp.*`), frame loop, SDL3 and headless front ends; touch controls, rumble, zip reader, glibc compatibility |
 | `third_party/` | SDL3 for Windows builds, ymfm, z80.h, stb (fetched, never committed) |
 | `res/` | The app's icon: an original four-point star in the game's window colours, drawn by `tools/make_icon.py` (which also writes `runtime/icon.h` and Android's launcher icons); `fonts/`: Noto Sans (OFL); no game art |
@@ -912,7 +946,7 @@ Windows (`asl` on Linux) and fails unless the result is byte-identical.
 | `analysis/` | Generated analysis: `functions.json` (every function entry and why), `indirect_targets.{json,md}` (addresses and labels only) |
 | `docs/` | Plan, ideas, and the testers' README (`TESTERS.md`) |
 | `rom/`, `build/`, `dist/` | Your ROM, build output and packages (never committed) |
-| `mods/` | Your mods, a folder each, switched on and off on the launcher's Mods page (never committed). A first proof: a mod's sprite files stand in for the characters walking on the field, the game going on as it does (`runtime/spritemod.h`; `tools/spritemod_proof.py` writes placeholder ones). Enhanced only |
+| `mods/` | Your mods, a folder each, switched on and off on the launcher's Mods page (never committed). `tools/spritemod_proof.py` writes placeholder sprites for testing |
 | `vgm/`, `mp3/` | Your soundtrack references for the sound milestone (never committed) |
 
 The disassembly is for informational and educational use; commercial use is

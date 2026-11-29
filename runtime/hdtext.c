@@ -3,6 +3,9 @@
  */
 #include "hdtext.h"
 #include "m68k.h"
+#include "cart.h"
+#include "jp_text_data.h"
+#include "romaddr_jp_only.h"
 
 #include "par.h"
 #include "romart.h"
@@ -44,6 +47,9 @@ static float cap_units;                 /* height of 'H' in font units */
 static stbtt_fontinfo font2;            /* a translation's own font: the characters the first has not */
 static unsigned char *font2_data;
 static float cap2_units;
+static stbtt_fontinfo font3;            /* the Japanese cartridge's: a Japanese font the system has */
+static unsigned char *font3_data;
+static float cap3_units;
 
 static uint32_t win_char[128];          /* general/tables/wincharset.asm, plus the status labels */
 static uint32_t dlg_char[128];          /* script/charset.asm */
@@ -96,9 +102,14 @@ int hdtext_init(const char *path) {
     return 1;
 }
 
-/* the font a character is drawn with, and how tall a capital of it is */
+static int wide(uint32_t c);
+
+/* the font a character is drawn with, and how tall a capital of it is: a Japanese letter from the Japanese font, if one
+ * is loaded (all in one hand); else the first font, else a translation's */
 static const stbtt_fontinfo *font_of(uint32_t cp, float *cap) {
+    if (font3_data && wide(cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
     if (font2_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font2, (int)cp)) { *cap = cap2_units; return &font2; }
+    if (font3_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
     *cap = cap_units;
     return &font;
 }
@@ -118,6 +129,22 @@ int hdtext_second_font(void *data, size_t size) {
     return 1;
 }
 
+/* the Japanese cartridge's font (hdtext.h): the data is the font's from now on; NULL: none */
+int hdtext_cjk_font(void *data, size_t size) {
+    stbtt_fontinfo f;
+    int offset = data && size >= 12 ? stbtt_GetFontOffsetForIndex(data, 0) : -1, ok = offset >= 0 && stbtt_InitFont(&f, data, offset);
+    glyphs_forget();
+    free(font3_data);
+    font3_data = NULL;
+    if (!ok) { free(data); return 0; }
+    font3 = f;
+    font3_data = data;
+    int x0, y0, x1, y1;
+    cap3_units = stbtt_GetCodepointBox(&font3, 'H', &x0, &y0, &x1, &y1) && y1 > y0 ? (float)(y1 - y0) : 700.0f;
+    return 1;
+}
+int hdtext_has_cjk_font(void) { return font3_data != NULL; }
+
 void hdtext_set_enabled(int on) { enabled = on && loaded; }
 int hdtext_enabled(void) { return enabled; }
 
@@ -125,6 +152,49 @@ static void load_dialogue_font(void) {
     if (dlg_ready || !m68k_rom || m68k_rom_size < DIALOGUE_FONT + sizeof dlg_bitmap) return;
     memcpy(dlg_bitmap, m68k_rom + DIALOGUE_FONT, sizeof dlg_bitmap);
     dlg_ready = 1;
+}
+
+/* The Japanese cartridge's letters: 16 x 16, a 1-bit glyph of 32 bytes (the top-left tile's rows, the top-right's, the
+ * bottom-left's, the bottom-right's), from its kana font (codes below $E0) or its kanji table (GetFontGraphics). On the
+ * canvas each takes four tiles, t to t + 3 in that order. Matched by their bytes, as the USA font's are; jp_charset.txt
+ * says which character each is. */
+#define JP_GLYPHS (JP_KANA_COUNT + JP_KANJI_COUNT)
+#define JP_SLOTS  4096
+static uint8_t jp_glyph[JP_GLYPHS][32];
+static uint16_t jp_slot[JP_SLOTS];      /* glyph + 1 by the hash of its bytes (0: empty) */
+static const uint8_t *jp_rom;           /* the ROM they were read from (another cartridge: read again) */
+
+static unsigned jp_hash(const uint8_t *g) {
+    unsigned h = 2166136261u;
+    for (int i = 0; i < 32; i++) h = (h ^ g[i]) * 16777619u;
+    return h;
+}
+
+static int jp_ready(void) {
+    if (psiv_cart != CART_JAPAN || !m68k_rom) return 0;
+    if (jp_rom == m68k_rom) return 1;
+    if (m68k_rom_size < JP_ART_KANJITABLE + JP_KANJI_COUNT * 32u || m68k_rom_size < JP_ART_DIALOGUEFONT + JP_KANA_COUNT * 32u) return 0;
+    memcpy(jp_glyph, m68k_rom + JP_ART_DIALOGUEFONT, JP_KANA_COUNT * 32);
+    memcpy(jp_glyph[JP_KANA_COUNT], m68k_rom + JP_ART_KANJITABLE, JP_KANJI_COUNT * 32);
+    memset(jp_slot, 0, sizeof jp_slot);
+    for (int i = 0; i < JP_GLYPHS; i++) {                       /* (the first of two the same keeps it: kana before kanji) */
+        unsigned s = jp_hash(jp_glyph[i]) % JP_SLOTS;
+        while (jp_slot[s] && memcmp(jp_glyph[jp_slot[s] - 1], jp_glyph[i], 32)) s = (s + 1) % JP_SLOTS;
+        if (!jp_slot[s]) jp_slot[s] = (uint16_t)(i + 1);
+    }
+    jp_rom = m68k_rom;
+    return 1;
+}
+
+/* the character a 16 x 16 cell shows (0: none the cartridge has, or one not known) */
+static uint32_t jp_char(const uint8_t *g) {
+    for (unsigned s = jp_hash(g) % JP_SLOTS; jp_slot[s]; s = (s + 1) % JP_SLOTS) {
+        int i = jp_slot[s] - 1;
+        if (memcmp(jp_glyph[i], g, 32)) continue;
+        uint32_t c = i < JP_KANA_COUNT ? JP_KANA[i] : JP_KANJI[i - JP_KANA_COUNT];
+        return c ? c : 0x3013;                                  /* (a kanji not read yet: the geta mark) */
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ finding text */
@@ -143,14 +213,110 @@ static int font_rows(int tile, uint8_t *rows) {
     return 1;
 }
 
-typedef struct { int x, y, h; uint32_t ch; uint8_t pal; } Cell;
+typedef struct { int x, y, w, h; uint32_t ch, ch2; uint8_t pal; } Cell;   /* ch2: a tile that holds two (ォー) */
 #define MAX_CELLS 2048
 static Cell cells[MAX_CELLS];
 static int ncells;
 
+/* a kana with its dakuten (mark 0x309B) or handakuten (0x309C): 0 if it takes none */
+static uint32_t jp_voiced(uint32_t c, uint32_t mark) {
+    uint32_t base = c >= 0x30A1 && c <= 0x30F6 ? c - 0x60 : c, kata = c - base;   /* (katakana as hiragana) */
+    static const uint16_t VOICE[] = {0x304B, 0x304D, 0x304F, 0x3051, 0x3053, 0x3055, 0x3057, 0x3059, 0x305B, 0x305D,
+                                     0x305F, 0x3061, 0x3064, 0x3066, 0x3068, 0x306F, 0x3072, 0x3075, 0x3078, 0x307B};
+    if (mark == 0x309B && base == 0x3046) return kata ? 0x30F4 : 0x3094;      /* u: vu */
+    for (int i = 0; i < (int)(sizeof VOICE / sizeof VOICE[0]); i++)
+        if (VOICE[i] == base) {
+            if (mark == 0x309B) return c + 1;
+            if (mark == 0x309C && i >= 15) return c + 2;          /* ha hi fu he ho only */
+            return 0;
+        }
+    return 0;
+}
+
+static int katakana(uint32_t c) { return (c >= 0x30A1 && c <= 0x30FA) || c == 0x30FC; }
+static int put_utf8(char *o, uint32_t c);
+
+/* A name or a word of the Japanese cartridge's tables (hdtext.h): the window font's codes, F0 / F1 before a kana for
+ * its dakuten / handakuten, ended by $FE or $FF; as UTF-8. The window font's one he: katakana among katakana. */
+int hdtext_jp_decode(const uint8_t *s, int max, char *out, int n) {
+    uint32_t cp[64];
+    int k = 0;
+    uint32_t mark = 0;
+    for (int i = 0; i < max && s[i] != 0xFE && s[i] != 0xFF && k < 64; i++) {
+        if (s[i] == 0xF0) { mark = 0x309B; continue; }
+        if (s[i] == 0xF1) { mark = 0x309C; continue; }
+        uint32_t c = JP_WIN[s[i]] ? JP_WIN[s[i]] : 0x3013;
+        if (mark) { uint32_t v = jp_voiced(c, mark); c = v ? v : c; mark = 0; }
+        cp[k++] = c == 0x3000 ? ' ' : c;
+        if (JP_WIN2[s[i]] && k < 64) cp[k++] = JP_WIN2[s[i]];   /* (a tile that holds two) */
+    }
+    for (int i = 0; i < k; i++)
+        if ((cp[i] == 0x3078 || cp[i] == 0x3079 || cp[i] == 0x307A) &&
+            ((i > 0 && katakana(cp[i - 1])) || (i + 1 < k && katakana(cp[i + 1]))))
+            cp[i] += 0x60;
+    while (k > 0 && cp[k - 1] == ' ') k--;
+    int o = 0, a = 0;
+    while (a < k && cp[a] == ' ') a++;
+    for (int i = a; i < k && o + 4 < n; i++) o += put_utf8(out + o, cp[i]);
+    if (n > 0) out[o < n ? o : n - 1] = 0;
+    return o;
+}
+
+/* The Japanese windows set a voiced kana as the kana with its mark in the row above, in the same column: the two made
+ * one (the mark's cell then a blank, its tile still covered). On a window's first line the mark is in the top border
+ * itself, tiles $6F1 / $6F2 (the border with a dakuten / handakuten): the kana takes it, and the tile is painted over
+ * with the plain border beside it (patches). The window font has one he for both kana: katakana where its neighbours
+ * in the row are. */
+#define BORDER_DAKUTEN    0x6F1
+#define BORDER_HANDAKUTEN 0x6F2
+#define BORDER_TOP        0x6EA
+typedef struct { int x, y, from_x; } Patch;
+static Patch patches[64];
+static int npatches;
+
+static void jp_window_marks(const VdpLine *lines, int w) {
+    npatches = 0;
+    for (int i = 0; i < ncells; i++) {                          /* a mark in the border above a first line's kana */
+        Cell *c = &cells[i];
+        if (c->h != 8 || c->y < 8 || !wide(c->ch)) continue;
+        const VdpLine *up = &lines[c->y - 8];
+        int above = up->plane_a_tile[c->x] & 0x7FF;
+        if (above != BORDER_DAKUTEN && above != BORDER_HANDAKUTEN) continue;
+        uint32_t v = jp_voiced(c->ch, above == BORDER_DAKUTEN ? 0x309B : 0x309C);
+        if (!v) continue;
+        c->ch = v;
+        int from = c->x >= 8 && (up->plane_a_tile[c->x - 8] & 0x7FF) == BORDER_TOP ? c->x - 8
+                 : c->x + 8 < w && (up->plane_a_tile[c->x + 8] & 0x7FF) == BORDER_TOP ? c->x + 8 : -1;
+        if (from >= 0 && npatches < 64) { patches[npatches].x = c->x; patches[npatches].y = c->y - 8; patches[npatches++].from_x = from; }
+    }
+    for (int i = 0; i < ncells; i++) {
+        Cell *m = &cells[i];
+        if (m->h != 8 || (m->ch != 0x309B && m->ch != 0x309C)) continue;
+        for (int k = i + 1; k < ncells && cells[k].y <= m->y + 8; k++)
+            if (cells[k].y == m->y + 8 && cells[k].x == m->x && cells[k].h == 8) {
+                uint32_t v = jp_voiced(cells[k].ch, m->ch);
+                if (v) { cells[k].ch = v; m->ch = ' '; }
+                break;
+            }
+    }
+    for (int i = 0; i < ncells; i++) {
+        uint32_t c = cells[i].ch;
+        if (cells[i].h != 8 || (c != 0x3078 && c != 0x3079 && c != 0x307A)) continue;        /* he be pe */
+        int left = i > 0 && cells[i - 1].y == cells[i].y && cells[i - 1].x == cells[i].x - 8 && katakana(cells[i - 1].ch);
+        int right = i + 1 < ncells && cells[i + 1].y == cells[i].y && cells[i + 1].x == cells[i].x + 8 && katakana(cells[i + 1].ch);
+        if (left || right) cells[i].ch = c + 0x60;
+    }
+}
+
 static void find_cells(const VdpLine *lines, int w, int h) {
     ncells = 0;
+    npatches = 0;
+    /* An edition draws its words itself, a picture of each in tiles of its own (its engine of variable-width
+     * letters), where the game's fonts were: no tile there is a letter of them to be read. Its words stay as it
+     * draws them */
+    if (psiv_cart == CART_RT) return;
     load_dialogue_font();
+    int jp = psiv_cart == CART_JAPAN, jp_ok = jp && jp_ready();
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w && ncells < MAX_CELLS; x++) {
@@ -158,10 +324,21 @@ static void find_cells(const VdpLine *lines, int w, int h) {
             uint16_t e = l->plane_a_tile[x];
             if (!(e & 0x8000) || (e & 0x1800)) continue;         /* text: high priority, not flipped */
             int t = e & 0x7FF;
-            uint32_t ch = 0;
-            int ch_h = 8;
-            uint8_t rows[16];
-            if (t >= CANVAS_LO && t < CANVAS_HI) {               /* dialogue: an 8x16 cell */
+            uint32_t ch = 0, ch2 = 0;
+            int ch_h = 8, ch_w = 8;
+            uint8_t rows[32];
+            if (jp && t >= CANVAS_LO && t < CANVAS_HI) {       /* the Japanese cartridge: its dialogue's 16 x 16 */
+                if (((t - CANVAS_LO) & 3) || !jp_ok || y + 16 > h || x + 16 > w) continue;
+                if (!font_rows(t, rows) || !font_rows(t + 1, rows + 8) || !font_rows(t + 2, rows + 16) || !font_rows(t + 3, rows + 24))
+                    continue;
+                ch = jp_char(rows);
+                ch_h = ch_w = 16;
+            } else if (jp) {                                     /* ... and its windows: the window font's codes */
+                int code = t >= WIN_FONT_A && t < WIN_FONT_A + 0x80 ? t - WIN_FONT_A : t >= 0x7C0 && t <= 0x7FF ? t - 0x740 : -1;
+                if (code < 0 || !JP_WIN[code] || !font_rows(t, rows)) continue;
+                ch = JP_WIN[code];
+                ch2 = JP_WIN2[code];
+            } else if (t >= CANVAS_LO && t < CANVAS_HI) {        /* dialogue: an 8x16 cell */
                 if (((t - CANVAS_LO) & 1) || !dlg_ready || y + 16 > h) continue;
                 if (!font_rows(t, rows) || !font_rows(t + 1, rows + 8)) continue;
                 for (int c = 0; c < 128; c++)
@@ -175,9 +352,11 @@ static void find_cells(const VdpLine *lines, int w, int h) {
             }
             if (!ch) continue;
             Cell *c = &cells[ncells++];
-            c->x = x; c->y = y; c->h = ch_h; c->ch = ch; c->pal = (uint8_t)(e >> 13 & 3);
+            c->x = x; c->y = y; c->w = ch_w; c->h = ch_h; c->ch = ch; c->ch2 = ch2; c->pal = (uint8_t)(e >> 13 & 3);
         }
     }
+    if (jp) jp_window_marks(lines, w);
+    else npatches = 0;
 }
 
 /* a cell of the dialogue canvas (its upper tile): the character drawn in it */
@@ -285,11 +464,111 @@ static void draw_face(const VdpLine *lines, int w, int h, uint32_t *out, int str
     }
 }
 
+/* ------------------------------------------------------------------ captions
+ * The words the game sets straight over a picture (RunText2: the opening's, the ones over a few scenes, the name of
+ * where a flight goes, the credits): 32 letters of the dialogue's font in a row of plane A, each two tiles one under
+ * the other, the tiles in order, colour $F on nothing. Modern text leaves them the game's. Where a translation has
+ * words for one (translate.h), its cells are left out of the picture and the words are drawn in its place, in its
+ * colour as it stands, so they come and go as the game has it. */
+#define CAPTIONS  24
+#define CAP_CELLS 32
+typedef struct { uint16_t entry; int r, c, from, to, mid; char words[256]; } Caption;   /* columns from..to - 1 of the 32 */
+static Caption captions[CAPTIONS];
+static int ncaptions;
+static VdpCellArt cap_art[64 * 32];
+
+/* tiles t and t + 1 as a letter of the font (or a blank); 0: they are none */
+static int caption_char(int t, uint32_t *ch) {
+    const uint8_t *p = &vdp.vram[t * 32];
+    uint8_t rows[16];
+    for (int r = 0; r < 16; r++) {
+        uint8_t bits = 0;
+        for (int b = 0; b < 4; b++) {
+            uint8_t hi = p[r * 4 + b] >> 4, lo = p[r * 4 + b] & 15;
+            if ((hi && hi != 15) || (lo && lo != 15)) return 0;
+            bits = (uint8_t)(bits << 2 | (hi == 15) << 1 | (lo == 15));
+        }
+        rows[r] = bits;
+    }
+    for (int c = 0; c < 128; c++)
+        if (!memcmp(dlg_bitmap[c], rows, 16)) { *ch = dlg_char[c]; return *ch != 0; }
+    return 0;
+}
+
+static int put_utf8(char *o, uint32_t c);
+static uint16_t cell_entry(int r, int c) { return vdp_plane_entry(0, (c & 63) * 8, (r & 31) * 8); }
+
+void hdtext_captions_frame(void) {
+    static const uint8_t nothing[64];
+    int wc, hc, hidden = 0;
+    ncaptions = 0;
+    if (vdp_plane_a_art == cap_art) vdp_plane_a_art = NULL;
+    if (!enabled || !translate_lines() || vdp_plane_a_art || !(vdp.reg[1] & 0x40)) return;
+    vdp_plane_cells(&wc, &hc);
+    load_dialogue_font();
+    if (wc != 64 || hc != 32 || !dlg_ready) return;
+    for (int r = 0; r < 32; r++)
+        for (int c = 0; c < 64; c++) {
+            uint16_t e = cell_entry(r, c);
+            int t = e & 0x7FF, i, letters = 0, was = ncaptions, known = 1, parts = 0;
+            if ((e & 0x1800) || !t || t + 2 * CAP_CELLS > CANVAS_HI) continue;
+            if (cell_entry(r + 1, c) != e + 1 || cell_entry(r, c + 1) != e + 2) continue;
+            for (i = 1; i < CAP_CELLS; i++)
+                if (cell_entry(r, c + i) != e + 2 * i || cell_entry(r + 1, c + i) != e + 2 * i + 1) break;
+            if (i < CAP_CELLS) continue;
+            uint32_t ch[CAP_CELLS];
+            for (i = 0; i < CAP_CELLS && caption_char(t + 2 * i, &ch[i]); i++) letters += ch[i] != ' ';
+            if (i < CAP_CELLS || letters < 2) continue;
+            for (i = 0; i < CAP_CELLS && known;) {               /* its words, parted where two blanks are */
+                while (i < CAP_CELLS && ch[i] == ' ') i++;
+                if (i >= CAP_CELLS) break;
+                int end = i, n = 0;
+                for (int j = i, gap = 0; j < CAP_CELLS && gap < 2; j++) {
+                    if (ch[j] == ' ') gap++;
+                    else { gap = 0; end = j + 1; }
+                }
+                char s[CAP_CELLS * 3 + 1];
+                for (int j = i; j < end; j++) n += put_utf8(s + n, ch[j]);
+                s[n] = 0;
+                const char *words = translate_caption(s);
+                if (!words || ncaptions == CAPTIONS) known = 0;
+                else {
+                    Caption *q = &captions[ncaptions++];
+                    q->entry = e;
+                    q->r = r;
+                    q->c = c;
+                    q->from = i;
+                    q->to = end;
+                    q->mid = !parts++ && i > 1 && abs(i - (CAP_CELLS - end)) < 4;   /* (set in the middle of the row by its blanks) */
+                    snprintf(q->words, sizeof q->words, "%s", words);
+                }
+                i = end;
+            }
+            if (!known || ncaptions == was) { ncaptions = was; continue; }
+            if (!hidden++) memset(cap_art, 0, sizeof cap_art);
+            for (i = 0; i < 2 * CAP_CELLS; i++) cap_art[((r + (i & 1)) & 31) * 64 + ((c + i / 2) & 63)].px = nothing;
+        }
+    if (hidden) vdp_plane_a_art = cap_art;
+}
+
+/* where a caption's first cell is in the picture (it may be partly off it); 0: none of it is */
+static int caption_at(int w, int h, const Caption *q, int *x0, int *y0) {
+    int px, py;
+    vdp_plane_xy(0, 0, 0, &px, &py);
+    *x0 = (q->c * 8 - px) & 511;
+    *y0 = (q->r * 8 - py) & 255;
+    if (*x0 >= 512 - CAP_CELLS * 8) *x0 -= 512;
+    if (*y0 > 256 - 16) *y0 -= 256;
+    *x0 -= vdp_view_x0;
+    return *x0 < w && *y0 < h;
+}
+
 int hdtext_has_text(const VdpLine *lines, int w, int h) {
     if (!enabled) return 0;
+    if (ncaptions) return 1;
     find_cells(lines, w, h);
     for (int i = 0; i < ncells; i++)
-        if (cells[i].ch != ' ') return 1;
+        if (cells[i].ch != ' ' && cells[i].ch != 0x3000) return 1;
     int fx, fy;
     return face_who(lines, w, h, &fx, &fy) >= 0;         /* (a portrait up before its first letter) */
 }
@@ -347,6 +626,7 @@ uint32_t hdtext_over(uint32_t d, uint32_t c, int a) {
 
 /* glyph alpha over the image in the text colour, kept inside the clip box
  * and off pixels a high-priority sprite covers (cursors over menus) */
+static int behind;                           /* a caption's letters: 1 behind the window, 2 behind plane B's front cells too */
 static void blit(const VdpLine *lines, int h, uint32_t *out, int stride, int scale, const Glyph *g, float pen_x,
                  float base_y, uint32_t fg, int cx0, int cy0, int cx1, int cy1) {
     int ox = (int)lrintf(pen_x) + g->xoff, oy = (int)lrintf(base_y) + g->yoff;
@@ -359,6 +639,7 @@ static void blit(const VdpLine *lines, int h, uint32_t *out, int stride, int sca
         for (int x = 0; x < g->w; x++) {
             int X = ox + x, a = g->bmp[y * g->w + x] * fa / 255;
             if (!a || X < cx0 || X >= cx1 || (l && (l->sprite[X / scale] & 0x80))) continue;
+            if (behind && l && (l->win_in[X / scale] || (behind == 2 && (l->plane_b[X / scale] & 0x80)))) continue;
             uint32_t *d = &out[(size_t)Y * (size_t)stride + (size_t)X];
             if (straight_alpha) { *d = hdtext_over(*d, fg, a); continue; }
             int r = (int)(*d >> 16 & 255), gg = (int)(*d >> 8 & 255), b = (int)(*d & 255);
@@ -427,6 +708,31 @@ static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, i
 
 /* ------------------------------------------------------------------ a translation's words (translate.h) */
 static uint32_t next_codepoint(const char **p);
+static float advance(uint32_t cp, float sc);
+
+/* cells a..b-1 of the Japanese cartridge's dialogue: each letter in its own 16 x 16 cell, in the middle of it, as the
+ * game sets them */
+static void draw_cjk(const VdpLine *lines, int h, uint32_t *out, int stride, int S, int a, int b, float sc,
+                     float base_y, uint32_t fg, int ry0, int clip_y1) {
+    for (int k = a; k < b; k++) {
+        uint32_t cp = cells[k].ch;
+        if (cp == ' ' || cp == 0x3000) continue;
+        float x0 = (float)(cells[k].x * S), room = (float)(cells[k].w * S);
+        if (cells[k].ch2) {                                     /* two in one cell (ォー): each in half of it, smaller */
+            for (int q = 0; q < 2; q++) {
+                uint32_t c2 = q ? cells[k].ch2 : cp;
+                const Glyph *g2 = glyph(c2, sc * 0.6f);
+                if (g2) blit(lines, h, out, stride, S, g2, x0 + room * (float)q / 2.0f + (room / 2.0f - advance(c2, sc * 0.6f)) / 2.0f,
+                             base_y, fg, cells[k].x * S - S, ry0, (cells[k].x + cells[k].w) * S + S, clip_y1);
+            }
+            continue;
+        }
+        const Glyph *g = glyph(cp, sc);
+        if (!g) continue;
+        float pen = x0 + (room - advance(cp, sc)) / 2.0f;
+        blit(lines, h, out, stride, S, g, pen, base_y, fg, cells[k].x * S - S, ry0, (cells[k].x + cells[k].w) * S + S, clip_y1);
+    }
+}
 
 static float advance(uint32_t cp, float sc) {                /* sc: the first font's, as glyph()'s */
     float cap;
@@ -555,17 +861,79 @@ static int draw_known(const VdpLine *lines, int h, uint32_t *out, int stride, in
     return 1;
 }
 
+static void draw_captions(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int S) {
+    for (int i = 0; i < ncaptions; i++) {
+        const Caption *q = &captions[i];
+        int x0, y0;
+        if (!caption_at(w, h, q, &x0, &y0)) continue;
+        float sc = 10.0f * (float)S / cap_units, width = 0, k = 1.0f;
+        float left = ((float)(x0 + q->from * 8) + 0.5f) * (float)S, right = (float)((x0 + CAP_CELLS * 8 < w ? x0 + CAP_CELLS * 8 : w) * S);
+        for (int j = 0; j < ncaptions; j++)                      /* another part of the row begins before that */
+            if (captions[j].r == q->r && captions[j].c == q->c && captions[j].from >= q->to && (float)((x0 + captions[j].from * 8 - 8) * S) < right)
+                right = (float)((x0 + captions[j].from * 8 - 8) * S);
+        if (q->mid) { left = (float)(x0 > 0 ? x0 * S : 0); }
+        for (const char *p = q->words; *p;) width += advance(next_codepoint(&p), sc);
+        if (width > right - left) k = (right - left) / width > 0.6f ? (right - left) / width : 0.6f;
+        float pen = q->mid ? ((float)(x0 + (q->from + q->to) * 4) * (float)S) - width * k / 2 : left;
+        float base = (float)(y0 + 13) * (float)S;
+        uint32_t fg = vdp_color((q->entry >> 13 & 3) * 16 + 15);
+        behind = q->entry & 0x8000 ? 1 : 2;                      /* (the opening's words come and go behind bars of plane B) */
+        for (const char *p = q->words; *p;) {
+            uint32_t cp = next_codepoint(&p);
+            const Glyph *g = cp != ' ' && cp != 0x3000 ? glyph(cp, sc * k) : NULL;
+            if (g) blit(lines, h, out, stride, S, g, pen, base, fg, 0, 0, w * S, h * S);
+            pen += advance(cp, sc * k);
+        }
+        behind = 0;
+    }
+}
+
+/* Cells i..j-1, a whole row of a window, where a translation has it as one message (a number may stand apart in it) */
+static int draw_row(const VdpLine *lines, int h, uint32_t *out, int stride, int S, int i, int j, float sc, float base_y, uint32_t fg,
+                    int ry0, int clip_y1) {
+    char s[240], t[240];
+    int n = 0, gap = 0, digits = 0, from = -1;
+    for (int k = i; k < j && n < 230; k++) {
+        if (cells[k].ch == ' ') { gap = n > 0; continue; }
+        if (from < 0) from = k;
+        if (gap) s[n++] = ' ';
+        gap = 0;
+        digits |= digit(cells[k].ch);
+        n += put_utf8(s + n, cells[k].ch);
+    }
+    s[n] = 0;
+    if (!digits || !translate_whole(s, t, sizeof t)) return 0;   /* (without a number its columns do: draw_known) */
+    int x0 = cells[from].x * S, end = (cells[j - 1].x + 8) * S;
+    float room = (float)(end - x0) - 0.5f * (float)S, width = 0, k = 1.0f;
+    for (const char *p = t; *p;) width += advance(next_codepoint(&p), sc);
+    if (width > room) k = room / width > 0.6f ? room / width : 0.6f;
+    float pen = (float)x0 + 0.5f * (float)S;
+    for (const char *p = t; *p;) {
+        uint32_t cp = next_codepoint(&p);
+        const Glyph *g = cp != ' ' ? glyph(cp, sc * k) : NULL;
+        if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, end + S, clip_y1);
+        pen += advance(cp, sc * k);
+    }
+    return 1;
+}
+
 void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int scale) {
     if (!enabled) return;
     int tr = translate_showing(), tx = 0, ty = 0, tpal = -1;
+    draw_captions(lines, w, h, out, stride, scale);
     draw_face(lines, w, h, out, stride, scale);
     find_cells(lines, w, h);
+    for (int k = 0; k < npatches; k++)                          /* the border's marks, now the kana's: plain border there */
+        for (int y = 0; y < 8 * scale; y++)
+            memcpy(&out[(size_t)(patches[k].y * scale + y) * (size_t)stride + (size_t)(patches[k].x * scale)],
+                   &out[(size_t)(patches[k].y * scale + y) * (size_t)stride + (size_t)(patches[k].from_x * scale)],
+                   (size_t)(8 * scale) * sizeof *out);
     int S = scale;
     for (int i = 0; i < ncells;) {
         /* a run: same row, same height and colour, cell after cell */
         int j = i + 1;
         while (j < ncells && cells[j].y == cells[i].y && cells[j].h == cells[i].h && cells[j].pal == cells[i].pal
-               && cells[j].x == cells[j - 1].x + 8)
+               && cells[j].x == cells[j - 1].x + cells[j - 1].w)
             j++;
         const Cell *c0 = &cells[i];
         uint32_t fg = vdp_color(c0->pal * 16 + 15), bg = vdp_color(c0->pal * 16 + 14);
@@ -573,11 +941,11 @@ void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int stride, 
             if (tpal < 0 || c0->y < ty || (c0->y == ty && c0->x < tx)) { tx = c0->x; ty = c0->y; }
             tpal = c0->pal;
         }
-        int rx0 = c0->x * S, rx1 = (cells[j - 1].x + 8) * S, ry0 = c0->y * S, ry1 = (c0->y + c0->h) * S;
+        int rx0 = c0->x * S, rx1 = (cells[j - 1].x + cells[j - 1].w) * S, ry0 = c0->y * S, ry1 = (c0->y + c0->h) * S;
         /* cover the original letters (not where a sprite is on top) */
         for (int k = i; k < j; k++)
             for (int y = cells[k].y; y < cells[k].y + cells[k].h && y < h; y++)
-                for (int x = cells[k].x; x < cells[k].x + 8 && x < w; x++) {
+                for (int x = cells[k].x; x < cells[k].x + cells[k].w && x < w; x++) {
                     if (lines[y].sprite[x] & 0x80) continue;
                     for (int yy = 0; yy < S; yy++)
                         for (int xx = 0; xx < S; xx++) out[(size_t)(y * S + yy) * (size_t)stride + (size_t)(x * S + xx)] = bg;
@@ -585,16 +953,30 @@ void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int stride, 
         /* the original's proportions: 8x16 dialogue capitals are 10 tall on a
          * baseline at 13; 8x8 window capitals 7 tall on a baseline at 7 */
         float cap = c0->h == 16 ? 10.0f : 6.6f, base = c0->h == 16 ? 13.0f : 7.0f;
+        if (c0->w == 16) { cap = 10.6f; base = 13.6f; }       /* the Japanese 16 x 16: a letter's em about 14.5 of the 16 */
+        float sc_jp = 5.4f * (float)S / cap_units, base_jp = ((float)c0->y + 6.9f) * (float)S;   /* ... and 8 x 8: about 7.4 */
         float sc = cap * (float)S / cap_units;
         float base_y = ((float)c0->y + base) * (float)S;
         int clip_y1 = ry1 + (c0->h == 8 ? S : 0);              /* window text: a pixel of descender room */
+        if (c0->w == 16) {
+            draw_cjk(lines, h, out, stride, S, i, j, sc, base_y, fg, ry0, clip_y1 + S);
+            i = j;
+            continue;
+        }
         /* dialogue lines flow as one; in windows, digit groups keep their
          * cells (numbers are right-aligned in columns) and the text between
          * them flows from where it starts */
+        if (translate_lines() && c0->h == 8 && draw_row(lines, h, out, stride, S, i, j, sc, base_y, fg, ry0, clip_y1)) { i = j; continue; }
         for (int a = i; a < j;) {
             int b = a + 1;
+            if (c0->h == 8 && wide(cells[a].ch)) {             /* Japanese letters (and the blanks among them) */
+                while (b < j && (wide(cells[b].ch) || cells[b].ch == ' ')) b++;
+                draw_cjk(lines, h, out, stride, S, a, b, sc_jp, base_jp, fg, ry0, clip_y1);
+                a = b;
+                continue;
+            }
             if (c0->h == 8)
-                while (b < j && digit(cells[b].ch) == digit(cells[a].ch)) b++;
+                while (b < j && digit(cells[b].ch) == digit(cells[a].ch) && !wide(cells[b].ch)) b++;
             else
                 b = j;
             int all_numeric = 1;

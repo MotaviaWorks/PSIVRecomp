@@ -26,6 +26,10 @@ uses and keeps it, like normal play.
 EmuHawk is found via the PSIV_BIZHAWK environment variable, or the default
 install path below. BizHawk is given a copy of rom/psiv.bin named .md so it
 picks the Genesis core without asking.
+
+PSIV_VERSION=jp (tools/version.py) records the Japanese cartridge instead
+(rom/psiv-jp.bin; traces named NAME-jp). --no-replay only records, to replay
+elsewhere (psiv_headless --replay TRACE --sram TRACE.start.srm).
 """
 import argparse
 import os
@@ -35,7 +39,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import version                                     # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent.parent
+JP = version.NAME != "us"
 OUT = ROOT / "build" / "bizhawk"
 BIZHAWK = Path(os.environ.get("PSIV_BIZHAWK", r"H:\Emulation\08 - Tools\BizHawk\EmuHawk.exe"))
 HEADLESS = Path(os.environ.get("PSIV_HEADLESS") or
@@ -72,18 +80,25 @@ def record(scenario: str, dump_at: int | None, movie: Path | None = None,
            sram_in: Path | None = None, play: bool = False, bot: str | None = None,
            name: str | None = None) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
-    rom = OUT / "psiv.md"
+    rom = OUT / ("psiv-jp.md" if JP else "psiv.md")
     if not rom.exists():
-        shutil.copyfile(ROOT / "rom" / "psiv.bin", rom)
+        shutil.copyfile(version.ROM, rom)
     env = dict(os.environ, PSIV_ROOT=str(ROOT))
-    for k in ("PSIV_SRAM_IN", "PSIV_SRAM_OUT", "PSIV_TRACE_OUT", "PSIV_MOVIE_FILE", "PSIV_DUMP_AT"):
+    for k in ("PSIV_SRAM_IN", "PSIV_SRAM_OUT", "PSIV_TRACE_OUT", "PSIV_MOVIE_FILE", "PSIV_DUMP_AT",
+              "PSIV_VINT_PC", "PSIV_HV_READ_DONE"):
         env.pop(k, None)
+    if JP:                                         # record.lua's hooks, at this cartridge's addresses
+        sys.path.insert(0, str(ROOT / "tools"))
+        import listing
+        labels = listing.parse(version.LST)[1]
+        env["PSIV_VINT_PC"] = hex(labels["vint"])
+        env["PSIV_HV_READ_DONE"] = hex(labels["updaterngseed2"] + 4)
     if dump_at:
         env["PSIV_DUMP_AT"] = str(dump_at)
     if play:
         # live play: record_play.lua at normal speed, from BizHawk's own save
         name = "play_" + datetime.now().strftime("%Y%m%d_%H%M%S")
-        trace = OUT / f"{name}.trace"
+        trace = OUT / f"{name}{'-jp' if JP else ''}.trace"
         env["PSIV_TRACE_OUT"] = str(trace)
         lua = ROOT / "tools" / "bizhawk" / "record_play.lua"
         timeout = None
@@ -104,7 +119,7 @@ def record(scenario: str, dump_at: int | None, movie: Path | None = None,
             name = scenario
             lua = ROOT / "tools" / "bizhawk" / f"{scenario}.lua"
             timeout = 600
-        trace = OUT / f"{name}.trace"
+        trace = OUT / f"{name}{'-jp' if JP else ''}.trace"
         env["PSIV_TRACE_OUT"] = str(trace)
         env["PSIV_SRAM_OUT"] = str(trace.with_suffix(".bizhawk.sram"))
         # start from the given save, or an empty one -- never from whatever
@@ -156,6 +171,7 @@ def main() -> int:
     ap.add_argument("--name", help="name of the trace (build/bizhawk/NAME.trace)")
     ap.add_argument("--port-args", default="",
                     help="extra psiv_headless options for the replay, e.g. the additions")
+    ap.add_argument("--no-replay", action="store_true", help="only record (to replay elsewhere)")
     args = ap.parse_args()
 
     movie = Path(args.movie) if args.movie else None
@@ -174,6 +190,9 @@ def main() -> int:
     if start.exists() and not args.sram:
         sram_in = trace.with_suffix(".start.srm")
         sram_in.write_bytes(from_bizhawk_sram(start.read_bytes()))
+    if args.no_replay:
+        print(f"recorded {trace}" + (f" (start from {sram_in})" if sram_in else ""))
+        return 0
     port_sram = trace.with_suffix(".port.srm")
     cmd = [str(HEADLESS), "--replay", str(trace), "--sram-out", str(port_sram)]
     if sram_in:

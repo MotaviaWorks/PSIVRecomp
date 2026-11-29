@@ -19,6 +19,7 @@
 #include "walkto.h"
 #include "bus.h"
 #include "m68k.h"
+#include "cart.h"
 #include "vdp.h"
 
 #include <stdio.h>
@@ -565,10 +566,10 @@ uint8_t walkto_pad(uint8_t user, uint8_t pad) {
 #define ROUTINE_EVENT    0x0C
 #define TILE_FLAG        0xECE1         /* Tile_Coll_Run_Event_Flag: bit 0 = the debug window's "no collision" */
 #define NO_OBJ_COLLISION 0xECF6         /* set: FieldObj_Move skips FieldObj_DoObjCollision */
-#define TILE_HANDLERS    0x45D72u       /* TileCollNormalPtrs: what walking into a cell does, by its code */
-#define TILE_HANDLERS_NC 0x45DB2u       /* TileCollDisabledPtrs */
-#define TILE_EMPTY       0x45ED8u       /* TileColl_Empty: floor, nothing happens */
-#define TILE_SOLID       0x45F16u       /* TileColl_Solid */
+#define TILE_HANDLERS    RA(0x45D72u)       /* TileCollNormalPtrs: what walking into a cell does, by its code */
+#define TILE_HANDLERS_NC RA(0x45DB2u)       /* TileCollDisabledPtrs */
+#define TILE_EMPTY       RA(0x45ED8u)       /* TileColl_Empty: floor, nothing happens */
+#define TILE_SOLID       RA(0x45F16u)       /* TileColl_Solid */
 #define PARTY_END        0xC180         /* FieldObj_Move tells the next object where to follow, below this */
 #define STEP_CELL        0x1000         /* a step's distance: 16 pixels (8.8) */
 

@@ -14,6 +14,7 @@
 #include "bus.h"
 #include "frame.h"
 #include "m68k.h"
+#include "cart.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -29,14 +30,14 @@
 #define SUMS         0x14
 #define SLOT_0       0x100
 #define SLOT_SIZE    0xA00
-#define SLOT_WINDOWS 0x43B18u, 0x43D20u, 0x43F28u     /* each draws one slot's window from the cartridge */
+#define SLOT_WINDOWS RA(0x43B18u), RA(0x43D20u), RA(0x43F28u)     /* each draws one slot's window from the cartridge */
 #define SLOT_OBJECTS 0xC340u          /* the parties standing in those windows: 15 objects of $40 */
 #define RENDER_MODE  0xEC9Cu          /* Window_Render_Mode: bit 0 = at once, no opening */
-#define WINDOW_CREATE    0x685B6u     /* d0 = which */
-#define WINDOW_DESTROY   0x687CCu     /* the one opened last */
-#define UPDATE_OBJECTS   0x447D8u     /* Field_UpdateObjects */
-#define UPLOAD_PLANE_A   0x41682u     /* DMAPlane_A_VInt: the windows to the screen, at the next frame */
-#define LOAD_TILES       0x69A64u     /* LoadWindowTiles: a0 = the text, d0, d1 = the cell, d2 = $C000, d3 = 0, d4 = 1 */
+#define WINDOW_CREATE    RA(0x685B6u)     /* d0 = which */
+#define WINDOW_DESTROY   RA(0x687CCu)     /* the one opened last */
+#define UPDATE_OBJECTS   RA(0x447D8u)     /* Field_UpdateObjects */
+#define UPLOAD_PLANE_A   RA(0x41682u)     /* DMAPlane_A_VInt: the windows to the screen, at the next frame */
+#define LOAD_TILES       RA(0x69A64u)     /* LoadWindowTiles: a0 = the text, d0, d1 = the cell, d2 = $C000, d3 = 0, d4 = 1 */
 #define TILE_BUFFER      0xE220u      /* Win_Tile_Buffer: the game's own scratch for such text */
 #define WINDOW_INDEX     0xEC90u
 #define WINDOW_GROUP     0xEC94u      /* Win_Group_Start_Addr: 8 bytes a window, its cell at +2, +3 */
@@ -129,7 +130,7 @@ void psiv_savepage_title(void) {
     turn_to(0);                                       /* no saves anywhere: a new game on the first page */
 }
 
-static void call(uint32_t routine) { CALL_IND(routine, 0x435B4u); }
+static void call(uint32_t routine) { CALL_IND(routine, RA(0x435B4u)); }
 
 /* the Continue window's cursor on a slot: the slot, the cursor's frame and
  * where it stands */
@@ -178,7 +179,7 @@ void psiv_savepage_pick(void) {
         m68k_ram[RENDER_MODE] |= 0x01;
         call(WINDOW_CREATE);
     }
-    static const uint32_t windows[3] = {SLOT_WINDOWS};
+    const uint32_t windows[3] = {SLOT_WINDOWS};
     for (int i = 0; i < 3; i++) call(windows[i]);
     call(UPDATE_OBJECTS);
     call(UPLOAD_PLANE_A);

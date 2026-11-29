@@ -191,8 +191,12 @@ def main():
             linux_check(os.path.join(args.build, 'psiv'))
             stage('linux', args.build, os.path.join(tmp, top), args.sdl_license)
             dest = os.path.join(args.out, f'PSIV-Recomp-{name_ver}-linux-x86_64.tar.gz')
+            def nobody(i):                               # (not whoever built it)
+                i.uid = i.gid = 0
+                i.uname = i.gname = ''
+                return i
             with tarfile.open(dest, 'w:gz') as t:
-                t.add(os.path.join(tmp, top), arcname=top)
+                t.add(os.path.join(tmp, top), arcname=top, filter=nobody)
     print(f'{dest} ({os.path.getsize(dest) // 1024} KB, version {ver})')
 
 

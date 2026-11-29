@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Where each place of the USA cartridge lies in the Japanese one.
+
+The runtime names places in the ROM by their USA addresses (an item table, a portrait's art, the
+routine a hook resumes in). The Japanese cartridge was assembled from the same source, so the same
+labels mark the same things there, mostly moved. This lines the two listings up by their labels:
+between two labels found in both, a stretch of the same length in both is the same thing, moved by
+the difference; a stretch that differs in length (text, the fonts, code only one release has) is
+not, and only its first byte, the label itself, has a place in the other.
+
+    python tools/romaddr.py              writes runtime/romaddr_jp.h (needs both listings:
+                                         tools/build_disasm.py, and again with PSIV_VERSION=jp)
+    python tools/romaddr.py rt           writes runtime/romaddr_rt.h, for an edition (its listing:
+                                         build/disasm-rt, from its own source), and romaddr_rt_only.h:
+                                         the places of its own name tables
+    python tools/romaddr.py audit FILE.. every number in the ROM's range in those files, where it
+                                         lies in the Japanese cartridge, and whether that stretch's
+                                         bytes are the same there
+
+Numbers only: no byte of either game is written out.
+"""
+import re
+import sys
+from bisect import bisect_right
+from pathlib import Path
+
+import listing
+
+ROOT = Path(__file__).resolve().parent.parent
+US = ROOT / "build" / "disasm"
+# the other cartridge: the Japanese one (jp, the default), or an edition (rt: a fan translation built from its own
+# copy of the disassembly, tools/version.py)
+OTHER = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("jp", "rt") else "jp"
+JP = ROOT / "build" / ("disasm-" + OTHER)
+OUT = ROOT / "runtime" / f"romaddr_{OTHER}.h"
+OUT_ONLY = ROOT / "runtime" / f"romaddr_{OTHER}_only.h"
+ROM_END = 0x300000
+OTHER_END = ROM_END if OTHER == "jp" else 0x800000   # (an edition may be bigger: 4 MB)
+JP_ONLY = ["Art_DialogueFont", "Art_KanjiTable"]       # the Japanese letters' glyphs (tools/jp_charset.py)
+# An edition's own name tables: the game's tables still hold the USA names, which its engine draws its own in
+# place of (vwf/vwfmenu.asm)
+RT_ONLY = [
+    ("VWFField_ItemNames", "the items' names in full, item 1 first, each ended by $FE, in the window font's codes"),
+    ("VWFField_TechNames", "the techniques' (where the items' end)"),
+    ("VWFField_SkillNames", "the skills' (where the techniques' end)"),
+    ("VWFDialogue_ItemNames", "(where the skills' end)"),
+    ("VWFMenu_ProfessionNameData", "the professions' names as the Status page has them, each ended by $FF"),
+    ("VWFMenu_StripMap", "a word for each byte of the game's name tables (InventoryNames on): the name's number, "
+                         "$FFFF where no name starts"),
+    ("VWFMenu_NameIdx", "a word a name: where its words start in VWFMenu_NameText"),
+    ("VWFMenu_NameText", "the names, in the window font's codes, each ended by a code of $80 or more"),
+    ("InventoryNames", "where the strip map starts"),
+    ("loc_2AC0DE", "... and ends (the first place past InventoryNames2)"),
+]
+
+
+def anchors(lst, end=ROM_END):
+    """label name -> address, where the label stands (also on included data, as the fonts); not the sound driver's
+    Z80 labels, which have addresses of their own"""
+    insns, labels, _ = listing.parse(lst)
+    z80 = {n.lower() for i in insns if i.cpu != "68000" for n in i.labels}
+    return {n: a for n, a in labels.items() if n not in z80 and a < end}
+
+
+def segments():
+    """[(usa start, usa end, japan start, bytes the same)] in usa order, merged where they run on"""
+    us, jp = anchors(US / "ps4.lst"), anchors(JP / "ps4.lst", OTHER_END)
+    a, b = (US / "ps4built.bin").read_bytes(), (JP / "ps4built.bin").read_bytes()
+    pairs = {}
+    for name, u in us.items():
+        if name in jp:
+            pairs.setdefault(u, jp[name])
+    # (the end: the Japanese cartridge ends where the USA one does; what an edition has after its last label is
+    # not known to be the same, so there only the label itself has a place)
+    pts = sorted(pairs.items()) + [(ROM_END, ROM_END if OTHER == "jp" else -1)]
+    segs = []
+    for (u0, j0), (u1, j1) in zip(pts, pts[1:]):
+        if j1 >= 0 and u1 - u0 == j1 - j0 and j1 > j0:
+            segs.append([u0, u1, j0, a[u0:u1] == b[j0:j1]])
+        else:
+            segs.append([u0, u0 + 1, j0, a[u0] == b[j0]])     # only the label itself
+    merged = []
+    for s in segs:
+        p = merged[-1] if merged else None
+        if p and p[1] == s[0] and p[2] + (p[1] - p[0]) == s[2] and p[3] == s[3]:
+            p[1] = s[1]
+        else:
+            merged.append(s)
+    return merged
+
+
+def write():
+    segs = segments()
+    if OTHER == "jp":
+        lines = ["/* generated by tools/romaddr.py from the two cartridges' listings - do not edit",
+                 " * {usa start, usa end, japan start, same bytes}: a stretch of the USA cartridge and where the same",
+                 " * thing starts in the Japanese one (same bytes 0: laid out the same, but what is in it differs --",
+                 " * code that refers to moved places, or text). An address in no stretch has no counterpart. */",
+                 f"#define ROMADDR_JP_COUNT {len(segs)}",
+                 "static const uint32_t ROMADDR_JP[ROMADDR_JP_COUNT][4] = {"]
+    else:
+        T = "ROMADDR_" + OTHER.upper()
+        lines = ["/* generated by tools/romaddr.py from the two listings - do not edit",
+                 f" * {{usa start, usa end, {OTHER} start, same bytes}}: a stretch of the USA cartridge and where the",
+                 " * same thing starts in the edition (same bytes 0: laid out the same, but what is in it differs).",
+                 " * An address in no stretch has no counterpart. */",
+                 f"#define {T}_COUNT {len(segs)}",
+                 f"static const uint32_t {T}[{T}_COUNT][4] = {{"]
+    lines += [f"    {{0x{u0:06X}u, 0x{u1:06X}u, 0x{j0:06X}u, {int(same)}}}," for u0, u1, j0, same in segs]
+    lines += ["};", ""]
+    OUT.write_text("\n".join(lines))
+    if OTHER != "jp":
+        covered = sum(u1 - u0 for u0, u1, _, _ in segs)
+        same = sum(u1 - u0 for u0, u1, _, s in segs if s)
+        print(f"{OUT.relative_to(ROOT)}: {len(segs)} stretches; {covered:,} of the USA cartridge's {ROM_END:,} bytes "
+              f"have a place in the {OTHER} one, {same:,} of them the same bytes there")
+        ed = anchors(JP / "ps4.lst", OTHER_END)
+        missing = [name for name, _ in RT_ONLY if name.lower() not in ed]
+        if missing:
+            raise SystemExit(f"no {', '.join(missing)} in the {OTHER} listing")
+        only = ["/* generated by tools/romaddr.py from the edition's listing - do not edit",
+                " * places only the edition has: the names its menus show (its engine's own tables) */"]
+        only += [f"#define RT_{name.upper()} 0x{ed[name.lower()]:06X}u   /* {about} */" for name, about in RT_ONLY]
+        OUT_ONLY.write_text("\n".join(only) + "\n")
+        print(f"{OUT_ONLY.relative_to(ROOT)}: {len(RT_ONLY)} places")
+        return
+    jp = anchors(JP / "ps4.lst")                       # (a header of its own: the table above is large)
+    only = ["/* generated by tools/romaddr.py from the Japanese cartridge's listing - do not edit",
+            " * places only the Japanese cartridge has, or has in another shape (its letters) */"]
+    only += [f"#define JP_{name.upper()} 0x{jp[name.lower()]:06X}u" for name in JP_ONLY]
+    # the party's names (no label: "Character names and professions - seems to be unused" in the disassembly, but
+    # they are the names the Japanese script uses): the first line of that table
+    insns = listing.parse(JP / "ps4.lst")[0]
+    names = next(i.addr for i in insns if i.mnem == "dc.b" and i.ops.replace(" ", "").upper() == "$59,$F0,$44,$5F,$FF")
+    only.append(f"#define JP_CHARACTER_NAMES 0x{names:06X}u   /* 11, each ended by $FF, in the window font's codes */")
+    OUT_ONLY.write_text("\n".join(only) + "\n")
+    covered = sum(u1 - u0 for u0, u1, _, _ in segs)
+    same = sum(u1 - u0 for u0, u1, _, s in segs if s)
+    print(f"{OUT.relative_to(ROOT)}: {len(segs)} stretches; {covered:,} of the USA cartridge's {ROM_END:,} bytes "
+          f"have a place in the Japanese one, {same:,} of them the same bytes there")
+
+
+def audit(files):
+    segs = segments()
+    starts = [s[0] for s in segs]
+    num = re.compile(r"\b0x([0-9A-Fa-f]{4,6})u?\b")
+    for f in files:
+        for n, text in enumerate(Path(f).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for m in num.finditer(text):
+                v = int(m.group(1), 16)
+                if not 0x200 <= v < ROM_END:
+                    continue
+                k = bisect_right(starts, v) - 1
+                s = segs[k] if k >= 0 else None
+                if s and s[0] <= v < s[1]:
+                    j = s[2] + v - s[0]
+                    how = f"-> {j:06X} " + ("same" if s[3] else "differs")
+                else:
+                    how = "-> none"
+                print(f"{f}:{n}: {v:06X} {how}    {text.strip()[:110]}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "audit":
+        audit(sys.argv[2:])
+    elif len(sys.argv) > 2 and sys.argv[2] == "audit":       # romaddr.py rt audit FILE..
+        audit(sys.argv[3:])
+    else:
+        write()

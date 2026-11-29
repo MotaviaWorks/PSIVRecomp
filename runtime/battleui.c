@@ -9,6 +9,7 @@
 #include "frame.h"
 #include "hdtext.h"
 #include "m68k.h"
+#include "cart.h"
 #include "uikit.h"
 #include "translate.h"
 #include "vdp.h"
@@ -44,8 +45,8 @@
 #define CLEAN_ROW0       4
 #define CLEAN_ROWS       17
 /* ROM */
-#define TECH_DATA        0x2A9BE8u /* TechniqueData: 8 bytes each; +1 TP cost, +2 target */
-#define SKILL_DATA       0x2A9D28u
+#define TECH_DATA        RA(0x2A9BE8u) /* TechniqueData: 8 bytes each; +1 TP cost, +2 target */
+#define SKILL_DATA       RA(0x2A9D28u)
 
 /* the window art: frame, cursor boxes, font, command icons */
 #define T_CORNER  0x6E9
@@ -252,6 +253,8 @@ static void read_windows(void) {
 
 static void party_reset(void);
 static void party_frame(void);
+static int menu_of(int r2);
+static int words_window(const Win *w, int menu);
 
 void battleui_frame(void) {
     active = 0;
@@ -286,6 +289,15 @@ void battleui_frame(void) {
             }
             override[r * 64 + c] = o;
         }
+    /* An edition draws its words as pictures of them, which aren't read here (hdtext.c): its windows of words --
+     * the enemies' names, the messages, the results -- stay as it draws them */
+    if (psiv_cart == CART_RT) {
+        int menu = menu_of((int)(r16(BATTLE_ROUTINE_2) & 0x7FFF));
+        for (int i = 0; i < nwins; i++)
+            if (words_window(&wins[i], menu))
+                for (int y = 0; y < wins[i].h; y++)
+                    for (int x = 0; x < wins[i].w; x++) override[((wins[i].y + y) & 31) * 64 + ((wins[i].x + x) & 63)] = 0xFFFF;
+    }
     vdp_plane_a_override = override;
     if (vehicle) { npointers = 0; party_reset(); return; }          /* no party in the picture, no cursor sprites */
     memset(cell_flags, 0, sizeof cell_flags);
@@ -337,6 +349,13 @@ static int menu_of(int r2) {
     case 0x0D: return M_TARGET_ALLY;
     default: return M_NONE;
     }
+}
+
+/* a window of the game's that is drawn again from its letters (draw_window): the enemies' names, a message, the
+ * results. Not the status bar (the party's cards instead), nor with a menu up its windows (drawn from the state) */
+static int words_window(const Win *w, int menu) {
+    if (!vehicle && w->y >= 20 && w->w >= 30) return 0;
+    return menu == M_NONE || w->y < 4;
 }
 
 /* the character a fighter is (party fighters 0-4), or -1 */
@@ -1480,7 +1499,20 @@ static void draw_window(const Win *w, int names, float alpha) {
         }
         /* runs of text split at gaps of two cells or more; a run of digits
          * is right-aligned to its last cell so columns of numbers line up */
-        int c = 0, cols = w->w - 2;
+        int c = 0, cols = w->w - 2, from = -1, n_row = 0, blank = 0;
+        char row[160], row_tr[160];
+        for (int k = 0; k < cols && n_row < (int)sizeof row - 5; k++) {       /* (the row as one message in a translation's words) */
+            if (!w->ch[r][k]) { blank = n_row > 0; continue; }
+            if (from < 0) from = k;
+            if (blank) row[n_row++] = ' ';
+            blank = 0;
+            n_row += utf8(w->ch[r][k], row + n_row);
+        }
+        row[n_row] = 0;
+        if (n_row && translate_whole(row, row_tr, sizeof row_tr)) {
+            text((float)(w->x + 1 + from) * 8.0f + 0.5f, base, row_tr, r == w->cursor ? NAVY : w->dim[r][from] ? FAINT : WHITE, alpha);
+            continue;
+        }
         while (c < cols) {
             while (c < cols && !w->ch[r][c]) c++;
             if (c >= cols) break;
@@ -1573,6 +1605,33 @@ static const char *const WEAPON_HELP[8] = {
     "May destroy all enemies outright.",
     "",
 };
+/* Those names are this menu's own, for the USA cartridge's short ones (LAND-ROVER, GRAVITN). An edition has its
+ * own in full, and they are what its script says: the vehicle's is its item's (Land Master), a weapon's from the
+ * game's table of them (VehicleAttackNames: Cluster Bomb, Zelan Buster) */
+#define VEH_WEAPON_NAMES RA(0x285630u)               /* 8, by the weapon's bit, each ended by $FF */
+static const char *vehicle_name(int v) {
+    v &= 3;
+    if (psiv_cart == CART_RT && v && ui_item_name(0x95 + v)[0]) return ui_item_name(0x95 + v);
+    return VEHICLE_NAMES[v];
+}
+static const char *weapon_name(int b) {
+    static char own[8][32];
+    static const uint8_t *read_from;
+    if (psiv_cart != CART_RT || b < 0 || b > 7 || !WEAPON_NAMES[b][0]) return b >= 0 && b <= 7 ? WEAPON_NAMES[b] : "";
+    if (read_from != m68k_rom) {
+        uint32_t a = VEH_WEAPON_NAMES;
+        for (int k = 0; k < 8; k++) {
+            uint8_t raw[24];
+            int n = 0;
+            while (n < 23 && ui_rom8(a) != 0xFF) raw[n++] = (uint8_t)ui_rom8(a++);
+            raw[n] = 0xFF;
+            a++;
+            ui_decode_name(raw, n + 1, own[k], (int)sizeof own[k]);
+        }
+        read_from = m68k_rom;
+    }
+    return own[b][0] ? own[b] : WEAPON_NAMES[b];
+}
 
 /* the vehicle's stats (fighter 0's), or 0 */
 static unsigned veh_stats(void) {
@@ -1608,10 +1667,10 @@ static void draw_vehicle(int menu, int frame, float alpha) {
         text_right((float)(V_SP_COL1 + 1) * 8.0f - 1.0f, base, nums, frac > 0.25f ? 0xFFFFFF : ILL, alpha);
     }
 
-    /* other windows: enemy names, messages, results (the menus are drawn below) */
+    /* other windows: enemy names, messages, results (the menus are drawn below; an edition's are its own) */
     for (int i = 0; i < nwins; i++) {
         const Win *w = &wins[i];
-        if (menu != M_NONE && w->y >= 4) continue;
+        if (!words_window(w, menu) || psiv_cart == CART_RT) continue;
         draw_window(w, w->y < 4, 1.0f);
     }
 
@@ -1624,9 +1683,24 @@ static void draw_vehicle(int menu, int frame, float alpha) {
     win(lo, y0, hi, y1, alpha);
     /* the vehicle and its SP: on a 4:3 picture the name is left out, and with the weapons up the SP
      * too (it is on the monitor), so the line on the weapon has room */
-    int narrow = hi - lo < 350.0f;
+    int narrow = hi - lo < 350.0f, named = !narrow;
     float x = lo + 7.0f;
-    if (!narrow) x += text(x, base, VEHICLE_NAMES[vehicle & 3], WHITE, alpha) + 8.0f;
+    if (named && menu == M_VEH_WEAPON) {
+        /* (the weapons' names may be long -- an edition's Cluster Bomb, Napalm Missile: where the line on the
+         * weapon would have no room with the vehicle's name there, the name gives way to it) */
+        int cur = shown_cur(M_VEH_WEAPON, -1, (int)(r16(COMD_INDEX) & 0x7F) & 1);
+        float need = x + width(vehicle_name(vehicle)) + 8.0f + width("SP") + 5.0f + width(msp > 999 ? "9999/9999" : "999/999") + 9.0f
+                   + width(MAIN[1]) + 12.0f + 7.0f;
+        for (int i = 0; i < 2; i++) {
+            int b = veh_weapon(stats, i);
+            if (b < 0 || !WEAPON_NAMES[b][0]) continue;
+            unsigned uses = r8(stats + 0x6A + (unsigned)i * 2);
+            need += width(weapon_name(b)) + 6.0f + width("\xC3\x97" "8") + 10.0f;
+            if (i == cur) need += width(uses ? WEAPON_HELP[b] : "None left.") * 0.75f;   /* (text_fit's least) */
+        }
+        named = need <= hi - 7.0f;
+    }
+    if (named) x += text(x, base, vehicle_name(vehicle), WHITE, alpha) + 8.0f;
     if (!(narrow && menu == M_VEH_WEAPON)) {
         snprintf(nums, sizeof nums, "%u/%u", sp, msp);
         float gw = width("SP") + 5.0f + width(msp > 999 ? "9999/9999" : "999/999");
@@ -1651,10 +1725,10 @@ static void draw_vehicle(int menu, int frame, float alpha) {
             unsigned uses = r8(stats + 0x6A + (unsigned)i * 2);
             char cost[12];
             snprintf(cost, sizeof cost, "\xC3\x97%u", uses);                 /* x8 */
-            float nw = width(WEAPON_NAMES[b]), ew = nw + 6.0f + width(cost) + 10.0f;
+            float nw = width(weapon_name(b)), ew = nw + 6.0f + width(cost) + 10.0f;
             hit_add(x, y0, x + ew, y1, M_VEH_WEAPON, i, 1);
             if (i == cur) bar(x, x + ew, base, BAR, alpha);
-            text(x + 5.0f, base, WEAPON_NAMES[b], i == cur ? NAVY : uses ? WHITE : FAINT, alpha);
+            text(x + 5.0f, base, weapon_name(b), i == cur ? NAVY : uses ? WHITE : FAINT, alpha);
             text_right(x + ew - 5.0f, base, cost, i == cur ? NAVY : uses ? SOFT : FAINT, alpha);
             x += ew;
             if (i == cur) line = uses ? WEAPON_HELP[b] : "None left.";
@@ -1772,11 +1846,10 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
     if (face_mix >= 0.0f) face_mix += ((float)face_want - face_mix) * 0.10f;   /* (about a third of a second) */
     if (ncards) draw_hud(menu == M_MAIN ? -1 : acting, target_id, tags, frame, hud_in);
 
-    /* other windows: enemy names, messages, results */
+    /* other windows: enemy names, messages, results (an edition's are its own, as it draws them) */
     for (int i = 0; i < nwins; i++) {
         const Win *w = &wins[i];
-        if (w->y >= 20 && w->w >= 30) continue;                  /* the status bar: the party's windows instead */
-        if (menu != M_NONE && w->y >= 4) continue;               /* a menu: drawn below */
+        if (!words_window(w, menu) || psiv_cart == CART_RT) continue;   /* (the status bar; a menu: drawn below) */
         float keep = fade;
         if (w->y < 4 && depth_intro_cast()) fade = fade_game;    /* (an opening held on a cast: its name stays up) */
         draw_window(w, w->y < 4, 1.0f);

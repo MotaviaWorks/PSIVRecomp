@@ -266,6 +266,23 @@ int unzip_find(const uint8_t *zip, size_t n, const char *suffix, char *name, siz
     return 0;
 }
 
+int unzip_names(const uint8_t *zip, size_t n, int (*fn)(const char *name, size_t nlen, size_t size, void *ud), void *ud) {
+    size_t entries, dir;
+    if (!directory(zip, n, &entries, &dir)) return -1;
+    int count = 0;
+    for (size_t e = 0, p = dir; e < entries; e++) {
+        if (p + 46 > n || le32(zip + p) != 0x02014B50) return -1;
+        size_t usize = le32(zip + p + 24), nlen = le16(zip + p + 28), xlen = le16(zip + p + 30), clen = le16(zip + p + 32);
+        const char *name = (const char *)(zip + p + 46);
+        p += 46 + nlen + xlen + clen;
+        if (p > n) return -1;
+        if (!nlen || name[nlen - 1] == '/') continue;                         /* a folder */
+        count++;
+        if (!fn(name, nlen, usize, ud)) break;
+    }
+    return count;
+}
+
 int unzip_each(const uint8_t *zip, size_t n, uint8_t *buf, size_t cap,
                int (*fn)(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud), void *ud,
                char *err, size_t errn) {

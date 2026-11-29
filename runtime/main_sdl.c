@@ -78,6 +78,8 @@
 #include "diag.h"
 #include "frame.h"
 #include "m68k.h"
+#include "cart.h"
+#include "ipsimport.h"
 #include "sha256.h"
 #include "sound.h"
 #include "touch.h"
@@ -120,9 +122,9 @@
 #define INTEGER_SCALING_DEFAULT "1"
 #endif
 
-/* Phantasy Star IV (USA), raw: the only ROM the recompiled code matches */
-static const char *ROM_SHA256 = "511f35cc11f88316f8b8940e28ab298bd75a4da193672a80172884d6eb913b6a";
+/* the cartridges the recompiled code matches, raw: the USA one and the Japanese original (cart.c knows them) */
 #define ROM_SIZE (3u * 1024 * 1024)
+static int rom_cart;                       /* CART_USA / CART_JAPAN: the one read last (read_rom_named) */
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -235,8 +237,8 @@ static void load_battle_voices(void) {
 
 /* ------------------------------------------------------------------ the voice pack
  * The pack (scenevox.h) is a .zip of voices/scenes -- its index,
- * scenes.txt, the clips it names, and the party's battle voices in battle/ -- unpacked into the home folder: chosen
- * in Settings > Sound > Voice pack, or dropped into the home folder (installed
+ * scenes.txt, the clips it names, and the party's battle voices in battle/ -- unpacked into the home folder: added
+ * in Mods > Audio, or dropped into the home folder (installed
  * at the start; voices/scenes/pack.txt remembers the .zip, so it is unpacked
  * once). Only .wav and .txt files under the folder holding scenes.txt are
  * written, each name checked to stay inside voices/scenes. */
@@ -413,11 +415,61 @@ static void find_home(void) {
     }
 }
 
-/* a message box -- or, testing with --no-dialogs, a line in the log */
+/* a message box -- or, testing with --no-dialogs, a line in the log. Its lines are broken between words: a message
+ * box is as wide as its longest line */
+#define MESSAGE_COLUMNS 72
 static int no_dialogs;
+static char *message_wrapped(const char *text) {
+    char *w = malloc(strlen(text) * 2 + 16);
+    if (!w) return NULL;
+    size_t k = 0;
+    int col = 0;
+    for (const char *p = text; *p;) {
+        if (*p == '\n') { w[k++] = *p++; col = 0; continue; }
+        if (*p == ' ') {                             /* (none at the start of a line it breaks) */
+            if (col) { w[k++] = ' '; col++; }
+            p++;
+            continue;
+        }
+        const char *e = p;
+        int len = 0;
+        while (*e && *e != ' ' && *e != '\n') { len += ((unsigned char)*e & 0xC0) != 0x80; e++; }
+        if (col && col + len > MESSAGE_COLUMNS) {
+            while (k && w[k - 1] == ' ') k--;
+            w[k++] = '\n';
+            col = 0;
+        }
+        memcpy(w + k, p, (size_t)(e - p));
+        k += (size_t)(e - p);
+        col += len;
+        p = e;
+    }
+    w[k] = 0;
+    return w;
+}
+
 static void message(SDL_MessageBoxFlags kind, const char *text, SDL_Window *parent) {
     SDL_Log("%s: %s", kind == SDL_MESSAGEBOX_ERROR ? "error" : kind == SDL_MESSAGEBOX_WARNING ? "warning" : "note", text);
-    if (!no_dialogs) SDL_ShowSimpleMessageBox(kind, "Phantasy Star IV", text, parent);
+    if (no_dialogs) return;
+    char *w = message_wrapped(text);
+    SDL_ShowSimpleMessageBox(kind, "Phantasy Star IV", w ? w : text, parent);
+    free(w);
+}
+
+/* a question with two answers: 1 for `yes` (Keep it is the default, for Enter and Esc alike). Testing: --test-confirm */
+static const char *test_confirm;
+static int confirm(const char *text, const char *yes, SDL_Window *parent) {
+    SDL_Log("ask: %s", text);
+    if (test_confirm) return !strcmp(test_confirm, "yes");
+    if (no_dialogs) return 0;
+    char *w = message_wrapped(text);
+    const SDL_MessageBoxButtonData buttons[2] = {
+        {0, 1, yes}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Keep it"}};
+    const SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, parent, "Phantasy Star IV", w ? w : text, 2, buttons, NULL};
+    int hit = 0;
+    int ok = SDL_ShowMessageBox(&box, &hit) && hit == 1;
+    free(w);
+    return ok;
 }
 
 /* SDL_Log output goes to psiv.log in the home folder (the window has no console) */
@@ -443,6 +495,7 @@ typedef struct { const char *key; char value[300]; const char *comment; } Settin
 static Setting settings[] = {
     {"video.scale", "3", "window size at start, in multiples of the game's resolution"},
     {"saves.last", "0", "the save made last, 1 to 12 (0: none yet): the launcher's Continue goes to it"},
+    {"game.cartridge", "usa", "the cartridge played when both are installed (rom/psiv.bin and rom/psiv-jp.bin): usa, or japan (the Japanese original, Phantasy Star: Sennenki no Owari ni); the launcher's Start game switches it"},
     {"arena.best", "", "the Boss Arena: each boss's quickest win in seconds, in story order (0: not beaten yet)"},
     {"saves.page", "1", "the page of saves in use, 1 to 4, three slots each: Left / Right in the game's Save window, and past the ends of its Continue and Erase windows, turn the page (Enhanced; Classic keeps to page 1)"},
     {"video.detail", "auto", "the port's own picture (battles, modern text and menus) is drawn at up to 4 times the game's size: auto = at 3 or 2 times on a machine that cannot draw it in a frame's time, so the game never slows down for it; full = always at the display's size"},
@@ -462,6 +515,9 @@ static Setting settings[] = {
     {"enhance.battle_depth", "1", "battles drawn as layers at different depths under a gently moving camera: 0 off, 1 subtle, 2 strong (F9 cycles)"},
     {"enhance.battle_fog", "1", "drifting mist between the enemies and the party in battles: 0 off, 1 light, 2 heavy (F8 cycles)"},
     {"enhance.autosave", "on", "auto save: the game saved for you as you go -- each time the party comes to another place, and every few minutes on the way -- in a save of its own (saves/psiv-auto.srm) that the launcher's Continue and Load game take; your own saves are never touched: on / off"},
+    {"enhance.save_dungeons", "off", "the game's own Save, on its Start menu, works in dungeons too (it will not, "
+     "as the game stands); the few places the game names outright -- the Academy's basement, Anger Tower's second "
+     "floor, the Inner Sanctuary -- stay as they are: on / off"},
     {"enhance.menu_pause", "off", "the Esc menu holds the game: off = in the story the game goes on under the menu, its music with it (nothing you press reaches it, and a voiced scene waits on its page); on = the game and its sound stop while the menu is up. The Boss Arena and Wave Mode always stop: their fights are timed"},
     {"enhance.rewind", "on", "rewind: Backspace or the left shoulder fades to white and back to about ten seconds before; held half a second, it opens a menu of how far back, with a picture of each moment (a state kept every ten seconds, the last two minutes): on / off"},
     {"enhance.trees", "on", "trees on the field sway in the breeze, light flickering through their leaves: on / off"},
@@ -659,11 +715,17 @@ static int sram_format = SRAM_PORT;         /* the file's own layout, kept when 
 
 static int save_page;                       /* the page of saves in memory (savepages.h): 0 = the file itself */
 
+/* each cartridge's saves are its own, as each cartridge has its own battery (and its own letters for the party's
+ * names): the Japanese one's are saves/psiv-jp.srm and so on, an edition's (cart.h) saves/psiv-rt.srm */
+static const char *save_base(void) {
+    return psiv_cart == CART_JAPAN ? "saves/psiv-jp.srm" : psiv_cart == CART_RT ? "saves/psiv-rt.srm" : "saves/psiv.srm";
+}
+
 /* the save's file; a further page's: the same name with -2, -3 ... before its ending */
 static void sram_path(char *out, size_t n) {
     char base[1100];
     if (save_arg) snprintf(base, sizeof base, "%s", save_arg);
-    else path_in_home(base, sizeof base, "saves/psiv.srm");
+    else path_in_home(base, sizeof base, save_base());
     if (!save_page) { snprintf(out, n, "%s", base); return; }
     char *dot = strrchr(base, '.');
     if (dot && (strchr(dot, '/') || strchr(dot, '\\'))) dot = NULL;    /* a dot in a folder's name */
@@ -684,7 +746,7 @@ static uint64_t auto_note_until;             /* its note is shown until then (SD
 static void auto_path(char *out, size_t n) {
     char base[1100];
     if (save_arg) snprintf(base, sizeof base, "%s", save_arg);
-    else path_in_home(base, sizeof base, "saves/psiv.srm");
+    else path_in_home(base, sizeof base, save_base());
     char *dot = strrchr(base, '.');
     if (dot && (strchr(dot, '/') || strchr(dot, '\\'))) dot = NULL;
     if (dot) snprintf(out, n, "%.*s-auto%s", (int)(dot - base), base, dot);
@@ -864,10 +926,14 @@ static void auto_swap_out(void) {
 }
 
 /* the world map: what the party has explored (worldmap.h), kept beside the saves */
+static const char *explored_file(void) {
+    return psiv_cart == CART_JAPAN ? "saves/explored-jp.bin" : psiv_cart == CART_RT ? "saves/explored-rt.bin"
+                                                                                  : "saves/explored.bin";
+}
 static void explored_load(void) {
     static uint8_t buf[WORLDMAP_FILE_SIZE];
     char path[1100];
-    path_in_home(path, sizeof path, "saves/explored.bin");
+    path_in_home(path, sizeof path, explored_file());
     FILE *f = fopen(path, "rb");
     if (!f) return;
     size_t n = fread(buf, 1, sizeof buf, f);
@@ -880,7 +946,7 @@ static void explored_store(void) {
     char path[1100];
     path_in_home(path, sizeof path, "saves");
     SDL_CreateDirectory(path);
-    path_in_home(path, sizeof path, "saves/explored.bin");
+    path_in_home(path, sizeof path, explored_file());
     worldmap_explored_pack(buf);
     write_whole(path, buf, sizeof buf);
 }
@@ -1016,8 +1082,7 @@ static int read_rom_named(const char *path, const char *name, uint8_t *rom, uint
     }
     int smd = n % 16384 == 512 && raw[8] == 0xAA && raw[9] == 0xBB;
     if ((smd ? n - 512 : n) > 0x400000) {               /* bigger than any cartridge: not this game */
-        snprintf(err, errn, "%s is not the Phantasy Star IV (USA) cartridge this port was built for "
-                 "(it's far too big).", name);
+        snprintf(err, errn, "%s is not a Phantasy Star IV cartridge this port can play (it's far too big).", name);
         return 0;
     }
     /* SMD copier dump: 512-byte header, 16 KB blocks of odd bytes then even bytes */
@@ -1032,20 +1097,30 @@ static int read_rom_named(const char *path, const char *name, uint8_t *rom, uint
     } else {
         memcpy(rom, raw, n);
     }
-    uint8_t digest[32];
-    char hex[65];
-    sha256(rom, n, digest);
-    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    if (n != ROM_SIZE || strcmp(hex, ROM_SHA256)) {
-        snprintf(err, errn, "%s is not the Phantasy Star IV (USA) cartridge this port was built for.\n\n"
-                 "It needs that exact ROM: a raw dump (.bin, .md, .gen) or an .smd. Other releases and "
-                 "modified (hacked or translated) ROMs won't work.\n\n(%u bytes, SHA-256 %.16s...)",
+    int which = cart_identify(rom, (uint32_t)n);
+    if (which < 0) {
+        uint8_t digest[32];
+        char hex[65];
+        sha256(rom, n, digest);
+        for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
+        snprintf(err, errn, "%s is not a Phantasy Star IV cartridge this port can play.\n\n"
+                 "It needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: "
+                 "Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked "
+                 "or translated) ROMs won't work.\n\n(%u bytes, SHA-256 %.16s...)",
                  name, (unsigned)n, hex);
         SDL_Log("rom: %s rejected (%s, %u bytes, sha256 %s)", path, smd ? "SMD" : "raw", (unsigned)n, hex);
         return 0;
     }
+    if (!cart_available(which)) {
+        snprintf(err, errn, "%s is %s, but this build of the port carries only the program for %s.", name,
+                 cart_name(which), cart_name(CART_USA));
+        SDL_Log("rom: %s is %s: not in this build", path, cart_name(which));
+        return 0;
+    }
+    rom_cart = which;
     *size = (uint32_t)n;
-    SDL_Log("rom: %s (%s%s, verified)", path, zipped ? "zipped, " : "", smd ? "SMD, de-interleaved" : "raw");
+    SDL_Log("rom: %s (%s%s, verified: %s)", path, zipped ? "zipped, " : "", smd ? "SMD, de-interleaved" : "raw",
+            cart_name(which));
     return 1;
 }
 
@@ -1053,12 +1128,29 @@ static int read_rom(const char *path, uint8_t *rom, uint32_t *size, char *err, s
     return read_rom_named(path, path, rom, size, err, errn);
 }
 
-/* keep a raw copy as rom/psiv.bin, so the next start needs nothing */
+/* where the installed copy of each cartridge is kept (an edition's: made by the Mods page, from the USA one) */
+static const char *rom_installed(int cart) {
+    return cart == CART_JAPAN ? "rom/psiv-jp.bin" : cart == CART_RT ? "rom/psiv-rt.bin" : "rom/psiv.bin";
+}
+
+/* Editions (cart.h): fan translations built from their own copy of the disassembly, whose program a build carries
+ * (this one carries none: the table below has no row).
+ * Each is made from the USA ROM by its patch, on the Mods page (Translations); a mod stands for it there (its mod.txt:
+ * "edition = rt"), and while that mod is on, the edition plays in the USA cartridge's place, with saves of its own */
+static const struct { int cart; const char *key, *name, *by, *folder; } EDITIONS[] = {
+    {-1, "", "", "", ""},                      /* (none) */
+};
+static int edition_index(int cart) {
+    for (int i = 0; i < (int)SDL_arraysize(EDITIONS); i++) if (EDITIONS[i].cart == cart) return i;
+    return -1;
+}
+
+/* keep a raw copy as rom/psiv.bin (the Japanese cartridge: rom/psiv-jp.bin), so the next start needs nothing */
 static void install_rom(const uint8_t *rom, uint32_t size) {
     char dir[1100], out[1100];
     path_in_home(dir, sizeof dir, "rom");
     SDL_CreateDirectory(dir);
-    path_in_home(out, sizeof out, "rom/psiv.bin");
+    path_in_home(out, sizeof out, rom_installed(rom_cart));
     FILE *f = fopen(out, "wb");
     if (f && fwrite(rom, 1, size, f) == size) SDL_Log("rom: installed as %s", out);
     else SDL_Log("rom: cannot write %s; it will be asked for again next time", out);
@@ -1067,7 +1159,7 @@ static void install_rom(const uint8_t *rom, uint32_t size) {
 
 /* first run: a dump dropped into the home folder (or rom/, or beside the
  * program) installs itself -- no dialog needed (handy on a Steam Deck) */
-static int find_rom_nearby(uint8_t *rom, uint32_t *size) {
+static int find_rom_nearby(uint8_t *rom, uint32_t *size, int want) {   /* want: that cartridge only (-1: either) */
     char dirs[3][1100];
     int nd = 0;
     snprintf(dirs[nd++], sizeof dirs[0], "%s", home);
@@ -1089,7 +1181,7 @@ static int find_rom_nearby(uint8_t *rom, uint32_t *size) {
             if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE ||
                 (zip ? info.size > 0x800000 : info.size != ROM_SIZE && info.size != ROM_SIZE + 512))
                 continue;
-            if (read_rom(path, rom, size, err, sizeof err)) {
+            if (read_rom(path, rom, size, err, sizeof err) && rom_cart != CART_RT && (want < 0 || rom_cart == want)) {
                 SDL_free(names);
                 SDL_Log("rom: found %s", path);
                 return 1;
@@ -1103,6 +1195,7 @@ static int find_rom_nearby(uint8_t *rom, uint32_t *size) {
 static volatile int dialog_done;
 static char dialog_path[1024], dialog_error[300];
 static const char *test_pick;          /* testing: --test-pick FILE answers the file dialog */
+static const char *test_patch;         /* testing: --test-add FILE answers the Mods page's Add a translation dialog */
 
 static void SDLCALL on_pick(void *ud, const char *const *list, int filter) {
     (void)ud; (void)filter;
@@ -1111,12 +1204,22 @@ static void SDLCALL on_pick(void *ud, const char *const *list, int filter) {
     dialog_done = 1;
 }
 
-/* ask for the dump, check it, keep a raw copy as rom/psiv.bin */
-static int pick_rom(uint8_t *rom, uint32_t *size) {
+/* ask for the dump, check it, keep a raw copy as rom/psiv.bin (rom/psiv-jp.bin); want: that cartridge only (-1: either) */
+static int pick_rom(uint8_t *rom, uint32_t *size, int want) {
     char err[1500], intro[1600];
+    if (want == CART_JAPAN)
+        snprintf(intro, sizeof intro,
+                 "Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or "
+                 ".smd, or the .zip it came in). It's checked, then kept beside your other one, with saves of its own:\n"
+                 "%srom/psiv-jp.bin", home);
+    else if (want == CART_USA)
+        snprintf(intro, sizeof intro,
+                 "Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip it came in). It's "
+                 "checked, then kept beside your other one, with saves of its own:\n%srom/psiv.bin", home);
+    else
     snprintf(intro, sizeof intro,
-             "Welcome! This port plays your own copy of Phantasy Star IV (USA), the Mega Drive / Genesis "
-             "cartridge, and ships none of the game.\n\n"
+             "Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge "
+             "(the USA one, or the Japanese original), and ships none of the game.\n\n"
              "Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip it came in). It's checked, then "
              "kept here with your saves:\n%srom/psiv.bin\n\n"
              "You can also put the file in that folder before starting the game.", home);
@@ -1149,63 +1252,25 @@ static int pick_rom(uint8_t *rom, uint32_t *size) {
             return 0;
         }
         if (!dialog_path[0]) return 0;                       /* cancelled */
-        if (read_rom_named(dialog_path, "That file", rom, size, err, sizeof err)) break;
+        if (read_rom_named(dialog_path, "That file", rom, size, err, sizeof err)) {
+            if (edition_index(rom_cart) >= 0)       /* (a patched ROM: the Mods page makes it, from the patch) */
+                snprintf(err, sizeof err, "That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the "
+                         "patch in Mods > Translations, and the port makes it.", cart_name(rom_cart));
+            else if (want < 0 || rom_cart == want) break;
+            else snprintf(err, sizeof err, "That file is %s. Choose %s.", cart_name(rom_cart),
+                          want == CART_JAPAN ? "the Japanese original, Phantasy Star: Sennenki no Owari ni" : "Phantasy Star IV (USA)");
+        }
         message(SDL_MESSAGEBOX_ERROR, err, window);
     }
     install_rom(rom, *size);
     return 1;
 }
 
-/* Settings > Sound > Voice pack: choose the pack's .zip, install it */
-static const char *test_voicepack;       /* testing: --test-voice-pack FILE answers its file dialog */
 
 static void voice_quip(void);                  /* (with the launcher's sound, below) */
 static char quip_line[200];                    /* the last quip: who and what */
 static uint64_t quip_until;                    /* SDL_GetTicks: its words are shown until then */
 static uint64_t quip_direct_until;             /* ... and its sound, put straight in the stream, lasts until then */
-
-static void voicepack_choose(void) {
-    dialog_done = 0;
-    dialog_path[0] = dialog_error[0] = 0;
-    if (test_voicepack || no_dialogs) {
-        if (test_voicepack) snprintf(dialog_path, sizeof dialog_path, "%s", test_voicepack);
-        dialog_done = 1;
-    } else {
-#if defined(SDL_PLATFORM_ANDROID)
-        SDL_ShowOpenFileDialog(on_pick, NULL, window, NULL, 0, NULL, false);
-#else
-        static const SDL_DialogFileFilter filters[] = {{"Voice pack (.zip)", "zip"}, {"All files", "*"}};
-        SDL_ShowOpenFileDialog(on_pick, NULL, window, filters, 2, NULL, false);
-#endif
-    }
-    while (!dialog_done) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e))
-            if (e.type == SDL_EVENT_QUIT) quit(0);
-        SDL_Delay(10);
-    }
-    char msg[1600];
-    if (dialog_error[0]) {                                   /* no picker on this system */
-        snprintf(msg, sizeof msg, "A file picker couldn't open (%s).\n\nPut the voice pack's .zip in this folder and "
-                 "start the game again: it installs itself.\n%s", dialog_error, home);
-        message(SDL_MESSAGEBOX_ERROR, msg, window);
-        return;
-    }
-    if (!dialog_path[0]) return;                             /* cancelled */
-    int pages = voicepack_install(dialog_path, msg, sizeof msg);
-    if (pages > 0) {
-        snprintf(msg, sizeof msg, "The voice pack is installed: %d page%s of the story voiced%s.\n\nScene voices "
-                 "and Battle voices, on this page, turn them on and off (they're off in Classic mode). The .zip you "
-                 "chose isn't needed any more.", pages, pages == 1 ? "" : "s",
-                 battlevox_count() > 0 ? ", and the party's voices in battle" : "");
-        message(SDL_MESSAGEBOX_INFORMATION, msg, window);
-        voice_quip();
-    } else {
-        message(SDL_MESSAGEBOX_ERROR, msg, window);
-    }
-}
-
-static const char *voicepack_label(void) { return scenevox_pages() > 0 ? "Installed" : "Install..."; }
 
 /* The ROM the game will run: looked for quietly at the start (the installed
  * copy, or a dump dropped in the folder), asked for when the game starts. */
@@ -1215,27 +1280,88 @@ static int rom_ready;                      /* verified and in rom_buf */
 static char rom_problem[1500];             /* why the installed one (or --rom) can't be used */
 static const char *rom_arg;                /* --rom PATH */
 
+static void apply_enhancements(void);
+/* the ROM in rom_buf is the one to play: its cartridge's program from now on, and what that cartridge has (the
+ * Japanese one: its letters with a Japanese font; not yet what reads the English text) */
+static void rom_take(void) {
+    rom_ready = 1;
+    rom_problem[0] = 0;
+    cart_select(rom_cart);
+    apply_enhancements();
+}
+
+static void mods_scan(void);
+static int edition_on(void);
 static void rom_look(void) {
     char path[1100];
     if (rom_arg) snprintf(path, sizeof path, "%s", rom_arg);
-    else path_in_home(path, sizeof path, "rom/psiv.bin");
-    if (read_rom(path, rom_buf, &rom_size, rom_problem, sizeof rom_problem)) { rom_ready = 1; return; }
+    else {
+        /* the cartridge the setting names (or PSIV_CART), if installed; else whichever is. In the USA one's place, an
+         * edition that is on in Mods */
+        const char *want = getenv("PSIV_CART") ? getenv("PSIV_CART") : setting("game.cartridge");
+        int jp = want && (!SDL_strcasecmp(want, "jp") || !SDL_strcasecmp(want, "japan"));
+        mods_scan();
+        int usa = edition_on();
+        path_in_home(path, sizeof path, rom_installed(jp ? CART_JAPAN : usa));
+        if (!file_exists(path)) path_in_home(path, sizeof path, rom_installed(jp ? usa : CART_JAPAN));
+        if (!file_exists(path)) path_in_home(path, sizeof path, rom_installed(CART_USA));
+    }
+    if (read_rom(path, rom_buf, &rom_size, rom_problem, sizeof rom_problem)) { rom_take(); return; }
     if (!rom_arg && !file_exists(path)) rom_problem[0] = 0;          /* just not installed yet */
-    if (!rom_arg && find_rom_nearby(rom_buf, &rom_size)) {           /* dropped in the folder */
+    if (!rom_arg && find_rom_nearby(rom_buf, &rom_size, -1)) {       /* dropped in the folder */
         install_rom(rom_buf, rom_size);
-        rom_ready = 1;
-        rom_problem[0] = 0;
+        rom_take();
     }
 }
 
 /* the game is about to start: 1 with a ROM -- what was wrong with the one
  * found, then the file dialog, if need be; 0 if none was chosen */
+/* this build plays both cartridges and one is ready: the launcher's Start game switches between them */
+static int rom_both(void) { return rom_ready && !rom_arg && cart_available(CART_JAPAN); }
+
+/* the other cartridge is installed already */
+static int rom_other_installed(void) {
+    char path[1100];
+    path_in_home(path, sizeof path, rom_installed(psiv_cart == CART_JAPAN ? edition_on() : CART_JAPAN));
+    return file_exists(path);
+}
+
+static void continue_find(void);
+static void save_setting_str(const char *key, const char *v);
+/* play the other cartridge from now on: its ROM, its program, its saves. Not installed yet: a copy of it in the
+ * folder (any name) is installed, or the file is asked for */
+static void cart_switch(int to) {
+    char path[1100], err[1500];
+    if (to == CART_USA) to = edition_on();          /* (an edition that is on plays in the USA one's place) */
+    if (to == psiv_cart || !rom_both() || !cart_available(to)) return;
+    static uint8_t other[sizeof rom_buf];
+    uint32_t other_size = 0;
+    int keep_cart = rom_cart, got = 0;
+    path_in_home(path, sizeof path, rom_installed(to));
+    if (file_exists(path)) {
+        got = read_rom(path, other, &other_size, err, sizeof err) && rom_cart == to;
+        if (!got) SDL_Log("cartridge: %s is not %s", path, cart_name(to));
+    }
+    if (!got && find_rom_nearby(other, &other_size, to)) {
+        install_rom(other, other_size);                       /* (as its own name: rom_cart is that cartridge) */
+        got = 1;
+    }
+    if (!got) got = pick_rom(other, &other_size, to);
+    if (!got) { rom_cart = keep_cart; return; }               /* (none chosen: this one stays) */
+    memcpy(rom_buf, other, other_size);
+    rom_size = other_size;
+    rom_cart = to;
+    rom_take();
+    save_setting_str("game.cartridge", to == CART_JAPAN ? "japan" : "usa");
+    continue_find();                                  /* that cartridge's saves */
+    SDL_Log("cartridge: %s", cart_name(psiv_cart));
+}
+
 static int rom_ensure(void) {
     if (rom_ready) return 1;
     if (rom_problem[0]) message(SDL_MESSAGEBOX_ERROR, rom_problem, window);
-    if (!pick_rom(rom_buf, &rom_size)) return 0;
-    rom_ready = 1;
-    rom_problem[0] = 0;
+    if (!pick_rom(rom_buf, &rom_size, -1)) return 0;
+    rom_take();
     return 1;
 }
 
@@ -1971,93 +2097,75 @@ static void apply_cheats(void) {
 
 static void translation_find(const char *dir, char *file, size_t fn, char *font, size_t tn);
 static void translation_set(const char *file, const char *font);
+static int mods_apply(void);
+static void load_cjk_font(void);
 static void apply_enhancements(void) {
+    /* The Japanese cartridge: the modern text and menus draw its letters (with a Japanese font the system has; the
+     * port's own words in Japanese, translate.c); the story's voices (English, by the English pages), translations (of
+     * the English), the journal's notes and what draws beside the English title wait */
+    int jp = psiv_cart == CART_JAPAN;
+    /* An edition (cart.h): its own words, names and title. The additions made for the USA cartridge's script wait
+     * there (the scenes' voices, the journal's notes, the IV beside the title); the modern text leaves its words as
+     * it draws them (hdtext.c), and the modern menus name things as it does (uikit.c) */
+    int ed = psiv_cart == CART_RT;
+    int plain = classic_mode();
     int m = wide_margin();
     if (m != frame_wide_margin) { frame_wide_margin = m; fit_window(); }
-    panels_on = m > 0 && setting_int("video.widescreen") == 2;
+    panels_on = m > 0 && setting_int("video.widescreen") == 2 && (!jp || hdtext_has_cjk_font());
     frame_wide_field = !panels_on;
-    depth_set_level(classic_mode() ? 0 : setting_int("enhance.battle_depth"));
-    depth_set_fog(classic_mode() ? 0 : setting_int("enhance.battle_fog"));
-    depth_set_fx(classic_mode() ? 0 : setting_int("enhance.battle_fx"));
+    depth_set_level(plain ? 0 : setting_int("enhance.battle_depth"));
+    depth_set_fog(plain ? 0 : setting_int("enhance.battle_fog"));
+    depth_set_fx(plain ? 0 : setting_int("enhance.battle_fx"));
     weather_set_sound(SDL_strcasecmp(setting("enhance.battle_weather_sound"), "off") != 0);
-    weather_set_level(classic_mode() ? 0 : setting_int("enhance.battle_weather"));
-    fieldfx_set_water(!classic_mode() && SDL_strcasecmp(setting("enhance.water"), "off") != 0);
-    fieldfx_set_trees(!classic_mode() && SDL_strcasecmp(setting("enhance.trees"), "off") != 0);
+    weather_set_level(plain ? 0 : setting_int("enhance.battle_weather"));
+    fieldfx_set_water(!plain && SDL_strcasecmp(setting("enhance.water"), "off") != 0);
+    fieldfx_set_trees(!plain && SDL_strcasecmp(setting("enhance.trees"), "off") != 0);
     rewind_set_enabled(!arena_mode && SDL_strcasecmp(setting("enhance.rewind"), "off") != 0);   /* (off in the Boss Arena) */
-    autosave_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.autosave"), "off") != 0);
+    autosave_set_enabled(!plain && !jp && SDL_strcasecmp(setting("enhance.autosave"), "off") != 0);
     /* the modern sounds where there is one (yours in sfx/sfx.ini first, then the port's); the rest are the
      * game's own, on the chip or on Algol */
-    sfx_set_mode(!classic_mode() && SDL_strcasecmp(setting("enhance.sfx_modern"), "off") != 0 ? SFX_CUSTOM : SFX_ORIGINAL);
-    sfx_set_algol(!classic_mode() && !SDL_strcasecmp(setting("enhance.sfx"), "algol"));
-    hdtext_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.text"), "original") != 0);
-    battleui_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.battle_ui"), "original") != 0);
-    fieldmenu_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.field_menu"), "original") != 0);
+    sfx_set_mode(!plain && SDL_strcasecmp(setting("enhance.sfx_modern"), "off") != 0 ? SFX_CUSTOM : SFX_ORIGINAL);
+    sfx_set_algol(!plain && !SDL_strcasecmp(setting("enhance.sfx"), "algol"));
+    load_cjk_font();                                /* (the Japanese cartridge's letters: a Japanese font) */
+    hdtext_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.text"), "original") != 0);
+    battleui_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.battle_ui"), "original") != 0);
+    fieldmenu_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.field_menu"), "original") != 0);
     fieldmenu_set_group_items(SDL_strcasecmp(setting("enhance.group_items"), "off") != 0);
     battleui_set_group_items(SDL_strcasecmp(setting("enhance.group_items"), "off") != 0);
     battleui_set_pan(SDL_strcasecmp(setting("enhance.battle_camera"), "off") != 0);
-    depth_set_intro(!classic_mode() && SDL_strcasecmp(setting("enhance.battle_intro"), "off") != 0);
+    depth_set_intro(!plain && SDL_strcasecmp(setting("enhance.battle_intro"), "off") != 0);
     menu_pauses = !SDL_strcasecmp(setting("enhance.menu_pause"), "on");
-    depth_set_strike(!classic_mode() && SDL_strcasecmp(setting("enhance.battle_strike"), "off") != 0);
-    depth_set_backdrops(!classic_mode() && SDL_strcasecmp(setting("enhance.battle_backdrops"), "off") != 0);
-    battlevox_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.voices"), "off") != 0);
+    depth_set_strike(!plain && SDL_strcasecmp(setting("enhance.battle_strike"), "off") != 0);
+    depth_set_backdrops(!plain && SDL_strcasecmp(setting("enhance.battle_backdrops"), "off") != 0);
+    battlevox_set_enabled(!plain && SDL_strcasecmp(setting("enhance.voices"), "off") != 0);
     scenevox_set_auto(!SDL_strcasecmp(setting("enhance.auto_text"), "on"));
-    journal_notes = !classic_mode() && SDL_strcasecmp(setting("enhance.journal_notes"), "off") != 0;
-    scenevox_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.scene_voices"), "off") != 0);
+    journal_notes = !plain && !jp && !ed && SDL_strcasecmp(setting("enhance.journal_notes"), "off") != 0;
+    scenevox_set_enabled(!plain && !jp && !ed && SDL_strcasecmp(setting("enhance.scene_voices"), "off") != 0);
     {   /* the music's chip: the original, Algol (the chip remastered), or Proto Algol (the first) */
         const char *mus = setting("enhance.music");
         int algol = !SDL_strcasecmp(mus, "algol") || !SDL_strcasecmp(mus, "algol2"), proto = !SDL_strcasecmp(mus, "proto");
         algol_set_version(algol ? 2 : 1);
-        algol_set_enabled(!classic_mode() && (algol || proto));
+        algol_set_enabled(!plain && (algol || proto));
     }
     /* first-person dungeons are paused (PsiLok, 2026-11-05: not yet a good way
      * to play): no setting, no menu entry; PSIV_FIRST_PERSON=1 brings the
      * view back for development */
-    fpview_set_enabled(!classic_mode() && SDL_getenv("PSIV_FIRST_PERSON") && *SDL_getenv("PSIV_FIRST_PERSON") == '1');
-    {   /* Mods: a mod is a folder in mods/ beside the saves; those named in mods.enabled are on. For now a
-         * mod can hold sprite files (.spr: spritemod.h). Never in Classic. (PSIV_SPRITEMOD=FILE[;FILE...]
-         * names files directly, for trying one out.) */
-        static char loaded[8192], want[8192];
-        char tr_file[1300] = "", tr_font[1300] = "";    /* a translation's pack, and its font */
-        size_t len = 0;
-        want[0] = 0;
-        if (!classic_mode() && SDL_getenv("PSIV_SPRITEMOD")) len = (size_t)snprintf(want, sizeof want, "%s", SDL_getenv("PSIV_SPRITEMOD"));
-        else if (!classic_mode()) {
-            char names[1024], dir[1100];
-            snprintf(names, sizeof names, "%s", setting("mods.enabled"));
-            for (char *name = names; name && *name;) {
-                char *end = strchr(name, ';');
-                if (end) *end = 0;
-                if (*name && !strpbrk(name, "/\\:") && strcmp(name, "..")) {     /* (a folder's name, not a path) */
-                    char rel[400];
-                    int count = 0;
-                    snprintf(rel, sizeof rel, "mods/%s", name);
-                    path_in_home(dir, sizeof dir, rel);
-                    char **files = SDL_GlobDirectory(dir, "*.spr", SDL_GLOB_CASEINSENSITIVE, &count);
-                    for (int i = 0; files && i < count && len + strlen(dir) + strlen(files[i]) + 3 < sizeof want; i++)
-                        len += (size_t)snprintf(want + len, sizeof want - len, "%s/%s;", dir, files[i]);
-                    SDL_free(files);
-                    translation_find(dir, tr_file, sizeof tr_file, tr_font, sizeof tr_font);
-                }
-                name = end ? end + 1 : NULL;
-            }
-        }
-        translation_set(tr_file, tr_font);
-        if (strcmp(want, loaded)) { spritemod_set_file(want); snprintf(loaded, sizeof loaded, "%s", want); }
-    }
-    walkto_set_enabled(!classic_mode() && SDL_strcasecmp(setting("enhance.click_walk"), "off") != 0);
-    walkto_set_diagonal(!classic_mode() && SDL_strcasecmp(setting("enhance.diagonal"), "off") != 0);
+    fpview_set_enabled(!plain && SDL_getenv("PSIV_FIRST_PERSON") && *SDL_getenv("PSIV_FIRST_PERSON") == '1');
+    mods_apply();
+    walkto_set_enabled(!plain && SDL_strcasecmp(setting("enhance.click_walk"), "off") != 0);
+    walkto_set_diagonal(!plain && SDL_strcasecmp(setting("enhance.diagonal"), "off") != 0);
     {   /* the world map: off (where the party goes is noted all the same), what was explored, or all of it */
         const char *wm = setting("enhance.world_map");
-        worldmap_set_mode(classic_mode() || arena_mode ? -1 : !SDL_strcasecmp(wm, "explored") ? 1 : !SDL_strcasecmp(wm, "all") ? 2 : 0);
+        worldmap_set_mode(plain || arena_mode ? -1 : !SDL_strcasecmp(wm, "explored") ? 1 : !SDL_strcasecmp(wm, "all") ? 2 : 0);
     }
-    titleart_set(!classic_mode());                 /* the port's IV and RECOMP beside the title's logo */
-    savepages_set(classic_mode() ? 1 : SAVEPAGES_MAX, page_go);   /* twelve save slots, in pages of three */
+    titleart_set(!plain && !jp && !ed);    /* the port's IV and RECOMP beside the title's logo */
+    savepages_set(plain || jp ? 1 : SAVEPAGES_MAX, page_go);   /* twelve save slots, in pages of three */
     savepages_on_save(page_saved);
     /* your own music files (music.h), from the music folder */
     {
         char dir[1100];
         path_in_home(dir, sizeof dir, "music");
-        music_set_folder(!classic_mode() && SDL_strcasecmp(setting("enhance.custom_music"), "off") ? dir : NULL);
+        music_set_folder(!plain && SDL_strcasecmp(setting("enhance.custom_music"), "off") ? dir : NULL);
     }
     /* the instrument bank (paused 2026-11-06: no setting; PSIV_MUSIC_BANK=ROM
      * brings it back for development): decoded from that ROM when it changes */
@@ -2143,6 +2251,10 @@ static const MenuItem GAME_ITEMS[] = {
     {"Auto save", "enhance.autosave", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue "
      "and Load game. Your own saves are never touched.", apply_enhancements},
+    {"Save in dungeons", "enhance.save_dungeons", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 1,
+     "The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the "
+     "Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the "
+     "game forbids this so you cannot strand a worn-out party with no way out.", NULL},
     {"Rewind", "enhance.rewind", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 0,
      "Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu "
      "of how far back to go, with a picture of each moment.",
@@ -2201,17 +2313,15 @@ static const MenuItem SOUND_ITEMS[] = {
      "the first Algol, the same songs on new instruments of its own.",
      apply_enhancements},
     {"Battle voices", "enhance.voices", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
-     "The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack below is "
-     "installed. Your own go in the voices folder.",
+     "The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack is "
+     "added (Mods > Audio). Your own go in the voices folder.",
      apply_enhancements},
     {"Scene voices", "enhance.scene_voices", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
-     "The story scenes spoken aloud, once the voice pack below is installed. Off: the scenes are read, as ever.",
+     "The story scenes spoken aloud, once the voice pack is added (Mods > Audio). Off: the scenes are read, as ever.",
      apply_scene_voices},
-    {"Voice pack", NULL, {0}, {0}, 0, 0, 0, 0,
-     "The optional voice pack, for the story scenes and the battles: choose its .zip to install it, or a newer one. A pack's .zip "
-     "left in the game's folder installs itself at the start.", NULL, voicepack_choose, voicepack_label},
     {"Music pack", "enhance.custom_music", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
-     "A music pack, or audio files of your own, in the music folder: they play in place of the game's songs.",
+     "A music pack (Mods > Audio adds one), or audio files of your own, in the music folder: they play in place of "
+     "the game's songs.",
      apply_enhancements},
     {"Sound effects", "enhance.sfx", {"original", "algol"}, {"Original", "Algol"},
      0, 0, 0, 1, "What plays the game's own sound effects. Original: the chip. Algol: the chip remastered: clean, in "
@@ -2317,10 +2427,15 @@ static const char *const *main_labels(void) {
     return labels;
 }
 static const char *const CLASSIC_NOTE = "Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.";
+static const char *const EDITION_NOTE = "Off while an edition plays: it goes with the USA script's words and names, "
+                                        "and theirs are their own. Switch it off in Mods > Translations to use this.";
+/* what Text does in an edition: its words are its own pictures of them, which the modern text leaves be */
+static const char *const EDITION_TEXT = "In their game: the party's finer portraits in dialogue. Their words stay as "
+                                        "their game draws them, in its own letters.";
 
 enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOURNAL, MENU_LOAD, MENU_ARENA,
        MENU_ARENA_PREP, MENU_ARENA_TPL, MENU_WAVE, MENU_WAVE_SETUP, MENU_WAVE_RESULT, MENU_BONUS, MENU_JUKEBOX,
-       MENU_REWIND, MENU_MODS };
+       MENU_REWIND, MENU_MODS, MENU_MODS_LIST };
 static int menu_screen, menu_sel;     /* in Settings, -1 = the page bar */
 static int in_launcher;               /* the launcher is up: the game hasn't started */
 static int launcher_go;               /* its Start game was chosen */
@@ -2578,9 +2693,9 @@ static void boss_macros_keep(int i, const uint8_t *m) {   /* (kept by the boss's
 /* what a party member can be told to do in a macro: attack, defend, their techniques and
  * skills, the items carried (each once); (command << 8 | ID) */
 /* the ROM's tables of techniques, skills and items (see prep_describe) */
-#define TECH_DATA  0x2A9BE8u
-#define SKILL_DATA 0x2A9D28u
-#define ITEM_DATA  0x2A8E12u
+#define TECH_DATA  RA(0x2A9BE8u)
+#define SKILL_DATA RA(0x2A9D28u)
+#define ITEM_DATA  RA(0x2A8E12u)
 static int prep_options(const ArenaBoss *ab, int k, int *opt, int cap) {
     int n = 0;
     if (!ab || k < 0 || k >= ab->n) return 0;
@@ -3035,15 +3150,184 @@ static void translation_watch(void) {
     rewind_msg_until = SDL_GetTicks() + 2600;
 }
 
+/* ------------------------------------------------------------------ the mods that are on
+ * A mod is a folder in mods/ beside the saves; those named in mods.enabled are on. It can hold sprite files (.spr:
+ * spritemod.h) and a translation. Never in Classic. (PSIV_SPRITEMOD=FILE[;FILE...] names sprite files directly, for
+ * trying one out.) */
+static struct { char dir[1100]; SDL_Time time; } mod_dirs[32];   /* the folders of those that are on, as last looked at */
+static int n_mod_dirs;
+
+static SDL_Time changed_at(const char *path, Uint64 *size) {
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(path, &info)) { if (size) *size = 0; return 0; }
+    if (size) *size = info.size;
+    return info.modify_time;
+}
+
+/* the sprite files of the mods that are on, read again if there are others of them, or one was saved anew; 1 if so */
+static int mods_apply(void) {
+    static char want[SPRITEMOD_LIST];
+    static Uint64 loaded;                              /* those read last, told by their names, times and sizes (0: none) */
+    char tr_file[1300] = "", tr_font[1300] = "";       /* a translation's pack, and its font */
+    size_t len = 0;
+    Uint64 now = 0;
+    want[0] = 0;
+    n_mod_dirs = 0;
+    if (!classic_mode() && SDL_getenv("PSIV_SPRITEMOD")) snprintf(want, sizeof want, "%s", SDL_getenv("PSIV_SPRITEMOD"));
+    else if (!classic_mode()) {
+        char names[1024], dir[1100];
+        snprintf(names, sizeof names, "%s", setting("mods.enabled"));
+        for (char *name = names; name && *name;) {
+            char *end = strchr(name, ';');
+            if (end) *end = 0;
+            if (*name && !strpbrk(name, "/\\:") && strcmp(name, "..")) {     /* (a folder's name, not a path) */
+                char rel[400];
+                int count = 0;
+                snprintf(rel, sizeof rel, "mods/%s", name);
+                path_in_home(dir, sizeof dir, rel);
+                if (n_mod_dirs < (int)SDL_arraysize(mod_dirs)) {
+                    snprintf(mod_dirs[n_mod_dirs].dir, sizeof mod_dirs[0].dir, "%s", dir);
+                    mod_dirs[n_mod_dirs++].time = changed_at(dir, NULL);
+                }
+                char **files = SDL_GlobDirectory(dir, "*.spr", SDL_GLOB_CASEINSENSITIVE, &count);
+                for (int i = 0; files && i < count && len + strlen(dir) + strlen(files[i]) + 3 < sizeof want; i++)
+                    len += (size_t)snprintf(want + len, sizeof want - len, "%s/%s;", dir, files[i]);
+                SDL_free(files);
+                if (!tr_file[0]) translation_find(dir, tr_file, sizeof tr_file, tr_font, sizeof tr_font);   /* (the first) */
+            }
+            name = end ? end + 1 : NULL;
+        }
+    }
+    /* (a translation is of the USA cartridge's English text: not on the Japanese one yet, nor on an edition, which is a
+     * translation itself; the sprites are the same in all three) */
+    if (psiv_cart != CART_USA) tr_file[0] = tr_font[0] = 0;
+    translation_set(tr_file, tr_font);
+    if (want[0]) now = 14695981039346656037u;
+    for (const char *p = want; *p;) {
+        char path[1300];
+        size_t n = strcspn(p, ";"), k = n < sizeof path - 1 ? n : sizeof path - 1;
+        Uint64 part[2] = {0, 0};
+        memcpy(path, p, k);
+        path[k] = 0;
+        part[0] = (Uint64)changed_at(path, &part[1]);
+        for (size_t i = 0; i < k; i++) now = (now ^ (unsigned char)path[i]) * 1099511628211u;
+        for (int i = 0; i < 2; i++) now = (now ^ part[i]) * 1099511628211u;
+        p += n + (p[n] == ';');
+    }
+    if (now == loaded) return 0;
+    loaded = now;
+    spritemod_set_file(want);
+    return 1;
+}
+
+/* Save in dungeons (enhance.save_dungeons). The game's Start menu will not save while Dungeon_Teleport_Index
+ * ($FFED51) is set -- WinSystem_Main tests it, then names five maps besides. That byte belongs to the map, not to
+ * the save: every map load writes it again from the map's own header, so a save made underground comes back whole,
+ * the escape teleport with it. While the Start menu is open the port lends the game a zero there, and puts the real
+ * value back as the menu closes (not if the map changed meanwhile: the new map's own byte stands). The five maps
+ * the game names stay blocked, which is what keeps the story's own traps shut. */
+#define DUNGEON_INDEX   0xED51u      /* Dungeon_Teleport_Index: 0 = the party may save and teleport out */
+#define GAME_MODE_NOW   0xEF00u      /* Game_Mode_Index: $C = the field */
+#define WINDOWS_UP      0xEC9Au      /* how many of the game's windows are open */
+#define WIN_GROUP_NOW   0xEC94u      /* long: the open windows' group table in the ROM */
+#define WINGROUP_SYS    0x069400u    /* ... the Start menu's (the USA cartridge's address) */
+#define FIELD_MAP_NOW   0xEC28u
+static int dungeon_lent = -1;        /* the real index while the port lends a zero (-1: lending nothing) */
+static unsigned dungeon_lent_map;
+
+static void save_dungeons_watch(void) {
+    int up = !classic_mode() && !SDL_strcasecmp(setting("enhance.save_dungeons"), "on")
+          && ui_ram16(GAME_MODE_NOW) == 0x0C && ui_ram8(WINDOWS_UP) >= 1
+          && cart_usa(ui_ram32(WIN_GROUP_NOW)) == WINGROUP_SYS;
+    if (up && dungeon_lent < 0 && m68k_ram[DUNGEON_INDEX]) {
+        dungeon_lent = m68k_ram[DUNGEON_INDEX];
+        dungeon_lent_map = ui_ram16(FIELD_MAP_NOW);
+        m68k_ram[DUNGEON_INDEX] = 0;
+    } else if (!up && dungeon_lent >= 0) {
+        if (!m68k_ram[DUNGEON_INDEX] && ui_ram16(FIELD_MAP_NOW) == dungeon_lent_map)
+            m68k_ram[DUNGEON_INDEX] = (uint8_t)dungeon_lent;
+        dungeon_lent = -1;
+    }
+}
+
+/* twice a second: has the folder of a mod that is on changed (a file in it saved anew)? Read once it has stayed the
+ * same for a look, so never half written: an artist sees a sprite as soon as it is saved */
+static void mods_watch(void) {
+    static int news;
+    if (!n_mod_dirs || frame_count % 30 != 15) return;
+    int again = 0;
+    for (int k = 0; k < n_mod_dirs; k++) {
+        SDL_Time t = changed_at(mod_dirs[k].dir, NULL);
+        if (t != mod_dirs[k].time) { mod_dirs[k].time = t; again = 1; }
+    }
+    if (again) { news = 1; return; }
+    if (!news) return;
+    news = 0;
+    if (mods_apply()) {
+        SDL_snprintf(rewind_msg, sizeof rewind_msg, "The mod's sprites read again");
+        rewind_msg_until = SDL_GetTicks() + 2600;
+    }
+}
+
 /* ------------------------------------------------------------------ Mods (the launcher's page)
  * A mod is a folder in mods/, beside the saves. A mod.txt in it may say what it is:
  *     name = ...      author = ...      about = ...   (a line on what it changes)
  * The page lists the folders and switches each on or off (psiv.ini's mods.enabled); a change is in force
  * at once. Enhanced only: Classic takes no mod. */
 #define MODS_MAX 32
-typedef struct { char folder[64], name[64], author[48], about[220], language[64]; int sprites, lines, on; } ModInfo;
+typedef struct {
+    char folder[64], name[64], author[48], about[220], language[64];
+    int sprites, lines, sounds, type, on;            /* type: the section its mod.txt puts it in, or -1 */
+    int edition;                                     /* the edition it stands for (its mod.txt: edition = rt), or 0 */
+} ModInfo;
 static ModInfo mod_list[MODS_MAX];
 static int mod_count;
+
+/* The page's four sections. A mod is in each one it has something for -- a translation pack, sprite files, sound
+ * files -- or in Misc if none of them; a mod.txt's "type = translations / visuals / audio / misc" puts it in that
+ * one only */
+enum { MC_TRANSLATIONS, MC_VISUALS, MC_AUDIO, MC_MISC, MOD_CATS };
+static const char *const MOD_CAT_NAME[MOD_CATS] = {"Translations", "Visuals", "Audio", "Misc"};
+static int mods_cat;                                 /* the section open */
+
+static int mod_in(const ModInfo *m, int cat) {
+    if (m->type >= 0) return m->type == cat;
+    if (cat == MC_TRANSLATIONS) return m->lines > 0 || m->edition;
+    if (cat == MC_VISUALS) return m->sprites > 0;
+    if (cat == MC_AUDIO) return m->sounds > 0;
+    return !m->lines && !m->sprites && !m->sounds && !m->edition;
+}
+
+/* a translation: a pack's lines, or an edition. One at a time */
+static int mod_translates(const ModInfo *m) { return m->lines > 0 || m->edition; }
+
+static int mod_type_of(const char *v) {
+    static const char *const NAMES[MOD_CATS][3] = {{"translations", "translation", "language"},
+                                                   {"visuals", "sprites", "graphics"},
+                                                   {"audio", "sound", "music"}, {"misc", "other", "others"}};
+    for (int c = 0; c < MOD_CATS; c++)
+        for (int i = 0; i < 3; i++) if (!SDL_strcasecmp(v, NAMES[c][i])) return c;
+    return -1;
+}
+
+/* a section's rows: Audio's switches for the music pack and the voice pack first, then its mods, then the row that
+ * adds one */
+enum { ROW_MOD, ROW_MUSIC, ROW_BVOX, ROW_SVOX, ROW_ADD };
+typedef struct { int kind, mod; } ModRow;
+static ModRow mod_rows[MODS_MAX + 4];
+static int mod_nrows;
+
+static void mods_rows(void) {
+    mod_nrows = 0;
+    if (mods_cat == MC_AUDIO) {
+        mod_rows[mod_nrows++] = (ModRow){ROW_MUSIC, -1};
+        mod_rows[mod_nrows++] = (ModRow){ROW_BVOX, -1};
+        mod_rows[mod_nrows++] = (ModRow){ROW_SVOX, -1};
+    }
+    for (int k = 0; k < mod_count; k++)
+        if (mod_in(&mod_list[k], mods_cat)) mod_rows[mod_nrows++] = (ModRow){ROW_MOD, k};
+    mod_rows[mod_nrows++] = (ModRow){ROW_ADD, -1};
+}
 
 static int mod_is_on(const char *folder) {
     char list[340], key[80];
@@ -3072,6 +3356,14 @@ static void mods_scan(void) {
         char **spr = SDL_GlobDirectory(path, "*.spr", SDL_GLOB_CASEINSENSITIVE, &n);
         m->sprites = spr ? n : 0;
         SDL_free(spr);
+        static const char *const SOUNDS[] = {"*.wav", "*.ogg", "*.mp3", "*.flac"};
+        for (size_t g = 0; g < SDL_arraysize(SOUNDS); g++) {
+            int c = 0;
+            char **s = SDL_GlobDirectory(path, SOUNDS[g], SDL_GLOB_CASEINSENSITIVE, &c);
+            m->sounds += s ? c : 0;
+            SDL_free(s);
+        }
+        m->type = -1;
         char pack[1300] = "", font[1300] = "";
         translation_find(path, pack, sizeof pack, font, sizeof font);
         if (pack[0]) {
@@ -3097,18 +3389,72 @@ static void mods_scan(void) {
                 if (!strcmp(k, "name") && *v) snprintf(m->name, sizeof m->name, "%s", v);
                 else if (!strcmp(k, "author")) snprintf(m->author, sizeof m->author, "%s", v);
                 else if (!strcmp(k, "about")) snprintf(m->about, sizeof m->about, "%s", v);
+                else if (!strcmp(k, "type")) m->type = mod_type_of(v);
+                else if (!strcmp(k, "edition"))
+                    for (int e = 0; e < (int)SDL_arraysize(EDITIONS); e++)
+                        if (EDITIONS[e].cart >= 0 && !SDL_strcasecmp(v, EDITIONS[e].key)) m->edition = EDITIONS[e].cart;
             }
             fclose(f);
         }
         m->on = mod_is_on(m->folder);
     }
     SDL_free(names);
+    int first = -1, more = 0;                        /* one translation at a time: psiv.ini naming more keeps the first */
+    for (int k = 0; k < mod_count; k++)
+        if (mod_list[k].on && mod_translates(&mod_list[k])) {
+            if (first < 0) first = k;
+            else { mod_list[k].on = 0; more = 1; }
+        }
+    if (more) {
+        SDL_Log("mods: more than one translation was on: %s stays, the others are off", mod_list[first].folder);
+        char list[340] = "";
+        size_t len = 0;
+        for (int j = 0; j < mod_count; j++)
+            if (mod_list[j].on && len + strlen(mod_list[j].folder) + 2 < sizeof list)
+                len += (size_t)snprintf(list + len, sizeof list - len, "%s%s", len ? ";" : "", mod_list[j].folder);
+        save_setting_str("mods.enabled", list);
+    }
 }
 
-/* a mod on or off: the setting written, and in force at once */
-static void mods_toggle(int k) {
-    if (k < 0 || k >= mod_count || classic_mode()) return;
-    mod_list[k].on = !mod_list[k].on;
+/* The cartridge played in the USA one's place: an edition on in Mods, with its ROM made and its program in this build;
+ * else the USA one. (Mods are Enhanced only) */
+static int edition_on(void) {
+    if (classic_mode()) return CART_USA;
+    for (int k = 0; k < mod_count; k++) {
+        char path[1100];
+        int e = mod_list[k].edition;
+        if (!mod_list[k].on || !e || !cart_available(e)) continue;
+        path_in_home(path, sizeof path, rom_installed(e));
+        if (file_exists(path)) return e;
+    }
+    return CART_USA;
+}
+
+/* an edition switched on or off (or Classic chosen): the cartridge in the USA one's place, played from now on -- its
+ * ROM, its program, its saves */
+static void edition_follow(void) {
+    if (!rom_ready || rom_arg || psiv_cart == CART_JAPAN) return;
+    int want = edition_on();
+    if (want == psiv_cart) return;
+    static uint8_t other[sizeof rom_buf];
+    char path[1100], err[1500];
+    uint32_t other_size = 0;
+    int keep = rom_cart;
+    path_in_home(path, sizeof path, rom_installed(want));
+    if (!read_rom(path, other, &other_size, err, sizeof err) || rom_cart != want) {
+        rom_cart = keep;
+        SDL_Log("cartridge: %s can't be played: %s", path, err);
+        return;
+    }
+    memcpy(rom_buf, other, other_size);
+    rom_size = other_size;
+    rom_take();
+    continue_find();                                  /* that cartridge's saves */
+    SDL_Log("cartridge: %s", cart_name(psiv_cart));
+}
+
+/* the mods that are on, written to psiv.ini and in force at once */
+static void mods_save(void) {
     for (int i = 0; i < NSETTINGS; i++) {
         if (strcmp(settings[i].key, "mods.enabled")) continue;
         size_t len = 0;
@@ -3122,11 +3468,722 @@ static void mods_toggle(int k) {
     path_in_home(path, sizeof path, "psiv.ini");
     write_settings(path);
     apply_enhancements();
+    edition_follow();                                /* (an edition on, or not any more: its cartridge) */
+}
+
+/* mod k on; one translation at a time, so a translation switches off any other: the first of those, if any */
+static const char *mods_switch_on(int k) {
+    static char other[64];
+    other[0] = 0;
+    if (k < 0 || k >= mod_count) return NULL;
+    mod_list[k].on = 1;
+    for (int j = 0; j < mod_count && mod_translates(&mod_list[k]); j++)
+        if (j != k && mod_list[j].on && mod_translates(&mod_list[j])) {
+            mod_list[j].on = 0;
+            if (!other[0]) snprintf(other, sizeof other, "%s", mod_list[j].name);
+        }
+    mods_save();
+    return other[0] ? other : NULL;
+}
+
+/* a mod on or off: the setting written, and in force at once */
+static void mods_toggle(int k) {
+    if (k < 0 || k >= mod_count || classic_mode()) return;
+    if (mod_list[k].on) {
+        mod_list[k].on = 0;
+        mods_save();
+    } else mods_switch_on(k);
     if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
 }
 
-static void mods_enter(void) {
+static void mods_scan(void);
+
+/* A folder's name in mods/ from any name: letters and digits in lower case, a '-' for anything else */
+static void mods_slug(const char *s, char *slug, size_t n, const char *fallback) {
+    size_t k = 0;
+    for (const char *c = s; *c && k + 8 < n; c++) {
+        unsigned char ch = (unsigned char)*c;
+        if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) slug[k++] = (char)ch;
+        else if (ch >= 'A' && ch <= 'Z') slug[k++] = (char)(ch - 'A' + 'a');
+        else if (k && slug[k - 1] != '-') slug[k++] = '-';
+    }
+    while (k && slug[k - 1] == '-') k--;
+    slug[k] = 0;
+    if (!k) snprintf(slug, n, "%s", fallback);
+}
+
+/* the file's name without its folder; in `bare` without its ending too */
+static const char *base_name(const char *path, char *bare, size_t n) {
+    const char *base = path;
+    for (const char *c = path; *c; c++) if (*c == '/' || *c == '\\') base = c + 1;
+    snprintf(bare, n, "%s", base);
+    char *dot = strrchr(bare, '.');
+    if (dot && dot != bare) *dot = 0;
+    return base;
+}
+
+/* the section page with mod k (the one open, or the first it is in), its row lit */
+static void mods_show(int k) {
+    if (k < 0 || k >= mod_count) return;
+    if (!mod_in(&mod_list[k], mods_cat))
+        for (int c = 0; c < MOD_CATS; c++)
+            if (mod_in(&mod_list[k], c)) { mods_cat = c; break; }
+    menu_screen = MENU_MODS_LIST;
+    mods_rows();
+    for (int i = 0; i < mod_nrows; i++)
+        if (mod_rows[i].kind == ROW_MOD && mod_rows[i].mod == k) menu_sel = i;
+}
+
+/* A mod just put in mods/: switched on (any other translation off), shown and said so */
+static void mods_added(const char *folder, const char *what, const char *more) {
+    char msg[2400], extra[400] = "";
     mods_scan();
+    int k = -1;
+    for (int i = 0; i < mod_count; i++) if (!strcmp(mod_list[i].folder, folder)) k = i;
+    if (k < 0) return;
+    const char *other = mods_switch_on(k);
+    mods_show(k);
+    size_t e = 0;
+    if (other) e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\n%s is off now: one translation at a time.", other);
+    if (classic_mode())
+        e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\nMods are off in Classic: set Mode to Enhanced to see it.");
+    else if (mod_list[k].lines && SDL_strcasecmp(setting("enhance.text"), "modern"))
+        e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\nIt shows with Text: Modern (Settings).");
+    if (mod_list[k].lines && psiv_cart != CART_USA && e < sizeof extra)
+        snprintf(extra + e, sizeof extra - e, "\n\nIt's for the USA cartridge: switch Start game to USA to see it.");
+    char size[80] = "";
+    if (mod_list[k].lines)
+        snprintf(size, sizeof size, ": %d line%s", mod_list[k].lines, mod_list[k].lines == 1 ? "" : "s");
+    else if (mod_list[k].sprites)
+        snprintf(size, sizeof size, ": %d sprite file%s", mod_list[k].sprites, mod_list[k].sprites == 1 ? "" : "s");
+    snprintf(msg, sizeof msg, "%s %s%s.%s%s", mod_list[k].name, what, size, more ? more : "", extra);
+    SDL_Log("mods: %s %s (%s, %d lines)", folder, what, mod_list[k].language, mod_list[k].lines);
+    message(SDL_MESSAGEBOX_INFORMATION, msg, window);
+}
+
+/* A patch that makes an edition: the ROM it makes kept (rom/psiv-rt.bin), and a mod in Translations standing for it,
+ * switched on. 1 if it is one (made, or said why not); 0 if not -- its words are read into a pack, as any patch's */
+static int mods_add_edition(const char *base, const uint8_t *us, uint32_t us_size, const void *patch, size_t plen) {
+    char err[600], msg[1600], path[1100], dir[1100], rel[200], folder[64] = "";
+    uint32_t made_size = 0;
+    uint8_t *made = malloc(0x800000);
+    int cart = -1;
+    if (made && ipsimport_apply(us, us_size, patch, plen, made, 0x800000, &made_size, err, sizeof err))
+        cart = cart_identify(made, made_size);
+    int e = edition_index(cart);
+    if (e < 0 || !cart_available(cart)) { free(made); return 0; }
+    path_in_home(path, sizeof path, "rom");
+    SDL_CreateDirectory(path);
+    path_in_home(path, sizeof path, rom_installed(cart));
+    FILE *f = fopen(path, "wb");
+    int ok = f && fwrite(made, 1, made_size, f) == made_size;
+    if (f && fclose(f)) ok = 0;
+    free(made);
+    if (!ok) {
+        snprintf(msg, sizeof msg, "%s makes the %s, but it couldn't be written to:\n%s", base, EDITIONS[e].name, path);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return 1;
+    }
+    mods_scan();                                     /* its mod: the one there for it already, or a folder of its own */
+    for (int k = 0; k < mod_count && !folder[0]; k++)
+        if (mod_list[k].edition == cart) snprintf(folder, sizeof folder, "%s", mod_list[k].folder);
+    for (int i = 1; !folder[0]; i++) {
+        char name[64];
+        if (i == 1) snprintf(name, sizeof name, "%s", EDITIONS[e].folder);
+        else snprintf(name, sizeof name, "%s-%d", EDITIONS[e].folder, i);
+        snprintf(rel, sizeof rel, "mods/%s", name);
+        path_in_home(dir, sizeof dir, rel);
+        if (!file_exists(dir)) snprintf(folder, sizeof folder, "%s", name);
+    }
+    snprintf(rel, sizeof rel, "mods/%s", folder);
+    path_in_home(dir, sizeof dir, rel);
+    path_in_home(path, sizeof path, "mods");
+    SDL_CreateDirectory(path);
+    SDL_CreateDirectory(dir);
+    snprintf(path, sizeof path, "%s/mod.txt", dir);
+    f = fopen(path, "w");
+    ok = f != NULL;
+    if (f) {
+        fprintf(f, "name = %s\nauthor = %s\nabout = Their whole game, made from %s: yours to play, not to share.\n"
+                   "type = translations\nedition = %s\n", EDITIONS[e].name, EDITIONS[e].by, base, EDITIONS[e].key);
+        if (fclose(f)) ok = 0;
+    }
+    if (!ok) {
+        snprintf(msg, sizeof msg, "Its mod couldn't be written to %s.", dir);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return 1;
+    }
+    SDL_Log("mods: %s makes %s: %s, its mod mods/%s", base, cart_name(cart), rom_installed(cart), folder);
+    mods_added(folder, "is installed and on",
+               "\n\nStart game plays it: their whole game, with its own saves. The port's additions work in it, "
+               "with their names in the modern menus; their words keep their own letters, and the scene voices and "
+               "journal notes, made for the USA script, stay off."
+               "\n\nTheirs: yours to play, not to share.");
+    return 1;
+}
+
+/* Add a translation patch: a fan translation's .ips for the USA ROM, read with the player's own ROM into a translation
+ * pack in mods/ (ipsimport.h): its dialogue wherever the patch put it, its names and messages, the letters it added.
+ * The pack is the patch's translators' work: it says so, and stays the player's. On once made. */
+static void mods_add_patch(const char *picked, const void *patch, size_t plen) {
+    static uint8_t us_buf[0x400000];
+    const uint8_t *us = NULL;
+    uint32_t us_size = 0;
+    char path[1100], msg[2000];
+    if (rom_ready && psiv_cart == CART_USA) { us = rom_buf; us_size = rom_size; }
+    else {                                           /* (playing the Japanese cartridge: the USA one, read aside) */
+        char err[1500];
+        int keep = rom_cart;
+        path_in_home(path, sizeof path, rom_installed(CART_USA));
+        if (file_exists(path) && read_rom(path, us_buf, &us_size, err, sizeof err) && rom_cart == CART_USA) us = us_buf;
+        rom_cart = keep;
+    }
+    if (!us) {
+        message(SDL_MESSAGEBOX_INFORMATION, "Translation patches are made for Phantasy Star IV (USA). Install that ROM first: "
+                "Start game asks for it (with both, its row switches between them).", window);
+        return;
+    }
+    char name[64], slug[48];                         /* its name: the file's, without its folder and ending */
+    const char *base = base_name(picked, name, sizeof name);
+    if (mods_add_edition(base, us, us_size, patch, plen)) return;   /* (an edition: its whole game) */
+    mods_slug(name, slug, sizeof slug, "patch");
+    char *pack = NULL, err[600];
+    size_t pack_len = 0;
+    IpsReport rep;
+    int n = ipsimport_make(us, us_size, patch, plen, name, base, &pack, &pack_len, &rep, err, sizeof err);
+    if (!n) {
+        snprintf(msg, sizeof msg, "%s\n\n%s", base, err);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    char dir[1100], rel[200], folder[64];
+    for (int i = 1;; i++) {                          /* a folder of its own: name, name-2 ... */
+        if (i == 1) snprintf(folder, sizeof folder, "%s", slug);
+        else snprintf(folder, sizeof folder, "%s-%d", slug, i);
+        snprintf(rel, sizeof rel, "mods/%s", folder);
+        path_in_home(dir, sizeof dir, rel);
+        if (!file_exists(dir)) break;
+    }
+    path_in_home(path, sizeof path, "mods");
+    SDL_CreateDirectory(path);
+    SDL_CreateDirectory(dir);
+    snprintf(path, sizeof path, "%s/psiv-%s.txt", dir, slug);
+    FILE *f = fopen(path, "wb");
+    int ok = f && fwrite(pack, 1, pack_len, f) == pack_len;
+    if (f) fclose(f);
+    free(pack);
+    snprintf(path, sizeof path, "%s/mod.txt", dir);
+    f = ok ? fopen(path, "w") : NULL;
+    if (f) {
+        fprintf(f, "name = %s\nauthor = the patch's translators\nabout = Made from %s: theirs, yours to play, not to share.\n",
+                name, base);
+        fclose(f);
+    }
+    if (!ok || !f) {
+        snprintf(msg, sizeof msg, "The pack couldn't be written to %s.", dir);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    char about[1400];
+    ipsimport_describe(&rep, about, sizeof about);
+    snprintf(msg, sizeof msg, "\n\n%s\n\nIts translators' words: yours to play, not to share.", about);
+    SDL_Log("mods: patch %s -> %s (%d entries): %s", base, dir, n, about);
+    mods_added(folder, "is made from the patch and on", msg);
+}
+
+/* a file from a zip kept if it is one a mod uses: a pack, a font, sprites, its notes and licence */
+static int mods_keeps(const char *name) {
+    static const char *const KEEP[] = {".txt", ".ttf", ".otf", ".ttc", ".spr", ".md"};
+    const char *dot = strrchr(name, '.');
+    if (!dot) return 1;                              /* (LICENSE, NOTICE, README) */
+    for (size_t i = 0; i < SDL_arraysize(KEEP); i++) if (!SDL_strcasecmp(dot, KEEP[i])) return 1;
+    return 0;
+}
+
+typedef struct {
+    char prefix[300], language[64], dir[1100];       /* the folder in the zip that holds the mod; where it goes */
+    int found, depth, lines, files, failed;
+} ZipMod;
+
+/* the zip's mod nearest its top: the folder holding a translation pack (a .txt the translators' tools made), a
+ * mod.txt or sprite files */
+static int zip_find_pack(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    ZipMod *z = ud;
+    char path[300], lang[64] = "";
+    if (nlen >= sizeof path) return 1;
+    memcpy(path, name, nlen);
+    path[nlen] = 0;
+    const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/'), *file = slash ? slash + 1 : path;
+    if (!dot || (slash && dot < slash)) return 1;
+    int lines = 0, depth = 0, mod_txt = !SDL_strcasecmp(file, "mod.txt");
+    int pack = !mod_txt && !SDL_strcasecmp(dot, ".txt") && translate_is_pack((const char *)data, size, lang, sizeof lang, &lines)
+               && lines > 0;
+    if (!pack && !mod_txt && SDL_strcasecmp(dot, ".spr")) return 1;
+    for (const char *c = path; *c; c++) depth += *c == '/';
+    size_t keep = slash ? (size_t)(slash - path) + 1 : 0;
+    if (!z->found || depth < z->depth) {
+        z->found = 1;
+        z->depth = depth;
+        z->lines = 0;
+        z->language[0] = 0;
+        memcpy(z->prefix, path, keep);
+        z->prefix[keep] = 0;
+    }
+    if (pack && !z->lines && keep == strlen(z->prefix) && !memcmp(path, z->prefix, keep)) {
+        z->lines = lines;
+        snprintf(z->language, sizeof z->language, "%s", lang);
+    }
+    return 1;
+}
+
+/* the files beside that pack, into the mod's folder (none from folders deeper in, none named with a path) */
+static int zip_put(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    ZipMod *z = ud;
+    size_t pl = strlen(z->prefix);
+    char rest[200], out[1400];
+    if (nlen <= pl || memcmp(name, z->prefix, pl) || nlen - pl >= sizeof rest) return 1;
+    memcpy(rest, name + pl, nlen - pl);
+    rest[nlen - pl] = 0;
+    if (strpbrk(rest, "/\\:") || rest[0] == '.' || !mods_keeps(rest)) return 1;
+    snprintf(out, sizeof out, "%s/%s", z->dir, rest);
+    if (SDL_SaveFile(out, data, size)) z->files++;
+    else z->failed++;
+    return 1;
+}
+
+/* a folder in mods/ for a translation: `want`, or the one there already if it holds the same language (then 1: an
+ * update), else want-2 ... */
+static int mods_folder_for(const char *want, const char *language, char *folder, size_t fn, char *dir, size_t dn) {
+    for (int i = 1;; i++) {
+        char rel[200];
+        if (i == 1) snprintf(folder, fn, "%s", want);
+        else snprintf(folder, fn, "%s-%d", want, i);
+        snprintf(rel, sizeof rel, "mods/%s", folder);
+        path_in_home(dir, dn, rel);
+        if (!file_exists(dir)) return 0;
+        char pack[1300] = "", font[1300] = "", lang[64] = "";
+        translation_find(dir, pack, sizeof pack, font, sizeof font);
+        if (pack[0]) {
+            size_t len = 0;
+            char *d = SDL_LoadFile(pack, &len);
+            if (d) translate_is_pack(d, len, lang, sizeof lang, NULL);
+            SDL_free(d);
+        }
+        if (pack[0] ? !strcmp(lang, language) : !language[0]) return 1;      /* (the same mod: an update) */
+    }
+}
+
+/* a fan translation's patch in a zip (.ips or .bps), nearest its top: its name, and the zip's biggest file (the room
+ * to unpack any of them) */
+typedef struct { char name[300]; int depth; size_t size, biggest; } ZipPatch;
+
+static int zip_find_patch(const char *name, size_t nlen, size_t size, void *ud) {
+    ZipPatch *z = ud;
+    char path[300];
+    if (size > z->biggest) z->biggest = size;
+    if (nlen >= sizeof path) return 1;
+    memcpy(path, name, nlen);
+    path[nlen] = 0;
+    const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
+    if (!dot || (slash && dot < slash) || (SDL_strcasecmp(dot, ".ips") && SDL_strcasecmp(dot, ".bps"))) return 1;
+    int depth = 0;
+    for (const char *c = path; *c; c++) depth += *c == '/';
+    if (z->name[0] && depth >= z->depth) return 1;
+    snprintf(z->name, sizeof z->name, "%s", path);
+    z->depth = depth;
+    z->size = size;
+    return 1;
+}
+
+typedef struct { const char *want; uint8_t *data; size_t n; } ZipTake;
+
+static int zip_take(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    ZipTake *k = ud;
+    if (strlen(k->want) != nlen || memcmp(name, k->want, nlen)) return 1;
+    k->data = malloc(size ? size : 1);
+    if (k->data) {
+        memcpy(k->data, data, size);
+        k->n = size;
+    }
+    return 0;
+}
+
+/* the patch in a zip read into a mod (mods_add_patch): 1 if it had one */
+static int mods_add_zipped_patch(const uint8_t *data, size_t n) {
+    ZipPatch zp;
+    memset(&zp, 0, sizeof zp);
+    if (unzip_names(data, n, zip_find_patch, &zp) <= 0 || !zp.name[0] || zp.biggest > ((size_t)256 << 20)) return 0;
+    uint8_t *buf = malloc(zp.biggest ? zp.biggest : 1);
+    ZipTake take = {zp.name, NULL, 0};
+    char err[300] = "";
+    if (buf) unzip_each(data, n, buf, zp.biggest ? zp.biggest : 1, zip_take, &take, err, sizeof err);
+    free(buf);
+    if (!take.data) return 0;
+    mods_add_patch(zp.name, take.data, take.n);
+    free(take.data);
+    return 1;
+}
+
+/* A mod the player downloaded: a .zip (a translation pack, with its font and licence beside it; a Sprite Workshop
+ * mod; a fan translation's patch) or a translation pack alone */
+static void mods_add_pack(const char *picked, const uint8_t *data, size_t n) {
+    char bare[200], want[48], folder[64], msg[1600], err[300] = "";
+    const char *base = base_name(picked, bare, sizeof bare);
+    ZipMod z;
+    memset(&z, 0, sizeof z);
+    int zipped = unzip_is_zip(data, n);
+    size_t cap = (size_t)64 << 20;
+    uint8_t *buf = zipped ? malloc(cap) : NULL;
+    if (zipped) {
+        if (!buf || unzip_each(data, n, buf, cap, zip_find_pack, &z, err, sizeof err) < 0 || !z.found) {
+            free(buf);
+            if (mods_add_zipped_patch(data, n)) return;
+            snprintf(msg, sizeof msg, "%s\n\n%s", base, err[0] ? err : "There's nothing in it the launcher can add: a "
+                     "translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), "
+                     "sprite files (.spr), a music pack or the voice pack.");
+            message(SDL_MESSAGEBOX_ERROR, msg, window);
+            return;
+        }
+    } else if (!translate_is_pack((const char *)data, n, z.language, sizeof z.language, &z.lines) || z.lines <= 0) {
+        z.found = 0;
+        snprintf(msg, sizeof msg, "%s\n\nThis isn't a translation: a pack (.txt or .zip) or a fan translation's patch (.ips).",
+                 base);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    char from[300], dir[1100];                       /* its folder: the one it has in the zip, else the file's name */
+    snprintf(from, sizeof from, "%s", z.prefix);
+    size_t fl = strlen(from);
+    if (fl && from[fl - 1] == '/') from[--fl] = 0;
+    const char *last = strrchr(from, '/');
+    mods_slug(fl ? (last ? last + 1 : from) : bare, want, sizeof want, z.lines ? "translation" : "mod");
+    path_in_home(dir, sizeof dir, "mods");
+    SDL_CreateDirectory(dir);
+    int update = mods_folder_for(want, z.language, folder, sizeof folder, z.dir, sizeof z.dir);
+    SDL_CreateDirectory(z.dir);
+    if (zipped) {
+        unzip_each(data, n, buf, cap, zip_put, &z, err, sizeof err);
+        free(buf);
+    } else {
+        char out[1400];
+        snprintf(out, sizeof out, "%s/%s", z.dir, SDL_strcasecmp(base, "mod.txt") && mods_keeps(base) ? base : "pack.txt");
+        if (SDL_SaveFile(out, data, n)) z.files++;
+        else z.failed++;
+    }
+    if (z.failed || !z.files) {
+        snprintf(msg, sizeof msg, "%s couldn't be put in %s (%s).", base, z.dir, SDL_GetError());
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    SDL_Log("mods: %s -> %s (%d file%s)", base, z.dir, z.files, z.files == 1 ? "" : "s");
+    mods_added(folder, update ? "is updated and on" : "is in and on", NULL);
+}
+
+/* A music pack: a .zip of song files (8F.wav: a song's ID; or any name music.ini gives) and its music.ini (music.h),
+ * unpacked into the music folder; files of the same name there are replaced */
+typedef struct { char prefix[300], dir[1100]; int found, depth, files, failed; size_t biggest; } ZipMusic;
+
+static int song_file(const char *file) {
+    const char *dot = strrchr(file, '.');
+    if (!dot || SDL_strcasecmp(dot, ".wav") || dot - file != 2) return 0;
+    char *e;
+    long id = strtol(file, &e, 16);
+    return e == dot && id >= JUKEBOX_FIRST && id < JUKEBOX_FIRST + JUKEBOX_N;
+}
+
+static int zip_find_music(const char *name, size_t nlen, size_t size, void *ud) {
+    ZipMusic *z = ud;
+    char path[300];
+    if (nlen >= sizeof path) return 1;
+    memcpy(path, name, nlen);
+    path[nlen] = 0;
+    if (size > z->biggest) z->biggest = size;
+    const char *slash = strrchr(path, '/'), *file = slash ? slash + 1 : path;
+    if (SDL_strcasecmp(file, "music.ini") && !song_file(file)) return 1;
+    int depth = 0;
+    for (const char *c = path; *c; c++) depth += *c == '/';
+    if (z->found && depth >= z->depth) return 1;
+    z->found = 1;
+    z->depth = depth;
+    size_t keep = slash ? (size_t)(slash - path) + 1 : 0;
+    memcpy(z->prefix, path, keep);
+    z->prefix[keep] = 0;
+    return 1;
+}
+
+static int zip_put_music(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    ZipMusic *z = ud;
+    size_t pl = strlen(z->prefix);
+    char rest[200], out[1400];
+    if (nlen <= pl || memcmp(name, z->prefix, pl) || nlen - pl >= sizeof rest) return 1;
+    memcpy(rest, name + pl, nlen - pl);
+    rest[nlen - pl] = 0;
+    const char *dot = strrchr(rest, '.');
+    if (strpbrk(rest, "/\\:") || rest[0] == '.' || !dot) return 1;
+    if (SDL_strcasecmp(dot, ".wav") && SDL_strcasecmp(dot, ".ini") && SDL_strcasecmp(dot, ".txt") && SDL_strcasecmp(dot, ".md"))
+        return 1;
+    snprintf(out, sizeof out, "%s/%s", z->dir, rest);
+    if (SDL_SaveFile(out, data, size)) z->files++;
+    else z->failed++;
+    return 1;
+}
+
+static void jukebox_find_files(void);
+
+/* the music pack in the zip, if it is one, into the music folder: 1 (msg says so), 0 (msg says why), -1: not one */
+static int music_install(const char *picked, const uint8_t *data, size_t n, char *msg, size_t mn) {
+    ZipMusic z;
+    memset(&z, 0, sizeof z);
+    if (unzip_names(data, n, zip_find_music, &z) < 0 || !z.found) return -1;
+    char err[300] = "";
+    size_t cap = z.biggest ? z.biggest : 1;
+    if (cap > ((size_t)1 << 30)) {
+        snprintf(msg, mn, "The music pack holds a file too big to unpack (over 1 GB).");
+        return 0;
+    }
+    uint8_t *buf = malloc(cap);
+    if (!buf) {
+        snprintf(msg, mn, "There isn't the memory free to unpack the music pack.");
+        return 0;
+    }
+    path_in_home(z.dir, sizeof z.dir, "music");
+    SDL_CreateDirectory(z.dir);
+    int r = unzip_each(data, n, buf, cap, zip_put_music, &z, err, sizeof err);
+    free(buf);
+    if (r < 0 || z.failed || !z.files) {
+        snprintf(msg, mn, "The music pack couldn't be put in %s (%s).", z.dir, err[0] ? err : SDL_GetError());
+        return 0;
+    }
+    save_setting_str("enhance.custom_music", "on");
+    apply_enhancements();
+    jukebox_find_files();
+    SDL_Log("mods: music pack %s -> %s (%d files, %d songs)", picked, z.dir, z.files, jukebox_files);
+    snprintf(msg, mn, "The music pack is in and on: %d of the game's songs play from it.%s", jukebox_files,
+             classic_mode() ? "\n\nMods are off in Classic: set Mode to Enhanced to hear it." : "");
+    return 1;
+}
+
+/* the voice pack (voicepack_install), its switches on, and said so */
+static void mods_add_voices(const char *path) {
+    char msg[1600];
+    int pages = voicepack_install(path, msg, sizeof msg);
+    if (pages <= 0) {
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    save_setting_str("enhance.voices", "on");
+    save_setting_str("enhance.scene_voices", "on");
+    apply_enhancements();
+    mods_cat = MC_AUDIO;
+    menu_screen = MENU_MODS_LIST;
+    mods_rows();
+    menu_sel = 2;                                    /* (Scene voices) */
+    snprintf(msg, sizeof msg, "The voice pack is in and on: %d page%s of the story voiced%s.\n\nBattle voices and Scene "
+             "voices, here, switch them off and on.%s", pages, pages == 1 ? "" : "s",
+             battlevox_count() > 0 ? ", and the party's voices in battle" : "",
+             classic_mode() ? "\n\nMods are off in Classic: set Mode to Enhanced to hear them." : "");
+    message(SDL_MESSAGEBOX_INFORMATION, msg, window);
+    voice_quip();
+}
+
+/* A section's last row: a mod from a file -- a translation (.zip, .txt) or a fan translation's patch (.ips), a
+ * Sprite Workshop mod (.zip), the music pack or the voice pack (.zip). Whichever it is, it goes where it belongs. */
+static void mods_add(void) {
+    char msg[1600];
+    dialog_done = 0;
+    dialog_path[0] = dialog_error[0] = 0;
+    if (test_patch || no_dialogs) {
+        if (test_patch) snprintf(dialog_path, sizeof dialog_path, "%s", test_patch);
+        dialog_done = 1;
+    } else {
+#if defined(SDL_PLATFORM_ANDROID)
+        SDL_ShowOpenFileDialog(on_pick, NULL, window, NULL, 0, NULL, false);
+#else
+        static const SDL_DialogFileFilter TR[] = {{"A translation (.zip, .txt, .ips, .bps)", "zip;txt;ips;bps"}, {"All files", "*"}};
+        static const SDL_DialogFileFilter SND[] = {{"A music pack or the voice pack (.zip)", "zip"}, {"All files", "*"}};
+        static const SDL_DialogFileFilter MOD[] = {{"A mod (.zip)", "zip"}, {"All files", "*"}};
+        SDL_ShowOpenFileDialog(on_pick, NULL, window, mods_cat == MC_TRANSLATIONS ? TR : mods_cat == MC_AUDIO ? SND : MOD, 2,
+                               NULL, false);
+#endif
+    }
+    while (!dialog_done) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+            if (e.type == SDL_EVENT_QUIT) quit(0);
+        SDL_Delay(10);
+    }
+    if (dialog_error[0]) {
+        snprintf(msg, sizeof msg, "A file picker couldn't open (%s).", dialog_error);
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    if (!dialog_path[0]) return;                     /* cancelled */
+    size_t n = 0;
+    uint8_t *data = SDL_LoadFile(dialog_path, &n);
+    if (!data) {
+        snprintf(msg, sizeof msg, "That file can't be read: %s", SDL_GetError());
+        message(SDL_MESSAGEBOX_ERROR, msg, window);
+        return;
+    }
+    const char *dot = strrchr(dialog_path, '.');
+    char index[300];
+    int zipped = unzip_is_zip(data, n), r;
+    if ((n >= 5 && !memcmp(data, "PATCH", 5)) || (n >= 4 && !memcmp(data, "BPS1", 4)) ||
+        (dot && (!SDL_strcasecmp(dot, ".ips") || !SDL_strcasecmp(dot, ".bps"))))
+        mods_add_patch(dialog_path, data, n);
+    else if (zipped && (unzip_find(data, n, "scenes/scenes.txt", index, sizeof index) ||
+                        unzip_find(data, n, "scenes.txt", index, sizeof index)))
+        mods_add_voices(dialog_path);
+    else if (zipped && (r = music_install(dialog_path, data, n, msg, sizeof msg)) >= 0) {
+        if (r) {
+            mods_cat = MC_AUDIO;
+            menu_screen = MENU_MODS_LIST;
+            mods_rows();
+            menu_sel = 0;                            /* (Music pack) */
+        }
+        message(r ? SDL_MESSAGEBOX_INFORMATION : SDL_MESSAGEBOX_ERROR, msg, window);
+    } else mods_add_pack(dialog_path, data, n);
+    SDL_free(data);
+}
+
+/* a section opened */
+static void mods_open(int cat) {
+    mods_cat = cat;
+    mods_scan();
+    jukebox_find_files();
+    menu_screen = MENU_MODS_LIST;
+    menu_sel = 0;
+    if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
+}
+
+/* Audio's switches: Settings > Sound's own */
+static void audio_toggle(const char *key, void (*apply)(void)) {
+    if (classic_mode()) return;
+    save_setting_str(key, SDL_strcasecmp(setting(key), "off") ? "off" : "on");
+    apply();
+    if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
+}
+
+/* a folder and everything in it, gone: the number of things that couldn't be removed */
+typedef struct { char names[256][260]; int n; } DirList;
+static SDL_EnumerationResult list_entry(void *ud, const char *dirname, const char *fname) {
+    DirList *l = ud;
+    (void)dirname;
+    if (l->n < 256 && strlen(fname) < sizeof l->names[0]) snprintf(l->names[l->n++], sizeof l->names[0], "%s", fname);
+    return SDL_ENUM_CONTINUE;
+}
+
+static int remove_tree(const char *path, const char *keep) {
+    DirList *l = calloc(1, sizeof *l);
+    int failed = 0;
+    if (!l) return 1;
+    SDL_EnumerateDirectory(path, list_entry, l);
+    for (int i = 0; i < l->n; i++) {
+        char sub[1400];
+        if (keep && !SDL_strcasecmp(l->names[i], keep)) continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, l->names[i]);
+        SDL_PathInfo info;
+        if (SDL_GetPathInfo(sub, &info) && info.type == SDL_PATHTYPE_DIRECTORY) failed += remove_tree(sub, NULL);
+        else if (!SDL_RemovePath(sub)) failed++;
+    }
+    free(l);
+    if (!keep && !SDL_RemovePath(path)) failed++;
+    return failed;
+}
+
+/* Delete on a section's row, after asking: a mod's folder; on Audio, the voice pack's files or the music folder's
+ * songs (files of the player's own voices stay, and the voice pack's mark, so a pack .zip left in the folder doesn't
+ * unpack itself again) */
+static void mods_delete(int i) {
+    char msg[1600], path[1100];
+    mods_rows();
+    if (i < 0 || i >= mod_nrows) return;
+    const ModRow *r = &mod_rows[i];
+    if (r->kind == ROW_MOD) {
+        const ModInfo *m = &mod_list[r->mod];
+        char rel[200], folder[64];
+        snprintf(folder, sizeof folder, "%s", m->folder);
+        if (!folder[0] || strpbrk(folder, "/\\:") || !strcmp(folder, "..") || !strcmp(folder, ".")) return;
+        snprintf(rel, sizeof rel, "mods/%s", folder);
+        path_in_home(path, sizeof path, rel);
+        int edition = m->edition;
+        char made[1100] = "";
+        if (edition) path_in_home(made, sizeof made, rom_installed(edition));
+        if (edition)
+            snprintf(msg, sizeof msg, "Delete %s?\n\nIts folder goes from the mods folder, and the game it made:\n%s\n%s\n\n"
+                     "Its saves stay. It can't be undone.", m->name, path, made);
+        else
+            snprintf(msg, sizeof msg, "Delete %s?\n\nIts folder goes from the mods folder, with everything in it:\n%s\n\n"
+                     "It can't be undone.", m->name, path);
+        if (!confirm(msg, "Delete", window)) return;
+        int was_on = m->on, failed = remove_tree(path, NULL);
+        if (made[0] && file_exists(made) && !SDL_RemovePath(made)) failed++;
+        mods_scan();
+        if (was_on) mods_save();                     /* (off: no more in mods.enabled) */
+        SDL_Log("mods: %s deleted (%d not removed)", folder, failed);
+        if (failed) {
+            snprintf(msg, sizeof msg, "Some of %s couldn't be removed (%d file%s): it may be open elsewhere.\n%s", folder,
+                     failed, failed == 1 ? "" : "s", path);
+            message(SDL_MESSAGEBOX_WARNING, msg, window);
+        }
+    } else if (r->kind == ROW_MUSIC) {
+        if (!jukebox_files) return;
+        path_in_home(path, sizeof path, "music");
+        snprintf(msg, sizeof msg, "Delete the music pack?\n\nThe music folder's songs go (%d of the game's songs, and "
+                 "music.ini):\n%s\n\nIt can't be undone.", jukebox_files, path);
+        if (!confirm(msg, "Delete", window)) return;
+        static const char *const KINDS[] = {"*.wav", "*.ini", "*.txt", "*.md"};
+        for (size_t g = 0; g < SDL_arraysize(KINDS); g++) {
+            int c = 0;
+            char **f = SDL_GlobDirectory(path, KINDS[g], SDL_GLOB_CASEINSENSITIVE, &c);
+            for (int j = 0; f && j < c; j++) {
+                char one[1400];
+                if (strpbrk(f[j], "/\\")) continue;
+                snprintf(one, sizeof one, "%s/%s", path, f[j]);
+                SDL_RemovePath(one);
+            }
+            SDL_free(f);
+        }
+        jukebox_find_files();
+        apply_enhancements();
+        SDL_Log("mods: the music pack deleted (%d songs left)", jukebox_files);
+    } else if (r->kind == ROW_BVOX || r->kind == ROW_SVOX) {
+        if (scenevox_pages() <= 0 && battlevox_count() <= 0) return;
+        path_in_home(path, sizeof path, "voices/scenes");
+        snprintf(msg, sizeof msg, "Delete the voice pack?\n\nIts files go: the story's voices and the party's in battle:\n"
+                 "%s\n\nVoices of your own in the voices folder stay. It can't be undone.", path);
+        if (!confirm(msg, "Delete", window)) return;
+        scenevox_unload();
+        int failed = remove_tree(path, "pack.txt");
+        load_battle_voices();
+        load_scene_pack();
+        apply_enhancements();
+        SDL_Log("mods: the voice pack deleted (%d not removed)", failed);
+    } else return;
+    mods_rows();
+    if (menu_sel >= mod_nrows) menu_sel = mod_nrows - 1;
+    if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
+}
+
+/* Enter (or a tap) on a section's row */
+static void mods_row_ok(int i) {
+    mods_rows();
+    if (i < 0 || i >= mod_nrows) return;
+    switch (mod_rows[i].kind) {
+    case ROW_MOD: mods_toggle(mod_rows[i].mod); break;
+    case ROW_MUSIC: audio_toggle("enhance.custom_music", apply_enhancements); break;
+    case ROW_BVOX: audio_toggle("enhance.voices", apply_enhancements); break;
+    case ROW_SVOX: audio_toggle("enhance.scene_voices", apply_scene_voices); break;
+    default: mods_add(); break;
+    }
+}
+
+static void mods_enter(void) {
+    char dir[1100];
+    path_in_home(dir, sizeof dir, "mods");
+    SDL_CreateDirectory(dir);                        /* (so it is there to put a mod into) */
+    mods_scan();
+    jukebox_find_files();
     if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
     menu_screen = MENU_MODS;
     menu_sel = 0;
@@ -3397,9 +4454,14 @@ static int item_values(const MenuItem *it) {
 static int arena_cheat_item(const MenuItem *it) {   /* the cheats and Rewind: off in the Boss Arena */
     return arena_mode && it->key && (!strncmp(it->key, "cheat.", 6) || !strcmp(it->key, "enhance.rewind"));
 }
+/* the additions made for the USA cartridge's script: off while an edition plays (apply_enhancements) */
+static int edition_item(const MenuItem *it) {
+    return psiv_cart == CART_RT && it->key
+        && (!strcmp(it->key, "enhance.scene_voices") || !strcmp(it->key, "enhance.journal_notes"));
+}
 static int item_disabled(const MenuItem *it) {
     if (arena_cheat_item(it)) return 1;              /* the Boss Arena: no cheats (cheats_suspend) */
-    return it->enhancement && classic_mode();
+    return it->enhancement && (classic_mode() || edition_item(it));
 }
 
 static void item_value(const MenuItem *it, char *buf, size_t n) {
@@ -3634,6 +4696,7 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         else if (menu_screen == MENU_ARENA) { menu_screen = MENU_BONUS; menu_sel = 0; }
         else if (menu_screen == MENU_JUKEBOX) { menu_screen = MENU_BONUS; menu_sel = 2; }
         else if (menu_screen == MENU_BONUS && in_launcher) { menu_screen = MENU_LAUNCHER; menu_sel = L_ARENA; }
+        else if (menu_screen == MENU_MODS_LIST) { menu_screen = MENU_MODS; menu_sel = mods_cat; }
         else if (menu_screen == MENU_MODS) { menu_screen = MENU_LAUNCHER; menu_sel = L_MODS; }
         else {                                       /* back to the main menu, on the line it came from */
             menu_sel = menu_screen == MENU_SETTINGS ? M_SETTINGS
@@ -3691,12 +4754,17 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         wave_menu_input(up, down, left, right, ok);
         return;
     }
-    if (menu_screen == MENU_MODS) {                   /* a mod: on or off */
-        if (mod_count) {
-            if (up) menu_sel = (menu_sel + mod_count - 1) % mod_count;
-            if (down) menu_sel = (menu_sel + 1) % mod_count;
-            if (ok) mods_toggle(menu_sel);
-        }
+    if (menu_screen == MENU_MODS) {                   /* the four sections */
+        if (up) menu_sel = (menu_sel + MOD_CATS - 1) % MOD_CATS;
+        if (down) menu_sel = (menu_sel + 1) % MOD_CATS;
+        if (ok) mods_open(menu_sel);
+        return;
+    }
+    if (menu_screen == MENU_MODS_LIST) {              /* a section: a mod on or off; the last row adds one */
+        mods_rows();
+        if (up) menu_sel = (menu_sel + mod_nrows - 1) % mod_nrows;
+        if (down) menu_sel = (menu_sel + 1) % mod_nrows;
+        if (ok) mods_row_ok(menu_sel);
         return;
     }
     if (menu_screen == MENU_BONUS) {                  /* the modes, and the Jukebox */
@@ -3734,6 +4802,7 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         if (up) menu_sel = menu_sel <= launch_first() ? L_QUIT : menu_sel - 1;
         if (down) menu_sel = menu_sel >= L_QUIT ? launch_first() : menu_sel + 1;
         if ((left || right) && menu_sel == L_MODE) item_change(MODE_ITEM, right ? 1 : -1);
+        if ((left || right) && menu_sel == L_START && rom_both()) cart_switch(right ? CART_JAPAN : CART_USA);
         if (ok) {
             if (menu_sel == L_START) launcher_go = 1;
             else if (menu_sel == L_CONTINUE) launcher_go = 2;
@@ -3798,8 +4867,8 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
 #define C_HINT      0x8C9CC8
 
 typedef struct { float x0, y0, x1, y1; int kind, index; } MenuHit;   /* render pixels */
-enum { HIT_ROW, HIT_STEP_BACK, HIT_PAGE, HIT_BACK, HIT_MODE, HIT_JTAB, HIT_JHINT, HIT_JUP, HIT_JDOWN, HIT_SLIDER,
-       HIT_MUSIC, HIT_DISCORD };
+enum { HIT_ROW, HIT_STEP_BACK, HIT_PAGE, HIT_BACK, HIT_MODE, HIT_CART, HIT_JTAB, HIT_JHINT, HIT_JUP, HIT_JDOWN, HIT_SLIDER,
+       HIT_MUSIC, HIT_DISCORD, HIT_DELETE };
 /* the launcher fills the window: units of 1/224 of its height (narrow windows:
  * 1/300 of the width), its content in a 224-tall column in the middle; the
  * emblem (drawn under it, launcher_backdrop) is centred this far down */
@@ -3991,10 +5060,18 @@ static void menu_hint(char *out, size_t n) {
         return;
     }
     if (menu_screen == MENU_MODS) {
+        if (touch_visible()) snprintf(out, n, "Tap a section to open it%sTap outside to go back", sep);
+        else if (menu_last_pad && pad)
+            snprintf(out, n, "%s open%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep, sep, pad_button_name(pad_of[IN_B]));
+        else snprintf(out, n, "Enter open%sUp / Down choose%sEsc back", sep, sep);
+        return;
+    }
+    if (menu_screen == MENU_MODS_LIST) {
         if (touch_visible()) snprintf(out, n, "Tap a mod to switch it%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
-            snprintf(out, n, "%s on / off%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep, sep, pad_button_name(pad_of[IN_B]));
-        else snprintf(out, n, "Enter on / off%sUp / Down choose%sEsc back", sep, sep);
+            snprintf(out, n, "%s on / off%s%s delete%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep,
+                     pad_button_name(pad_of[IN_AUTO]), sep, sep, pad_button_name(pad_of[IN_B]));
+        else snprintf(out, n, "Enter on / off%sDel delete%sUp / Down choose%sEsc back", sep, sep, sep);
         return;
     }
     if (menu_screen == MENU_BONUS) {
@@ -4686,7 +5763,9 @@ static void draw_settings(float W, float H, const char *hint) {
     m_box(pad, rule, W - pad, rule + 0.5f, 0, C_RULE, C_RULE, 80);
     const char *about = menu_sel < 0 ? pg->about
                       : arena_cheat_item(&pg->items[menu_sel]) ? "Off in the Boss Arena: every fight is fought fair."
-                      : item_disabled(&pg->items[menu_sel]) ? CLASSIC_NOTE : pg->items[menu_sel].help;
+                      : item_disabled(&pg->items[menu_sel]) ? (classic_mode() ? CLASSIC_NOTE : EDITION_NOTE)
+                      : psiv_cart == CART_RT && pg->items[menu_sel].key && !strcmp(pg->items[menu_sel].key, "enhance.text")
+                      ? EDITION_TEXT : pg->items[menu_sel].help;
     if (quip_until > SDL_GetTicks() && pg->items == SOUND_ITEMS) about = quip_line;   /* a quip, while it sounds */
     m_wrap(pad + 2.0f, rule + 10.5f, W - 2 * pad - 4.0f, 8.6f, 2, 4.0f, about, C_VALUE, 0);
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
@@ -5061,6 +6140,16 @@ static LaunchLayout launch_layout(float W, float H) {
     return L;
 }
 
+/* the Start game row's words while an edition plays */
+static const char *edition_about(int both) {
+    static char about[300];
+    int e = edition_index(psiv_cart);
+    snprintf(about, sizeof about, "%s's %s, on in Mods: their whole game, with its own saves.%s",
+             e >= 0 ? EDITIONS[e].by : "Its translators", e >= 0 ? EDITIONS[e].name : cart_name(psiv_cart),
+             both ? " Left / Right: the Japanese original." : "");
+    return about;
+}
+
 /* the launcher: a line under the logo, the choices, what the highlighted
  * one means; the version and the hints in the corners */
 static void draw_launcher(float W, float H, const char *hint) {
@@ -5114,6 +6203,21 @@ static void draw_launcher(float W, float H, const char *hint) {
                 m_hit(s0, a, s1, b, HIT_MODE, k);    /* before the row's: a tap here picks that mode */
             }
         }
+        if (i == L_START && rom_both()) {            /* both cartridges installed: the one played, lit */
+            static const char *const CARTS[2] = {"USA", "Japan"};
+            float sw[2], sx1 = x1 - 8.0f, sh0 = a + 1.8f, sh1 = b - 1.8f;
+            for (int k = 0; k < 2; k++) sw[k] = m_width(CARTS[k], 4.1f) + 10.0f;
+            float sx0 = sx1 - sw[0] - sw[1];
+            m_box(sx0, sh0, sx1, sh1, (sh1 - sh0) / 2, sel ? 0x6A4A12 : 0x101830, sel ? 0x5A3C0C : 0x0A1024, 200);
+            for (int k = 0; k < 2; k++) {
+                float s0 = k ? sx0 + sw[0] : sx0, s1 = s0 + sw[k];
+                int on = k == (psiv_cart == CART_JAPAN);   /* (an edition: in the USA one's place) */
+                if (on) m_box(s0 + 0.6f, sh0 + 0.6f, s1 - 0.6f, sh1 - 0.6f, (sh1 - sh0) / 2 - 0.6f,
+                              sel ? 0xFFFFFF : C_GOLD, sel ? 0xF4F0E6 : C_GOLD_LOW, 255);
+                m_text((s0 + s1) / 2, a + 9.1f, 4.1f, CARTS[k], on ? C_INK : sel ? 0xF2D8A0 : C_SOFT, 2);
+                m_hit(s0, a, s1, b, HIT_CART, k);    /* a tap here plays that cartridge */
+            }
+        }
         m_hit(x0 + 3.0f, a, x1 - 3.0f, b, HIT_ROW, i);
     }
 
@@ -5127,11 +6231,18 @@ static void draw_launcher(float W, float H, const char *hint) {
     const char *about =
         menu_sel == L_CONTINUE ? going
         : menu_sel == L_LOAD ? "Choose which of your saves to play on."
-        : menu_sel == L_MODS ? "Sprites and more made by players: each mod is a folder you switch on or off. Enhanced only."
+        : menu_sel == L_MODS ? "Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only."
         : menu_sel == L_ARENA ? "The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched."
-        : menu_sel == L_START ? (rom_ready ? "Your Phantasy Star IV (USA), checked and ready."
+        : menu_sel == L_START && psiv_cart == CART_RT && rom_ready ? edition_about(rom_both())
+        : menu_sel == L_START ? (rom_both() ? (psiv_cart == CART_JAPAN
+                                   ? (rom_other_installed() ? "The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves. Left / Right: the USA cartridge."
+                                                            : "The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves. Left / Right: the USA cartridge, if you have it.")
+                                   : rom_other_installed() ? "Your Phantasy Star IV (USA). Left / Right: the Japanese original, with its own saves."
+                                   : "Your Phantasy Star IV (USA). Left / Right: the Japanese original, Phantasy Star: Sennenki no Owari ni, if you have it.")
+                               : rom_ready ? (psiv_cart == CART_JAPAN ? "Your Phantasy Star: Sennenki no Owari ni (Japan), checked and ready."
+                                                                       : "Your Phantasy Star IV (USA), checked and ready.")
                                : rom_problem[0] ? "The ROM that's installed can't be used: Start game says why, then asks for another."
-                               : "Start game asks for your copy of Phantasy Star IV (USA): a .bin, .md, .gen or .smd file, or the .zip it came in.")
+                               : "Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip it came in.")
         : menu_sel == L_MODE ? (classic ? "Classic: the original game, unchanged. Every addition is off."
                                 : "Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.")
         : menu_sel == L_SETTINGS ? "The display, sound, battles and controls, and what each button does."
@@ -5478,48 +6589,158 @@ static uint64_t arena_anim_sig(void) {
 }
 
 /* Mods: each mod a card -- its name, who made it, what it holds and changes -- and whether it is on */
+/* Mods: its four sections, each a card -- what is in it, and what is on */
 static void draw_mods(float W, float H, const char *hint) {
     const float pad = 10.0f;
-    char t[260];
+    char t[160];
     int classic = classic_mode();
     m_text(pad + 2.0f, 17.0f, 6.4f, "Mods", C_GOLD, 0);
     draw_back_button(W, pad);
     m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
-    if (!mod_count) {
-        char dir[1100];
-        path_in_home(dir, sizeof dir, "mods");
-        m_text(pad + 2.0f, 42.0f, 5.2f, "No mods yet", C_TEXT, 0);
-        m_wrap(pad + 2.0f, 53.0f, W - 2.0f * pad - 4.0f, 6.6f, 2, 3.8f,
-               "A mod is a folder you put in the mods folder, beside your saves. It shows up here to be switched on.",
-               C_VALUE, 0);
-        m_wrap(pad + 2.0f, 71.0f, W - 2.0f * pad - 4.0f, 6.2f, 3, 3.4f, dir, C_SOFT, 0);
-    }
-    const float y = 31.0f, h = 33.0f;
-    const int rows = 4;
-    int first = menu_sel >= rows ? menu_sel - rows + 1 : 0;
-    for (int k = first; k < mod_count && k < first + rows; k++) {
-        const ModInfo *m = &mod_list[k];
-        int sel = menu_sel == k, on = m->on && !classic;
-        float a = y + (h + 4.0f) * (float)(k - first), b = a + h;
+    static const char *const ABOUT[MOD_CATS] = {
+        "The game's words in another language, or told anew. Add one from a file you downloaded.",
+        "New sprites for the party and the townspeople, made in the Sprite Workshop.",
+        "Music packs and the voice pack: add them here, and switch them on or off.",
+        "Anything else in the mods folder."};
+    const float y = 31.0f, h = 31.0f;
+    for (int c = 0; c < MOD_CATS; c++) {
+        int sel = menu_sel == c, n = 0, on = 0, first_on = -1;
+        for (int k = 0; k < mod_count; k++)
+            if (mod_in(&mod_list[k], c)) {
+                n++;
+                if (mod_list[k].on) { on++; if (first_on < 0) first_on = k; }
+            }
+        if (c == MC_AUDIO) {
+            int voices = scenevox_pages() > 0 || battlevox_count() > 0;
+            snprintf(t, sizeof t, "Music pack: %s   Voices: %s",
+                     !jukebox_files ? "none" : SDL_strcasecmp(setting("enhance.custom_music"), "off") ? "on" : "off",
+                     !voices ? "none" : SDL_strcasecmp(setting("enhance.voices"), "off") ||
+                     SDL_strcasecmp(setting("enhance.scene_voices"), "off") ? "on" : "off");
+        } else if (!n) snprintf(t, sizeof t, "None yet");
+        else if (c == MC_TRANSLATIONS && first_on >= 0) snprintf(t, sizeof t, "%s is on", mod_list[first_on].name);
+        else snprintf(t, sizeof t, "%d mod%s, %d on", n, n == 1 ? "" : "s", on);
+        float a = y + (h + 4.0f) * (float)c, b = a + h;
         if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
         else m_box(pad, a, W - pad, b, 8.0f, 0x243470, 0x1A2658, 255);
-        m_text(pad + 10.0f, a + 12.5f, 6.0f, m->name, sel ? C_INK : classic ? C_DIM : C_GOLD, 0);
-        m_text(W - pad - 10.0f, a + 12.5f, 5.2f, on ? "On" : "Off", sel ? C_INK : on ? 0xA8F0B4 : C_DIM, 1);
-        int n = 0;
-        if (m->author[0]) n = snprintf(t, sizeof t, "by %s", m->author);
-        if (m->sprites)
-            n += snprintf(t + n, sizeof t - (size_t)n, "%s%d sprite file%s", n ? "   " : "", m->sprites, m->sprites == 1 ? "" : "s");
-        if (m->lines)
-            n += snprintf(t + n, sizeof t - (size_t)n, "%sa translation: %d line%s%s", n ? "   " : "", m->lines, m->lines == 1 ? "" : "s",
-                          SDL_strcasecmp(setting("enhance.text"), "modern") ? "   (needs Text: Modern)" : "");
-        else if (!m->sprites && n == 0) snprintf(t, sizeof t, "nothing in it this version can use");
-        m_text(pad + 10.0f, a + 20.0f, 3.6f, t, sel ? C_INK_SOFT : C_SOFT, 0);
-        if (m->about[0])
-            m_wrap(pad + 10.0f, a + 27.0f, W - 2.0f * pad - 20.0f, 5.6f, 1, 3.6f, m->about, sel ? C_INK_SOFT : C_VALUE, 0);
-        m_hit(pad, a, W - pad, b, HIT_ROW, k);
+        m_text(pad + 10.0f, a + 12.5f, 6.0f, MOD_CAT_NAME[c], sel ? C_INK : classic ? C_DIM : C_GOLD, 0);
+        m_text(W - pad - 10.0f, a + 12.0f, 3.8f, t, sel ? C_INK_SOFT : C_SOFT, 1);
+        m_wrap(pad + 10.0f, a + 21.0f, W - 2.0f * pad - 20.0f, 5.4f, 2, 3.6f, ABOUT[c], sel ? C_INK_SOFT : C_VALUE, 0);
+        m_hit(pad, a, W - pad, b, HIT_ROW, c);
     }
-    if (mod_count > rows) {
-        snprintf(t, sizeof t, "%d to %d of %d", first + 1, first + rows < mod_count ? first + rows : mod_count, mod_count);
+    if (classic) m_text(pad + 2.0f, H - 15.0f, 3.6f, "Mods are off in Classic. Set Mode to Enhanced to use them.", C_SOFT, 0);
+    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
+}
+
+/* A section of Mods: its rows -- Audio's switches, the mods, and the row that adds one */
+static void draw_mods_list(float W, float H, const char *hint) {
+    const float pad = 10.0f;
+    char t[260];
+    int classic = classic_mode(), here = 0;
+    mods_rows();
+    for (int i = 0; i < mod_nrows; i++) here += mod_rows[i].kind == ROW_MOD;
+    snprintf(t, sizeof t, "Mods: %s", MOD_CAT_NAME[mods_cat]);
+    m_text(pad + 2.0f, 17.0f, 6.4f, t, C_GOLD, 0);
+    draw_back_button(W, pad);
+    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
+    float y = 31.0f;
+    if (!here && mods_cat != MC_AUDIO) {             /* none yet: what goes here */
+        static const char *const NONE[MOD_CATS] = {
+            "No translations yet. Add one with the row below.",
+            "No sprites yet. Add a mod the Sprite Workshop made with the row below.", "",
+            "Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:"};
+        m_wrap(pad + 2.0f, 37.0f, W - 2.0f * pad - 4.0f, 6.0f, 2, 3.8f, NONE[mods_cat], C_VALUE, 0);
+        y = 50.0f;
+        if (mods_cat == MC_MISC) {
+            char dir[1100];
+            path_in_home(dir, sizeof dir, "mods");
+            m_wrap(pad + 2.0f, 49.0f, W - 2.0f * pad - 4.0f, 5.6f, 2, 3.4f, dir, C_SOFT, 0);
+            y = 62.0f;
+        }
+    }
+    const float h = 31.0f;                           /* (four rows: Audio's three switches and its add row) */
+    int rows = (int)((H - 17.0f - y) / (h + 4.0f));
+    if (rows < 1) rows = 1;
+    int first = menu_sel >= rows ? menu_sel - rows + 1 : 0;
+    for (int i = first; i < mod_nrows && i < first + rows; i++) {
+        const ModRow *r = &mod_rows[i];
+        int sel = menu_sel == i;
+        float a = y + (h + 4.0f) * (float)(i - first), b = a + h;
+        if (r->kind == ROW_ADD) {                    /* the last row: one from a file */
+            static const char *const ADD[MOD_CATS] = {"Add a translation", "Add sprites", "Add a music or voice pack",
+                                                      "Add a mod"};
+            static const char *const HOW[MOD_CATS] = {
+                "Pick the file you downloaded: a translation pack (.zip, .txt) or a fan translation's patch (.ips, .bps, "
+                "or the .zip it came in). It goes in here, switched on.",
+                "Pick a mod's .zip, as the Sprite Workshop exports it. It goes in here, switched on.",
+                "Pick the pack's .zip: a music pack goes in the music folder, the voice pack in voices. Switched on.",
+                "Pick a mod's .zip. It goes in the mods folder, switched on, and shows in the sections it belongs to."};
+            if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
+            else m_box(pad, a, W - pad, b, 8.0f, 0x1C2A5C, 0x152048, 255);
+            m_text(pad + 10.0f, a + 12.5f, 6.0f, ADD[mods_cat], sel ? C_INK : C_TEXT, 0);
+            m_wrap(pad + 10.0f, a + 20.0f, W - 2.0f * pad - 20.0f, 5.6f, 2, 3.6f, HOW[mods_cat], sel ? C_INK_SOFT : C_VALUE, 0);
+            m_hit(pad, a, W - pad, b, HIT_ROW, i);
+            continue;
+        }
+        const char *name, *about = NULL;
+        int has = 1, on;
+        if (r->kind == ROW_MOD) {
+            const ModInfo *m = &mod_list[r->mod];
+            int n = 0;
+            name = m->name;
+            on = m->on;
+            about = m->about[0] ? m->about : NULL;
+            if (m->author[0]) n = snprintf(t, sizeof t, "by %s", m->author);
+            if (m->sprites)
+                n += snprintf(t + n, sizeof t - (size_t)n, "%s%d sprite file%s", n ? "   " : "", m->sprites, m->sprites == 1 ? "" : "s");
+            if (m->lines)
+                n += snprintf(t + n, sizeof t - (size_t)n, "%sa translation: %d line%s%s", n ? "   " : "", m->lines,
+                              m->lines == 1 ? "" : "s",
+                              SDL_strcasecmp(setting("enhance.text"), "modern") ? "   (needs Text: Modern)" : "");
+            if (m->edition && n < (int)sizeof t)
+                n += snprintf(t + n, sizeof t - (size_t)n, "%stheir whole game, with its own saves", n ? "   " : "");
+            if (m->sounds && n < (int)sizeof t)
+                n += snprintf(t + n, sizeof t - (size_t)n, "%s%d sound file%s", n ? "   " : "", m->sounds, m->sounds == 1 ? "" : "s");
+            if (!n) snprintf(t, sizeof t, "nothing in it this version can use");
+        } else if (r->kind == ROW_MUSIC) {
+            name = "Music pack";
+            has = jukebox_files > 0;
+            on = SDL_strcasecmp(setting("enhance.custom_music"), "off") != 0;
+            if (has) snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
+            else snprintf(t, sizeof t, "None in the music folder: add a pack with the last row");
+            about = "A music pack, or files of your own, playing in place of the game's songs.";
+        } else if (r->kind == ROW_BVOX) {
+            name = "Battle voices";
+            has = battlevox_count() > 0;
+            on = SDL_strcasecmp(setting("enhance.voices"), "off") != 0;
+            if (has) snprintf(t, sizeof t, "%d takes: the party's shouts, grunts and breaths", battlevox_count());
+            else snprintf(t, sizeof t, "None yet: add the voice pack with the last row");
+            about = "The party shout as they attack, grunt when hit, draw breath as they cast.";
+        } else {
+            name = "Scene voices";
+            has = scenevox_pages() > 0;
+            on = SDL_strcasecmp(setting("enhance.scene_voices"), "off") != 0;
+            if (has) snprintf(t, sizeof t, "%d pages of the story voiced", scenevox_pages());
+            else snprintf(t, sizeof t, "None yet: add the voice pack with the last row");
+            about = "The story's scenes spoken aloud. Off: they're read, as ever.";
+        }
+        on = on && !classic;
+        if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
+        else m_box(pad, a, W - pad, b, 8.0f, 0x243470, 0x1A2658, 255);
+        if (sel && has) {                            /* Delete, on the lit row */
+            float x1 = W - pad - 7.0f, x0 = x1 - 22.0f, y0 = a + 18.5f, y1 = a + 26.5f;
+            m_box(x0, y0, x1, y1, 4.0f, 0x6A2A1A, 0x5A2216, 255);
+            m_text((x0 + x1) / 2.0f, y0 + 5.8f, 3.6f, "Delete", 0xFFE2D6, 2);
+            m_hit(x0, y0, x1, y1, HIT_DELETE, i);
+        }
+        m_text(pad + 10.0f, a + 12.5f, 6.0f, name, sel ? C_INK : classic || !has ? C_DIM : C_GOLD, 0);
+        m_text(W - pad - 10.0f, a + 12.5f, 5.2f, !has ? "None" : on ? "On" : "Off", sel ? C_INK : on && has ? 0xA8F0B4 : C_DIM, 1);
+        m_text(pad + 10.0f, a + 20.0f, 3.6f, t, sel ? C_INK_SOFT : C_SOFT, 0);
+        if (about) m_wrap(pad + 10.0f, a + 27.0f, W - 2.0f * pad - 20.0f - (sel && has ? 28.0f : 0.0f), 5.6f, 1, 3.6f, about,
+                          sel ? C_INK_SOFT : C_VALUE, 0);   /* (clear of the Delete button) */
+        m_hit(pad, a, W - pad, b, HIT_ROW, i);
+    }
+    if (mod_nrows > rows) {
+        snprintf(t, sizeof t, "%d to %d of %d", first + 1, first + rows < mod_nrows ? first + rows : mod_nrows, mod_nrows);
         m_text(W - pad - 2.0f, H - 6.5f, 3.4f, t, C_DIM, 1);
     }
     if (classic) m_text(pad + 2.0f, H - 15.0f, 3.6f, "Mods are off in Classic. Set Mode to Enhanced to use them.", C_SOFT, 0);
@@ -6254,6 +7475,8 @@ static void menu_layout(float W, float H) {
         draw_arena(W, H, hint);
     } else if (menu_screen == MENU_MODS) {
         draw_mods(W, H, hint);
+    } else if (menu_screen == MENU_MODS_LIST) {
+        draw_mods_list(W, H, hint);
     } else if (menu_screen == MENU_BONUS) {
         draw_bonus(W, H, hint);
     } else if (menu_screen == MENU_JUKEBOX) {
@@ -6353,6 +7576,7 @@ static void menu_draw(void) {
         int settings = menu_screen == MENU_SETTINGS, load = menu_screen == MENU_LOAD || menu_screen == MENU_ARENA
                    || menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL || menu_screen == MENU_WAVE
                    || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT || menu_screen == MENU_BONUS || menu_screen == MENU_MODS
+                   || menu_screen == MENU_MODS_LIST
                    || menu_screen == MENU_JUKEBOX;
         int big = settings || load || menu_screen == MENU_JOURNAL || menu_screen == MENU_REWIND;
         W = big ? 288.0f : menu_screen == MENU_QUIT ? 176.0f : 168.0f;
@@ -6458,6 +7682,9 @@ static void menu_tap(float rx, float ry) {
         if (rx < h->x0 || ry < h->y0 || rx >= h->x1 || ry >= h->y1) continue;
         if (h->kind == HIT_BACK) {
             menu_input(0, 0, 0, 0, 0, 1);
+        } else if (h->kind == HIT_DELETE) {         /* Mods: the Delete button on a row */
+            menu_sel = h->index;
+            mods_delete(menu_sel);
         } else if (h->kind == HIT_MUSIC) {          /* the launcher's note */
             launcher_music_toggle();
         } else if (h->kind == HIT_DISCORD) {        /* and its Discord button */
@@ -6485,9 +7712,12 @@ static void menu_tap(float rx, float ry) {
         } else if (menu_screen == MENU_WAVE || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT
                    || (menu_screen == MENU_ARENA && h->kind == HIT_PAGE)) {
             wave_menu_tap(h->kind, h->index);
-        } else if (menu_screen == MENU_MODS) {      /* a mod: on or off */
+        } else if (menu_screen == MENU_MODS) {      /* a section: open it */
             menu_sel = h->index;
-            mods_toggle(menu_sel);
+            mods_open(menu_sel);
+        } else if (menu_screen == MENU_MODS_LIST) { /* a mod on or off; the last row adds one */
+            menu_sel = h->index;
+            mods_row_ok(menu_sel);
         } else if (menu_screen == MENU_BONUS) {     /* a mode: open it */
             menu_sel = h->index;
             bonus_open(menu_sel);
@@ -6505,6 +7735,9 @@ static void menu_tap(float rx, float ry) {
         } else if (menu_screen == MENU_LOAD) {      /* a page's tab, or a save: play on from it */
             if (h->kind == HIT_PAGE) load_page = h->index;
             else if (h->kind == HIT_ROW) { menu_sel = h->index; load_pick(); }
+        } else if (h->kind == HIT_CART) {           /* the Start game row's switch: that cartridge */
+            menu_sel = L_START;
+            cart_switch(h->index);
         } else if (h->kind == HIT_MODE) {           /* the launcher's switch: that mode */
             menu_sel = L_MODE;
             if ((h->index == 1) != classic_mode()) item_change(MODE_ITEM, 1);
@@ -7563,6 +8796,10 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                     if (!e.key.repeat) launcher_music_toggle();
                     break;
                 }
+                if (menu_screen == MENU_MODS_LIST && sc == SDL_SCANCODE_DELETE) {   /* Mods: the row's mod, deleted */
+                    if (!e.key.repeat) mods_delete(menu_sel);
+                    break;
+                }
                 if (menu_screen == MENU_JUKEBOX && sc == SDL_SCANCODE_L) {   /* the highlighted song: the launcher's */
                     if (!e.key.repeat) jukebox_set_launcher(menu_sel);
                     break;
@@ -7626,6 +8863,10 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 if (b == pad_of[IN_AUTO] && !in_launcher) toggle_auto_text();
                 if (b == pad_of[IN_ENCOUNTERS] && !in_launcher) toggle_encounters();
                 if (b == pad_of[IN_MAP] && !in_launcher) map_toggle();
+                break;
+            }
+            if (menu_screen == MENU_MODS_LIST && b == pad_of[IN_AUTO]) {   /* Mods: the row's mod, deleted */
+                mods_delete(menu_sel);
                 break;
             }
             if (menu_screen == MENU_JUKEBOX && b == pad_of[IN_AUTO]) {   /* the highlighted song: the launcher's */
@@ -8012,6 +9253,8 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         rewind_msg_until = SDL_GetTicks() + 2600;
     }
     translation_watch();
+    mods_watch();
+    save_dungeons_watch();
     if (test_rumble_frame && frame_count == test_rumble_frame) rumble_test();
     if (test_rewind_frame && frame_count == test_rewind_frame) rewind_now();   /* testing: Backspace then */
     if (test_rewind_menu && frame_count == test_rewind_menu) { rewind_menu_open(); menu_opened = 0; }   /* ... held */
@@ -8066,8 +9309,8 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     /* first person: the d-pad turns with the view; a click's walk, or its
      * presses in a battle menu, hold it while they run */
     {   /* the world map: kept as the game runs; a walk across it steps on */
-        static int loaded;
-        if (!loaded) { loaded = 1; explored_load(); }
+        static int loaded = -1;                        /* (the cartridge whose explored map is in) */
+        if (loaded != psiv_cart) { loaded = psiv_cart; explored_load(); }
         worldmap_frame();
         worldmap_journey(user);
     }
@@ -8195,6 +9438,66 @@ static void load_font(void) {
     for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; i++)
         if (try_font(candidates[i])) return;
     SDL_Log("modern text: no font found; text stays original");
+}
+
+/* The Japanese cartridge's letters: a Japanese font the system has (the port ships none) -- or one of the player's own,
+ * a .ttf / .otf / .ttc in the fonts folder of the port's home. Loaded only on that cartridge (on the other, a translation's
+ * font keeps the say over its Chinese or Japanese letters). */
+static void load_cjk_font(void) {
+    static int for_cart = -1;
+    if (for_cart == psiv_cart) return;
+    for_cart = psiv_cart;
+    if (psiv_cart != CART_JAPAN) { hdtext_cjk_font(NULL, 0); return; }
+    char own[1100], path[1400];
+    path_in_home(own, sizeof own, "fonts/");
+    int count = 0;
+    char **names = SDL_GlobDirectory(own, "*", SDL_GLOB_CASEINSENSITIVE, &count);
+#ifdef _WIN32
+    char win[4][300];
+    const char *windir = SDL_getenv("WINDIR") ? SDL_getenv("WINDIR") : "C:/Windows";
+    snprintf(win[0], sizeof win[0], "%s/Fonts/YuGothM.ttc", windir);       /* Yu Gothic */
+    snprintf(win[1], sizeof win[1], "%s/Fonts/meiryo.ttc", windir);        /* Meiryo */
+    snprintf(win[2], sizeof win[2], "%s/Fonts/YuGothR.ttc", windir);
+    snprintf(win[3], sizeof win[3], "%s/Fonts/msgothic.ttc", windir);      /* MS Gothic */
+#endif
+    const char *system[] = {
+#ifdef _WIN32
+        win[0], win[1], win[2], win[3],
+#elif defined(SDL_PLATFORM_ANDROID)
+        "/system/fonts/NotoSansCJK-Regular.ttc",
+#elif defined(SDL_PLATFORM_APPLE)
+        "/System/Library/Fonts/\xE3\x83\x92\xE3\x83\xA9\xE3\x82\xAE\xE3\x83\x8E\xE8\xA7\x92\xE3\x82\xB4\xE3\x82\xB7\xE3\x83\x83\xE3\x82\xAF W4.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+#else
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc",
+        "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+        "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+#endif
+    };
+    int n_own = names ? count : 0;
+    for (int i = 0; i < n_own + (int)(sizeof system / sizeof system[0]); i++) {
+        if (i < n_own) {
+            const char *dot = strrchr(names[i], '.');
+            if (!dot || (SDL_strcasecmp(dot, ".ttf") && SDL_strcasecmp(dot, ".otf") && SDL_strcasecmp(dot, ".ttc"))) continue;
+            snprintf(path, sizeof path, "%s%s", own, names[i]);
+        } else snprintf(path, sizeof path, "%s", system[i - n_own]);
+        size_t len = 0;
+        void *d = SDL_LoadFile(path, &len), *m = d ? malloc(len) : NULL;
+        if (m) memcpy(m, d, len);
+        SDL_free(d);
+        if (m && hdtext_cjk_font(m, len)) {
+            SDL_Log("modern text: the Japanese letters in %s", path);
+            SDL_free(names);
+            return;
+        }
+    }
+    SDL_free(names);
+    SDL_Log("modern text: no Japanese font found (put a .ttf, .otf or .ttc in %s): the Japanese text stays the game's", own);
 }
 
 /* ------------------------------------------------------------------ the launcher */
@@ -8687,6 +9990,7 @@ static void launcher(void) {
         handle_events(NULL, 0, 0);
         if (classic_mode() != for_classic) {         /* the mode switched: Classic has the first page only */
             for_classic = classic_mode();
+            edition_follow();                        /* (Classic takes no mod: no edition either) */
             continue_find();
             if ((menu_sel == L_CONTINUE || menu_sel == L_LOAD) && !cont.ok) menu_sel = L_START;
         }
@@ -8848,7 +10152,9 @@ int main(int argc, char **argv) {
         /* testing the first run: --test-pick FILE answers the file dialog;
          * --no-dialogs writes message boxes to the log instead */
         else if (!strcmp(argv[i], "--test-pick") && i + 1 < argc) test_pick = argv[++i];
-        else if (!strcmp(argv[i], "--test-voice-pack") && i + 1 < argc) test_voicepack = argv[++i];   /* its dialog */
+        else if ((!strcmp(argv[i], "--test-add") || !strcmp(argv[i], "--test-patch")) && i + 1 < argc) test_patch = argv[++i];
+        else if (!strcmp(argv[i], "--test-voice-pack") && i + 1 < argc) test_patch = argv[++i];   /* (Mods > Audio's dialog) */
+        else if (!strcmp(argv[i], "--test-confirm") && i + 1 < argc) test_confirm = argv[++i];  /* yes / no: a question's answer */
         else if (!strcmp(argv[i], "--no-dialogs")) no_dialogs = 1;
         /* testing the rumble: --test-rumble F (see test_pad_rumble) */
         else if (!strcmp(argv[i], "--test-rumble") && i + 1 < argc) test_rumble_frame = strtoull(argv[++i], NULL, 10);

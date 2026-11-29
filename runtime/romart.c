@@ -3,19 +3,20 @@
  */
 #include "romart.h"
 #include "m68k.h"
+#include "cart.h"
 #include "spritemod.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#define PORTRAIT_PTRS    0x6A4B0u     /* DialoguePortraitArtPtrs: 1 Chaz .. $B Seth, Nemesis art */
-#define PORTRAIT_LAYOUT  0x2A2B36u    /* 6x6 name-table words, tiles $55C.., palette line 2 */
+#define PORTRAIT_PTRS    RA(0x6A4B0u)     /* DialoguePortraitArtPtrs: 1 Chaz .. $B Seth, Nemesis art */
+#define PORTRAIT_LAYOUT  RA(0x2A2B36u)    /* 6x6 name-table words, tiles $55C.., palette line 2 */
 #define PORTRAIT_FIRST   0x55C
-#define PAL_CHARACTERS   0x9F2FCu     /* Pal_Init line 2: the characters' palette */
-#define PROFILE_ART_PTRS 0x5D548u     /* Win_StatusCharList's pictures: 0 Chaz .. $A Seth, Nemesis art (77 to 95 tiles) */
-#define PROFILE_MAP_PTRS 0x5D574u     /* ... and their 10x10 name-table words, tiles $580.., palette line 2 */
+#define PAL_CHARACTERS   RA(0x9F2FCu)     /* Pal_Init line 2: the characters' palette */
+#define PROFILE_ART_PTRS RA(0x5D548u)     /* Win_StatusCharList's pictures: 0 Chaz .. $A Seth, Nemesis art (77 to 95 tiles) */
+#define PROFILE_MAP_PTRS RA(0x5D574u)     /* ... and their 10x10 name-table words, tiles $580.., palette line 2 */
 #define PROFILE_FIRST    0x580
-#define FIELD_ART_PTRS   0x5E732u     /* CharFieldArtPtrs: 0 Chaz .. $A Seth, raw tiles, 9 frames of 8 */
+#define FIELD_ART_PTRS   RA(0x5E732u)     /* CharFieldArtPtrs: 0 Chaz .. $A Seth, raw tiles, 9 frames of 8 */
 #define FIELD_FRAME      256          /* a frame: 2 x 4 tiles, a column at a time (as sprites are) */
 
 /* Nemesis: a header word (bit 15 = rows XORed with the previous one, then
@@ -230,12 +231,12 @@ int romart_portrait_who(const uint8_t *tiles) {
 /* ---- the story panels. Panel_GetData ($06B29A): PanelPtrs, a table for every 64 panels, each a record of $1E
  * bytes -- the tile its art (Nemesis) is loaded at and the art; its size in cells and its place; then two
  * layers (the first in front), each the base name-table word, 16 colours and an Enigma map of cells. */
-#define PANEL_PTRS   0x06B2B6u
+#define PANEL_PTRS   RA(0x06B2B6u)
 #define PANEL_TABLES 7
 #define PANEL_TILES  1400
 
 /* Sega's Enigma compression: name-table words into out (at most max); returns how many */
-static int enigma(const uint8_t *src, uint32_t len, unsigned base, uint16_t *out, int max) {
+int romart_enigma(const uint8_t *src, uint32_t len, unsigned base, uint16_t *out, int max) {
     if (len < 7) return 0;
     int inline_bits = src[0], flags = src[1], n = 0;
     unsigned incr = ((unsigned)(src[2] << 8 | src[3]) + base) & 0xFFFF, common = ((unsigned)(src[4] << 8 | src[5]) + base) & 0xFFFF;
@@ -303,7 +304,7 @@ uint8_t *romart_panel(int index, int *w, int *h) {
             pal[i][1] = (uint8_t)((c >> 5 & 7) * 255 / 7);
             pal[i][2] = (uint8_t)((c >> 9 & 7) * 255 / 7);
         }
-        int n = enigma(m68k_rom + map_at, m68k_rom_size - map_at, word, cells, cols * rows);
+        int n = romart_enigma(m68k_rom + map_at, m68k_rom_size - map_at, word, cells, cols * rows);
         for (int i = 0; i < n; i++) {
             unsigned e = cells[i];
             int t = (int)(e & 0x7FF) - (int)dest, cx = i % cols, cy = i / cols;

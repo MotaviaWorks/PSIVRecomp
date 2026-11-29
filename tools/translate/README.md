@@ -10,8 +10,8 @@ Two tools for anyone who wants to translate Phantasy Star IV for PSIV Recomp, an
 
 Both write the same pack, and the editor opens packs, so work can pass between them and between people.
 
-**Where this stands:** the port shows a pack's **dialogue, names, messages and menus** (in builds after
-0.7.1-beta), and the pack's format may still change. Three kinds of lines: the game's **dialogue**; its **names and
+**Where this stands:** the port shows a pack's **dialogue, names, messages and menus** (PSIV Recomp 0.8.0-beta
+and later), and the pack's format may still change. Three kinds of lines: the game's **dialogue**; its **names and
 messages** (enemies, techniques, items and the rest); and **the port's own words** (its menus' labels and hints, and
 what techniques, skills and items do). The port's settings, its launcher and the Journal are not covered yet.
 
@@ -52,6 +52,7 @@ in the browser comes over with **Export pack** there and **Open a pack** here.
 To build it: `app\build.bat WEBVIEW2_FOLDER OUT_FOLDER`, with the compiler that comes with Windows.
 `WEBVIEW2_FOLDER` holds three files of Microsoft's, from the Microsoft.Web.WebView2 package (they are named in
 `build.bat`).
+
 ## The command-line tool
 
 ### What you need
@@ -149,13 +150,21 @@ language = 简体中文
 现在我安心多了。
 ```
 
+## Installing one
+
+Players add a translation on the launcher: **Mods**, **Translations**, its last row, **Add a translation**, and the
+file they downloaded. That is the pack (`.txt`), or a `.zip` holding it: its folder as it is in `mods/`, with a font, a
+`mod.txt` (name, author, about) and a licence beside the pack if it has them. The launcher puts it in `mods/` and
+switches it on. Adding it again later updates it. One translation is on at a time: switching one on switches the
+others off. To share yours, zip its folder.
+
 ## Trying it in the game
 
 1. In the folder that holds your saves and `psiv.ini`, make a folder `mods`, and in it one for your
    translation, with any name: `mods/spanish`.
 2. Export your pack into it: `mods/spanish/psiv-spanish.txt`. If your language needs characters the
    game's font has not (Chinese, Japanese, Korean ...), put a font there too (`.ttf` or `.otf`).
-3. On the launcher, **Mods**, switch it on. The port must be in Enhanced, with **Text: Modern**.
+3. On the launcher, **Mods**, **Translations**, switch it on. The port must be in Enhanced, with **Text: Modern**.
 
 **While you play, export again over the same file:** the game reads it again by itself within a second
 or so and says so at the top of the screen. The box on the screen changes too.
@@ -165,10 +174,37 @@ or so and says so at the top of the screen. The box on the screen changes too.
 - With fewer `{page}` marks than the game's line, the last page stays up; with more, they share the
   game's boxes.
 - A name or a label much longer than the game's is set smaller. A message the game puts together ("Chaz" and
-  "has slept!") is put together the same way in yours.
+  "has slept!") is put together the same way in yours; a script without spaces between its words (Chinese,
+  Japanese) gets none there.
+- Where the game puts a number into a message ("Strength is   UP"), keep a gap of two blanks or more: the number
+  goes into it.
+- The captions over a picture (the opening's words, the ones in a few scenes, the credits) are drawn where the
+  game's are, line by line. A full-width space at the start of one moves it to the right.
 - Right-to-left languages are not handled.
 
-Not yet: the settings, the launcher, the Journal, and the opening's words.
+Not yet: the settings, the launcher and the Journal.
+
+## A fan translation's patch
+
+Fan translations of Phantasy Star IV come as patches (`.ips` or `.bps`) for the USA ROM, often in a `.zip`, and the
+port can't run a patched ROM. On the launcher, **Mods**, **Translations**, **Add a translation** reads one into a pack
+instead (pick the patch, or the `.zip` it came in): it applies the patch to a copy of your own ROM, in memory (a `.bps`
+only if its checksum says it is for that ROM), and reads its words the way the game does. That covers the dialogue
+wherever the patch put it (through every pointer the game has to each bank, or right after the bank before it when a
+patch rewrote those pointers; packed as the game packs it, or kept unpacked), the names and messages, and the letters
+it added to the fonts (an accent over a letter, a tilde, a cedilla, ¿ and ¡), each read as the letter it's drawn to be.
+The pack is made in `mods/` and switched on.
+
+- It says what it read: how many lines and names, the letters it found, and anything it couldn't read. A patch that
+  keeps its text some other way than the game does (a new text engine, another alphabet) can't be read like this.
+- A line with other pages than the game's (a patch with a text engine of its own puts more words to a box) is laid
+  out in the game's boxes: cut at the game's codes, so each speaker's words come with that speaker's portrait, and
+  shared out over the boxes at a sentence's end, else a clause's, else between words.
+- Names and messages are taken only where the patch keeps them in the game's place and they read as words. A patch
+  that moved them (into a text engine of its own) leaves something else there: then the game's own stay, and it says
+  so.
+- The words are still the patch's translators' work: the pack says so, and is for you to play, not to share. A pack
+  to share needs their yes, as with any translation.
 
 ## Questions, and telling us you are translating
 

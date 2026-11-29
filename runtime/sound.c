@@ -18,6 +18,7 @@
 #include "music.h"
 #include "sfx.h"
 #include "m68k.h"
+#include "cart.h"
 #include "ym2612.h"
 
 #include "z80.h"                 /* implementation compiled in z80_impl.c */
@@ -90,9 +91,10 @@ static uint32_t sfx_voices[SFX_COUNT];
 static int sfx_voices_read;
 static void sfx_voices_table(void) {
     sfx_voices_read = 1;
-    if (!m68k_rom || m68k_rom_size < 0xD1A70) return;
+    uint32_t at = RA(0xD1A6Cu);                   /* (the same table, elsewhere, in the Japanese cartridge) */
+    if (!m68k_rom || !at || m68k_rom_size < at + 4) return;
     const uint8_t *r = m68k_rom;
-    uint32_t tbl = (uint32_t)r[0xD1A6C] << 24 | (uint32_t)r[0xD1A6D] << 16 | (uint32_t)r[0xD1A6E] << 8 | r[0xD1A6F];
+    uint32_t tbl = (uint32_t)r[at] << 24 | (uint32_t)r[at + 1] << 16 | (uint32_t)r[at + 2] << 8 | r[at + 3];
     if (tbl + SFX_COUNT * 4 > m68k_rom_size) return;
     for (int i = 0; i < SFX_COUNT; i++) {
         const uint8_t *e = r + tbl + i * 4;

@@ -21,6 +21,7 @@
 #include "algol.h"
 #include "algol2.h"
 #include "m68k.h"
+#include "cart.h"
 #include "snesbank.h"
 #include "sound.h"
 
@@ -1146,7 +1147,7 @@ static void song_tables(void) {
     if (done || !m68k_rom) return;
     done = 1;
     for (int i = 0; i < 0x34; i++) {
-        uint32_t p = 0xD1C40u + (uint32_t)i * 4u;      /* MusicPtrs */
+        uint32_t p = RA(0xD1C40u) + (uint32_t)i * 4u;  /* MusicPtrs */
         if (p + 4 > m68k_rom_size) return;
         uint32_t hdr = (uint32_t)m68k_rom[p] << 24 | (uint32_t)m68k_rom[p + 1] << 16 | (uint32_t)m68k_rom[p + 2] << 8 | m68k_rom[p + 3];
         hdr &= 0xFFFFFF;

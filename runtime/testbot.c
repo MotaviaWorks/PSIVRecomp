@@ -220,6 +220,28 @@ static int want_item(void) {
     return s && *s ? (int)(strtoul(s, NULL, 16) & 0xFF) : -1;
 }
 
+/* PSIV_BOT_ARTS="F:K:ID,...": fighter F (0-4) uses command K (1 a technique, 2 a skill) with the art whose ID is
+ * ID (hex). The game's combination attacks want given arts from several of the party in one round
+ * (ComboSetupData), which no random choice will find; this is for footage of them. */
+static int art_want(int f, int *kind) {
+    const char *s = getenv("PSIV_BOT_ARTS");
+    while (s && *s) {
+        char *e;
+        long ff = strtol(s, &e, 10);
+        if (*e != ':') break;
+        long kk = strtol(e + 1, &e, 10);
+        if (*e != ':') break;
+        long id = strtol(e + 1, &e, 16);
+        if (ff == f) {
+            if (kind) *kind = (int)kk;
+            return (int)id;
+        }
+        s = *e == ',' ? e + 1 : e;
+        if (!*s) break;
+    }
+    return -1;
+}
+
 static int choose(void) {
     switch (b.plan) {
     case P_ATTACK: return 0;
@@ -292,7 +314,9 @@ static uint8_t vehicle_menu(uint64_t L) {
 
 static uint8_t command(uint64_t L, int f) {
     if (f < 0 || f > 4) return 0;
-    if (b.cmd[f] < 0) b.cmd[f] = want_item() >= 0 && !b.item_done ? 3 : choose();
+    int art_kind = 0;
+    if (b.cmd[f] < 0 && art_want(f, &art_kind) >= 0) b.cmd[f] = art_kind;         /* PSIV_BOT_ARTS */
+    else if (b.cmd[f] < 0) b.cmd[f] = want_item() >= 0 && !b.item_done ? 3 : choose();
     if (b.taps > 12) b.cmd[f] = 0;
     int cur = (int)(r16(COMD_INDEX + 2u * (unsigned)f) % 5);
     if (cur < b.cmd[f]) return tap(PAD_RIGHT);
@@ -344,6 +368,17 @@ static uint8_t list(uint64_t L, int f, unsigned st) {
             return tap(PAD_B);
         }
         b.pick = c[rnd((uint32_t)n)];
+        int art_kind = 0, art = art_want(f, &art_kind);                           /* PSIV_BOT_ARTS: that very art */
+        if (art >= 0 && art_kind == kind) {
+            int found = -1;
+            for (int i = 0; i < n; i++) {
+                unsigned id = kind == 1 ? r8(TECH_LIST + (unsigned)c[i]) : kind == 2 ? r8(SKILL_LIST + 2u * (unsigned)c[i])
+                                        : r8(ITEM_LIST + (unsigned)c[i]);
+                if ((int)(id & 0x7F) == art) found = c[i];
+            }
+            if (found >= 0) b.pick = found;
+            else printf("bot %llu:   %s has no %s %02X to use\n", (unsigned long long)L, who(f), cmd_name[kind], art);
+        }
     }
     if (b.taps > 40) {                              /* the cursor won't get there: back out */
         printf("bot %llu:   %s: can't reach %s entry %d; attacks instead\n", (unsigned long long)L, who(f),

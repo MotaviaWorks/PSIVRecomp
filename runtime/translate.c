@@ -3,6 +3,8 @@
  */
 #include "translate.h"
 #include "m68k.h"
+#include "cart.h"
+#include "jp_words.h"
 
 #include <stdint.h>
 #include "translate_data.h"
@@ -151,6 +153,53 @@ static const char *entry(uint64_t id) {
         int mid = (lo + hi) / 2;
         if (entries[mid].id == id) return entries[mid].text;
         if (entries[mid].id < id) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return NULL;
+}
+
+/* The port's own words in the cartridge's language, built in: on the Japanese cartridge its Japanese
+ * (tools/translate/port-words-ja.txt, jp_words.h), asked where no pack has the word. Read the first time they're
+ * wanted on that cartridge. */
+static Entry *own;
+static int nown, own_cart = -1;
+
+static void own_ready(void) {
+    if (own_cart == psiv_cart) return;
+    own_cart = psiv_cart;
+    for (int i = 0; i < nown; i++) free(own[i].text);
+    free(own);
+    own = NULL;
+    nown = 0;
+    if (psiv_cart != CART_JAPAN) return;
+    int cap = 0;
+    for (const char *c = JP_WORDS; (c = strstr(c, "\n[P")) != NULL; c++) cap++;
+    if (!cap || !(own = calloc((size_t)cap, sizeof *own))) return;
+    for (const char *c = JP_WORDS; (c = strstr(c, "\n[P")) != NULL && nown < cap;) {
+        char *e;
+        unsigned long long v = strtoull(c + 3, &e, 16);
+        c = e;
+        if (*e != ']') continue;
+        const char *from = e + 1 + (e[1] == '\n'), *to = strstr(from, "\n[");
+        if (!to) to = from + strlen(from);
+        while (to > from && (to[-1] == '\n' || to[-1] == ' ')) to--;
+        char *text = malloc((size_t)(to - from) + 1);
+        if (!text) break;
+        memcpy(text, from, (size_t)(to - from));
+        text[to - from] = 0;
+        own[nown].id = (uint64_t)v | PORT_TEXT;
+        own[nown++].text = text;
+    }
+    qsort(own, (size_t)nown, sizeof *own, by_id);
+}
+
+static const char *own_entry(uint64_t id) {
+    own_ready();
+    int lo = 0, hi = nown - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (own[mid].id == id) return own[mid].text;
+        if (own[mid].id < id) lo = mid + 1;
         else hi = mid - 1;
     }
     return NULL;
@@ -386,8 +435,10 @@ static int letters(const uint8_t *b, int n, int a, int e, int two, char *out, in
     return k;
 }
 
+static void typed_now(uint32_t p);
+
 /* ------------------------------------------------------------------ the piece of a translation a box shows */
-#define PIECES 40
+#define PIECES 128                                           /* (the longest scene has 98) */
 static int starts(const char *s, const char *end, const char *with) {
     size_t n = strlen(with);
     return (size_t)(end - s) >= n && !memcmp(s, with, n);
@@ -429,7 +480,7 @@ static int utf8_count(const char *s) {
 
 /* the words for box `at` of a line's boxes; 0: none */
 static int words_for(const char *t, const Box *first, int count, int at, char *out, size_t max) {
-    static char buf[8192];
+    static char buf[16384];
     char *piece[PIECES];
     int nt = pieces_of(t, buf, sizeof buf, piece), ng = 1, a, e;
     const Box *q = &first[at];
@@ -473,10 +524,16 @@ static int words_for(const char *t, const Box *first, int count, int at, char *o
 #define RUNTEXT_HI  0x06A7A8u
 #define RUNTEXT3_LO 0x06AD00u                                /* RunText3 (it turns its own pages) */
 #define RUNTEXT3_HI 0x06B000u
+#define WINTEXT_LO  0x069A64u                                /* LoadWindowTiles (a window's text, typed) */
+#define WINTEXT_HI  0x069B0Au
 #define AFTER_VINT  0x041688u                                /* DMAPlane_A_VInt, after VInt_Prepare */
 
 static char said[4096];                                      /* the box's words */
 static int up, typed;                                        /* a box is up; its characters typed */
+static int typing;                                           /* the game is in the middle of typing a text */
+/* the line it types, from its place (0) and from one and two letters before it: the letters that stand before it in the
+ * game's text, last first, and the letters and blanks still to come */
+static struct { char back[40], rest[64]; } typed_line[3];
 static char last_key[256];                                   /* the game's letters in that box, as last seen */
 static uint32_t last_id;
 
@@ -492,14 +549,45 @@ int translate_showing(void) { return up && nentries > 0; }
 const char *translate_text(void) { return said; }
 int translate_shown(void) { return typed; }
 
-/* RunText's place in its text, while it waits for a frame; 0 when it is not it that waits */
+/* a byte of the game's text (it puts some together in RAM first) */
+static int text_byte(uint32_t a) { return a < m68k_rom_size ? m68k_rom[a] : a >= 0xFF0000u ? m68k_ram[a & 0xFFFF] : 0xFF; }
+
+static void read_line(uint32_t a, int window, int i) {
+    int n = 0, k = 0, v;
+    for (uint32_t b = a; k < (int)sizeof typed_line[i].back - 1 && (v = text_byte(b - 1)) < 0xF0 && a - b < 60; b--) {
+        char l = window ? WINDOW_LETTER[v] : letter(v);
+        if (l) typed_line[i].back[k++] = l;
+    }
+    typed_line[i].back[k] = 0;
+    for (uint32_t b = a; n < (int)sizeof typed_line[i].rest - 1 && (v = text_byte(b)) < 0xF0; b++) {
+        char l = window ? WINDOW_LETTER[v] : letter(v);
+        typed_line[i].rest[n++] = l ? l : v ? '.' : ' ';
+    }
+    typed_line[i].rest[n] = 0;
+}
+
+/* RunText's place in its text, while it waits for a frame; 0 when it is not it that waits (then `typing` says whether a
+ * window's text is being typed) */
 static uint32_t text_at(void) {
+    static uint32_t was;
+    static int still;
+    typing = 0;
+    memset(typed_line, 0, sizeof typed_line);
     uint32_t sp = A(7) & 0xFFFFFF;                           /* VInt_Prepare: d0-d7, a0-a4, the return, the caller's */
     if (sp < 0xFF0000 || sp + 60 > 0xFFFFFF) return 0;
     if (rd32(sp + 52) != AFTER_VINT) return 0;
     uint32_t r = rd32(sp + 56);
-    if (!((r > RUNTEXT_LO && r < RUNTEXT_HI) || (r > RUNTEXT3_LO && r < RUNTEXT3_HI))) return 0;
-    return rd32(sp + 32) & 0xFFFFFF;
+    int window = r > WINTEXT_LO && r < WINTEXT_HI;
+    uint32_t place = rd32(sp + 32) & 0xFFFFFF;
+    if (!window && !((r > RUNTEXT_LO && r < RUNTEXT_HI) || (r > RUNTEXT3_LO && r < RUNTEXT3_HI))) return 0;
+    still = place == was ? still + 1 : 0;                    /* (half a second in one place: it waits for a button) */
+    was = place;
+    typing = still < 30;
+    if (typing)
+        for (int i = 0; i < 3; i++) read_line(place - (uint32_t)i, window, i);
+    if (!window) return place;
+    typed_now(place);
+    return 0;
 }
 
 static int log_on(void) {
@@ -555,6 +643,7 @@ void translate_frame(const char *key) {
             if (show(q->bytes, q->n, q->box + f, e - f, i - f, at, two_bytes(k), entry(id), id | (uint32_t)(i - f + 1) << 20, key)) return;
         }
     } else if (p && p < m68k_rom_size) {                     /* a short text, straight from the ROM */
+        typed_now(p);
         int lo = 0, hi = nentries - 1, best = -1;            /* the pack's last one that starts at or before p */
         while (lo <= hi) {
             int mid = (lo + hi) / 2;
@@ -607,17 +696,22 @@ void translate_frame(const char *key) {
 }
 
 /* ------------------------------------------------------------------ names, messages and the port's own words */
-typedef struct { char *key, *text; int entry, row, next; } Word;   /* key: the English letters and digits, lower case */
+typedef struct { char *key, *text; int entry, row, next, after; } Word;   /* key: the English letters and digits, lower case; after: its message's next line */
 #define BUCKETS 2048
 static Word *word;
 static int nwords, words_max, words_made, bucket[BUCKETS];
 static int last_entry, last_row;                             /* the line of a message shown last (its next one is the likelier) */
+#define RECENT 4
+static int recent[RECENT];                                   /* the messages the game typed last (SHORT_TEXTS' index + 1), the latest first */
+static char next_key[96];                                    /* the line under the one asked for */
 
 static void words_forget(void) {
     for (int i = 0; i < nwords; i++) { free(word[i].key); free(word[i].text); }
     nwords = 0;
     words_made = 0;
     last_entry = -1;
+    memset(recent, 0, sizeof recent);
+    next_key[0] = 0;
 }
 
 static uint32_t fnv(const char *s) {
@@ -632,27 +726,29 @@ static char *copy_of(const char *s, size_t n) {
     return d;
 }
 
-static void word_add(const char *key, const char *text, size_t n, int e, int row) {
+static int word_add(const char *key, const char *text, size_t n, int e, int row) {
     while (n && (*text == ' ' || *text == '\n')) { text++; n--; }
     while (n && (text[n - 1] == ' ' || text[n - 1] == '\n')) n--;
-    if (strlen(key) < 2 || !n) return;
+    if (strlen(key) < 2 || !n) return -1;
     if (nwords == words_max) {
         Word *w = realloc(word, (size_t)(words_max + 1024) * sizeof *w);
-        if (!w) return;
+        if (!w) return -1;
         word = w;
         words_max += 1024;
     }
     Word *w = &word[nwords];
     w->key = copy_of(key, strlen(key));
     w->text = copy_of(text, n);
-    if (!w->key || !w->text) { free(w->key); free(w->text); return; }
+    if (!w->key || !w->text) { free(w->key); free(w->text); return -1; }
     for (char *c = w->text; *c; c++) if (*c == '\n') *c = ' ';
     w->entry = e;
     w->row = row;
+    w->after = -1;
     int *at = &bucket[fnv(key) % BUCKETS];
     while (*at >= 0) at = &word[*at].next;                   /* (the first of two that read the same comes first) */
     w->next = -1;
     *at = nwords++;
+    return nwords - 1;
 }
 
 /* the pack's words for each name and message of the ROM's it has, under their English */
@@ -688,47 +784,74 @@ static void words_ready(void) {
         if (rows == 1) word_add(all, t, strlen(t), i, 0);
         else {
             word_add(all, t, strlen(t), i, 0);
-            for (int r = 0; r < rows; r++) {
+            for (int r = 0, before = -1, w; r < rows; r++, before = w) {
                 if (have >= rows) {                          /* a line for each of the game's (the last takes what is over) */
                     const char *e = r + 1 < rows ? strchr(line[r], '\n') : line[r] + strlen(line[r]);
-                    word_add(key[r], line[r], (size_t)(e - line[r]), i, r);
+                    w = word_add(key[r], line[r], (size_t)(e - line[r]), i, r);
                 } else {                                     /* fewer: its words shared out, as the game's lines are long */
                     size_t len = strlen(t), from = r ? len * strlen(key[0]) / (strlen(all) ? strlen(all) : 1) : 0, to = len;
                     if (!r) to = len * strlen(key[0]) / (strlen(all) ? strlen(all) : 1);
                     while (from && from < len && t[from - 1] != ' ') from++;
                     while (to < len && to && t[to - 1] != ' ') to++;
-                    word_add(key[r], t + from, to - from, i, r);
+                    w = word_add(key[r], t + from, to - from, i, r);
                 }
+                if (w >= 0 && before >= 0) word[before].after = w;
             }
         }
+    }
+}
+
+/* the game is typing the ROM's text at p: which message that is */
+static void typed_now(uint32_t p) {
+    static int at;                                           /* (the one it was last time: mostly the same) */
+    for (int i = -1; i < N_SHORT_TEXTS; i++) {
+        int k = i < 0 ? at : i;
+        const ShortText *q = &SHORT_TEXTS[k];
+        uint32_t end = q->at;
+        for (int r = 0; r < 3 && q->len[r]; r++) end += q->len[r] + 1u;
+        if (p < q->at || p >= end) continue;
+        at = k;
+        if (recent[0] == k + 1) return;
+        memmove(recent + 1, recent, sizeof recent - sizeof recent[0]);
+        recent[0] = k + 1;
+        return;
     }
 }
 
 /* s's letters and digits, lower case; 0 if it has others than the game's (words already translated) */
 static int key_of(const char *s, size_t n, char *out, size_t max) {
     size_t k = 0;
+    out[0] = 0;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)s[i];
         if (c >= 'A' && c <= 'Z') c += 32;
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { if (k + 1 >= max) return 0; out[k++] = (char)c; }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { if (k + 1 >= max) { out[0] = 0; return 0; } out[k++] = (char)c; }
         else if (c >= 0x80) {
             if (c == 0xE2 && i + 2 < n) i += 2;              /* (a typographic quote or dash) */
             else if (c == 0xC2 && i + 1 < n) i += 1;
-            else return 0;
+            else { out[0] = 0; return 0; }
         }
     }
     out[k] = 0;
     return k >= 2;
 }
 
+static int typed_lately(int e) {
+    for (int i = 0; i < RECENT; i++) if (recent[i] == e + 1) return 1;
+    return 0;
+}
+
 static const char *look(const char *key) {
     const Word *best = NULL;
+    int rank = 0;
     for (int i = bucket[fnv(key) % BUCKETS]; i >= 0; i = word[i].next) {
         const Word *w = &word[i];
         if (strcmp(w->key, key)) continue;
-        if (!best) best = w;
-        if (w->entry == last_entry && w->row == last_row + 1) { best = w; break; }
-        if (best->row && !w->row) best = w;                  /* (a line of its own before another's second) */
+        int next = w->entry == last_entry && w->row == last_row + 1;
+        if (w->row && !next && strlen(key) < 5) continue;    /* (a message's second line that is one short word, "the": only after its first) */
+        int under = next_key[0] && w->after >= 0 && !strcmp(word[w->after].key, next_key);
+        int r = next ? 5 : under ? 4 : typed_lately(w->entry) ? 3 : !w->row ? 2 : 1;   /* (a line of its own before another's second) */
+        if (r > rank) { best = w; rank = r; }                /* (else the first of them) */
     }
     if (!best) return NULL;
     last_entry = best->entry;
@@ -738,25 +861,141 @@ static const char *look(const char *key) {
 
 const char *translate_word(const char *s) {
     char key[96];
-    if (!nentries || !s || !*s) return NULL;
+    if (!s || !*s) return NULL;
+    if (!nentries) return own_entry(fnv(s) | PORT_TEXT);      /* (the cartridge's own language, if not English) */
     const char *t = entry(fnv(s) | PORT_TEXT);
     if (t) return t;
     words_ready();
-    return nwords && key_of(s, strlen(s), key, sizeof key) ? look(key) : NULL;
+    t = nwords && key_of(s, strlen(s), key, sizeof key) ? look(key) : NULL;
+    return t ? t : own_entry(fnv(s) | PORT_TEXT);
+}
+
+/* the characters either side of a join: of a script that puts no blanks between words (Chinese, Japanese)? */
+static uint32_t char_at(const char *s) {
+    const unsigned char *c = (const unsigned char *)s;
+    if (c[0] < 0x80) return c[0];
+    if (c[0] < 0xE0) return (uint32_t)(c[0] & 0x1F) << 6 | (c[1] & 0x3F);
+    if (c[0] < 0xF0) return (uint32_t)(c[0] & 0x0F) << 12 | (uint32_t)(c[1] & 0x3F) << 6 | (c[2] & 0x3F);
+    return 0x20000;
+}
+static int unspaced(uint32_t c) {
+    return (c >= 0x2E80 && c < 0xA000) || (c >= 0xF900 && c < 0xFB00) || (c >= 0xFE30 && c < 0xFE50) || (c >= 0xFF00 && c < 0xFFE0) || c >= 0x20000;
+}
+static int letter_of(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+static int tight(const char *left, size_t k, const char *right) {
+    if (k) do k--; while (k && ((unsigned char)left[k] & 0xC0) == 0x80);
+    return unspaced(char_at(left + k)) || unspaced(char_at(right));
+}
+
+/* words t with a number in their gap (two blanks or more; U+3000 is one); 0: they have none */
+static int number_in(const char *t, const char *num, int digits, char *out, size_t n) {
+    for (const char *g = t; *g;) {
+        const char *e = g;
+        int blanks = 0;
+        for (;; blanks++) {
+            if (*e == ' ') e++;
+            else if (!strncmp(e, "\xE3\x80\x80", 3)) e += 3;
+            else break;
+        }
+        if (blanks < 2) { g = blanks ? e : g + 1; continue; }
+        char number[16];
+        snprintf(number, sizeof number, "%.*s", digits < 15 ? digits : 15, num);
+        snprintf(out, n, "%.*s%s%s%s%s", (int)(g - t), t, tight(t, (size_t)(g - t), number) ? "" : " ", number,
+                 tight(number, strlen(number), e) ? "" : " ", e);
+        return 1;
+    }
+    return 0;
+}
+
+/* A line with a number in it where the game's text has a gap for one ("Strength is   UP" + 3): the pack's words for
+ * the line without it, the number in the gap they have. 1 if so. */
+static int with_number(const char *s, char *out, size_t n) {
+    const char *num = NULL, *numend = NULL;
+    for (const char *c = s; *c;) {
+        while (*c == ' ') c++;
+        const char *e = c;
+        int digits = 1;
+        while (*e && *e != ' ') { digits &= *e >= '0' && *e <= '9'; e++; }
+        if (e > c && digits) {
+            if (num) return 0;
+            num = c;
+            numend = e;
+        }
+        c = e;
+    }
+    char rest[160], key[96];
+    if (!num || num == s || !*numend) return 0;
+    snprintf(rest, sizeof rest, "%.*s%s", (int)(num - s), s, numend);
+    if (!key_of(rest, strlen(rest), key, sizeof key)) return 0;
+    for (int i = bucket[fnv(key) % BUCKETS]; i >= 0; i = word[i].next) {
+        if (strcmp(word[i].key, key) || !number_in(word[i].text, num, (int)(numend - num), out, n)) continue;
+        return 1;
+    }
+    return 0;
+}
+
+int translate_whole(const char *s, char *out, size_t n) {
+    const char *t = translate_word(s);
+    if (t) snprintf(out, n, "%s", t);
+    return t || (nentries && nwords && with_number(s, out, n));
+}
+
+void translate_next_line(const char *s) { key_of(s ? s : "", s ? strlen(s) : 0, next_key, sizeof next_key); }
+
+static int phrase(const char *s, char *out, size_t n);
+
+/* s as a line the game is in the middle of typing -- it ends with what stands before its place in the text --: the
+ * translation of the whole line, as much of it as is typed */
+static int half_typed(const char *s, char *out, size_t n) {
+    char key[128], full[256], before[256];
+    if (!typing || next_key[0]) return 0;
+    key_of(s, strlen(s), key, sizeof key);
+    size_t len = strlen(key);
+    for (int i = 0; len && i < 3; i++) {                     /* (its last letters may not be in the window yet) */
+        const char *back = typed_line[i].back, *rest = typed_line[i].rest;
+        size_t m = 0, left = 0;
+        while (m < len && back[m] && back[m] == key[len - 1 - m]) m++;
+        if (!m || (m < len && back[m])) continue;
+        for (const char *c = rest; *c; c++) left += *c != ' ' && *c != '.';
+        snprintf(full, sizeof full, "%s%s", s, rest);
+        if (phrase(full, out, n) < 2) continue;
+        int first = 0, all = utf8_count(out);
+        if (m < len) {                                       /* what stood there before it (a name): whole */
+            size_t k = 0, at = 0;
+            while (s[at] && k < len - m) { k += letter_of(s[at]) || (s[at] >= '0' && s[at] <= '9'); at++; }
+            char name[128];
+            snprintf(name, sizeof name, "%.*s", (int)at, s);
+            if (phrase(name, before, sizeof before)) first = utf8_count(before);
+            if (first > all) first = all;
+        }
+        int chars = first + (int)(((size_t)(all - first) * m + m + left - 1) / (m + left));
+        for (char *c = out; *c; c++)
+            if (((unsigned char)*c & 0xC0) != 0x80 && !chars--) { *c = 0; break; }
+        return 1;
+    }
+    return 0;
 }
 
 int translate_phrase(const char *s, char *out, size_t n) {
+    int any = half_typed(s, out, n) || phrase(s, out, n);
+    next_key[0] = 0;
+    return any;
+}
+
+/* 2: all of it is known, 1: some, 0: none */
+static int phrase(const char *s, char *out, size_t n) {
     const char *t = translate_word(s), *at[33], *upto[33];
-    int words = 0, any = 0;
-    if (t) { snprintf(out, n, "%s", t); return 1; }
+    int words = 0, any = 0, other = 0;
+    if (t) { snprintf(out, n, "%s", t); return 2; }
     if (!nentries) return 0;
     words_ready();
     if (!nwords) return 0;
-    for (const char *c = s; *c && words < 32;) {             /* its words; a colon ends one ("Chaz:Attack") */
+    if (with_number(s, out, n)) return 2;
+    for (const char *c = s; *c && words < 32;) {             /* its words; a colon ends one ("Chaz:Attack"), a single letter too ("A-Macro") */
         while (*c == ' ') c++;
         if (!*c) break;
         at[words] = c;
-        while (*c && *c != ' ' && *c != ':') c++;
+        while (*c && *c != ' ' && *c != ':' && !(*c == '-' && c == at[words] + 1)) c++;
         if (*c == ':') c++;
         upto[words++] = c;
     }
@@ -776,15 +1015,39 @@ int translate_phrase(const char *s, char *out, size_t n) {
             to = t + strlen(t);
             any = 1;
             i = j;
-        } else i++;
+        } else {
+            for (const char *c = at[i]; c < upto[i]; c++) other |= letter_of(*c);   /* (a number, a mark: the same in any language) */
+            i++;
+        }
         if (k + (size_t)(to - from) + 3 >= n) break;
-        if (spaced) out[k++] = ' ';
+        if (spaced && !tight(out, k, from)) out[k++] = ' ';
         memcpy(out + k, from, (size_t)(to - from));
         k += (size_t)(to - from);
         if (colon) out[k++] = ':';
     }
     out[k] = 0;
-    return any;
+    return any && !other ? 2 : any;
+}
+
+const char *translate_caption(const char *s) {
+    static char words[512];
+    char key[96], all[256];
+    const char *t = translate_word(s);
+    if (t) return t;
+    if (!nentries || !key_of(s, strlen(s), key, sizeof key)) return NULL;
+    banks_ready();
+    int b = bank_now(0);
+    for (int i = 0; b >= 0 && i < bank[b].nbox; i++) {
+        const Box *x = &bank[b].box[i];
+        if (x->total < (int)strlen(key)) continue;
+        letters(bank[b].bytes, bank[b].n, x->start, x->end, two_bytes(b), all, (int)sizeof all, NULL);
+        if (strcmp(all, key)) continue;
+        t = entry((uint32_t)(b + 1) << 12 | (uint32_t)x->line);
+        if (!t || !words_for(t, x, 1, 0, words, sizeof words)) return NULL;
+        for (char *c = words; *c; c++) if (*c == '\n') *c = ' ';
+        return words;
+    }
+    return NULL;
 }
 
 /* the next conversion of a format: its length (at *p), 0 at the end */
@@ -800,8 +1063,9 @@ static int conversion(const char **p) {
 }
 
 const char *translate_format(const char *fmt) {
-    if (!nentries) return fmt;
-    const char *t = entry(fnv(fmt) | PORT_TEXT), *a = fmt, *b = t;
+    const char *t = nentries ? entry(fnv(fmt) | PORT_TEXT) : NULL;
+    if (!t) t = own_entry(fnv(fmt) | PORT_TEXT);
+    const char *a = fmt, *b = t;
     if (!t) return fmt;
     for (;;) {
         int x = conversion(&a), y = conversion(&b);

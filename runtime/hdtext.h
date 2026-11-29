@@ -27,6 +27,12 @@ int  hdtext_init(const char *font_path);    /* 1 if the font loaded */
 int  hdtext_init_mem(void *data, size_t size);
 /* a second font (malloc'd: the text keeps it), for the characters the first has not; NULL: none */
 int  hdtext_second_font(void *data, size_t size);
+/* the Japanese cartridge's: a Japanese font (malloc'd: the text keeps it) its letters are drawn with; NULL: none */
+int  hdtext_cjk_font(void *data, size_t size);
+int  hdtext_has_cjk_font(void);
+/* a name or word of the Japanese cartridge's tables (its window font's codes, F0 / F1 voicing the next kana, ended by
+ * $FE or $FF) as UTF-8: its length */
+int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);
 void hdtext_set_enabled(int on);
 int  hdtext_enabled(void);
 
@@ -42,6 +48,10 @@ void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int out_stri
  * it, or NULL; S: output pixels to one of the game's */
 void hdtext_translation(const VdpLine *lines, int h, uint32_t *out, int stride, int S, float x0, float y0, float x1, float y1,
                         float cap, float base1, float pitch, uint32_t fg);
+
+/* once a frame before its lines are drawn: the captions a translation has words for (the rows the game sets straight
+ * over a picture, RunText2) are left out of the picture; hdtext_draw puts the words there */
+void hdtext_captions_frame(void);
 
 /* text for the port's own UI (side panels): UTF-8 at (x, baseline) in output
  * pixels, capital letters cap_px tall, clipped to the box; returns the width */

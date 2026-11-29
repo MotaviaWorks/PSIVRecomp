@@ -2,8 +2,10 @@
 """Turn the user's Phantasy Star IV dump into a verified raw ROM.
 
 Accepts a raw dump (.bin/.md/.gen) or an interleaved SMD copier dump (.smd)
-and writes rom/psiv.bin. Refuses anything that is not the USA release, since
-every address in the recompiler metadata is specific to that build.
+of the USA cartridge, written to rom/psiv.bin, or of the Japanese one
+(Phantasy Star: Sennenki no Owari ni), written to rom/psiv-jp.bin. Refuses
+anything else (other releases, hacks, translations), since every address in
+the recompiler metadata is specific to those two builds.
 
     python tools/prepare_rom.py "path/to/your dump.smd"
 """
@@ -11,11 +13,11 @@ import hashlib
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "rom" / "psiv.bin"
+import version
 
-# Phantasy Star IV (USA), GM MK-1307-00, 24 Mbit
-EXPECTED_SHA1 = "bc7ff6d6a8408f38562bc610f24645cad6c42629"
+ROOT = version.ROOT
+# Phantasy Star IV (USA), GM MK-1307-00, 24 Mbit; Phantasy Star: Sennenki no Owari ni (Japan), G-5524, 24 Mbit
+KNOWN = {v["sha1"]: v for v in version.VERSIONS.values()}
 EXPECTED_SIZE = 3 * 1024 * 1024
 SMD_HEADER = 512
 SMD_BLOCK = 16384
@@ -50,14 +52,16 @@ def main() -> int:
         data = deinterleave_smd(data)
         kind = "SMD (de-interleaved)"
     sha1 = hashlib.sha1(data).hexdigest()
-    if len(data) != EXPECTED_SIZE or sha1 != EXPECTED_SHA1:
-        print(f"Not the expected Phantasy Star IV (USA) ROM.\n"
+    v = KNOWN.get(sha1) if len(data) == EXPECTED_SIZE else None
+    if not v:
+        print(f"Not one of the Phantasy Star IV ROMs the port knows.\n"
               f"  format: {kind}, size {len(data)}, sha1 {sha1}\n"
-              f"  wanted: size {EXPECTED_SIZE}, sha1 {EXPECTED_SHA1}")
+              f"  wanted: size {EXPECTED_SIZE}, sha1 " + " or ".join(f"{s} ({k['name']})" for s, k in KNOWN.items()))
         return 1
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_bytes(data)
-    print(f"OK: {kind} dump verified, wrote {OUT.relative_to(ROOT)} (sha1 {sha1})")
+    out = ROOT / v["rom"]
+    out.parent.mkdir(exist_ok=True)
+    out.write_bytes(data)
+    print(f"OK: {kind} dump of {v['name']} verified, wrote {out.relative_to(ROOT)} (sha1 {sha1})")
     return 0
 
 

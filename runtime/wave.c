@@ -1,6 +1,7 @@
 /* Wave Mode: see wave.h */
 #include "wave.h"
 #include "m68k.h"
+#include "cart.h"
 #include "music.h"
 #include "walkto.h"
 
@@ -36,7 +37,7 @@ void wave_force_formation(int idx) { forced = idx >= 0 && idx < 4 * 0x80 ? idx :
 void psiv_battle_formation(void) {
     if (forced < 0 || m68k_ram[EVENT_BATTLE] != 0xFF) return;
     D(0) = (D(0) & 0xFFFF0000u) | (uint32_t)(forced & 0x7F);
-    A(0) = FORMATION_TABLES[forced >> 7];
+    A(0) = RA(FORMATION_TABLES[forced >> 7]);
 }
 
 int wave_count(void) { return (int)(sizeof WAVE_RUNS / sizeof WAVE_RUNS[0]); }

@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # The version shown in the menu, the log and crash reports: base + commit
-set(PSIV_VERSION_BASE "0.7.0-beta")
+set(PSIV_VERSION_BASE "0.8.0-beta")
 set(PSIV_VERSION "" CACHE STRING "version string (empty: ${PSIV_VERSION_BASE} + the git commit)")
 if(PSIV_VERSION)
   set(PSIV_VERSION_STRING ${PSIV_VERSION})
@@ -44,6 +44,22 @@ file(GLOB GEN_SOURCES CONFIGURE_DEPENDS ${GEN_DIR}/psiv_*.c)
 if(NOT GEN_SOURCES)
   message(FATAL_ERROR "No generated code in build/gen: run tools/emit.py first")
 endif()
+# The Japanese cartridge's program (PSIV_VERSION=jp python tools/emit.py), if made: the port then plays either ROM
+set(GEN_JP_DIR ${CMAKE_SOURCE_DIR}/build/gen-jp)
+file(GLOB GEN_JP_SOURCES CONFIGURE_DEPENDS ${GEN_JP_DIR}/psiv_*.c)
+if(GEN_JP_SOURCES)
+  message(STATUS "With the Japanese cartridge's program (build/gen-jp)")
+  set(GEN_ALL_SOURCES ${GEN_SOURCES} ${GEN_DIR}/psiv_table.c ${GEN_JP_SOURCES} ${GEN_JP_DIR}/psiv_table.c)
+else()
+  set(GEN_ALL_SOURCES ${GEN_SOURCES} ${GEN_DIR}/psiv_table.c)
+endif()
+# An edition's program (PSIV_VERSION=rt python tools/emit.py: a fan translation built from its own source), if made
+set(GEN_RT_DIR ${CMAKE_SOURCE_DIR}/build/gen-rt)
+file(GLOB GEN_RT_SOURCES CONFIGURE_DEPENDS ${GEN_RT_DIR}/psiv_*.c)
+if(GEN_RT_SOURCES)
+  message(STATUS "With an edition's program (build/gen-rt)")
+  list(APPEND GEN_ALL_SOURCES ${GEN_RT_SOURCES} ${GEN_RT_DIR}/psiv_table.c)
+endif()
 
 if(MSVC)
   # /bigobj: some generated files hold thousands of labels
@@ -61,16 +77,28 @@ else()
 endif()
 
 # Recompiled game code + CPU semantics
-add_library(psiv_code STATIC ${GEN_SOURCES} ${GEN_DIR}/psiv_table.c runtime/m68k.c runtime/diag.c)
-target_include_directories(psiv_code PUBLIC runtime ${GEN_DIR})
+add_library(psiv_code STATIC ${GEN_ALL_SOURCES} runtime/m68k.c runtime/diag.c)
+target_include_directories(psiv_code PUBLIC runtime)
 target_compile_options(psiv_code PRIVATE ${WARN})
+if(GEN_JP_SOURCES)
+  target_compile_definitions(psiv_code PRIVATE PSIV_HAVE_JP)
+endif()
+if(GEN_RT_SOURCES)
+  target_compile_definitions(psiv_code PUBLIC PSIV_HAVE_RT)    # (cart.c, with its map, looks too)
+endif()
 
 # The same with block tracing and return-address checks, for debugging
 if(PSIV_TOOLS)
-  add_library(psiv_code_trace STATIC ${GEN_SOURCES} ${GEN_DIR}/psiv_table.c runtime/m68k.c runtime/diag.c)
-  target_include_directories(psiv_code_trace PUBLIC runtime ${GEN_DIR})
+  add_library(psiv_code_trace STATIC ${GEN_ALL_SOURCES} runtime/m68k.c runtime/diag.c)
+  target_include_directories(psiv_code_trace PUBLIC runtime)
   target_compile_definitions(psiv_code_trace PUBLIC PSIV_TRACE PSIV_CHECK_RETURNS)
   target_compile_options(psiv_code_trace PRIVATE ${WARN})
+  if(GEN_JP_SOURCES)
+    target_compile_definitions(psiv_code_trace PRIVATE PSIV_HAVE_JP)
+  endif()
+  if(GEN_RT_SOURCES)
+    target_compile_definitions(psiv_code_trace PUBLIC PSIV_HAVE_RT)
+  endif()
 endif()
 
 # Sound chips: ymfm (YM2612, BSD-3) and floooh's z80.h (zlib), fetched into
@@ -105,8 +133,8 @@ else()
 endif()
 
 # Hardware: bus, VDP, sound, frame loop (object files, so the code<->hardware calls link either way)
-set(HW_SOURCES runtime/bus.c runtime/vdp.c runtime/sound.c runtime/algol.c runtime/algol2.c runtime/snesbank.c runtime/music.c runtime/fpview.c runtime/walkto.c runtime/frame.c runtime/depth.c runtime/sfx.c runtime/sfxsynth.c runtime/hdtext.c runtime/smooth.c runtime/scalex.c
-               runtime/romart.c runtime/uikit.c runtime/panels.c runtime/battleui.c runtime/fieldmenu.c runtime/spritemod.c runtime/translate.c runtime/battledesc.c runtime/rumble.c runtime/widemap.c runtime/worldmap.c runtime/mixbus.c
+set(HW_SOURCES runtime/cart.c runtime/ipsimport.c runtime/bus.c runtime/vdp.c runtime/sound.c runtime/algol.c runtime/algol2.c runtime/snesbank.c runtime/music.c runtime/fpview.c runtime/walkto.c runtime/frame.c runtime/depth.c runtime/sfx.c runtime/sfxsynth.c runtime/hdtext.c runtime/smooth.c runtime/scalex.c
+               runtime/romart.c runtime/uikit.c runtime/panels.c runtime/battleui.c runtime/fieldmenu.c runtime/spritemod.c runtime/enemyart.c runtime/translate.c runtime/battledesc.c runtime/rumble.c runtime/widemap.c runtime/worldmap.c runtime/mixbus.c
                runtime/weather.c runtime/fieldfx.c runtime/battlevox.c runtime/scenevox.c runtime/cheats.c runtime/arena.c runtime/arenapic.c runtime/clip.c runtime/wave.c runtime/journal.c runtime/rewind.c runtime/titleart.c runtime/perf.c runtime/par.c runtime/savepages.c runtime/autosave.c runtime/coro.c ${CORO_ASM})
 set(TEST_SOURCES runtime/headless.c runtime/sha256.c runtime/testbot.c runtime/unzip.c)
 

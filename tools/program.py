@@ -22,11 +22,12 @@ import re
 import struct
 
 import listing
+import version
 from m68k import Decoder, DecodeError, Insn, Op
 
-ROOT = Path(__file__).resolve().parent.parent
-LST = ROOT / "build" / "disasm" / "ps4.lst"
-ROM = ROOT / "rom" / "psiv.bin"
+ROOT = version.ROOT
+LST = version.LST                   # build/disasm/ps4.lst (build/disasm-jp for PSIV_VERSION=jp)
+ROM = version.ROM
 
 DIRECT_EA = ("absw", "absl", "pcdisp")
 

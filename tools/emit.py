@@ -12,24 +12,32 @@ Every 68000 function becomes `void F_xxxxxx(void)` operating on the CPU state
 in runtime/m68k.h. Branches inside a function become gotos; jump tables become
 switches; calls push the real return address (see CALL in m68k.h).
 
+PSIV_VERSION=jp (tools/version.py) recompiles the Japanese cartridge instead,
+into build/gen-jp, its functions named J_xxxxxx and its table
+psiv_functions_jp, so both programs link into one port.
+
 Condition codes are only computed where they can be read: a backward liveness
 pass per function, with each function's flags-read-at-entry solved for the
 whole program (a routine may return a result in Z for its caller's `beq`).
 """
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+import version
 from program import Program, DIRECT_EA
 
-ROOT = Path(__file__).resolve().parent.parent
-ANALYSIS = ROOT / "analysis"
-GEN = ROOT / "build" / "gen"
+ROOT = version.ROOT
+ANALYSIS = version.ANALYSIS
+GEN = version.GEN
 FILES = 32
 
 # Runtime hooks: (label, byte offset, instruction it must be, C function called
-# before that instruction executes).
+# before that instruction executes). The labels are the disassembly's, so they
+# name the same place in either cartridge; a {Label} in the instruction stands
+# for that label's address in the cartridge being recompiled.
 HOOKS = [
     # WaitForVInt: `st VInt_Flag` then spins on `tst.b (VInt_Flag).w / bne.s`.
     # The hook ends the frame: render, present, input, then the VInt handler
@@ -43,7 +51,7 @@ HOOKS = [
     # the leader's collision check, with the pad's directions in d0: it may
     # choose another direction. The second comes as any step begins: it may
     # add the other axis. With the option off both return at once.
-    ("FieldObj_Move", 0x26, "bsr.w\t$45B5A", "psiv_field_step_dir"),
+    ("FieldObj_Move", 0x26, "bsr.w\t{FieldObj_DoTileCollision}", "psiv_field_step_dir"),
     ("loc_4785C", 0, "move.b\t#$3, ($FFFFECE5).w", "psiv_field_step_begin"),
     # More save slots: pages of three (an option; runtime/savepages.c). The
     # title's menu as it is about to look for saves; each frame its Continue
@@ -70,6 +78,8 @@ HOOKS = [
 # widescreen on, psiv_sprite_xbase() and psiv_sprite_xlimit() let pieces
 # through from x -96 (wide enough for the left margin) out to x 383 (the
 # VDP's limit), while the sprite table has room (80 entries).
+ESSENTIAL = {"psiv_wait_vblank", "psiv_sound_tick"}   # the hooks any program needs: the frame, the sound's tick
+
 SPRITE_XBASE = "psiv_sprite_xbase()"
 SPRITE_XLIMIT = "psiv_sprite_xlimit(D(6))"
 IMM_OVERRIDES = [
@@ -83,6 +93,10 @@ IMM_OVERRIDES = [
     ("loc_44D02", 0x0C, "cmpi.w\t#$17F, d4", SPRITE_XLIMIT),
 ]
 OVERRIDE_PROTOTYPES = ["uint32_t psiv_sprite_xbase(void);", "uint32_t psiv_sprite_xlimit(uint32_t d6);"]
+
+# The names our disassembly gave places the one it came from calls loc_XXXXXX: an edition's own copy of the
+# disassembly may keep the first name
+LABEL_ALIASES = {"Battle_FillSpriteAttributes": ["loc_368B4"]}
 
 X, N, Z, V, C = 16, 8, 4, 2, 1
 NZVC, ALL = N | Z | V | C, 31
@@ -100,7 +114,7 @@ def h(v):
 
 
 def fname(a):
-    return f"F_{a:06X}"
+    return f"{version.PREFIX}_{a:06X}"
 
 
 class EmitError(Exception):
@@ -164,19 +178,43 @@ class Recompiler:
         self.live_in = {e: 0 for e in self.funcs}      # flags each function reads at entry
         self.rom_size = len(self.P.rom)
         self.hooks = {}
+        self.skipped = []                              # (an edition: the enhancements' hooks its code hasn't)
         for label, off, expect, cfn in HOOKS:
-            a = self.P.labels[label.lower()] + off
-            got = self.P.insn(a).text()
-            if got != expect:
-                raise EmitError(f"hook {cfn}: expected '{expect}' at {label}+{off} (${a:X}), found '{got}'")
-            self.hooks[a] = cfn
+            a = self.found(label, off, expect, cfn, cfn in ESSENTIAL)
+            if a is not None:
+                self.hooks[a] = cfn
         self.imm_overrides = {}
         for label, off, expect, expr in IMM_OVERRIDES:
-            a = self.P.labels[label.lower()] + off
-            got = self.P.insn(a).text()
-            if got != expect:
-                raise EmitError(f"override {expr}: expected '{expect}' at {label}+{off} (${a:X}), found '{got}'")
-            self.imm_overrides[a] = expr
+            a = self.found(label, off, expect, expr, False)
+            if a is not None:
+                self.imm_overrides[a] = expr
+        for s in self.skipped:
+            print(f"(an edition: {s})")
+
+    def found(self, label, off, expect, what, essential):
+        """the address of a hook's or an override's instruction; for an edition (a fan translation's program), None
+        for one its code hasn't where the hook only serves an enhancement (those stay off for an edition)"""
+        a, got = None, None
+        for name in [label] + LABEL_ALIASES.get(label, []):
+            try:
+                a = self.P.labels[name.lower()] + off
+                got = self.P.insn(a).text()
+                expect = self.placed(expect)
+                break
+            except KeyError:
+                a, got = None, None
+        if a is not None and got == expect:
+            return a
+        if version.V.get("revision") is None and not essential:
+            self.skipped.append(f"{what} not placed: {label}+{off} " + ("not in its code" if a is None else f"is '{got}'"))
+            return None
+        if a is None:
+            raise EmitError(f"{what}: no label {label} in this cartridge")
+        raise EmitError(f"{what}: expected '{expect}' at {label}+{off} (${a:X}), found '{got}'")
+
+    def placed(self, text):
+        """an expected instruction with each {Label} replaced by that label's address in this cartridge"""
+        return re.sub(r"\{(\w+)\}", lambda m: f"${self.P.labels[m.group(1).lower()]:X}", text)
 
     # ------------------------------------------------------------ CFG helpers
     def flow(self, a):
@@ -750,13 +788,13 @@ def main():
 
     # names come from the disassembly's labels; they are only used in crash reports
     tab = ["/* generated by tools/emit.py - do not edit */", '#include "psiv_funcs.h"', "",
-           "const PsivFunction psiv_functions[] = {"]
+           f"const PsivFunction {version.TABLE}[] = {{"]
     tab += [f'    {{ 0x{fn.entry:06X}u, {fname(fn.entry)}, "{fn.name}" }},' for fn in funcs]
-    tab += ["};", f"const int psiv_function_count = {len(funcs)};"]
+    tab += ["};", f"const int {version.TABLE.replace('functions', 'function_count')} = {len(funcs)};"]
     (GEN / "psiv_table.c").write_text("\n".join(tab) + "\n")
     insns = sum(len(f.body) for f in funcs)
-    print(f"{len(funcs)} functions, {insns} instructions -> {FILES} files, {total_lines} lines "
-          f"(flag liveness solved in {rounds} rounds)")
+    print(f"{version.V['name']}: {len(funcs)} functions, {insns} instructions -> {GEN.relative_to(ROOT)}, "
+          f"{FILES} files, {total_lines} lines (flag liveness solved in {rounds} rounds)")
     return 0
 
 

@@ -4,6 +4,7 @@
 #include "arena.h"
 #include "arenapic.h"
 #include "m68k.h"
+#include "cart.h"
 
 #include <string.h>
 
@@ -13,10 +14,10 @@
  * table (CharLevelTablePtrs: the level it starts at, then the table; 22 bytes a level:
  * the experience to reach the next, then that level's max HP, max TP, strength, mental,
  * agility, dexterity, a technique learned, a skill learned, the skills' uses) */
-#define INITIAL_CHAR_STATS   0x2A8ACAu
-#define CHAR_LEVEL_TABLES    0x004074u
-#define UPDATE_CHAR_MOD      0x05F754u   /* UpdateCharModStats: a0 the character, a3 its equipment */
-#define UPDATE_CHAR_ELEMS    0x05FD2Au   /* UpdateCharElems: a0 the character */
+#define INITIAL_CHAR_STATS   RA(0x2A8ACAu)
+#define CHAR_LEVEL_TABLES    RA(0x004074u)
+#define UPDATE_CHAR_MOD      RA(0x05F754u)   /* UpdateCharModStats: a0 the character, a3 its equipment */
+#define UPDATE_CHAR_ELEMS    RA(0x05FD2Au)   /* UpdateCharElems: a0 the character */
 
 /* RAM ($FFxxxx); see the disassembly's ps4.constants.asm */
 #define GAME_MODE      0xEF00u           /* Game_Mode_Index: $C the field, $14 a battle, 0 the title */

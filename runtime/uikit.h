@@ -58,7 +58,10 @@ int   ui_text_lines(float width, float cap, const char *s);   /* the lines it ta
 int   ui_ready(void);                    /* the font is loaded */
 
 /* the game's data */
-extern const char *const UI_CHAR_NAMES[11];   /* Chaz .. Seth, by character ID */
+/* Chaz .. Seth, by character ID: the names of the cartridge playing (the Japanese one's: ルディ, ライラ ...; an
+ * edition's: Rudy, Lyla ...) */
+const char *const *ui_char_names(void);
+#define UI_CHAR_NAMES (ui_char_names())
 int   ui_portraits_init(void);           /* the dialogue portraits from the ROM; returns how many */
 const UiImage *ui_portrait(int id);      /* NULL when unavailable */
 const UiImage *ui_profile(int id);       /* the Status page's larger picture of them (80 x 80), from the ROM; NULL when unavailable */
@@ -73,10 +76,13 @@ const UiImage *ui_story_panel(int index);
  * pixels to each of its own where it fits, made smaller evenly (averaged) where it does not; *dw, *dh: the
  * size it was drawn at (either may be NULL) */
 void ui_picture(const UiCanvas *cv, const UiImage *im, float x0, float y0, float w, float h, int alpha, float *dw, float *dh);
-const char *ui_item_name(int id);        /* from the ROM, title case ("Hunt-Knife"); "" if none */
+const char *ui_item_name(int id);        /* from the ROM, title case ("Hunt-Knife"); "" if none (an edition: its own, "Hunter Knife") */
 const char *ui_tech_name(int id);        /* techniques, 1-based ("Foi") */
 const char *ui_skill_name(int id);       /* skills 1-54 ("Crosscut") */
-/* a name in the window charset (ROM or RAM bytes, ended by $FE/$FF), title-cased */
+/* a place's name by its number in the game's table of them (PlaceNames: 0 Piata, 1 Mile ...): an edition's own,
+ * else `usa` (the port's own name for it) */
+const char *ui_place_name(int k, const char *usa);
+/* a name in the window charset (ROM or RAM bytes, ended by $FE/$FF), title-cased (an edition's: as it is) */
 void  ui_decode_name(const uint8_t *src, int max, char *out, int out_size);
 
 unsigned ui_ram8(unsigned addr);         /* $FFxxxx work RAM */

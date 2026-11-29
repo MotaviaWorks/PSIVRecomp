@@ -37,6 +37,14 @@ const char *translate_word(const char *s);
 /* the same for a line of one of the game's windows, which may be put together of more than one ("Chaz" + "has
  * slept!"): what is known of it in the pack's words, the rest as it is. 1 if any was */
 int  translate_phrase(const char *s, char *out, size_t n);
+/* only if the whole line is one of the pack's, or is but for a number in its gap ("Max HP is    8 UP"); 1 if so */
+int  translate_whole(const char *s, char *out, size_t n);
+/* before the next translate_phrase: the line under that one (NULL or "": none). Two of the game's messages may have a
+ * line that reads the same; this tells whose it is */
+void translate_next_line(const char *s);
+/* a caption's, as the game sets one over a picture (RunText2): a name or message of the ROM's, or a line of the map's
+ * dialogue, by its letters; NULL: none (until the next call) */
+const char *translate_caption(const char *s);
 /* the pack's words for a printf format of the port's (the same conversions in the same order, or it is not taken);
  * the format itself without */
 #if defined(__GNUC__)

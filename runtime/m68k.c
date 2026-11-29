@@ -224,7 +224,32 @@ void m68k_set_sr(uint32_t v) {
 }
 
 /* ------------------------------------------------------------------ calls and exceptions */
+const PsivFunction *psiv_functions;
+int psiv_function_count;
+
+int m68k_has_program(int cart) {
+#ifdef PSIV_HAVE_JP
+    if (cart == 1) return 1;
+#endif
+#ifdef PSIV_HAVE_RT
+    if (cart == 2) return 1;
+#endif
+    return cart == 0;
+}
+
+int m68k_use_program(int cart) {
+    if (cart == 0) { psiv_functions = psiv_functions_us; psiv_function_count = psiv_function_count_us; return 1; }
+#ifdef PSIV_HAVE_JP
+    if (cart == 1) { psiv_functions = psiv_functions_jp; psiv_function_count = psiv_function_count_jp; return 1; }
+#endif
+#ifdef PSIV_HAVE_RT
+    if (cart == 2) { psiv_functions = psiv_functions_rt; psiv_function_count = psiv_function_count_rt; return 1; }
+#endif
+    return 0;
+}
+
 m68k_fn m68k_lookup(uint32_t addr) {
+    if (!psiv_functions) m68k_use_program(0);
     int lo = 0, hi = psiv_function_count - 1;
     addr &= 0xFFFFFF;
     while (lo <= hi) {

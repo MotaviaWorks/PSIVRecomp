@@ -21,6 +21,10 @@ size_t unzip_rom(const uint8_t *zip, size_t n, uint8_t *out, size_t cap, char *e
  * (whole path parts, any case) -- its full name into `name`, 1; else 0 */
 int unzip_find(const uint8_t *zip, size_t n, const char *suffix, char *name, size_t namen);
 
+/* every file's name (not NUL-terminated: nlen bytes) and unpacked size, without unpacking any; fn returns 0 to
+ * stop. The number of files, or -1 if it isn't a .zip it can read */
+int unzip_names(const uint8_t *zip, size_t n, int (*fn)(const char *name, size_t nlen, size_t size, void *ud), void *ud);
+
 /* every file, unpacked into buf (cap bytes) in turn and handed to fn (its name
  * is NOT NUL-terminated: nlen bytes); fn returns 0 to stop. Folders are
  * skipped. The number of files handed over, or -1 with the reason in err */

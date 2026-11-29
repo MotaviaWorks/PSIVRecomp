@@ -99,6 +99,11 @@ extern const uint8_t *vdp_sprite_hidden;
  * collision flag the game can read is still worked out from its own pixels. */
 typedef struct { const uint8_t *px; int16_t x0, y0, w, h; } VdpSpriteArt;
 extern const VdpSpriteArt *vdp_sprite_art;
+/* Other pixels for tiles, where sprites are drawn from them (a mod's: what an enemy's attacks are drawn with). NULL, or
+ * 2048 entries by tile; where one is set, a sprite's pixel from that tile is that picture's (64 bytes, 8 x 8 as the
+ * tile is stored: 0 nothing, 1-15 a colour of the sprite's own palette line, 255 the tile's own). A sprite with
+ * vdp_sprite_art set shows that instead. Display only, as vdp_sprite_art. */
+extern const uint8_t *const *vdp_tile_art;
 /* Other pictures for cells of plane A (a mod's: the party standing in battle). NULL, or 32 x 64 entries by the
  * name table's cell; where `px` is set the cell shows those 64 pixels (0 nothing, 1-15 a colour, 255 the
  * game's own pixel) with `attr` (the palette line << 4, $80 priority). Display only. */

@@ -15,6 +15,7 @@
  */
 #include "music.h"
 #include "m68k.h"
+#include "cart.h"
 #include "sound.h"
 #include "par.h"
 #include "wave.h"
@@ -313,7 +314,7 @@ static void song_tables(void) {
     if (done || !m68k_rom) return;
     done = 1;
     for (int i = 0; i < 0x34; i++) {
-        uint32_t p = 0xD1C40u + (uint32_t)i * 4u;
+        uint32_t p = RA(0xD1C40u) + (uint32_t)i * 4u;
         if (p + 4 > m68k_rom_size) return;
         uint32_t hdr = ((uint32_t)m68k_rom[p + 1] << 16 | (uint32_t)m68k_rom[p + 2] << 8 | m68k_rom[p + 3]);
         if (hdr + 2 > m68k_rom_size) continue;

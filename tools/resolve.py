@@ -14,7 +14,8 @@ table entry (e.g. a `bra.w`), not where that entry branches. Discovery and
 resolution alternate until nothing changes, since newly reached code can hold
 more indirect jumps.
 
-Outputs analysis/indirect_targets.json and analysis/indirect_targets.md.
+Outputs analysis/indirect_targets.json and analysis/indirect_targets.md
+(analysis/jp/ for PSIV_VERSION=jp: tools/version.py).
 """
 import json
 import struct
@@ -23,10 +24,11 @@ from bisect import bisect_right
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
+import version
 from program import Program, DIRECT_EA
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "analysis"
+ROOT = version.ROOT
+OUT = version.ANALYSIS
 
 REGS = [f"d{i}" for i in range(8)] + [f"a{i}" for i in range(8)]
 DEST_WRITERS = {

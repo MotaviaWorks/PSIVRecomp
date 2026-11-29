@@ -38,12 +38,13 @@
 #include "translate.h"
 #include "hdtext.h"
 #include "perf.h"
+#include "cart.h"
 
 #include <string.h>
 
 #define VINT_FLAG 0xEF12u          /* VInt_Flag = $FFFFEF12 */
 #define SOUND_QUEUE 0x500Au        /* Sound_Index and the 3 queue slots after it */
-#define SPIN_PC   0x42076u         /* where the interrupted code resumes */
+#define SPIN_PC   RA(0x42076u)     /* where the interrupted code resumes (WaitForVInt's spin) */
 
 uint32_t frame_pixels[VDP_MAX_W * VDP_MAX_H];
 uint64_t frame_count;
@@ -95,6 +96,7 @@ void frame_run(void) {
     battleui_frame();                  /* modern battle menus: the game's windows left out of the picture */
     fieldmenu_frame();                 /* the field menu, redrawn: the same for the camp menu's windows */
     spritemod_frame();                 /* a mod's sprites in place of the game's (none: returns at once) */
+    hdtext_captions_frame();           /* a translation's captions: the game's rows left out of the picture (none: returns at once) */
 
     vdp.in_vblank = 0;
     perf_begin(PERF_VDP);
@@ -200,8 +202,8 @@ static void frame_sound(void) {
  * the tick the game's VInt runs. Neither waits for anything, so they can
  * be called with no game running: RAM clear, the stack where the reset
  * vector puts it, interrupts off -- as at the game's own first call. */
-#define INIT_SOUND_DRIVER 0xD0004u
-#define UPDATE_SOUND      0xD0000u
+#define INIT_SOUND_DRIVER RA(0xD0004u)
+#define UPDATE_SOUND      RA(0xD0000u)
 
 static void driver_call(uint32_t routine) { CALL_IND(routine, 0u); }
 

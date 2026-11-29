@@ -7,6 +7,7 @@
 uint32_t diag_stack_top = 0xFFFF4FF0u;
 
 const char *diag_function_name(uint32_t addr, uint32_t *offset) {
+    if (!psiv_functions) m68k_use_program(0);
     int lo = 0, hi = psiv_function_count - 1, best = -1;
     addr &= 0xFFFFFF;
     while (lo <= hi) {

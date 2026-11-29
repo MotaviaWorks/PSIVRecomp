@@ -5,6 +5,7 @@
 #include "hdtext.h"
 #include "uikit.h"
 #include "translate.h"
+#include "cart.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -16,7 +17,7 @@
 #define INVENTORY         0xF410u     /* 40 item IDs, 0 = empty */
 #define MONEY             0xF438u     /* Current_Money, long */
 #define CHAR_STATS        0xF500u     /* Character_Stats + id * $80 */
-#define LEVEL_TABLES      0x4074u     /* CharLevelTablePtrs (ROM): per id, initial level + table */
+#define LEVEL_TABLES      RA(0x4074u) /* CharLevelTablePtrs (ROM): per id, initial level + table */
 
 #define ram8  ui_ram8
 #define ram16 ui_ram16
@@ -119,11 +120,17 @@ void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h
             ui_image(&left, ui_portrait(ids[k]), px, py, ps, dead, 255);
         } else {                                                                     /* no portrait: initial */
             round_rect(&left, px, py, px + ps, py + ps, ps * 0.16f, 0x2A3F7A, 255);
-            char ini[2] = {NAMES[ids[k]][0], 0};
+            char ini[8] = {0};                                                       /* (its first letter, whole: UTF-8) */
+            const char *nm = NAMES[ids[k]];
+            int len = 1;
+            while (len < 4 && (nm[len] & 0xC0) == 0x80) len++;
+            memcpy(ini, nm, (size_t)len);
             text(&left, px + ps * 0.3f, py + ps * 0.72f, ps * 0.45f, ini, 0xE8ECFF);
         }
         float tx = px + ps + ip, name_cap = fmaxf(ps * 0.27f, P * 0.1f);   /* text grows with the panel */
-        text(&left, tx, py + name_cap * 1.35f, name_cap, NAMES[ids[k]], dead ? 0x8890A8 : 0xFFFFFF);
+        float name_w = ui_text_width(NAMES[ids[k]], name_cap), name_room = cx1 - ip - tx;
+        float name_fit = name_w > name_room && name_w > 0 ? name_cap * name_room / name_w : name_cap;   /* (a long name: smaller) */
+        text(&left, tx, py + name_cap * 1.35f, name_fit, NAMES[ids[k]], dead ? 0x8890A8 : 0xFFFFFF);
         char buf[48];
         snprintf(buf, sizeof buf, TRF("Lv %u"), level);
         text(&left, tx, py + name_cap * 2.9f, name_cap * 0.78f, buf, 0x9FB4E8);

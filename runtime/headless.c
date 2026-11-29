@@ -141,9 +141,12 @@
 #include "sfx.h"
 #include "frame.h"
 #include "m68k.h"
+#include "cart.h"
+#include "ipsimport.h"
 #include "mixbus.h"
 #include "sha256.h"
 #include "sound.h"
+#include "spritemod.h"
 #include "testbot.h"
 #include "translate.h"
 #include "vdp.h"
@@ -1263,10 +1266,12 @@ static void *scene_clip(const char *name, size_t *len) {
 int main(int argc, char **argv) {
     const char *rom_path = "rom/psiv.bin";
     const char *sram_in = NULL;
+    const char *ips_patch = NULL, *ips_out = NULL;        /* --ips-import PATCH OUT: a fan translation's patch -> a pack */
     int arena_pick = -1, preview_party = 0;
     const char *arena_pic_out = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--rom") && i + 1 < argc) rom_path = argv[++i];
+        else if (!strcmp(argv[i], "--ips-import") && i + 2 < argc) { ips_patch = argv[++i]; ips_out = argv[++i]; }
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frame_limit = strtoull(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--press") && i + 1 < argc && npress < 256) {
             char *s = argv[++i], *e;
@@ -1520,6 +1525,14 @@ int main(int argc, char **argv) {
             if (text_scale < 1) text_scale = 1;
             if (text_scale > 4) text_scale = 4;
             hdtext_set_enabled(hdtext_init(font));
+        } else if (!strcmp(argv[i], "--cjk-font") && i + 1 < argc) {
+            FILE *ff = fopen(argv[++i], "rb");             /* the Japanese cartridge's letters drawn with this font */
+            long n = -1;
+            if (ff && !fseek(ff, 0, SEEK_END)) n = ftell(ff);
+            void *d = ff && n > 0 ? malloc((size_t)n) : NULL;
+            if (d) { fseek(ff, 0, SEEK_SET); if (fread(d, 1, (size_t)n, ff) != (size_t)n) { free(d); d = NULL; } }
+            if (ff) fclose(ff);
+            if (!hdtext_cjk_font(d, d ? (size_t)n : 0)) fprintf(stderr, "--cjk-font: %s is not a font\n", argv[i]);
         } else if (!strcmp(argv[i], "--field-menu")) {
             fieldmenu_set_enabled(1);                      /* the field menu, redrawn (needs --text FONT) */
         } else if (!strcmp(argv[i], "--battle-ui")) {
@@ -1610,7 +1623,33 @@ int main(int argc, char **argv) {
     static uint8_t rom[0x400000];
     uint32_t n = (uint32_t)fread(rom, 1, sizeof rom, f);
     fclose(f);
+    if (ips_patch) {                               /* the patch read into a pack, and no game */
+        if (cart_identify(rom, n) != CART_USA) { fprintf(stderr, "--ips-import: the ROM must be the USA one\n"); return 1; }
+        size_t plen = 0;
+        uint8_t *patch = (uint8_t *)read_file(ips_patch, &plen);
+        if (!patch) { fprintf(stderr, "cannot read %s\n", ips_patch); return 1; }
+        char *pack = NULL, err[400], about[1200];
+        size_t len = 0;
+        IpsReport rep;
+        const char *base = strrchr(ips_patch, '/') ? strrchr(ips_patch, '/') + 1 : ips_patch;
+        int k = ipsimport_make(rom, n, patch, plen, "Patch", base, &pack, &len, &rep, err, sizeof err);
+        free(patch);
+        if (!k) { printf("ips: %s\n", err); return 1; }
+        FILE *of = fopen(ips_out, "wb");
+        if (!of || fwrite(pack, 1, len, of) != len) { fprintf(stderr, "cannot write %s\n", ips_out); return 1; }
+        fclose(of);
+        free(pack);
+        ipsimport_describe(&rep, about, sizeof about);
+        printf("ips: %d entries -> %s (%u bytes); the ROM with it: %u bytes; banks moved %d\nips: %s\n", k, ips_out,
+               (unsigned)len, (unsigned)rep.patched_size, rep.banks_moved, about);
+        return 0;
+    }
+    int which = cart_identify(rom, n);             /* (a ROM it doesn't know, as the lab's patched ones: as the USA one) */
+    if (which < 0) which = CART_USA;
+    if (!cart_select(which)) { fprintf(stderr, "this build has no program for %s\n", cart_name(which)); return 1; }
+    if (which != CART_USA) printf("cartridge: %s\n", cart_name(which));
     bus_init(rom, n);
+    if (getenv("PSIV_SPRITEMOD")) spritemod_set_file(getenv("PSIV_SPRITEMOD"));   /* a mod's sprite files, as the app takes them */
     if (panels_on || battleui_enabled()) printf("portraits: %d from the ROM\n", panels_init());
     if (sram_in) {
         FILE *sf = fopen(sram_in, "rb");
