@@ -195,10 +195,12 @@ static int dir_writable(const char *dir) {
 }
 #endif
 
-/* a voiced scene's clip, by name, from the home folder's voices/scenes */
+/* a voiced scene's clip, by name, from the home folder's voices/scenes -- or, while takes of your own are read, from
+ * their folder (clip_dir) */
+static char clip_dir[200] = "voices/scenes/";
 static void *scene_clip(const char *name, size_t *len) {
-    char path[1200], rel[400];
-    snprintf(rel, sizeof rel, "voices/scenes/%s", name);
+    char path[1200], rel[600];
+    snprintf(rel, sizeof rel, "%s%s", clip_dir, name);
     path_in_home(path, sizeof path, rel);
     size_t n = 0;
     void *d = SDL_LoadFile(path, &n);
@@ -212,27 +214,48 @@ static void *scene_clip(const char *name, size_t *len) {
 
 /* The party's battle voices (battlevox.h). They are not part of the game: they come with the optional voice
  * pack, which puts them in the home folder's voices/scenes/battle. Files of your own in the home folder's voices
- * folder come first; the voices an earlier version shipped beside the program still count. */
+ * folder come first; a folder of takes (voices/takes/<name>/battle, as the voice booth writes them) supplies a moment
+ * whole, in place of the pack's; the voices an earlier version shipped beside the program still count. */
+static int voice_file(int c, int m, int k, const char *path) {
+    size_t n = 0;
+    void *d = SDL_LoadFile(path, &n);
+    if (!d) return 0;
+    int ok = battlevox_add(c, m, k, d, n);
+    SDL_free(d);
+    return ok;
+}
+
 static void load_battle_voices(void) {
-    static const char *const SUB[3] = {"voices/", "voices/scenes/battle/", "voices/"};
-    const char *where[3] = {home, home, base_dir};
-    int yours = 0;
-    battlevox_stop();
+    char tdir[1100];
+    int tcount = 0, yours = 0, own = 0;
+    path_in_home(tdir, sizeof tdir, "voices/takes");
+    char **tnames = SDL_GlobDirectory(tdir, "*", 0, &tcount);
+    battlevox_clear();
     for (int c = 0; c < VOX_CHARS; c++)
-        for (int m = 0; m < VOX_MOMENTS; m++)
-            for (int k = 0; k < VOX_TAKES; k++)
-                for (int w = 0; w < 3; w++) {
-                    char path[1300];
-                    snprintf(path, sizeof path, "%s%s%s_%s_%d.wav", where[w], SUB[w], battlevox_char_name(c),
-                             battlevox_moment_name(m), k + 1);
-                    size_t n = 0;
-                    void *d = SDL_LoadFile(path, &n);
-                    if (!d) continue;
-                    int ok = battlevox_add(c, m, k, d, n);
-                    SDL_free(d);
-                    if (ok) { yours += w == 0; break; }
+        for (int m = 0; m < VOX_MOMENTS; m++) {
+            const char *who = battlevox_char_name(c), *when = battlevox_moment_name(m), *takes = NULL;
+            char path[1500];
+            for (int i = 0; tnames && i < tcount && !takes; i++) {
+                if (strpbrk(tnames[i], "/\\")) continue;
+                snprintf(path, sizeof path, "%s/%s/battle/%s_%s_1.wav", tdir, tnames[i], who, when);
+                if (file_exists(path)) takes = tnames[i];
+            }
+            for (int k = 0; k < VOX_TAKES; k++) {
+                snprintf(path, sizeof path, "%svoices/%s_%s_%d.wav", home, who, when, k + 1);
+                if (voice_file(c, m, k, path)) { yours++; continue; }
+                if (takes) {
+                    snprintf(path, sizeof path, "%s/%s/battle/%s_%s_%d.wav", tdir, takes, who, when, k + 1);
+                    own += voice_file(c, m, k, path);
+                    continue;                                        /* (the pack's stay out of this moment) */
                 }
-    SDL_Log("voices: %d takes (%d of yours)", battlevox_count(), yours);
+                snprintf(path, sizeof path, "%svoices/scenes/battle/%s_%s_%d.wav", home, who, when, k + 1);
+                if (voice_file(c, m, k, path)) continue;
+                snprintf(path, sizeof path, "%svoices/%s_%s_%d.wav", base_dir, who, when, k + 1);
+                voice_file(c, m, k, path);
+            }
+        }
+    SDL_free(tnames);
+    SDL_Log("voices: %d takes (%d of yours%s)", battlevox_count(), yours, own ? ", with those of your takes" : "");
 }
 
 /* ------------------------------------------------------------------ the voice pack
@@ -244,7 +267,7 @@ static void load_battle_voices(void) {
  * written, each name checked to stay inside voices/scenes. */
 #define PACK_FILE_MAX (16u << 20)            /* the biggest file a pack may hold */
 
-typedef struct { char prefix[300]; size_t plen; int files; char err[400]; } PackJob;
+typedef struct { char prefix[300], base[300]; size_t plen; int files; char err[400]; } PackJob;
 
 static int pack_file(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
     PackJob *j = ud;
@@ -261,7 +284,7 @@ static int pack_file(const char *name, size_t nlen, const uint8_t *data, size_t 
         (SDL_strcasecmp(dot, ".wav") && SDL_strcasecmp(dot, ".txt")))
         return 1;                                                                    /* never outside voices/scenes */
     char sub[400], path[1400];
-    snprintf(sub, sizeof sub, "voices/scenes/%s", rel);
+    snprintf(sub, sizeof sub, "%s%s", j->base, rel);
     path_in_home(path, sizeof path, sub);
     char *slash = strrchr(path, '/');
     if (slash) { *slash = 0; SDL_CreateDirectory(path); *slash = '/'; }
@@ -273,28 +296,95 @@ static int pack_file(const char *name, size_t nlen, const uint8_t *data, size_t 
     return 1;
 }
 
-/* the installed pack, loaded (again): the pages it voices */
+/* Takes of your own: voices/takes/<name>/scenes.txt and the clips it names, as the voice booth (tools/voice) writes
+ * them, each folder laid over the pack (scenevox_overlay). takes_stamp: the folders' indexes as they stand (their
+ * names, times and sizes), to tell a change */
+static Uint64 takes_known;
+static Uint64 takes_stamp(void) {
+    char dir[1100];
+    int count = 0;
+    Uint64 now = 1469598103934665603u;
+    path_in_home(dir, sizeof dir, "voices/takes");
+    char **names = SDL_GlobDirectory(dir, "*", 0, &count);
+    for (int i = 0; names && i < count; i++) {
+        char idx[1400];
+        SDL_PathInfo info;
+        if (strpbrk(names[i], "/\\")) continue;
+        snprintf(idx, sizeof idx, "%s/%s/scenes.txt", dir, names[i]);
+        if (!SDL_GetPathInfo(idx, &info)) continue;
+        for (const char *c = names[i]; *c; c++) now = (now ^ (unsigned char)*c) * 1099511628211u;
+        now = (now ^ (Uint64)info.modify_time) * 1099511628211u;
+        now = (now ^ info.size) * 1099511628211u;
+    }
+    SDL_free(names);
+    return now;
+}
+
+static int load_takes(void) {
+    char dir[1100];
+    int count = 0, pages = 0;
+    path_in_home(dir, sizeof dir, "voices/takes");
+    char **names = SDL_GlobDirectory(dir, "*", 0, &count);
+    for (int i = 0; names && i < count; i++) {
+        char idx[1400];
+        size_t n = 0;
+        if (strpbrk(names[i], "/\\")) continue;
+        snprintf(idx, sizeof idx, "%s/%s/scenes.txt", dir, names[i]);
+        void *d = SDL_LoadFile(idx, &n);
+        if (!d) continue;
+        snprintf(clip_dir, sizeof clip_dir, "voices/takes/%s/", names[i]);
+        int k = scenevox_overlay(d, n, scene_clip);
+        SDL_free(d);
+        SDL_Log("takes: %s: %d pages", names[i], k);
+        pages += k;
+    }
+    SDL_free(names);
+    snprintf(clip_dir, sizeof clip_dir, "voices/scenes/");
+    takes_known = takes_stamp();
+    return pages;
+}
+
+/* the installed pack, loaded (again), and your takes over it: the pages voiced */
 static int load_scene_pack(void) {
     char idx[1200];
     path_in_home(idx, sizeof idx, "voices/scenes/scenes.txt");
     size_t n = 0;
     void *d = SDL_LoadFile(idx, &n);
-    if (!d) return 0;
     scenevox_unload();
-    int pages = scenevox_load(d, n, scene_clip);
+    snprintf(clip_dir, sizeof clip_dir, "voices/scenes/");
+    int pages = d ? scenevox_load(d, n, scene_clip) : 0;
     SDL_free(d);
-    SDL_Log("voiced scenes: %d pages", pages);
-    return pages;
+    int own = load_takes();
+    if (pages || own) SDL_Log("voiced scenes: %d pages%s", scenevox_pages(), own ? " (with your takes)" : "");
+    return scenevox_pages();
+}
+
+/* "voices/takes/<name>/scenes.txt" (the voice booth's .zip): the name, 1; else 0 */
+static int takes_name(const char *index, char *who, size_t n) {
+    const char *end = strrchr(index, '/');
+    if (!end) return 0;
+    const char *a = end;
+    while (a > index && a[-1] != '/') a--;
+    if (a - index < 6 || strncmp(a - 6, "takes/", 6)) return 0;
+    size_t len = (size_t)(end - a);
+    if (!len || len >= n) return 0;
+    for (size_t i = 0; i < len; i++)
+        if (!SDL_isalnum((unsigned char)a[i]) && a[i] != '-' && a[i] != '_') return 0;
+    memcpy(who, a, len);
+    who[len] = 0;
+    return 1;
 }
 
 /* a voice pack's .zip (a path, or the Android picker's content URI) into
- * voices/scenes, then loaded: the pages it voices; 0 if it failed, -1 if it
- * isn't a voice pack (the reason in err either way) */
-static int voicepack_install(const char *path, char *err, size_t errn) {
+ * voices/scenes -- or a .zip of takes (voices/takes/<name>/scenes.txt, the voice booth's) into voices/takes/<name>,
+ * the name into `who` if it is given -- then loaded: the pages voiced (1 for takes in battle alone); 0 if it failed,
+ * -1 if it isn't a voice pack (the reason in err either way) */
+static int voicepack_install(const char *path, char *err, size_t errn, char *who, size_t whon) {
     size_t n = 0;
     uint8_t *zip = SDL_LoadFile(path, &n);
     if (!zip) { snprintf(err, errn, "That file couldn't be read (%s).", SDL_GetError()); return 0; }
-    char index[300];
+    char index[300], name[80] = "";
+    if (who) who[0] = 0;
     if (!unzip_is_zip(zip, n) || (!unzip_find(zip, n, "scenes/scenes.txt", index, sizeof index) &&
                                   !unzip_find(zip, n, "scenes.txt", index, sizeof index))) {
         SDL_free(zip);
@@ -308,6 +398,8 @@ static int voicepack_install(const char *path, char *err, size_t errn) {
     if (j && buf) {
         j->plen = strlen(index) - strlen("scenes.txt");
         memcpy(j->prefix, index, j->plen);
+        snprintf(j->base, sizeof j->base, "voices/scenes/");
+        if (takes_name(index, name, sizeof name)) snprintf(j->base, sizeof j->base, "voices/takes/%s/", name);
         r = unzip_each(zip, n, buf, PACK_FILE_MAX, pack_file, j, zerr, sizeof zerr);
     } else {
         snprintf(zerr, sizeof zerr, "out of memory");
@@ -319,10 +411,13 @@ static int voicepack_install(const char *path, char *err, size_t errn) {
         free(j);
         return 0;
     }
-    SDL_Log("voice pack: %d files from %s", j->files, path);
+    SDL_Log("voice pack: %d files from %s%s%s", j->files, path, name[0] ? " into voices/takes/" : "", name);
+    int files = j->files;
     free(j);
+    if (who) snprintf(who, whon, "%s", name);
     load_battle_voices();                                 /* (the pack's, just unpacked) */
     int pages = load_scene_pack();
+    if (pages <= 0 && name[0] && files > 0) return 1;     /* takes in battle alone */
     if (pages <= 0) { snprintf(err, errn, "The voice pack was unpacked, but its index names no pages."); return 0; }
     return pages;
 }
@@ -351,7 +446,7 @@ static int voicepack_nearby(void) {
                 continue;
             snprintf(id, sizeof id, "%s %lld\n", names[i], (long long)info.size);
             if (!strcmp(id, last)) continue;                                 /* unpacked already */
-            int pages = voicepack_install(path, err, sizeof err);
+            int pages = voicepack_install(path, err, sizeof err, NULL, 0);
             if (pages > 0) {
                 f = fopen(mark, "wb");
                 if (f) { fputs(id, f); fclose(f); }
@@ -3269,6 +3364,22 @@ static void mods_watch(void) {
     }
 }
 
+/* twice a second: have your takes changed (the voice booth saved into voices/takes)? Read again once they have stood
+ * still for a look, as the mods are: an actor hears a take as soon as it is saved */
+static void takes_watch(void) {
+    static Uint64 seen;
+    static int news;
+    if (frame_count % 30 != 0) return;
+    Uint64 now = takes_stamp();
+    if (now != takes_known && now != seen) { seen = now; news = 1; return; }
+    if (!news || now != seen) return;
+    news = 0;
+    load_battle_voices();
+    load_scene_pack();
+    SDL_snprintf(rewind_msg, sizeof rewind_msg, "Your takes read again");
+    rewind_msg_until = SDL_GetTicks() + 2600;
+}
+
 /* ------------------------------------------------------------------ Mods (the launcher's page)
  * A mod is a folder in mods/, beside the saves. A mod.txt in it may say what it is:
  *     name = ...      author = ...      about = ...   (a line on what it changes)
@@ -3963,10 +4074,21 @@ static int music_install(const char *picked, const uint8_t *data, size_t n, char
     return 1;
 }
 
-/* the voice pack (voicepack_install), its switches on, and said so */
+/* the takes in battle a folder of takes holds */
+static int takes_battle_count(const char *who) {
+    char rel[200], dir[1300];
+    int count = 0;
+    snprintf(rel, sizeof rel, "voices/takes/%s/battle", who);
+    path_in_home(dir, sizeof dir, rel);
+    char **f = SDL_GlobDirectory(dir, "*.wav", SDL_GLOB_CASEINSENSITIVE, &count);
+    SDL_free(f);
+    return f ? count : 0;
+}
+
+/* the voice pack (voicepack_install), its switches on, and said so; or a .zip of takes of your own */
 static void mods_add_voices(const char *path) {
-    char msg[1600];
-    int pages = voicepack_install(path, msg, sizeof msg);
+    char msg[1600], who[80] = "";
+    int pages = voicepack_install(path, msg, sizeof msg, who, sizeof who);
     if (pages <= 0) {
         message(SDL_MESSAGEBOX_ERROR, msg, window);
         return;
@@ -3978,6 +4100,15 @@ static void mods_add_voices(const char *path) {
     menu_screen = MENU_MODS_LIST;
     mods_rows();
     menu_sel = 2;                                    /* (Scene voices) */
+    if (who[0]) {
+        int own = scenevox_own(), battle = takes_battle_count(who);
+        snprintf(msg, sizeof msg, "Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.\n\n"
+                 "They play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, "
+                 "switch them off and on.%s", who, own, own == 1 ? "" : "s", battle, battle == 1 ? "" : "s",
+                 classic_mode() ? "\n\nMods are off in Classic: set Mode to Enhanced to hear them." : "");
+        message(SDL_MESSAGEBOX_INFORMATION, msg, window);
+        return;
+    }
     snprintf(msg, sizeof msg, "The voice pack is in and on: %d page%s of the story voiced%s.\n\nBattle voices and Scene "
              "voices, here, switch them off and on.%s", pages, pages == 1 ? "" : "s",
              battlevox_count() > 0 ? ", and the party's voices in battle" : "",
@@ -4049,6 +4180,7 @@ static void mods_add(void) {
 /* a section opened */
 static void mods_open(int cat) {
     mods_cat = cat;
+    if (takes_stamp() != takes_known) { load_battle_voices(); load_scene_pack(); }   /* (the booth saved meanwhile) */
     mods_scan();
     jukebox_find_files();
     menu_screen = MENU_MODS_LIST;
@@ -4151,7 +4283,7 @@ static void mods_delete(int i) {
         if (scenevox_pages() <= 0 && battlevox_count() <= 0) return;
         path_in_home(path, sizeof path, "voices/scenes");
         snprintf(msg, sizeof msg, "Delete the voice pack?\n\nIts files go: the story's voices and the party's in battle:\n"
-                 "%s\n\nVoices of your own in the voices folder stay. It can't be undone.", path);
+                 "%s\n\nVoices and takes of your own (voices, voices/takes) stay. It can't be undone.", path);
         if (!confirm(msg, "Delete", window)) return;
         scenevox_unload();
         int failed = remove_tree(path, "pack.txt");
@@ -6719,7 +6851,8 @@ static void draw_mods_list(float W, float H, const char *hint) {
             name = "Scene voices";
             has = scenevox_pages() > 0;
             on = SDL_strcasecmp(setting("enhance.scene_voices"), "off") != 0;
-            if (has) snprintf(t, sizeof t, "%d pages of the story voiced", scenevox_pages());
+            if (has && scenevox_own()) snprintf(t, sizeof t, "%d pages of the story voiced, %d of them in your own takes", scenevox_pages(), scenevox_own());
+            else if (has) snprintf(t, sizeof t, "%d pages of the story voiced", scenevox_pages());
             else snprintf(t, sizeof t, "None yet: add the voice pack with the last row");
             about = "The story's scenes spoken aloud. Off: they're read, as ever.";
         }
@@ -9254,6 +9387,7 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     }
     translation_watch();
     mods_watch();
+    takes_watch();
     save_dungeons_watch();
     if (test_rumble_frame && frame_count == test_rumble_frame) rumble_test();
     if (test_rewind_frame && frame_count == test_rewind_frame) rewind_now();   /* testing: Backspace then */

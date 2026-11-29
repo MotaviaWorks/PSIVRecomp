@@ -38,6 +38,7 @@ const char *battlevox_moment_name(int m);    /* 0 attack, 1 hurt, 2 cast, 3 ko, 
 /* a voice file's contents (a WAV); 1 if it was taken */
 int  battlevox_add(int c, int m, int take, const uint8_t *wav, size_t len);
 int  battlevox_count(void);                  /* takes loaded */
+void battlevox_clear(void);                  /* forget them all (before loading them again) */
 
 void battlevox_frame(void);                  /* once a frame, after the frame is drawn */
 void battlevox_mix(float *samples, int frames);   /* add what is sounding (stereo) */

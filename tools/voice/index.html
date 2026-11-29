@@ -1,0 +1,1562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSIV Recomp voice booth</title>
+<!--
+  PSIV Recomp: the voice booth, for voice actors. One file, no network: open it in a browser.
+  It reads the script out of the player's own Phantasy Star IV (USA) ROM (in the browser; the ROM goes nowhere), shows
+  each character's lines as the game shows them, records a take for each (or takes a file recorded elsewhere), and
+  packs the takes up: a .zip the game plays over the voice pack's placeholders, and the one to send in.
+  The same reading as tools/translate; the pack's index as runtime/scenevox.h has it. The same page runs in a browser
+  and in the Windows app (app/Booth.cs).
+-->
+<script>
+/* the theme, before anything is drawn */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('psiv-voice-1-theme'); } catch (e) { t = null; }
+  if (!/^(light|dark|contrast|game)$/.test(t || '')) {
+    var m = function (q) { return window.matchMedia && matchMedia(q).matches; };
+    t = m('(prefers-contrast: more)') ? 'contrast' : m('(prefers-color-scheme: dark)') ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root {
+  --ui: "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Helvetica Neue", sans-serif;
+  --navy: #00246d; --bevel-hi: #b6b6b6; --bevel-lo: #6d6d6d; --gold: #ffd45a; --box-ink: #ffffff;
+}
+/* The themes (the Theme menu; data-theme on the page, always set: light, dark, contrast or game), the translation
+   editor's: --field what is typed into; --main the main button; --pick the chosen row; --rec the record button. */
+:root, :root[data-theme=light] {
+  color-scheme: light;
+  --paper: #e8ecf5; --panel: #ffffff; --field: #ffffff; --ink: #141a33; --soft: #556082; --rule: #c9d1e4; --line: 1px;
+  --main: #00246d; --main-ink: #ffffff; --pick: #dfe6f7; --pick-ink: #141a33; --pick-soft: #4b5678; --focus: #9a6b00;
+  --bad: #b3261e; --warn: #8a5a00; --good: #1b6a4c; --talk: #7a5600; --names: #0a6a78; --ours: #8a2f6b; --rec: #c62828;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #0f1428; --panel: #171d38; --field: #171d38; --ink: #e6eaf7; --soft: #9aa5c7; --rule: #2c3560;
+  --main: #2f55b8; --pick: #232c55; --pick-ink: #e6eaf7; --pick-soft: #aab4d4; --focus: #ffd45a;
+  --bad: #ff8a80; --warn: #ffc566; --good: #6fd3a8; --talk: #ffd45a; --names: #6fdcec; --ours: #f2a6d8; --rec: #ff5252;
+}
+:root[data-theme=contrast] {
+  color-scheme: dark;
+  --paper: #000000; --panel: #000000; --field: #000000; --ink: #ffffff; --soft: #ffffff; --rule: #ffffff; --line: 2px;
+  --main: #ffff00; --main-ink: #000000; --pick: #ffffff; --pick-ink: #000000; --pick-soft: #000000; --focus: #ffff00;
+  --bad: #ffa8a0; --warn: #ffd45a; --good: #7dffb0; --talk: #ffff00; --names: #7df6ff; --ours: #ffb3f0; --rec: #ff6b6b;
+  --navy: #000000; --bevel-hi: #ffffff; --bevel-lo: #000000;
+}
+:root[data-theme=game] {                         /* the port's own menus: blue windows with a pale frame */
+  color-scheme: dark;
+  --paper: #0b1338; --panel: #22388f; --field: #14235f; --ink: #ffffff; --soft: #c3cef5; --rule: #6f83cf;
+  --main: #e9edfb; --main-ink: #14235f; --pick: #e9edfb; --pick-ink: #14235f; --pick-soft: #3b4c93; --focus: #ffd45a;
+  --bad: #ffbfb8; --warn: #ffd67a; --good: #9df0c4; --talk: #ffd45a; --names: #8fe9f7; --ours: #ffc2ea; --rec: #ff6b6b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--ui); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: var(--line) solid var(--rule); background: var(--panel); border-radius: 6px;
+         padding: 6px 12px; }
+select { border: var(--line) solid var(--rule); background: var(--field); border-radius: 6px; padding: 5px 6px; }
+button:hover { border-color: var(--soft); }
+button.main { background: var(--main); border-color: var(--main); color: var(--main-ink); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.hidden { display: none !important; }
+
+#app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 10px 16px;
+         background: var(--panel); border-bottom: var(--line) solid var(--rule); }
+header h1 { font-size: 17px; margin: 0 8px 0 0; font-weight: 650; letter-spacing: .01em; }
+header label { color: var(--soft); }
+header input[type=text] { border: var(--line) solid var(--rule); background: var(--field); border-radius: 6px;
+                          padding: 6px 9px; width: 12em; }
+#progress { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
+#progress b { color: var(--ink); }
+
+/* before a ROM is open */
+#start { display: grid; place-items: center; padding: 24px; overflow: auto; }
+#start .card { max-width: 40em; }
+#start h2 { font-size: 30px; line-height: 1.15; margin: 0 0 14px; font-weight: 650; }
+#start p { margin: 0 0 12px; max-width: 36em; }
+#start .box { margin: 22px 0 22px; }
+#drop { border: 2px dashed var(--rule); border-radius: 10px; padding: 18px; background: var(--panel); }
+#drop.over { border-color: var(--main); background: var(--pick); color: var(--pick-ink); }
+#romerror { color: var(--bad); font-weight: 600; }
+
+/* the game's window, as the port draws it: navy with a grey bevel */
+.box { background: var(--navy); color: var(--box-ink); border: 2px solid var(--bevel-hi);
+       outline: 2px solid var(--bevel-lo); border-radius: 5px; padding: 9px 14px; width: 30em; max-width: 100%;
+       min-height: 4.2em; white-space: pre-wrap; overflow: hidden; font-size: 16px; line-height: 1.5;
+       box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.who { color: var(--soft); font-size: 13px; margin: 8px 0 4px; display: flex; gap: 6px; align-items: center; }
+
+/* the speakers' faces: the game's own portrait, read from the player's ROM (faceUrl). A role the game draws no
+   face for -- the narrator, the townspeople, those heard but not seen -- gets its initial instead. */
+.face { width: 26px; height: 26px; flex: none; border-radius: 5px; image-rendering: pixelated;
+        background: color-mix(in srgb, var(--soft) 16%, transparent); }
+.face.none { display: grid; place-items: center; font-size: 12px; font-weight: 650; color: var(--soft); }
+.face.big { width: 60px; height: 60px; border-radius: 8px; }
+.face.big.none { font-size: 24px; }
+.face.small { width: 19px; height: 19px; border-radius: 4px; }
+.face.small.none { font-size: 10px; }
+.boxes > .box + .box { margin-top: 10px; }
+.cutmark { color: var(--soft); font-size: 13px; margin: 6px 0 2px 2px; }
+/* the other cues of the line, around the one in the booth: smaller and dimmer */
+.dim .box { opacity: .62; font-size: 13px; min-height: 0; width: 26em; padding: 6px 10px; }
+.dim .who { margin: 6px 0 2px; }
+
+/* the three columns */
+#work { display: grid; grid-template-columns: 17em minmax(16em, 24em) 1fr; min-height: 0; }
+#work > * { min-width: 0; }                      /* (a column never grows past its track: a long place name stays in the list) */
+#roles, #list, #booth { overflow: auto; min-height: 0; }
+#roles { border-right: var(--line) solid var(--rule); padding: 8px; }
+#roles button { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: center; width: 100%; text-align: left;
+                border: 0; background: none; border-radius: 6px; padding: 6px 9px 8px; }
+#roles button[aria-current=true], #list button[aria-current=true] { background: var(--pick); color: var(--pick-ink); }
+#roles button[aria-current=true] .n, #list button[aria-current=true] .id, #list button[aria-current=true] .dur { color: var(--pick-soft); }
+#roles .n { color: var(--soft); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+#roles .bar { grid-column: 2 / -1; display: block; height: 3px; background: var(--rule); border-radius: 2px; margin-top: 5px; overflow: hidden; }
+#roles .bar i { display: block; height: 100%; background: var(--good); }
+#roles .group { margin-top: 10px; }
+#roles .group.party { --head: var(--talk); }
+#roles .group.others { --head: var(--names); }
+#roles .group.rest { --head: var(--ours); }
+#roles summary { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; align-items: center; cursor: pointer;
+                 list-style: none; padding: 7px 9px; border-radius: 6px; font-weight: 650; color: var(--head);
+                 border-left: 4px solid var(--head); background: color-mix(in srgb, var(--head) 12%, transparent); }
+#roles summary::-webkit-details-marker { display: none; }
+#roles summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0;
+                         transform: rotate(-45deg); transition: transform .15s; margin: 0 3px 0 1px; }
+#roles .group[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+#roles summary .n { color: var(--head); opacity: .85; font-weight: 400; }
+#roles .group > button { margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { #roles summary::before { transition: none; } }
+#listwrap { display: grid; grid-template-rows: auto 1fr; border-right: var(--line) solid var(--rule); min-height: 0; }
+#filters { padding: 8px; display: flex; gap: 6px; flex-wrap: wrap; border-bottom: var(--line) solid var(--rule); }
+#filters input { flex: 1 1 8em; border: var(--line) solid var(--rule); background: var(--field); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+#filters select { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+#filters #place { flex: 1 1 100%; width: 100%; }   /* the places, on a row of its own: its names are long */
+#list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--rule);
+               border-radius: 0; background: none; padding: 8px 10px 8px 12px; border-left: 4px solid transparent; }
+#list button.ok { border-left-color: var(--good); }
+#list .id { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+#list .en { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list .dur { color: var(--soft); font-size: 12px; }
+#list .place { padding: 10px 12px 4px; color: var(--soft); font-size: 12px; font-weight: 650; letter-spacing: .02em; }
+#list .none { padding: 16px 12px; color: var(--soft); }
+
+/* the booth: the line's title, the script (scrolling on its own) and, pinned under it, the deck: the recorder, the
+   takes, and what to do next. A long scene never buries the Record button */
+#booth { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#boothhead { display: flex; gap: 12px; align-items: flex-start; padding: 14px 20px 4px; }
+#boothwords { min-width: 0; }
+#page { position: relative; overflow: auto; padding: 6px 20px 18px; }
+#deck { border-top: var(--line) solid var(--rule); background: var(--panel); padding: 10px 20px 12px; }
+#booth h2 { font-size: 15px; margin: 0; font-weight: 650; }
+#booth .meta { color: var(--soft); margin: 2px 0 6px; }
+#tip { margin: 0 0 6px; color: var(--soft); max-width: 40em; }
+#rec { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; margin: 0 0 8px; padding: 10px 14px;
+       border: var(--line) solid var(--rule); border-radius: 10px; background: var(--field); max-width: 44em; }
+button.rec { grid-row: 1 / 3; width: 88px; height: 88px; border-radius: 50%; border: 3px solid var(--rule); background: var(--panel);
+             display: grid; place-items: center; align-content: center; gap: 4px; font-weight: 650; font-size: 13px; padding: 0; }
+button.rec .dot { width: 28px; height: 28px; border-radius: 50%; background: var(--rec); display: block; transition: border-radius .15s; }
+button.rec[aria-pressed=true] { border-color: var(--rec); animation: pulse 1.3s ease-in-out infinite; }
+button.rec[aria-pressed=true] .dot { border-radius: 5px; width: 24px; height: 24px; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--rec) 28%, transparent); } }
+@media (prefers-reduced-motion: reduce) { button.rec[aria-pressed=true] { animation: none; } button.rec .dot { transition: none; } }
+#rec .side { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#meter { flex: 1 1 10em; height: 10px; background: var(--rule); border-radius: 5px; overflow: hidden; min-width: 6em; }
+#meter i { display: block; height: 100%; width: 0; background: var(--good); }
+#meter.hot i { background: var(--bad); }
+#clock { font-variant-numeric: tabular-nums; min-width: 4em; }
+#rec .alt { color: var(--soft); }
+#rec .alt.over { color: var(--ink); font-weight: 600; }
+#recerror { grid-column: 1 / -1; margin: 0; color: var(--bad); font-weight: 600; }
+#recerror:empty { display: none; }
+#takes { max-width: 44em; max-height: 11.5em; overflow: auto; }   /* (three takes tall; more scroll inside the deck) */
+#takes .take { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 10px; align-items: center; padding: 6px 10px;
+               border: var(--line) solid var(--rule); border-radius: 8px; margin: 0 2px 6px 0; background: var(--field); }
+#takes .take.chosen { border-color: var(--good); box-shadow: inset 4px 0 0 var(--good); }
+#takes canvas { width: 100%; height: 36px; display: block; }
+#takes .secs { color: var(--soft); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+#takes .use { font-size: 13px; }
+#takes .take.chosen .use { color: var(--good); border-color: var(--good); }
+#takes .x { padding: 4px 9px; }
+#takes .none { color: var(--soft); margin: 0 0 8px; }
+#deckfoot { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin: 4px 0 0; }
+#acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#options { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--soft); }
+#options label { display: flex; gap: 6px; align-items: center; }
+#help { margin-top: 8px; color: var(--soft); max-width: 44em; }
+#help summary { cursor: pointer; color: var(--soft); font-size: 13px; }
+#help[open] summary { color: var(--ink); }
+#help dt { color: var(--ink); margin-top: 8px; font-weight: 600; }
+#help dd { margin: 0; }
+dialog { border: var(--line) solid var(--rule); border-radius: 10px; background: var(--panel); color: var(--ink); max-width: 34em; padding: 20px; }
+dialog::backdrop { background: rgba(10, 16, 40, .5); }
+dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--paper);
+         padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
+#toast.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+/* Game blue: the three columns and the top as the port's windows */
+[data-theme=game] header, [data-theme=game] #roles, [data-theme=game] #listwrap, [data-theme=game] #booth, [data-theme=game] dialog, [data-theme=game] #drop {
+  background: linear-gradient(#2c4bb0, #1d3285); border: 2px solid #e4e9fb; border-radius: 6px; box-shadow: 0 0 0 2px #050a24; }
+[data-theme=game] header { margin: 8px 8px 0; }
+[data-theme=game] #work { gap: 8px; padding: 8px; }
+[data-theme=game] header h1 { color: var(--gold); }
+[data-theme=game] button:not(.main):not(.rec) { background: #14235f; }
+[data-theme=game] #roles button:not([aria-current=true]), [data-theme=game] #list button:not([aria-current=true]) { background: none; }
+[data-theme=game] #roles button[aria-current=true], [data-theme=game] #list button[aria-current=true] { background: var(--pick); }
+[data-theme=game] .box { background: linear-gradient(#0a2f86, #001f5f); }
+[data-theme=game] #deck { background: rgba(5, 10, 36, .22); border-top-color: #6f83cf; }
+[data-theme=game] #rec, [data-theme=game] #takes .take { background: #1a2d78; }
+[data-theme=game] button.rec { background: #14235f; }
+/* High contrast: no shade carries a meaning alone */
+[data-theme=contrast] #roles summary { background: none; }
+[data-theme=contrast] #roles .bar { height: 8px; background: #000; border: 1px solid #fff; border-radius: 0; }
+[data-theme=contrast] #roles .bar i { background: #ffff00; }
+[data-theme=contrast] button:disabled { opacity: 1; border-style: dashed; background: #000; border-color: #fff; color: #fff; }
+[data-theme=contrast] #list button { border-left-width: 8px; }
+[data-theme=contrast] button:hover { border-color: #ffff00; }
+[data-theme=contrast] .dim .box { opacity: 1; border-style: dashed; }
+[data-theme=contrast] .face { outline: 1px solid #fff; background: #000; }
+[data-theme=contrast] #takes .take.chosen { border-width: 3px; }
+@media (max-width: 900px) {
+  #work { grid-template-columns: 1fr; grid-auto-rows: auto; overflow: auto; }
+  #work > *, #roles button, #roles summary { min-width: 0; }
+  #roles { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 34vh; }
+  #listwrap { border-right: 0; max-height: 40vh; }
+  #booth { display: block; overflow: visible; min-height: max-content; }   /* (the page scrolls as one: the deck follows the script) */
+  #page { overflow: visible; }
+  #takes { max-height: none; }
+  #progress { margin-left: 0; }
+  #rec { grid-template-columns: 1fr; }
+  button.rec { grid-row: auto; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>PSIV Recomp voice booth</h1>
+    <label for="actor">Your name</label>
+    <input id="actor" type="text" placeholder="as you want to be credited" autocomplete="off">
+    <label for="theme">Theme</label>
+    <select id="theme">
+      <option value="">Same as my system</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+      <option value="contrast">High contrast</option>
+      <option value="game">Game blue</option>
+    </select>
+    <button id="openzip" title="Carry on from takes you exported, or open the voice pack to hear its placeholder lines">Open takes or the voice pack</button>
+    <button id="export" class="main" disabled title="A .zip of your takes: the game plays it, and it is the one to send in">Export my takes</button>
+    <button id="togame" class="main hidden" disabled title="Ctrl + S. Written into the game's voices folder; a game that is running reads them again by itself">Save to the game</button>
+    <span id="progress"></span>
+    <input id="zipfile" type="file" accept=".zip,application/zip" class="hidden">
+    <input id="romfile" type="file" accept=".bin,.md,.gen,.smd" class="hidden">
+    <input id="audiofile" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.webm,.opus" class="hidden">
+  </header>
+
+  <main id="start">
+    <div class="card">
+      <h2>Give Phantasy Star IV a voice</h2>
+      <div class="box">Pick a character, read their lines,
+record a take for each.</div>
+      <p>Open your own Phantasy Star IV (USA) ROM to begin: the same file PSIV Recomp plays. It is read here,
+         in your browser. It is not uploaded anywhere, and this page works with no internet.</p>
+      <div id="drop">
+        <button id="openrom" class="main">Open my ROM</button>
+        <span> or drop the file here (.bin, .md, .gen or .smd; unzip a .zip first)</span>
+        <p id="romerror" role="alert"></p>
+      </div>
+      <p id="kept" style="margin-top:14px;color:var(--soft)">Your takes are kept in this browser, and the .zip you export holds your
+         voice only: no sound or words of the game's.</p>
+    </div>
+  </main>
+
+  <main id="work" class="hidden">
+    <nav id="roles" aria-label="Roles"></nav>
+    <section id="listwrap" aria-label="Lines">
+      <div id="filters">
+        <input id="search" type="search" placeholder="Search the lines" aria-label="Search the lines">
+        <select id="show" aria-label="Show">
+          <option value="all">All lines</option>
+          <option value="todo">Not recorded</option>
+          <option value="done">Recorded</option>
+        </select>
+        <select id="place" class="hidden" aria-label="Place"></select>
+      </div>
+      <div id="list"></div>
+    </section>
+    <section id="booth" aria-live="off">
+      <div id="boothhead">
+        <span id="cueface"></span>
+        <div id="boothwords">
+          <h2 id="cuetitle"></h2>
+          <div class="meta" id="cuemeta"></div>
+          <p id="tip" class="hidden"></p>
+        </div>
+      </div>
+      <div id="page">
+        <div id="before" class="boxes dim"></div>
+        <div id="script" class="boxes"></div>
+        <div id="after" class="boxes dim"></div>
+      </div>
+      <div id="deck">
+      <div id="rec">
+        <button id="record" class="rec" aria-pressed="false" title="Space"><span class="dot"></span><span id="reclabel">Record</span></button>
+        <div class="side">
+          <div id="meter" aria-hidden="true"><i></i></div>
+          <span id="clock">0.0 s</span>
+          <select id="mic" aria-label="Microphone" title="Which microphone"><option value="">Microphone</option></select>
+        </div>
+        <div class="alt" id="dropaudio">or <button id="pickaudio">choose a file</button> recorded elsewhere, or drop one on the page (.wav, .mp3, .ogg, .flac, .m4a)</div>
+        <p id="recerror" role="alert"></p>
+      </div>
+      <div id="takes"></div>
+      <div id="deckfoot">
+        <div id="acts">
+          <button id="next" class="main" title="Ctrl + Enter">Next line to record</button>
+          <button id="playref" class="hidden" title="The voice pack's placeholder for this line">Hear the placeholder</button>
+        </div>
+        <div id="options">
+          <label><input type="checkbox" id="trim" checked> Trim the silence at the ends</label>
+          <label><input type="checkbox" id="level" checked> Even out the level</label>
+        </div>
+      </div>
+      <details id="help">
+        <summary>How a take works</summary>
+        <dl>
+          <dt>Record</dt><dd>Press it (or Space), say the line, press it again. The take is kept here, and the newest one is the one that goes out: press Use on another to pick it instead.</dd>
+          <dt>The boxes</dt><dd>The game shows a line in boxes, one after another; your take covers all of this speaker's boxes, so read them through. The other speakers' boxes are shown smaller, so you know what came before.</dd>
+          <dt>In battle</dt><dd>Short sounds, not sentences: a shout, a grunt, a breath, a groan, a laugh. Keep several takes of each, the game picks one at random.</dd>
+          <dt>Trim and level</dt><dd>When your takes go out, the silence at their ends is cut and their loudness evened to the pack's. Untick to send them as they are.</dd>
+          <dt>Export</dt><dd>A .zip of your takes. In the game's launcher, Mods, Audio, Add a music or voice pack, and pick it: your takes play over the voice pack's placeholders. The same .zip is the one to send in.</dd>
+          <dt class="app hidden">Ctrl + S</dt><dd class="app hidden">Saves your takes into the game's folder. A game that is running plays them within a second or so.</dd>
+          <dt>Ctrl + Enter</dt><dd>Goes to the next line to record. P plays the take that will go out.</dd>
+        </dl>
+      </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="ask">
+  <h2 id="asktitle"></h2>
+  <div id="askbody"></div>
+  <div class="row" id="askrow"></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script id="core">
+/* ---------------------------------------------------------------- the game's script (no page here: this block also
+ * runs under Node, where the tool's own checks compare its pages with the voice pack's index) */
+const ROM_SHA1 = 'bc7ff6d6a8408f38562bc610f24645cad6c42629';   /* Phantasy Star IV (USA), as a plain .bin */
+const BANKS = [0x1DF600, 0x1E0190, 0x1E0BA0, 0x1E1980, 0x1E2680, 0x1E32A0, 0x1E3F40, 0x1E4E20, 0x1E5740,
+  0x1E6380, 0x1E6FE0, 0x1E7D50, 0x1E89E0, 0x1E99F0, 0x1EA8C0, 0x1EB1A0, 0x1EBA90, 0x1EC870, 0x1ED360,
+  0x1EDCA0, 0x1EE9B0, 0x1EF130, 0x1EFA80, 0x1F0620, 0x1F10C0, 0x1F1AD0, 0x1F2400, 0x1F2DF0, 0x1F3A90,
+  0x1F4570, 0x1F4F70, 0x1F5A70, 0x1F6320, 0x1F7190, 0x1F81B0, 0x1F9020, 0x1F9580, 0x1FA480, 0x1FAAC0,
+  0x1FB610, 0x1FC3B0, 0x1FC920, 0x1FD7A0];
+const TWO_BYTE_PORTRAIT = new Set([31, 32]);      /* the camp menu's Talk: the portrait code has a second byte */
+const ACTION_BYTES = {0x00: 2, 0x03: 1, 0x04: 1, 0x0B: 1};
+const WHERE = ['Piata: the Academy, the inn, the shops', 'Piata: the town, the dormitory', 'Mile, Birth Valley',
+  'Mile, Zema', 'Krup', 'story scenes (Krup, the Psycho-Wand)', 'Molcum, Tonoe, the valley maze',
+  'Nalya, the wreckage', 'Kadary', 'Aiedo: its houses and shops', 'Aiedo: the town, the prison', 'Monsen',
+  "Termi, Zio's fort, the Plate System", "Tyler, Raja's temple, the hangar", 'Ryuon', "Ryuon's pub",
+  'the Climate Center, Zosa, Myst Vale', 'Meese: its houses and shops', 'Meese, Reshel',
+  "the Espers' mansion: Elsydeon's cave, the Inner Sanctuary", "the Espers' mansion", 'the Air Castle', 'Jut',
+  'Torinco', "Uzo, the Rappies' cave", "the Hunters' Guild", "the Hunters' Guild: its requests",
+  'things looked at (1)', 'things looked at (2)', 'things looked at (3)', "the camp menu's Talk (1)",
+  "the camp menu's Talk (2)", "the Academy's basement, the principal's office", 'Ladea Tower, the Bio-Plant',
+  'Nurvus, Zelan, Kuran', 'Nurvus: Zio', 'Gumbious: story scenes', 'Gumbious',
+  'the spaceports, Rykros: story scenes', "Le Roof's room, the Tower of Courage",
+  'the Towers of Strength, Courage and Anger', "the ending, the Soldier's Temple, the Edge, the island's cave",
+  'the world maps, the Weapon Plant, Vahal Fort'];
+const PORTRAITS = {1: 'Chaz', 2: 'Alys', 3: 'Hahn', 4: 'Rune', 5: 'Gryz', 6: 'Rika', 7: 'Demi', 8: 'Wren', 9: 'Raja',
+  10: 'Kyra', 11: 'Seth', 12: 'Saya', 13: 'Holt', 14: 'the principal', 15: 'Dorin', 16: 'Pana',
+  17: "the Hunters' Guild receptionist", 18: 'the baker', 19: 'Zio', 20: 'Juza', 21: 'Gyuna', 22: 'an Esper',
+  23: 'an Esper', 24: 'the Esper chief', 25: 'the Esper chief', 26: 'a Gumbious priest',
+  27: 'the Gumbious bishop', 28: 'Lashiec', 29: 'Xe-A-Thoul', 30: 'Xe-A-Thoul', 31: 'Xe-A-Thoul',
+  32: 'the fortune teller', 33: 'D-Elm-Lars', 34: 'Alys (wounded)', 35: 'Re-Faze', 36: 'the missing student',
+  37: 'Tallas', 38: 'the dying boy', 39: 'Sekreas'};
+const CHARS = {0: ' ', 0x35: '.', 0x36: "'", 0x37: ',', 0x38: '·', 0x39: ':', 0x3A: '!', 0x3B: '?', 0x3C: '-',
+  0x3D: '“', 0x3E: '”', 0x3F: '%'};
+for (let i = 0; i < 26; i++) { CHARS[1 + i] = String.fromCharCode(65 + i); CHARS[27 + i] = String.fromCharCode(97 + i); }
+for (let i = 0; i < 10; i++) CHARS[64 + i] = String(i);
+/* the party, as the voice pack names them (battlevox.h), in the game's order: portraits 1 to 11 */
+const PARTY = ['chaz', 'alys', 'hahn', 'rune', 'gryz', 'rika', 'demi', 'wren', 'raja', 'kyra', 'seth'];
+/* the moments in battle that have a voice: the pack's file names, a name, and what to give */
+const MOMENTS = [['attack', 'Attack', 'A shout as they strike: short and sharp, well under a second.'],
+                 ['hurt', 'Hurt', 'A grunt or a gasp as a blow lands on them.'],
+                 ['cast', 'Casting', 'A breath, a word or a cry as they cast a technique or use a skill.'],
+                 ['ko', 'Falling', 'A groan or a cry as they fall in battle.'],
+                 ['win', 'Victory', 'A little laugh, a breath or a word as the battle is won.']];
+const TAKES_MAX = 8;                               /* takes the game keeps of a moment (VOX_TAKES) */
+/* the narration without a box, cued by the game's own counters (scenevox.c): the title's story in four cards
+ * (@T:tick), the prologue's scroll (@P:lines shown) over the opening's words (lines of the ROM's table at
+ * OPENING_AT, empty ones between paragraphs counted), and the new game's panorama (@A:screen), dialogue 17 $3A-$41 */
+const OPENING_AT = 0x2AAB9C, OPENING_END = 0x2AAFB0;
+const NARRATION = [['@T:24', 0, 1], ['@T:72', 2, 3], ['@T:120', 4, 5], ['@T:168', 6, 7], ['@P:1', 8, 9], ['@P:4', 11, 16],
+  ['@P:11', 18, 22], ['@P:16', 23, 27], ['@P:22', 29, 33], ['@P:28', 35, 35], ['@P:30', 37, 39], ['@P:33', 40, 43],
+  ['@P:38', 45, 48]];
+const PANORAMA = [['@A:1', 0x3A, 0x3D], ['@A:2', 0x3E, 0x41]];
+const OUT_RATE = 24000;                           /* the pack's clips: 16-bit mono at 24 kHz */
+
+/* ---- the speakers' faces, out of the player's own ROM: the game's own dialogue portrait, one per portrait code
+ * (1 Chaz .. 39 Sekreas), 36 Nemesis-packed tiles laid out 6 x 6 by one name table they all share, drawn in the
+ * characters' palette line. The same picture the game puts up beside a line (runtime/romart.c; the reader is
+ * tools/sprites'). None of it is in this page: it is read from the ROM as the booth runs. */
+const FACE_ART = 0x6A4B0, FACE_LAYOUT = 0x2A2B36, FACE_FIRST = 0x55C, FACE_PALETTE = 0x9F2FC, FACE_SIZE = 48, FACES = 39;
+
+function hex2(n) { return n.toString(16).toUpperCase().padStart(2, '0'); }
+
+function sha1(bytes) {
+  const w = new Uint32Array(80), h = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+  const len = bytes.length, total = ((len + 8) >> 6 << 6) + 64, m = new Uint8Array(total);
+  m.set(bytes); m[len] = 0x80;
+  const bits = len * 8;
+  m[total - 4] = bits >>> 24; m[total - 3] = bits >>> 16 & 255; m[total - 2] = bits >>> 8 & 255; m[total - 1] = bits & 255;
+  m[total - 5] = Math.floor(len / 0x20000000) & 255;
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = (m[o + i * 4] << 24 | m[o + i * 4 + 1] << 16 | m[o + i * 4 + 2] << 8 | m[o + i * 4 + 3]) >>> 0;
+    for (let i = 16; i < 80; i++) { const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]; w[i] = (x << 1 | x >>> 31) >>> 0; }
+    let [a, b, c, d, e] = h;
+    for (let i = 0; i < 80; i++) {
+      const f = i < 20 ? (b & c | ~b & d) : i < 40 ? (b ^ c ^ d) : i < 60 ? (b & c | b & d | c & d) : (b ^ c ^ d);
+      const k = i < 20 ? 0x5A827999 : i < 40 ? 0x6ED9EBA1 : i < 60 ? 0x8F1BBCDC : 0xCA62C1D6;
+      const t = ((a << 5 | a >>> 27) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = (b << 30 | b >>> 2) >>> 0; b = a; a = t;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0; h[4] = (h[4] + e) >>> 0;
+  }
+  return h.map(x => x.toString(16).padStart(8, '0')).join('');
+}
+
+/* the ROM as a plain image: a .smd is a 512-byte header, then 16 KB blocks, the odd bytes first */
+function plainRom(bytes) {
+  if (bytes.length % 16384 === 512) {
+    const body = bytes.subarray(512), out = new Uint8Array(body.length);
+    for (let b = 0; b < body.length; b += 16384)
+      for (let i = 0; i < 8192; i++) { out[b + i * 2 + 1] = body[b + i]; out[b + i * 2] = body[b + 8192 + i]; }
+    bytes = out;
+  }
+  if (sha1(bytes) !== ROM_SHA1) return null;
+  return bytes;
+}
+
+function kosinski(data, at) {
+  const out = [];
+  let pos = at + 2, desc = data[at] | data[at + 1] << 8, bits = 16;
+  const bit = () => {
+    const b = desc & 1;
+    desc >>= 1;
+    if (--bits === 0) { desc = data[pos] | data[pos + 1] << 8; bits = 16; pos += 2; }
+    return b;
+  };
+  for (;;) {
+    if (bit()) { out.push(data[pos++]); continue; }
+    let count, offset;
+    if (bit()) {
+      const lo = data[pos], hi = data[pos + 1];
+      pos += 2;
+      offset = ((hi & 0xF8) << 5 | lo) - 0x2000;
+      count = hi & 7;
+      if (count) count += 2;
+      else {
+        count = data[pos++];
+        if (count === 0) break;
+        if (count === 1) continue;
+        count += 1;
+      }
+    } else {
+      const hiBit = bit(), loBit = bit();
+      count = (hiBit << 1 | loBit) + 2;
+      offset = data[pos++] - 0x100;
+    }
+    for (let i = 0; i < count; i++) out.push(out[out.length + offset]);
+  }
+  return out;
+}
+
+/* Nemesis-packed art -> its tiles (4 bits a pixel, as the Mega Drive holds them); null if it does not read */
+function nemesis(rom, at, maxTiles = 512) {
+  const head = rom[at] << 8 | rom[at + 1], tiles = head & 0x7FFF, xor = head >> 15;
+  if (!tiles || tiles > maxTiles) return null;
+  let p = at + 2, colour = 0;
+  const table = new Map();                   /* (length << 8 | code) -> (count << 4 | colour) */
+  for (let b = rom[p++]; b !== 0xFF; b = rom[p++]) {
+    if (p > rom.length - 4) return null;
+    if (b & 0x80) { colour = b & 15; b = rom[p++]; }
+    const len = b & 15, count = (b >> 4 & 7) + 1, code = rom[p++];
+    if (!len || len > 8) return null;
+    table.set(len << 8 | code, count << 4 | colour);
+  }
+  const out = new Uint8Array(tiles * 32), total = tiles * 64;
+  let n = 0, bit = 0, code = 0, len = 0;
+  const next = () => { const v = rom[p] >> (7 - bit) & 1; if (++bit === 8) { bit = 0; p++; } return v; };
+  const put = (c, k) => { for (; k > 0 && n < total; k--, n++) out[n >> 1] |= n & 1 ? c : c << 4; };
+  while (n < total) {
+    if (p >= rom.length) return null;
+    code = code << 1 | next(); len++;
+    if (len === 6 && code === 0x3F) {        /* written out: a count of three bits, a colour of four */
+      let v = 0;
+      for (let i = 0; i < 7; i++) v = v << 1 | next();
+      put(v & 15, (v >> 4) + 1);
+      code = len = 0;
+      continue;
+    }
+    const e = table.get(len << 8 | code);
+    if (e !== undefined) { put(e & 15, e >> 4); code = len = 0; }
+    else if (len > 8) return null;
+  }
+  if (xor) for (let i = 4; i < out.length; i++) out[i] ^= out[i - 4];
+  return out;
+}
+/* tiles laid out by a name table: the picture's colour numbers, a byte each (0: nothing) */
+function cellsPicture(rom, tiles, map, cols, rows, first) {
+  if (!tiles) return null;
+  const out = new Uint8Array(cols * 8 * rows * 8);
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const e = rom[map + (ty * cols + tx) * 2] << 8 | rom[map + (ty * cols + tx) * 2 + 1], t = (e & 0x7FF) - first;
+    if (t < 0 || (t + 1) * 32 > tiles.length) return null;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const sx = e & 0x800 ? 7 - x : x, sy = e & 0x1000 ? 7 - y : y, b = tiles[t * 32 + sy * 4 + (sx >> 1)];
+      out[(ty * 8 + y) * cols * 8 + tx * 8 + x] = sx & 1 ? b & 15 : b >> 4;
+    }
+  }
+  return out;
+}
+function paletteAt(rom, at) {               /* 16 colours as [r, g, b]; the Mega Drive's: 3 bits each, 0000BBB0GGG0RRR0 */
+  const out = [];
+  for (let i = 0; i < 16; i++) {
+    const v = rom[at + i * 2] << 8 | rom[at + i * 2 + 1];
+    out.push([(v >> 1 & 7) * 36, (v >> 5 & 7) * 36, (v >> 9 & 7) * 36]);
+  }
+  return out;
+}
+/* a portrait's 48 x 48 colour numbers, or null where the game has none */
+function portraitPixels(rom, id) {
+  if (!(id >= 1 && id <= FACES)) return null;
+  const at = (rom[FACE_ART + id * 4] << 24 | rom[FACE_ART + id * 4 + 1] << 16 | rom[FACE_ART + id * 4 + 2] << 8 | rom[FACE_ART + id * 4 + 3]) >>> 0;
+  if (!at || at >= rom.length) return null;
+  return cellsPicture(rom, nemesis(rom, at), FACE_LAYOUT, 6, 6, FACE_FIRST);
+}
+
+/* a bank's bytes -> its lines, each a list of tokens: {t: text} or {c: code, a: [bytes]} */
+function splitLines(bankNo, raw) {
+  const lines = [];
+  let cur = [], text = '';
+  const flush = () => { if (text) { cur.push({t: text}); text = ''; } };
+  for (let i = 0; i < raw.length;) {
+    const b = raw[i++];
+    if (b < 0xF0) { text += CHARS[b] !== undefined ? CHARS[b] : '{' + hex2(b) + '}'; continue; }
+    flush();
+    if (b === 0xFF) { lines.push(cur); cur = []; continue; }
+    let n = 0;
+    if (b === 0xF2) n = 1 + (ACTION_BYTES[raw[i]] || 0);
+    else if (b === 0xF4) n = TWO_BYTE_PORTRAIT.has(bankNo) ? 2 : 1;
+    else if (b === 0xF5 || b === 0xF6 || b === 0xFA) n = 2;
+    else if (b === 0xF9) n = 1;
+    cur.push({c: b, a: raw.slice(i, i + n)});
+    i += n;
+  }
+  flush();
+  if (cur.some(t => t.t !== undefined && t.t.trim())) lines.push(cur);
+  return lines;
+}
+
+/* the key the port knows a page by: its letters and digits, lower case (scenevox.h, hdtext_dialogue_key) */
+function keyOf(text) { return text.replace(/\{..\}/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function slugOf(s) { return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60); }
+
+/* a line's pages as the game shows them: one for each box. The box starts again at {page} ($FD), at a cut ($F7: the
+ * box closes while the scene does something, and the next page starts a clip of its own) and when another portrait
+ * comes up ($F4). Each has its words, as the box's lines ($FC), its key, and `who`, the portrait in force (0: none);
+ * pages before the first portrait are given the first one that speaks (the voice pack's own rule). */
+function pagesOf(tokens) {
+  const pages = [];
+  let who = null, text = '', cut = false;
+  const flush = () => {
+    const key = keyOf(text);
+    if (key) { pages.push({who, text: text.replace(/\{..\}/g, '').replace(/^\n+|\n+$/g, ''), key, cut}); cut = false; }
+    text = '';
+  };
+  for (const t of tokens) {
+    if (t.t !== undefined) { text += t.t; continue; }
+    if (t.c === 0xFC) text += '\n';
+    else if (t.c === 0xFD) flush();
+    else if (t.c === 0xF7) { flush(); cut = true; }
+    else if (t.c === 0xF4) { flush(); who = t.a.length ? t.a[0] : 0; }
+  }
+  flush();
+  const f = pages.find(p => p.who);
+  for (const p of pages) if (p.who === null) p.who = f ? f.who : 0;
+  return pages;
+}
+
+/* who speaks with no portrait up, where the story knows: Seed in the Bio-plant, Le Roof, the towers' guardians, Daughter,
+ * and the ending's words (the narrator). Everyone else without one is a townsperson */
+const UNSEEN = {'D34.001': 'seed', 'D34.002': 'seed', 'D40.000': 'le-roof', 'D40.00B': 'le-roof', 'D41.001': 'de-vars', 'D41.002': 'de-vars',
+  'D41.003': 'sa-lews', 'D41.004': 'sa-lews', 'D42.00C': 'narrator', 'D42.012': 'narrator', 'D42.013': 'narrator', 'D42.014': 'narrator',
+  'D42.015': 'narrator', 'D43.004': 'daughter', 'D43.005': 'daughter'};
+const UNSEEN_NAMES = {seed: 'Seed', 'le-roof': 'Le Roof', 'de-vars': 'De-Vars', 'sa-lews': 'Sa-Lews', daughter: 'Daughter'};
+/* a portrait's role: the pack's names for the party; the others by their names; none: the townspeople */
+function roleOf(portrait, lineId) {
+  if (portrait >= 1 && portrait <= 11) return PARTY[portrait - 1];
+  if (portrait === 34) return 'alys';
+  if (!portrait) return UNSEEN[lineId] || 'crowd';
+  return PORTRAITS[portrait] ? slugOf(PORTRAITS[portrait]) : 'portrait-' + hex2(portrait).toLowerCase();
+}
+function roleName(key, portrait) {
+  if (key === 'crowd') return 'Townspeople and the rest';
+  if (key === 'narrator') return 'The narrator';
+  if (UNSEEN_NAMES[key]) return UNSEEN_NAMES[key];
+  const n = PORTRAITS[portrait] || key;
+  return n === 'Alys (wounded)' ? 'Alys' : n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+/* a line's cues, one take each: a speaker's run of boxes, broken where a cut closes the box */
+function cuesOf(line) {
+  const out = [], pages = pagesOf(line.tokens);
+  pages.forEach((p, k) => {
+    const last = out[out.length - 1];
+    if (last && last.portrait === p.who && !p.cut) last.pages.push(p);
+    else out.push({portrait: p.who, pages: [p], first: k});
+  });
+  return out.map(c => {
+    const role = roleOf(c.portrait, line.id), idslug = line.id.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    return {id: line.id + '/' + (c.first + 1), kind: 'scene', role, portrait: c.portrait, who: roleName(role, c.portrait), line,
+            pages: c.pages, bank: line.bank, where: line.where, file: 'scenes/' + idslug + '_' + (c.first + 1) + '_' + role + '.wav',
+            boxes: pages.length};
+  });
+}
+
+/* every line of dialogue with words in it */
+function gameLines(rom) {
+  const out = [];
+  BANKS.forEach((at, k) => {
+    const n = k + 1;
+    splitLines(n, kosinski(rom, at)).forEach((tokens, i) => {
+      if (tokens.some(t => t.t !== undefined && /[A-Za-z0-9]/.test(t.t.replace(/\{..\}/g, ''))))
+        out.push({id: 'D' + String(n).padStart(2, '0') + '.' + i.toString(16).toUpperCase().padStart(3, '0'), bank: n, where: WHERE[k], tokens});
+    });
+  });
+  return out;
+}
+
+/* the opening's words: the title's lines, $FF-terminated, the empty ones kept */
+function openingLines(rom) {
+  const out = [];
+  let p = OPENING_AT;
+  while (p < OPENING_END) {
+    let s = '';
+    while (p < OPENING_END && rom[p] !== 0xFF) { s += CHARS[rom[p]] !== undefined ? CHARS[rom[p]] : ''; p++; }
+    out.push(s.trim());
+    p++;
+  }
+  return out;
+}
+
+/* everything a voice can be given: the narration, then the dialogue's cues in the script's order, then the party's
+ * moments in battle. Each cue has an id, a role, a file name and (but for battle) the pages it covers */
+function allCues(rom) {
+  const lines = gameLines(rom), cues = [], op = openingLines(rom);
+  for (const [key, a, b] of NARRATION) {
+    const text = op.slice(a, b + 1).filter(Boolean).join('\n');
+    cues.push({id: 'N:' + key, kind: 'narration', role: 'narrator', who: 'The narrator', key, pages: [{key, text, who: 0}],
+               where: key[1] === 'T' ? "the title's story" : 'the prologue', bank: 0,
+               file: 'narration/' + key.slice(1).toLowerCase().replace(':', '') + '.wav'});
+  }
+  const b17 = new Map(lines.filter(l => l.bank === 17).map(l => [parseInt(l.id.slice(4), 16), l]));
+  for (const [key, a, b] of PANORAMA) {
+    const text = [];
+    for (let i = a; i <= b; i++) { const l = b17.get(i); if (l) text.push(pagesOf(l.tokens).map(p => p.text).join(' ')); }
+    cues.push({id: 'N:' + key, kind: 'narration', role: 'narrator', who: 'The narrator', key, pages: [{key, text: text.join('\n'), who: 0}],
+               where: "the new game's panorama", bank: 0, file: 'narration/' + key.slice(1).toLowerCase().replace(':', '') + '.wav'});
+  }
+  for (const l of lines) for (const c of cuesOf(l)) cues.push(c);
+  for (const name of PARTY)
+    for (const [m, label, tip] of MOMENTS)
+      cues.push({id: 'B:' + name + ':' + m, kind: 'battle', role: name, who: roleName(name, PARTY.indexOf(name) + 1), moment: m,
+                 portrait: PARTY.indexOf(name) + 1, label, tip, where: 'in battle', bank: -1, pages: [], file: 'battle/' + name + '_' + m + '_'});
+  cues.forEach((c, k) => { c.order = k; });
+  return {lines, cues};
+}
+
+/* ---------------------------------------------------------------- sound: WAV in and out, and what is done to a take */
+function wavEncode(data, rate) {                 /* 16-bit PCM, one channel */
+  const n = data.length, out = new Uint8Array(44 + n * 2), v = new DataView(out.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, data[i])); v.setInt16(44 + i * 2, Math.round(s * 32767), true); }
+  return out;
+}
+/* a WAV of 8, 16, 24 or 32-bit PCM or 32-bit float, any channels (mixed to one); null if it isn't one */
+function wavDecode(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), tag4 = (o) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  if (bytes.length < 12 || tag4(0) !== 'RIFF' || tag4(8) !== 'WAVE') return null;
+  let fmt = 0, ch = 0, rate = 0, bits = 0, at = -1, n = 0;
+  for (let p = 12; p + 8 <= bytes.length;) {
+    const id = tag4(p), size = v.getUint32(p + 4, true), body = p + 8;
+    if (id === 'fmt ') { fmt = v.getUint16(body, true); ch = v.getUint16(body + 2, true); rate = v.getUint32(body + 4, true); bits = v.getUint16(body + 14, true);
+                         if (fmt === 0xFFFE && size >= 26) fmt = v.getUint16(body + 24, true); }
+    else if (id === 'data') { at = body; n = Math.min(size, bytes.length - body); }
+    p = body + size + (size & 1);
+  }
+  if (at < 0 || !ch || !rate || (fmt !== 1 && fmt !== 3)) return null;
+  const bps = bits >> 3, frames = Math.floor(n / (bps * ch)), data = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    let s = 0;
+    for (let c = 0; c < ch; c++) {
+      const o = at + (i * ch + c) * bps;
+      s += fmt === 3 ? v.getFloat32(o, true) : bps === 1 ? (bytes[o] - 128) / 128 : bps === 2 ? v.getInt16(o, true) / 32768
+         : bps === 3 ? ((bytes[o] | bytes[o + 1] << 8 | bytes[o + 2] << 16) << 8 >> 8) / 8388608 : v.getInt32(o, true) / 2147483648;
+    }
+    data[i] = s / ch;
+  }
+  return {rate, data};
+}
+/* the silence at a take's ends cut (what is under 2% of its peak), a breath's room kept: 30 ms before, 150 ms after */
+function trimmed(data, rate) {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const floor = Math.max(peak * 0.02, 1e-4);
+  let a = 0, b = data.length - 1;
+  while (a < data.length && Math.abs(data[a]) <= floor) a++;
+  while (b > a && Math.abs(data[b]) <= floor) b--;
+  if (a >= b) return data;
+  return data.slice(Math.max(0, a - Math.round(0.03 * rate)), Math.min(data.length, b + 1 + Math.round(0.15 * rate)));
+}
+/* the take's loudest moment brought to the pack's level */
+function levelled(data, peak) {
+  let m = 0;
+  for (let i = 0; i < data.length; i++) m = Math.max(m, Math.abs(data[i]));
+  if (!m) return data;
+  const g = (peak || 0.89) / m, out = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = data[i] * g;
+  return out;
+}
+/* another rate, by straight lines between samples (the page uses the browser's resampler; this is Node's) */
+function resampledLinear(data, from, to) {
+  if (from === to) return data;
+  const n = Math.round(data.length * to / from), out = new Float32Array(n), step = from / to;
+  for (let i = 0; i < n; i++) {
+    const s = i * step, j = Math.floor(s), f = s - j, k = Math.min(j + 1, data.length - 1);
+    out[i] = data[j] + (data[k] - data[j]) * f;
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- .zip: written with its files stored as they are, read
+ * stored or deflated (the voice pack is deflated) */
+function crc32(bytes) {
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) {
+    c = (crc ^ bytes[i]) & 255;
+    for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 0xEDB88320 : c >>> 1;
+    crc = crc >>> 8 ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let at = 0;
+  const u16 = v => [v & 255, v >>> 8 & 255], u32 = v => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.bytes), n = f.bytes.length;
+    const local = new Uint8Array([0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(n), ...u32(n), ...u16(name.length), ...u16(0)]);
+    central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(n), ...u32(n),
+                                 ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(at)]), name);
+    parts.push(local, name, f.bytes);
+    at += local.length + name.length + n;
+  }
+  const csize = central.reduce((s, p) => s + p.length, 0);
+  const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(at), ...u16(0)]);
+  const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  let o = 0;
+  for (const p of all) { out.set(p, o); o += p.length; }
+  return out;
+}
+/* a .zip's files from its central directory: [{name, method, size, csize, at}]; null if it isn't one */
+function zipEntries(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), dec = new TextDecoder();
+  let e = bytes.length - 22;
+  while (e >= 0 && !(bytes[e] === 0x50 && bytes[e + 1] === 0x4B && bytes[e + 2] === 5 && bytes[e + 3] === 6)) e--;
+  if (e < 0) return null;
+  const count = v.getUint16(e + 10, true), out = [];
+  let p = v.getUint32(e + 16, true);
+  for (let i = 0; i < count && p + 46 <= bytes.length; i++) {
+    if (v.getUint32(p, true) !== 0x02014B50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), size = v.getUint32(p + 24, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true);
+    out.push({name: dec.decode(bytes.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/'), method, size, csize, at});
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function zipRead(bytes, entry) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), p = entry.at;
+  if (v.getUint32(p, true) !== 0x04034B50) throw new Error('not a file in the zip');
+  const start = p + 30 + v.getUint16(p + 26, true) + v.getUint16(p + 28, true), raw = bytes.subarray(start, start + entry.csize);
+  if (entry.method === 0) return raw;
+  if (entry.method !== 8) throw new Error('packed a way this page cannot read');
+  const ds = new DecompressionStream('deflate-raw'), w = ds.writable.getWriter();
+  w.write(raw); w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+
+if (typeof module !== 'undefined')
+  module.exports = {plainRom, kosinski, splitLines, pagesOf, cuesOf, gameLines, openingLines, allCues, keyOf, slugOf, roleOf, roleName,
+                    nemesis, cellsPicture, paletteAt, portraitPixels, wavEncode, wavDecode, trimmed, levelled, resampledLinear, crc32,
+                    zipStore, zipEntries, PARTY, MOMENTS, NARRATION, PANORAMA, WHERE, PORTRAITS, FACES, FACE_PALETTE, FACE_SIZE};
+</script>
+
+<script>
+/* ---------------------------------------------------------------- the page */
+const $ = id => document.getElementById(id);
+const STORE = 'psiv-voice-1', VERSION = '0.8.0-beta';
+/* the Windows app, when the page is in it: it remembers the ROM and writes into the game's folder */
+const host = window.chrome && window.chrome.webview && location.hostname === 'voice.invalid' ? window.chrome.webview : null;
+const tell = o => host.postMessage(JSON.stringify(o));
+let lines = [], cues = [], byId = new Map(), roles = new Map(), role = '', cur = null, actor = '', romBytes = null;
+let takes = [], byCue = new Map();                   /* the takes kept: {id, cue, rate, seconds, made, chosen, from} */
+let pack = null;                                     /* the voice pack, opened for its placeholders: {bytes, entries, byKey, byFile} */
+let shut = {};
+try { shut = JSON.parse(localStorage.getItem(STORE + '-folded') || '{}') || {}; } catch (e) { shut = {}; }
+try { actor = localStorage.getItem(STORE + '-actor') || ''; } catch (e) { actor = ''; }
+
+/* ---------------------------------------------------------------- the takes, kept in the browser's database */
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise((ok, no) => {
+    const r = indexedDB.open(STORE, 1);
+    r.onupgradeneeded = () => {
+      const d = r.result, t = d.createObjectStore('takes', {keyPath: 'id', autoIncrement: true});
+      t.createIndex('cue', 'cue');
+      d.createObjectStore('audio');
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  return dbp;
+}
+function req(r) { return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function loadTakes() {
+  try {
+    const d = await db();
+    takes = await req(d.transaction('takes').objectStore('takes').getAll());
+  } catch (e) { takes = []; toast('The browser\'s storage is not available here: takes last until the page closes. Export to keep them.'); }
+  index();
+}
+function index() {
+  byCue = new Map();
+  for (const t of takes) { if (!byCue.has(t.cue)) byCue.set(t.cue, []); byCue.get(t.cue).push(t); }
+  for (const list of byCue.values()) list.sort((a, b) => a.made - b.made);
+}
+async function putTake(meta, bytes) {
+  try {
+    const d = await db(), tx = d.transaction(['takes', 'audio'], 'readwrite');
+    const id = await req(tx.objectStore('takes').add(meta));
+    meta.id = id;
+    tx.objectStore('audio').put(bytes, id);
+    await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  } catch (e) { meta.id = meta.id || -Date.now(); meta.bytes = bytes; }     /* (no storage: kept in memory) */
+  takes.push(meta);
+  index();
+}
+async function takeBytes(t) {
+  if (t.bytes) return t.bytes;
+  const d = await db();
+  return req(d.transaction('audio').objectStore('audio').get(t.id));
+}
+async function updateTake(t) {
+  if (t.bytes) return;
+  try { const d = await db(); await req(d.transaction('takes', 'readwrite').objectStore('takes').put(t)); } catch (e) { /* kept in memory */ }
+}
+async function dropTake(t) {
+  takes = takes.filter(x => x !== t);
+  index();
+  if (t.bytes) return;
+  try {
+    const d = await db(), tx = d.transaction(['takes', 'audio'], 'readwrite');
+    tx.objectStore('takes').delete(t.id);
+    tx.objectStore('audio').delete(t.id);
+  } catch (e) { /* gone from the page anyway */ }
+}
+function chosenOf(cue) { const l = byCue.get(cue.id) || []; return l.find(t => t.chosen) || l[l.length - 1] || null; }
+function doneCue(cue) { return (byCue.get(cue.id) || []).length > 0; }
+
+/* ---------------------------------------------------------------- sound */
+let actx = null;
+function audio() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+/* a take as it will go out: trimmed and levelled as the options say, at the pack's rate */
+async function processed(t) {
+  const w = wavDecode(new Uint8Array(await takeBytes(t)));
+  if (!w) return null;
+  let data = w.data;
+  if ($('trim').checked) data = trimmed(data, w.rate);
+  if ($('level').checked) data = levelled(data, 0.89);
+  if (w.rate !== OUT_RATE) {
+    try {
+      const o = new OfflineAudioContext(1, Math.max(1, Math.round(data.length * OUT_RATE / w.rate)), OUT_RATE), b = o.createBuffer(1, data.length, w.rate);
+      b.copyToChannel(data, 0);
+      const s = o.createBufferSource();
+      s.buffer = b; s.connect(o.destination); s.start();
+      data = (await o.startRendering()).getChannelData(0);
+    } catch (e) { data = resampledLinear(data, w.rate, OUT_RATE); }
+  }
+  return {data, rate: OUT_RATE};
+}
+let playing = null;
+function playData(data, rate, onend) {
+  stopPlaying();
+  const c = audio(), b = c.createBuffer(1, data.length, rate);
+  b.copyToChannel(data, 0);
+  const s = c.createBufferSource();
+  s.buffer = b; s.connect(c.destination);
+  s.onended = () => { if (playing === s) playing = null; if (onend) onend(); };
+  s.start();
+  playing = s;
+  if (c.state === 'suspended') c.resume();
+}
+function stopPlaying() { if (playing) { try { playing.stop(); } catch (e) { /* done already */ } playing = null; } }
+async function playTake(t, btn) {
+  const p = await processed(t);
+  if (!p) return;
+  if (btn) btn.textContent = '■';
+  playData(p.data, p.rate, () => { if (btn) btn.textContent = '▶'; });
+}
+/* a sound file of any kind the browser plays, decoded to one channel */
+async function decodeFile(buf) {
+  const w = wavDecode(new Uint8Array(buf));
+  if (w) return w;
+  const b = await audio().decodeAudioData(buf.slice(0));
+  const n = b.length, data = new Float32Array(n);
+  for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) data[i] += d[i] / b.numberOfChannels; }
+  return {rate: b.sampleRate, data};
+}
+function drawWave(canvas, data) {
+  const w = canvas.width = canvas.clientWidth * (devicePixelRatio || 1) || 320, h = canvas.height = 36 * (devicePixelRatio || 1), g = canvas.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = getComputedStyle(canvas).color;
+  const step = data.length / w;
+  for (let x = 0; x < w; x++) {
+    let lo = 1, hi = -1;
+    for (let i = Math.floor(x * step), e = Math.min(data.length, Math.floor((x + 1) * step) + 1); i < e; i++) { if (data[i] < lo) lo = data[i]; if (data[i] > hi) hi = data[i]; }
+    if (lo > hi) lo = hi = 0;
+    g.fillRect(x, (1 - hi) * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+  }
+}
+
+/* ---------------------------------------------------------------- recording */
+let stream = null, recorder = null, chunks = [], recStart = 0, meterTimer = 0, analyser = null, clockTimer = 0;
+function recError(words) { $('recerror').textContent = words; }
+async function fillMics() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), sel = $('mic'), was = sel.value;
+    sel.textContent = '';
+    const first = document.createElement('option');
+    first.value = ''; first.textContent = 'Microphone' + (devs.length > 1 ? ' (the system\'s)' : '');
+    sel.append(first);
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (i + 1); sel.append(o); });
+    sel.value = [...sel.options].some(o => o.value === was) ? was : '';
+    sel.classList.toggle('hidden', devs.length < 2);
+  } catch (e) { /* no list: the system's microphone */ }
+}
+async function startRecording() {
+  recError('');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    recError('This browser cannot record here. Record with another program and drop the file in, or use the Windows app.');
+    return;
+  }
+  const dev = $('mic').value;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {deviceId: dev ? {exact: dev} : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}});
+  } catch (e) {
+    recError(e.name === 'NotAllowedError' ? 'The microphone was not allowed. Allow it for this page in the browser, or drop in a file recorded elsewhere.'
+           : e.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone could not be opened: ' + (e.message || e.name));
+    return;
+  }
+  fillMics();
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', ''].find(t => !t || MediaRecorder.isTypeSupported(t));
+  try { recorder = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 192000} : undefined); }
+  catch (e) { recorder = new MediaRecorder(stream); }
+  chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = finishRecording;
+  recorder.start();
+  recStart = performance.now();
+  const c = audio();
+  analyser = c.createAnalyser();
+  analyser.fftSize = 1024;
+  c.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize), meter = $('meter'), bar = meter.firstElementChild;
+  const tick = () => {
+    analyser.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i]));
+    bar.style.width = Math.min(100, Math.round(Math.sqrt(peak) * 100)) + '%';
+    meter.classList.toggle('hot', peak > 0.98);
+    meterTimer = requestAnimationFrame(tick);
+  };
+  tick();
+  clockTimer = setInterval(() => { $('clock').textContent = ((performance.now() - recStart) / 1000).toFixed(1) + ' s'; }, 100);
+  $('record').setAttribute('aria-pressed', 'true');
+  $('reclabel').textContent = 'Stop';
+}
+function stopRecording() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  else finishRecording();
+}
+async function finishRecording() {
+  cancelAnimationFrame(meterTimer);
+  clearInterval(clockTimer);
+  $('record').setAttribute('aria-pressed', 'false');
+  $('reclabel').textContent = 'Record';
+  $('meter').firstElementChild.style.width = '0';
+  $('meter').classList.remove('hot');
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const blob = chunks.length ? new Blob(chunks, {type: recorder && recorder.mimeType || 'audio/webm'}) : null;
+  recorder = null; chunks = [];
+  if (!blob || !cur) { $('clock').textContent = '0.0 s'; return; }
+  try {
+    const w = await decodeFile(await blob.arrayBuffer());
+    await addTake(cur, w, 'mic');
+  } catch (e) { recError('That take could not be read back: ' + (e.message || e)); }
+  $('clock').textContent = '0.0 s';
+}
+function recording() { return recorder && recorder.state === 'recording'; }
+/* a take for a cue, from the microphone or a file: kept as a WAV, as it came */
+async function addTake(cue, w, from) {
+  if (!w || !w.data.length) return;
+  const seconds = w.data.length / w.rate;
+  if (seconds < 0.08) { recError('That was too short to keep.'); return; }
+  if (seconds > 120) { recError('That is over two minutes: a take is one line. Cut it first.'); return; }
+  let peak = 0;
+  for (let i = 0; i < w.data.length; i++) peak = Math.max(peak, Math.abs(w.data[i]));
+  if (peak < 0.004) { recError('That take is silent. Is the right microphone chosen, and is it unmuted?'); return; }
+  const bytes = wavEncode(w.data, w.rate).buffer;
+  if (cue.kind === 'battle' && (byCue.get(cue.id) || []).length >= TAKES_MAX) { recError('The game keeps ' + TAKES_MAX + ' takes of a moment: delete one first.'); return; }
+  const list = byCue.get(cue.id) || [];
+  for (const t of list) if (t.chosen) { t.chosen = false; await updateTake(t); }
+  const meta = {cue: cue.id, rate: w.rate, seconds, made: Date.now(), chosen: cue.kind !== 'battle', from};
+  await putTake(meta, bytes);
+  if (cue === cur) { drawTakes(cue); }
+  rowRefresh(cue);
+  drawProgress();
+  drawRoles();
+  toast(cue.kind === 'battle' ? 'Kept: take ' + list.length + 1 + ' of ' + TAKES_MAX : 'Kept: this take goes out for ' + cue.id);
+}
+async function takeFile(file) {
+  if (!cur) return;
+  recError('');
+  try { await addTake(cur, await decodeFile(await file.arrayBuffer()), file.name); }
+  catch (e) { recError(file.name + ' could not be read as sound: ' + (e.message || e)); }
+}
+
+/* ---------------------------------------------------------------- the speakers' faces (portraitPixels), each drawn
+ * once from the ROM and kept as a picture the page can show anywhere */
+const faces = new Map();
+function faceUrl(id) {
+  if (faces.has(id)) return faces.get(id);
+  let url = null;
+  const px = romBytes && id ? portraitPixels(romBytes, id) : null;
+  if (px) {
+    const pal = paletteAt(romBytes, FACE_PALETTE), c = document.createElement('canvas');
+    c.width = c.height = FACE_SIZE;
+    const g = c.getContext('2d'), im = g.createImageData(FACE_SIZE, FACE_SIZE);
+    for (let i = 0; i < px.length; i++) {
+      const v = px[i], p = pal[v] || [0, 0, 0];
+      im.data[i * 4] = p[0]; im.data[i * 4 + 1] = p[1]; im.data[i * 4 + 2] = p[2]; im.data[i * 4 + 3] = v ? 255 : 0;
+    }
+    g.putImageData(im, 0, 0);
+    try { url = c.toDataURL(); } catch (e) { url = null; }
+  }
+  faces.set(id, url);
+  return url;
+}
+/* the face to put beside a name: the game's portrait, or the name's initial where it draws none */
+function faceEl(id, who, cls) {
+  const url = faceUrl(id);
+  if (url) {
+    const im = document.createElement('img');
+    im.className = 'face ' + (cls || '');
+    im.src = url;
+    im.alt = '';
+    return im;
+  }
+  const s = document.createElement('span');
+  s.className = 'face none ' + (cls || '');
+  s.textContent = (who || '?').replace(/^(the|a|an) /i, '').charAt(0).toUpperCase();
+  return s;
+}
+
+/* ---------------------------------------------------------------- the ROM, and the roles */
+async function openRom(file) {
+  $('romerror').textContent = '';
+  const rom = plainRom(new Uint8Array(await file.arrayBuffer()));
+  if (!rom) {
+    $('romerror').textContent = file.name + ' is not the Phantasy Star IV (USA) ROM that PSIV Recomp plays. A .zip has to be unzipped first.';
+    if (host) tell({what: 'badrom'});
+    return;
+  }
+  romBytes = rom;
+  faces.clear();
+  const all = allCues(rom);
+  lines = all.lines; cues = all.cues;
+  byId = new Map(cues.map(c => [c.id, c]));
+  roles = new Map();
+  for (const c of cues) {
+    if (!roles.has(c.role)) roles.set(c.role, {key: c.role, name: c.who, party: PARTY.includes(c.role), portrait: 0, cues: []});
+    const r = roles.get(c.role);
+    if (!r.portrait && c.portrait) r.portrait = c.portrait;     /* the face the game puts up for them */
+    r.cues.push(c);
+  }
+  await loadTakes();
+  $('start').classList.add('hidden');
+  $('work').classList.remove('hidden');
+  $('export').disabled = $('togame').disabled = false;
+  role = PARTY[0];
+  drawRoles();
+  drawList();
+  const first = roles.get(role).cues.find(c => c.kind !== 'battle' && !doneCue(c)) || roles.get(role).cues[0];
+  pick(first.id, false);
+  drawProgress();
+  fillMics();
+}
+function roleDone(r) { return r.cues.filter(c => c.kind !== 'battle' && doneCue(c)).length; }
+function roleAll(r) { return r.cues.filter(c => c.kind !== 'battle').length; }
+function drawProgress() {
+  if (!cues.length) { $('progress').textContent = takes.length ? takes.length + ' takes kept here' : ''; return; }
+  const lines_ = cues.filter(c => c.kind !== 'battle' && doneCue(c)).length, battle = takes.filter(t => t.cue.startsWith('B:')).length;
+  $('progress').innerHTML = '<b>' + lines_ + '</b> line' + (lines_ === 1 ? '' : 's') + ' recorded' + (battle ? ', <b>' + battle + '</b> in battle' : '');
+}
+function drawRoles() {
+  const nav = $('roles');
+  nav.textContent = '';
+  let into = nav;
+  const row = r => {
+    const d = roleDone(r), all = roleAll(r), b = document.createElement('button');
+    b.setAttribute('aria-current', role === r.key);
+    const nm = document.createElement('span'); nm.textContent = r.name;
+    const c = document.createElement('span'); c.className = 'n'; c.textContent = d + ' / ' + all;
+    const bar = document.createElement('span'); bar.className = 'bar';
+    const fill = document.createElement('i'); fill.style.width = (all ? 100 * d / all : 0) + '%';
+    bar.append(fill);
+    b.append(faceEl(r.portrait, r.name), nm, c, bar);
+    b.onclick = () => { role = r.key; $('search').value = ''; $('place').value = ''; drawRoles(); drawList(); const f = r.cues.find(x => x.kind !== 'battle' && !doneCue(x)) || r.cues[0]; if (f) pick(f.id, false); };
+    into.append(b);
+  };
+  const group = (key, words, set) => {
+    const g = document.createElement('details'), s = document.createElement('summary');
+    g.className = 'group ' + key;
+    g.open = !shut[key];
+    const nm = document.createElement('span'); nm.textContent = words;
+    const c = document.createElement('span'); c.className = 'n';
+    c.textContent = set.reduce((n, r) => n + roleDone(r), 0) + ' / ' + set.reduce((n, r) => n + roleAll(r), 0);
+    s.append(nm, c);
+    g.append(s);
+    g.ontoggle = () => { shut[key] = !g.open; try { localStorage.setItem(STORE + '-folded', JSON.stringify(shut)); } catch (e) { /* this visit only */ } };
+    nav.append(g);
+    into = g;
+    set.forEach(row);
+  };
+  const party = PARTY.map(k => roles.get(k)).filter(Boolean);
+  const others = [...roles.values()].filter(r => !r.party && r.key !== 'crowd' && r.key !== 'narrator').sort((a, b) => roleAll(b) - roleAll(a) || a.name.localeCompare(b.name));
+  group('party', 'The party', party);
+  group('others', 'Everyone else', others);
+  group('rest', 'Narration and townspeople', ['narrator', 'crowd'].map(k => roles.get(k)).filter(Boolean));
+}
+
+/* ---------------------------------------------------------------- the lines of a role */
+function firstWords(c) { return c.kind === 'battle' ? c.label + ': ' + c.tip : c.pages.map(p => p.text).join(' ').replace(/\s+/g, ' ').trim(); }
+function shown() {
+  const r = roles.get(role);
+  if (!r) return [];
+  const q = $('search').value.trim().toLowerCase(), show = $('show').value, place = $('place').value;
+  return r.cues.filter(c => {
+    if (show === 'todo' && doneCue(c)) return false;
+    if (show === 'done' && !doneCue(c)) return false;
+    if (place && c.where !== place && c.kind !== 'battle') return false;
+    return !q || c.id.toLowerCase().includes(q) || firstWords(c).toLowerCase().includes(q);
+  });
+}
+function drawList() {
+  const box = $('list'), r = roles.get(role), cap = 400;
+  box.textContent = '';
+  if (!r) return;
+  /* the places this role speaks in, to narrow the list */
+  const places = [...new Set(r.cues.filter(c => c.kind !== 'battle').map(c => c.where))], sel = $('place'), was = sel.value;
+  sel.textContent = '';
+  const all = document.createElement('option'); all.value = ''; all.textContent = 'Everywhere'; sel.append(all);
+  for (const p of places) { const o = document.createElement('option'); o.value = p; o.textContent = p; sel.append(o); }
+  sel.value = places.includes(was) ? was : '';
+  sel.classList.toggle('hidden', places.length < 2);
+  const set = shown();
+  if (!set.length) {
+    const d = document.createElement('div'); d.className = 'none';
+    d.textContent = $('show').value === 'todo' ? 'Every line here is recorded.' : 'No line here matches.';
+    box.append(d);
+    return;
+  }
+  let where = null;
+  for (const c of set.slice(0, cap)) {
+    if (c.where !== where) { where = c.where; const h = document.createElement('div'); h.className = 'place'; h.textContent = c.kind === 'battle' ? 'In battle' : where; box.append(h); }
+    box.append(rowOf(c));
+  }
+  if (set.length > cap) {
+    const d = document.createElement('div'); d.className = 'none';
+    d.textContent = (set.length - cap) + ' more: pick a place, or search for fewer.';
+    box.append(d);
+  }
+}
+function rowOf(c) {
+  const b = document.createElement('button'), list = byCue.get(c.id) || [];
+  b.id = 'row-' + c.id;
+  b.className = list.length ? 'ok' : '';
+  b.setAttribute('aria-current', c.id === (cur && cur.id));
+  const id = document.createElement('span'); id.className = 'id';
+  const first = +c.id.split('/')[1], last = first + c.pages.length - 1;
+  id.textContent = c.kind === 'battle' ? c.label : c.kind === 'narration' ? c.where : c.id + (c.boxes > 1 ? '  box ' + first + (last > first ? '–' + last : '') + ' of ' + c.boxes : '');
+  const en = document.createElement('span'); en.className = 'en'; en.textContent = firstWords(c);
+  b.append(id, en);
+  if (list.length) {
+    const t = document.createElement('span'); t.className = 'dur';
+    const ch = chosenOf(c);
+    t.textContent = c.kind === 'battle' ? list.length + (list.length === 1 ? ' take' : ' takes') : ch.seconds.toFixed(1) + ' s' + (list.length > 1 ? ', ' + list.length + ' takes' : '');
+    b.append(t);
+  }
+  b.onclick = () => pick(c.id, true);
+  return b;
+}
+function rowRefresh(c) { const row = $('row-' + c.id); if (row) row.replaceWith(rowOf(c)); }
+
+/* ---------------------------------------------------------------- the booth */
+function boxesOf(el, cue, dim) {
+  if (cue.pages[0].cut) { const d = document.createElement('div'); d.className = 'cutmark'; d.textContent = 'the scene goes on, then:'; el.append(d); }
+  for (const p of cue.pages) {
+    const box = document.createElement('div');
+    box.className = 'box';
+    box.textContent = p.text;
+    el.append(box);
+  }
+}
+function pick(id, focus) {
+  const c = byId.get(id);
+  if (!c) return;
+  if (recording()) stopRecording();
+  stopPlaying();
+  const old = cur && $('row-' + cur.id);
+  cur = c;
+  if (old) old.setAttribute('aria-current', false);
+  const row = $('row-' + id);
+  if (row) { row.setAttribute('aria-current', true); row.scrollIntoView({block: 'nearest'}); }
+  recError('');
+  $('cuetitle').textContent = c.kind === 'battle' ? c.who + ' in battle: ' + c.label.toLowerCase() : c.kind === 'narration' ? 'The narrator: ' + c.where : c.who + ' in ' + c.where;
+  $('cuemeta').textContent = c.kind === 'battle' ? 'Up to ' + TAKES_MAX + ' takes; the game picks one at random each time, never the same twice running.'
+                           : c.kind === 'narration' ? c.id.slice(2) + '. Read as the words come up on the screen, slowly.'
+                           : c.id.split('/')[0] + (c.boxes > 1 ? ': box' + (c.pages.length > 1 ? 'es ' : ' ') + c.id.split('/')[1] + (c.pages.length > 1 ? ' to ' + (+c.id.split('/')[1] + c.pages.length - 1) : '') + ' of ' + c.boxes : '') + (c.pages.length > 1 ? '. One take for all ' + c.pages.length + ' boxes: read them through.' : '');
+  $('tip').classList.toggle('hidden', c.kind !== 'battle');
+  $('tip').textContent = c.kind === 'battle' ? c.tip : '';
+  $('cueface').replaceChildren(faceEl(c.portrait, c.who, 'big'));
+  const before = $('before'), script = $('script'), after = $('after');
+  before.textContent = script.textContent = after.textContent = '';
+  if (c.kind === 'scene') {
+    const all = cuesOf(c.line), k = all.findIndex(x => x.id === c.id);
+    let who = '';
+    const label = (el, x) => { if (x.who !== who) { who = x.who; const d = document.createElement('div'); d.className = 'who'; d.append(faceEl(x.portrait, x.who, 'small'), x.who); el.append(d); } };
+    all.slice(0, k).forEach(x => { label(before, x); boxesOf(before, x, true); });
+    label(script, c); boxesOf(script, c, false);
+    all.slice(k + 1).forEach(x => { label(after, x); boxesOf(after, x, true); });
+  } else if (c.kind === 'narration') {
+    const box = document.createElement('div'); box.className = 'box'; box.textContent = c.pages[0].text; script.append(box);
+  }
+  $('playref').classList.toggle('hidden', !refOf(c));
+  drawTakes(c);
+  /* the cue's boxes at the top of the script, a little of what came before showing above them */
+  const page = $('page');
+  page.scrollTop = Math.max(0, script.offsetTop - page.offsetTop - 44);
+}
+function drawTakes(c) {
+  const box = $('takes'), list = byCue.get(c.id) || [];
+  box.textContent = '';
+  if (!list.length) {
+    const d = document.createElement('div'); d.className = 'none';
+    d.textContent = c.kind === 'battle' ? 'No take yet. Press Record for a short one, then again for another: the game likes a few to choose from.'
+                  : 'No take yet. Press Record, read the box' + (c.pages.length > 1 ? 'es' : '') + ', press it again.';
+    box.append(d);
+    return;
+  }
+  const ch = chosenOf(c);
+  list.forEach((t, i) => {
+    const d = document.createElement('div');
+    d.className = 'take' + (c.kind !== 'battle' && t === ch ? ' chosen' : '');
+    const play = document.createElement('button'); play.textContent = '▶'; play.title = 'Play'; play.setAttribute('aria-label', 'Play take ' + (i + 1));
+    play.onclick = () => { if (playing && play.textContent === '■') { stopPlaying(); play.textContent = '▶'; } else playTake(t, play); };
+    const wave = document.createElement('canvas'); wave.setAttribute('aria-hidden', 'true');
+    const secs = document.createElement('span'); secs.className = 'secs'; secs.textContent = 'Take ' + (i + 1) + ' · ' + t.seconds.toFixed(1) + ' s' + (t.from && t.from !== 'mic' ? ' · ' + t.from : '');
+    const use = document.createElement('button'); use.className = 'use';
+    if (c.kind === 'battle') { use.textContent = 'Goes out'; use.disabled = true; use.title = 'Every take of a moment goes out'; }
+    else { use.textContent = t === ch ? 'Goes out' : 'Use this one'; use.disabled = t === ch;
+           use.onclick = async () => { for (const x of list) { if (x.chosen) { x.chosen = false; await updateTake(x); } } t.chosen = true; await updateTake(t); drawTakes(c); rowRefresh(c); }; }
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Delete this take'; x.setAttribute('aria-label', 'Delete take ' + (i + 1));
+    x.onclick = () => ask('Delete take ' + (i + 1) + '?', 'It cannot be brought back.', [['Cancel', false], ['Delete', true, async () => { stopPlaying(); await dropTake(t); const rest = byCue.get(c.id) || []; if (c.kind !== 'battle' && rest.length && !rest.some(r => r.chosen)) { rest[rest.length - 1].chosen = true; await updateTake(rest[rest.length - 1]); } drawTakes(c); rowRefresh(c); drawProgress(); drawRoles(); }]]);
+    d.append(play, wave, secs, use, x);
+    box.append(d);
+    takeBytes(t).then(b => { const w = wavDecode(new Uint8Array(b)); if (w) drawWave(wave, w.data); });
+  });
+}
+function nextTodo() {
+  const r = roles.get(role);
+  if (!r) return;
+  const order = shown().concat(r.cues);
+  let k = order.findIndex(c => c === cur);
+  for (let i = k + 1; i < order.length; i++)
+    if (order[i].kind !== 'battle' && !doneCue(order[i])) {
+      if (!$('row-' + order[i].id)) { $('search').value = ''; $('place').value = ''; drawList(); }
+      pick(order[i].id, true);
+      return;
+    }
+  toast(r.cues.some(c => c.kind !== 'battle' && !doneCue(c)) ? 'No line left to record after this one.' : 'Every line of ' + r.name + ' is recorded.');
+}
+
+/* ---------------------------------------------------------------- the voice pack's placeholders */
+function refOf(c) {
+  if (!pack) return null;
+  if (c.kind === 'battle') return pack.byFile.get('battle/' + c.role + '_' + c.moment + '_1.wav') || null;
+  return pack.byKey.get(c.pages[0].key) || null;
+}
+async function playRef() {
+  const e = refOf(cur);
+  if (!e) return;
+  try {
+    const w = wavDecode(await zipRead(pack.bytes, e));
+    if (w) playData(w.data, w.rate);
+  } catch (err) { toast('That placeholder could not be read: ' + (err.message || err)); }
+}
+/* a .zip opened: takes exported from this page (takes.txt), or the voice pack (scenes.txt) */
+async function openZip(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer()), entries = zipEntries(bytes);
+  if (!entries) { ask('Not a zip', file.name + ' is not a .zip this page can read.', [['OK', true]]); return; }
+  const dec = new TextDecoder(), find = suffix => entries.find(e => e.name.toLowerCase().endsWith(suffix));
+  const takesTxt = find('takes.txt'), scenesTxt = find('scenes.txt');
+  if (takesTxt) {
+    const base = takesTxt.name.slice(0, -'takes.txt'.length), rows = dec.decode(await zipRead(bytes, takesTxt)).split('\n');
+    let name = '', n = 0, skipped = 0;
+    const byName = new Map(entries.map(e => [e.name, e]));
+    for (const row of rows) {
+      const m = /^name = (.*)$/.exec(row.trim());
+      if (m) name = m[1].trim();
+      if (row.startsWith('#') || !row.includes('\t')) continue;
+      const [f, id, , secs] = row.replace(/\r$/, '').split('\t'), cue = byId.get(id), e = byName.get(base + f);
+      if (!cue || !e) { skipped++; continue; }
+      const w = wavDecode(await zipRead(bytes, e));
+      if (!w) { skipped++; continue; }
+      const list = byCue.get(cue.id) || [];
+      if (cue.kind === 'battle' && list.length >= TAKES_MAX) { skipped++; continue; }
+      for (const t of list) if (t.chosen) { t.chosen = false; await updateTake(t); }
+      await putTake({cue: cue.id, rate: w.rate, seconds: w.data.length / w.rate, made: Date.now(), chosen: cue.kind !== 'battle', from: file.name}, wavEncode(w.data, w.rate).buffer);
+      n++;
+    }
+    if (name && !actor) { actor = name; $('actor').value = actor; keepActor(); }
+    drawRoles(); drawList(); drawProgress();
+    if (cur) drawTakes(cur);
+    toast('Opened ' + file.name + ': ' + n + ' take' + (n === 1 ? '' : 's') + (skipped ? ', ' + skipped + ' not matched' : ''));
+    return;
+  }
+  if (scenesTxt) {
+    const base = scenesTxt.name.slice(0, -'scenes.txt'.length), rows = dec.decode(await zipRead(bytes, scenesTxt)).split('\n');
+    const byKey = new Map(), byFile = new Map(entries.map(e => [e.name.slice(base.length), e]));
+    for (const row of rows) {
+      if (row.startsWith('#') || !row.includes('\t')) continue;
+      const [f, key] = row.replace(/\r$/, '').split('\t');
+      if (f !== '-' && byFile.has(f) && !byKey.has(key.trim())) byKey.set(key.trim(), byFile.get(f));
+    }
+    pack = {bytes, entries, byKey, byFile};
+    if (cur) $('playref').classList.toggle('hidden', !refOf(cur));
+    toast('The voice pack is open: ' + byKey.size + ' placeholder lines to listen to.');
+    return;
+  }
+  ask('Not takes, not the pack', file.name + ' has neither takes.txt (takes from this page) nor scenes.txt (the voice pack) in it.', [['OK', true]]);
+}
+
+/* ---------------------------------------------------------------- out: the .zip of takes */
+function readme(slug, nScenes, nBattle) {
+  return 'Takes for PSIV Recomp\'s voice pack, by ' + (actor || 'an actor') + ' (' + new Date().toISOString().slice(0, 10) + ')\r\n\r\n' +
+    nScenes + ' line' + (nScenes === 1 ? '' : 's') + ' of the story and ' + nBattle + ' take' + (nBattle === 1 ? '' : 's') + ' in battle, recorded with the PSIV Recomp voice booth.\r\n\r\n' +
+    'To hear them in the game: on the launcher, Mods, Audio, Add a music or voice pack, and pick this .zip. They go into\r\n' +
+    'voices/takes/' + slug + ' and play over the voice pack\'s placeholders, where you have a line. Scene voices and Battle voices\r\n' +
+    'on the same page switch them on and off.\r\n\r\n' +
+    'scenes.txt is the index the game reads (scenevox.h in the source); takes.txt names each take\'s line. The WAVs are 16-bit\r\n' +
+    'mono at 24 kHz, as the pack\'s.\r\n';
+}
+async function buildZip() {
+  const slug = slugOf(actor) || 'voice', base = 'voices/takes/' + slug + '/', enc = new TextEncoder(), files = [];
+  const rows = ['# PSIV Recomp voiced scenes: takes by ' + actor + '. clip<TAB>page (letters and digits); - carries on the clip before'];
+  const list = ['# PSIV Recomp voice booth: takes', 'format = 1', 'name = ' + actor, 'made = ' + new Date().toISOString().slice(0, 10), 'tool = voice booth ' + VERSION, '',
+                '# file<TAB>line<TAB>role<TAB>seconds'];
+  let nScenes = 0, nBattle = 0, secs = 0;
+  for (const c of cues) {
+    if (c.kind === 'battle') {
+      const ts = (byCue.get(c.id) || []).slice(0, TAKES_MAX);
+      for (let i = 0; i < ts.length; i++) {
+        const p = await processed(ts[i]);
+        if (!p) continue;
+        const name = c.file + (i + 1) + '.wav';
+        files.push({name: base + name, bytes: wavEncode(p.data, p.rate)});
+        list.push(name + '\t' + c.id + '\t' + c.role + '\t' + (p.data.length / p.rate).toFixed(2));
+        nBattle++;
+        secs += p.data.length / p.rate;
+      }
+      continue;
+    }
+    const t = chosenOf(c);
+    if (!t) continue;
+    const p = await processed(t);
+    if (!p) continue;
+    files.push({name: base + c.file, bytes: wavEncode(p.data, p.rate)});
+    rows.push('# ' + c.id + ' ' + c.role);
+    c.pages.forEach((pg, i) => rows.push((i ? '-' : c.file) + '\t' + pg.key));
+    list.push(c.file + '\t' + c.id + '\t' + c.role + '\t' + (p.data.length / p.rate).toFixed(2));
+    nScenes++;
+    secs += p.data.length / p.rate;
+  }
+  if (!files.length) return null;
+  files.unshift({name: 'README.txt', bytes: enc.encode(readme(slug, nScenes, nBattle))},
+                {name: base + 'scenes.txt', bytes: enc.encode(rows.join('\n') + '\n')},
+                {name: base + 'takes.txt', bytes: enc.encode(list.join('\n') + '\n')});
+  return {zip: zipStore(files), slug, nScenes, nBattle, secs, name: 'psiv-takes-' + slug + '-' + new Date().toISOString().slice(0, 10) + '.zip'};
+}
+function needName(then) {
+  actor = $('actor').value.trim();
+  if (actor) { then(); return; }
+  ask('Your name first', 'It names your folder of takes and credits you: as you want to be known.', [['OK', true, () => $('actor').focus()]]);
+}
+async function exportTakes() {
+  needName(async () => {
+    const b = await buildZip();
+    if (!b) { ask('Nothing to export yet', 'Record a take first.', [['OK', true]]); return; }
+    if (host) {
+      const r = await fetch('/export?name=' + encodeURIComponent(b.name), {method: 'POST', body: b.zip}).then(x => x.json()).catch(e => ({words: 'That did not save: ' + e}));
+      if (r.words) toast(r.words);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([b.zip], {type: 'application/zip'}));
+    a.download = b.name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Exported ' + b.name + ': ' + b.nScenes + ' line' + (b.nScenes === 1 ? '' : 's') + ', ' + b.nBattle + ' in battle');
+  });
+}
+async function saveToGame() {
+  if (!host || !cues.length) return;
+  needName(async () => {
+    const b = await buildZip();
+    if (!b) { ask('Nothing to save yet', 'Record a take first.', [['OK', true]]); return; }
+    const r = await fetch('/game?slug=' + encodeURIComponent(b.slug) + '&scenes=' + b.nScenes + '&battle=' + b.nBattle, {method: 'POST', body: b.zip}).then(x => x.json()).catch(e => ({words: 'That did not save: ' + e}));
+    if (r.words) toast(r.words);
+  });
+}
+
+/* ---------------------------------------------------------------- odds and ends */
+function ask(title, body, buttons) {                 /* a small dialog: buttons = [[words, main?, fn]] */
+  $('asktitle').textContent = title;
+  $('askbody').textContent = body;
+  const row = $('askrow');
+  row.textContent = '';
+  for (const [words, main, fn] of buttons) {
+    const b = document.createElement('button');
+    b.textContent = words;
+    if (main) b.className = 'main';
+    b.onclick = () => { $('ask').close(); if (fn) fn(); };
+    row.append(b);
+  }
+  $('ask').showModal();
+}
+let toastTimer = 0;
+function toast(words) {
+  $('toast').textContent = words;
+  $('toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3200);
+}
+function keepActor() { try { localStorage.setItem(STORE + '-actor', actor); } catch (e) { /* this visit only */ } }
+
+if (host) {
+  document.querySelectorAll('#togame, .app').forEach(x => x.classList.remove('hidden'));
+  $('export').classList.remove('main');
+  $('togame').onclick = saveToGame;
+  host.addEventListener('message', async e => {
+    const m = JSON.parse(e.data);
+    if (m.what === 'say') toast(m.words);
+    if (m.what === 'rom') {
+      const r = await fetch('/rom');
+      if (r.ok) { const b = await r.arrayBuffer(); openRom({name: 'That file', arrayBuffer: async () => b}); }
+    }
+  });
+  $('kept').textContent = 'Your takes are kept on this computer, and the .zip you export holds your voice only: no sound or words of the game\'s.';
+  tell({what: 'ready'});
+}
+$('actor').value = actor;
+$('actor').oninput = () => { actor = $('actor').value.trim(); keepActor(); };
+$('openrom').onclick = () => { if (host) tell({what: 'pickrom'}); else $('romfile').click(); };
+$('romfile').onchange = e => { if (e.target.files[0]) openRom(e.target.files[0]); };
+$('openzip').onclick = () => $('zipfile').click();
+$('zipfile').onchange = e => { if (e.target.files[0]) openZip(e.target.files[0]); e.target.value = ''; };
+$('export').onclick = exportTakes;
+$('record').onclick = () => { if (recording()) stopRecording(); else startRecording(); };
+$('pickaudio').onclick = () => $('audiofile').click();
+$('audiofile').onchange = e => { if (e.target.files[0]) takeFile(e.target.files[0]); e.target.value = ''; };
+$('playref').onclick = playRef;
+$('next').onclick = nextTodo;
+$('mic').onfocus = fillMics;
+$('search').oninput = drawList;
+$('show').onchange = drawList;
+$('place').onchange = drawList;
+document.addEventListener('keydown', e => {
+  const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && host) { e.preventDefault(); saveToGame(); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && cues.length) { e.preventDefault(); nextTodo(); return; }
+  if (typing || !cur || $('ask').open) return;
+  if (e.key === ' ' && !(t && t.tagName === 'BUTTON' && t.id !== 'record')) { e.preventDefault(); if (recording()) stopRecording(); else startRecording(); }
+  else if (e.key.toLowerCase() === 'p') { const c = chosenOf(cur); if (c) playTake(c); }
+});
+/* the theme: kept in this browser; none chosen follows the system's */
+const systemDark = matchMedia('(prefers-color-scheme: dark)'), systemContrast = matchMedia('(prefers-contrast: more)');
+function drawTheme() {
+  const t = $('theme').value || (systemContrast.matches ? 'contrast' : systemDark.matches ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', t);
+}
+try { const t = localStorage.getItem(STORE + '-theme'); if (/^(light|dark|contrast|game)$/.test(t || '')) $('theme').value = t; } catch (e) { /* none kept */ }
+$('theme').onchange = () => { try { localStorage.setItem(STORE + '-theme', $('theme').value); } catch (e) { /* for this visit only */ } drawTheme(); };
+systemDark.onchange = systemContrast.onchange = drawTheme;
+drawTheme();
+const drop = $('drop'), dropAudio = $('dropaudio');
+['dragenter', 'dragover'].forEach(n => document.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); dropAudio.classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => document.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); dropAudio.classList.remove('over'); }));
+document.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files[0];
+  if (!f) return;
+  if (/\.zip$/i.test(f.name)) openZip(f);
+  else if (!cues.length || /\.(bin|md|gen|smd)$/i.test(f.name)) openRom(f);
+  else takeFile(f);
+});
+loadTakes().then(drawProgress);
+window.psivOpenRomBytes = bytes => openRom({name: 'the ROM', arrayBuffer: async () => bytes.buffer});   /* (the tool's own checks) */
+</script>
+</body>
+</html>

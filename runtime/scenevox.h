@@ -29,6 +29,11 @@ void scenevox_set_enabled(int on);
 int  scenevox_load(const char *index, size_t len, void *(*read)(const char *name, size_t *len));
 int  scenevox_pages(void);                 /* the pages the loaded pack voices (0: none) */
 void scenevox_unload(void);                /* forget the pack (before loading another) */
+/* takes of your own (voices/takes/<name>/scenes.txt: the same rows), laid over the pack: a page the pack voices takes
+ * the take's clip (or carries on the take before it, a "-" row); one it has not is put in after the last page matched.
+ * The pages changed or added; scenevox_own: how many pages are voiced by such takes */
+int  scenevox_overlay(const char *index, size_t len, void *(*read)(const char *name, size_t *len));
+int  scenevox_own(void);
 
 void scenevox_frame(const VdpLine *lines, int w, int h);   /* once a frame, after it is drawn */
 void scenevox_mix(float *samples, int frames);

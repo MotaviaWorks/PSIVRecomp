@@ -301,8 +301,16 @@ The additions:
   the start, once (`voices/scenes/pack.txt` remembers it). Only `.wav` and
   `.txt` files under the folder holding `scenes.txt` are written
   (`unzip_each` in `runtime/unzip.c`); `--test-voice-pack FILE` answers the
-  picker for tests. **Auto-advance** (V / the north button) moves a voiced
-  scene on once each line is said. `psiv_headless --voices DIR` /
+  picker for tests. **Takes of your own** (`tools/voice`, the voice booth: a
+  page and a Windows app for voice actors) go in `voices/takes/<name>/`, each
+  folder an index of the same form laid over the pack's (`scenevox_overlay`:
+  a page the pack has takes the take's clip, one it has not is put in after
+  the last page matched); in battle a moment a takes folder has any take for
+  is its alone. A booth's `.zip` (its index under `takes/<name>/`) is added
+  the same way as the pack and unpacked into its own folder; the folders are
+  read again when their index changes (a running game hears a take as soon
+  as the booth saves it). **Auto-advance** (V / the north button) moves a
+  voiced scene on once each line is said. `psiv_headless --voices DIR` /
   `--scene-voices DIR`.
 - **Living water** and **trees** (Display page: on / off each): the sea,
   rivers and pools get ripples, light, glints and foam, and the field's
@@ -524,8 +532,9 @@ The additions:
   mod shows in each one it has something for (a `type =` line in its
   `mod.txt` puts it in one). Each section's last row adds one from a file:
   a mod's `.zip` (its folder, as in `mods/`), a translation pack (`.txt`), a
-  fan translation's patch (`.ips`, `.bps`), the music pack or the voice pack
-  (each unpacked where it is read from: `music/`, `voices/scenes/`). Added
+  fan translation's patch (`.ips`, `.bps`), the music pack, the voice pack or
+  a voice actor's takes (each unpacked where it is read from: `music/`,
+  `voices/scenes/`, `voices/takes/<name>/`). Added
   means switched on; one translation is on at a time. Audio also holds the
   music pack's and the voices' switches (Settings > Sound's own).
 - **Music pack** (on / off; it was "Your music"): audio files of your own -- a remix, say -- play

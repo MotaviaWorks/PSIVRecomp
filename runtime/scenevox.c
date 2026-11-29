@@ -24,6 +24,7 @@ typedef struct {
     int memory;                       /* a flashback page (index: a third column "memory") */
     int line_clip;                    /* the clip its line plays (its own, or the page's before), -1 none */
     float share_end;                  /* how far into that clip this page's words end (0..1, by letters) */
+    int own;                          /* voiced by a take of your own (scenevox_overlay) */
 } Page;
 
 static Page *pages;
@@ -63,45 +64,43 @@ void scenevox_set_enabled(int on) { enabled = on; if (!on) scenevox_stop(); }
 static void quips_load(void *(*read)(const char *name, size_t *len));
 static void quips_unload(void);
 
-int scenevox_load(const char *index, size_t len, void *(*read)(const char *name, size_t *len)) {
-    if (!pages) pages = calloc(MAX_PAGES, sizeof *pages);
-    if (!clip_pcm) { clip_pcm = calloc(MAX_PAGES, sizeof *clip_pcm); clip_frames = calloc(MAX_PAGES, sizeof *clip_frames); }
-    if (!pages || !clip_pcm || !clip_frames) return 0;
-    const char *p = index, *end = index + len;
-    while (p < end && npages < MAX_PAGES) {
-        const char *eol = memchr(p, '\n', (size_t)(end - p));
-        if (!eol) eol = end;
-        const char *tab = memchr(p, '\t', (size_t)(eol - p));
-        if (tab && p[0] != '#') {
-            char name[256];
-            size_t nl = (size_t)(tab - p);
-            if (nl >= sizeof name) nl = sizeof name - 1;
-            memcpy(name, p, nl);
-            name[nl] = 0;
-            Page *pg = &pages[npages];
-            const char *tab2 = memchr(tab + 1, '\t', (size_t)(eol - tab - 1));
-            pg->memory = tab2 && eol - tab2 > 6 && !strncmp(tab2 + 1, "memory", 6);
-            size_t kl = (size_t)((tab2 ? tab2 : eol) - tab - 1);
-            while (kl && (tab[kl] == '\r' || tab[kl] == ' ')) kl--;
-            if (kl >= KEY_MAX) kl = KEY_MAX - 1;
-            memcpy(pg->key, tab + 1, kl);
-            pg->key[kl] = 0;
-            pg->clip = -1;
-            if (strcmp(name, "-")) {
-                size_t n = 0;
-                void *d = read(name, &n);
-                int frames = 0;
-                int16_t *pcm = d ? sfx_decode_wav(d, (long)n, &frames) : NULL;
-                free(d);
-                if (pcm) { clip_pcm[nclips] = pcm; clip_frames[nclips] = frames; pg->clip = nclips++; }
-                else pg->clip = -2;                                  /* named, but missing: silent */
-            }
-            if (pg->key[0]) npages++;
-        }
-        p = eol + 1;
-    }
-    /* each page's share of its line, by letters: a line over two pages moves on
-     * from the first about where its words end (auto-advance) */
+/* a row of an index: clip<TAB>key[<TAB>memory]; 0 for a comment, an empty row or one with no key */
+static int row_parse(const char *p, const char *eol, char *name, size_t nn, char *key, size_t kn, int *memory) {
+    const char *tab = memchr(p, '\t', (size_t)(eol - p));
+    if (!tab || p[0] == '#') return 0;
+    size_t nl = (size_t)(tab - p);
+    if (nl >= nn) nl = nn - 1;
+    memcpy(name, p, nl);
+    name[nl] = 0;
+    const char *tab2 = memchr(tab + 1, '\t', (size_t)(eol - tab - 1));
+    *memory = tab2 && eol - tab2 > 6 && !strncmp(tab2 + 1, "memory", 6);
+    size_t kl = (size_t)((tab2 ? tab2 : eol) - tab - 1);
+    while (kl && (tab[kl] == '\r' || tab[kl] == ' ')) kl--;
+    if (kl >= kn) kl = kn - 1;
+    memcpy(key, tab + 1, kl);
+    key[kl] = 0;
+    return key[0] != 0;
+}
+
+/* a row's clip, read and decoded: its number; -1 for "-" (the page carries on the clip before); -2 named but missing */
+static int clip_load(const char *name, void *(*read)(const char *name, size_t *len)) {
+    if (!strcmp(name, "-")) return -1;
+    if (nclips >= MAX_PAGES) return -2;
+    size_t n = 0;
+    void *d = read(name, &n);
+    int frames = 0;
+    int16_t *pcm = d ? sfx_decode_wav(d, (long)n, &frames) : NULL;
+    free(d);
+    if (!pcm) return -2;                                             /* named, but missing: silent */
+    clip_pcm[nclips] = pcm;
+    clip_frames[nclips] = frames;
+    return nclips++;
+}
+
+/* each page's share of its line, by letters: a line over two pages moves on
+ * from the first about where its words end (auto-advance); and where the
+ * dialogue begins, after the narration's cues */
+static void relink(void) {
     for (int i = 0; i < npages; ) {
         if (pages[i].key[0] == '@' || pages[i].clip < 0) { pages[i].line_clip = -1; i++; continue; }
         int j = i + 1, total = (int)strlen(pages[i].key);
@@ -116,6 +115,30 @@ int scenevox_load(const char *index, size_t len, void *(*read)(const char *name,
     }
     first_page = 0;
     while (first_page < npages && pages[first_page].key[0] == '@') first_page++;
+}
+
+static int tables(void) {
+    if (!pages) pages = calloc(MAX_PAGES, sizeof *pages);
+    if (!clip_pcm) { clip_pcm = calloc(MAX_PAGES, sizeof *clip_pcm); clip_frames = calloc(MAX_PAGES, sizeof *clip_frames); }
+    return pages && clip_pcm && clip_frames;
+}
+
+int scenevox_load(const char *index, size_t len, void *(*read)(const char *name, size_t *len)) {
+    if (!tables()) return 0;
+    const char *p = index, *end = index + len;
+    while (p < end && npages < MAX_PAGES) {
+        const char *eol = memchr(p, '\n', (size_t)(end - p));
+        if (!eol) eol = end;
+        char name[256];
+        Page *pg = &pages[npages];
+        if (row_parse(p, eol, name, sizeof name, pg->key, KEY_MAX, &pg->memory)) {
+            pg->clip = clip_load(name, read);
+            pg->own = 0;
+            npages++;
+        }
+        p = eol + 1;
+    }
+    relink();
     /* PSIV_VOX_START=N (footage from a save mid-story): the story's place starts at
      * page N, as if the scenes before it had played */
     const char *st = getenv("PSIV_VOX_START");
@@ -123,6 +146,59 @@ int scenevox_load(const char *index, size_t len, void *(*read)(const char *name,
     quips_unload();
     quips_load(read);
     return npages;
+}
+
+/* takes of your own over the pack (scenevox.h): another index's rows, in the story's order. A page the pack has
+ * takes the row's clip (or, a "-" row, carries on the take before it); one it has not is put in after the last page
+ * matched, so the story's order holds. Pages with the same words in two scenes are told apart by that order: the
+ * first one on from the last match. A clip that is missing leaves the pack's page as it was. PSIV_VOX_LOG=1 tells
+ * each row's page */
+int scenevox_overlay(const char *index, size_t len, void *(*read)(const char *name, size_t *len)) {
+    if (!tables()) return 0;
+    static int log_on = -1;
+    if (log_on < 0) { const char *e = getenv("PSIV_VOX_LOG"); log_on = e && *e == '1'; }
+    const char *p = index, *end = index + len;
+    int at = -1, changed = 0;                                        /* the page the last row went to */
+    while (p < end) {
+        const char *eol = memchr(p, '\n', (size_t)(end - p));
+        if (!eol) eol = end;
+        char name[256], key[KEY_MAX];
+        int memory = 0;
+        if (row_parse(p, eol, name, sizeof name, key, sizeof key, &memory)) {
+            int clip = clip_load(name, read), found = -1;
+            if (clip == -2) { p = eol + 1; continue; }
+            for (int i = at + 1; i < npages && found < 0; i++) if (!strcmp(pages[i].key, key)) found = i;
+            for (int i = 0; i <= at && i < npages && found < 0; i++) if (!strcmp(pages[i].key, key)) found = i;
+            if (found >= 0) {
+                pages[found].clip = clip;
+                pages[found].own = 1;
+                at = found;
+            } else if (npages < MAX_PAGES) {
+                int pos = at < 0 ? npages : at + 1;
+                while (pos < npages && pages[pos].clip == -1 && pages[pos].key[0] != '@') pos++;   /* past the pack's own carry-ons */
+                memmove(&pages[pos + 1], &pages[pos], (size_t)(npages - pos) * sizeof *pages);
+                memset(&pages[pos], 0, sizeof *pages);
+                snprintf(pages[pos].key, KEY_MAX, "%s", key);
+                pages[pos].clip = clip;
+                pages[pos].memory = memory;
+                pages[pos].own = 1;
+                npages++;
+                if (last_page >= pos) last_page++;
+                at = pos;
+            } else break;
+            changed++;
+            if (log_on) printf("takes: %s %s -> page %d%s\n", name, key, at, found >= 0 ? "" : " (new)");
+        }
+        p = eol + 1;
+    }
+    relink();
+    return changed;
+}
+
+int scenevox_own(void) {
+    int n = 0;
+    for (int i = 0; i < npages; i++) n += pages[i].own != 0;
+    return n;
 }
 
 /* the page this text is, or -1 (not yet sure, or not voiced). A page whose

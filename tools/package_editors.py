@@ -1,11 +1,12 @@
-"""Package the two editors for players (on Windows): the sprite workshop and the translation editor, each a Windows app
-and the same page for a browser on any system. No game data: both read the player's own ROM.
+"""Package the editors for players (on Windows): the sprite workshop, the translation editor and the voice booth, each a
+Windows app and the same page for a browser on any system. No game data: both read the player's own ROM.
 
-  python tools/package_editors.py WEBVIEW2_FOLDER OUT_FOLDER [sprites|translate]
+  python tools/package_editors.py WEBVIEW2_FOLDER OUT_FOLDER [sprites|translate|voice]
 
 WEBVIEW2_FOLDER holds Microsoft's three web view files (see tools/sprites/app/build.bat). Makes
-OUT_FOLDER/Sprite-Workshop-<version>.zip and OUT_FOLDER/Translation-Editor-<version>.zip, or the one named (no system in
-their names: a launcher that looks for the game's own package among a release's files is not to take these for it).
+OUT_FOLDER/Sprite-Workshop-<version>.zip, OUT_FOLDER/Translation-Editor-<version>.zip and OUT_FOLDER/Voice-Booth-<version>.zip,
+or the one named (no system in their names: a launcher that looks for the game's own package among a release's files is
+not to take these for it).
 Each holds the app's own source too, as the repository has it (source/tools/...): the page is its own source, and the
 app is built from those files."""
 import os, re, shutil, subprocess, sys, tempfile, zipfile
@@ -74,7 +75,40 @@ Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files un
 A fan project, not affiliated with or endorsed by SEGA.
 """
 
-EDITORS = [('sprites', 'Sprite Workshop', 'SpriteWorkshop.exe', SPRITES), ('translate', 'Translation Editor', 'TranslationEditor.exe', TRANSLATE)]
+VOICE = """Voice Booth, for PSIV Recomp {ver} and later
+{line}
+
+Give Phantasy Star IV's characters your voice: read their lines, record a take for each, and send the takes in
+for the voice pack. The game plays your takes too.
+
+1. Windows: run VoiceBooth.exe (keep the .dll files beside it). It isn't code-signed, so Windows may say it
+   protected your PC: More info, then Run anyway.
+   macOS and Linux: open "Voice Booth.html" in your browser. It is the same page; the browser asks for the
+   microphone the first time.
+2. Press Open my ROM and pick your own Phantasy Star IV (USA) ROM, the same file PSIV Recomp plays. It is read on your
+   machine and goes nowhere. None of the game is in here.
+3. Write your name at the top. Pick a character, pick a line, press Record (or Space), read the box, press it again.
+   Or drop in a file you recorded elsewhere. The newest take is the one that goes out; Use picks another.
+   In battle a character has five moments (attack, hurt, casting, falling, victory): short sounds, several takes
+   of each if you like.
+4. Export my takes makes a .zip. Send that in (the MotaviaWorks Discord, #voice-acting). To hear it in your own
+   game: the launcher, Mods, Audio, Add a music or voice pack, and pick the .zip: your takes play over the voice
+   pack's placeholder lines wherever you have one. In the Windows app, Save to the game does that in one press
+   (it asks where your PSIV Recomp is the first time).
+5. Your takes are kept on this computer as you go, but the .zip is what lasts: export now and then.
+
+The .zip holds your voice only: no sound or words of the game's. Everything else: press How a take works, at the
+bottom of the booth.
+Questions, and the cast list: https://discord.gg/YmgWfQGJAr
+
+Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files under their own terms
+(WebView2-license.txt). The page is its own source; the app's is in the source folder
+(source\\tools\\voice\\app\\build.bat builds it with the compiler that comes with Windows).
+A fan project, not affiliated with or endorsed by SEGA.
+"""
+
+EDITORS = [('sprites', 'Sprite Workshop', 'SpriteWorkshop.exe', SPRITES), ('translate', 'Translation Editor', 'TranslationEditor.exe', TRANSLATE),
+           ('voice', 'Voice Booth', 'VoiceBooth.exe', VOICE)]
 
 
 def add_source(top, folder):
@@ -90,7 +124,7 @@ def add_source(top, folder):
 
 
 def main():
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('sprites', 'translate')):
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('sprites', 'translate', 'voice')):
         sys.exit(__doc__)
     web, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     only = sys.argv[3] if len(sys.argv) == 4 else None

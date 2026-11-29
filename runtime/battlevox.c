@@ -39,6 +39,16 @@ const char *battlevox_char_name(int c) { return c >= 0 && c < VOX_CHARS ? CHARS[
 const char *battlevox_moment_name(int m) { return m >= 0 && m < VOX_MOMENTS ? MOMENTS[m] : "?"; }
 int battlevox_count(void) { return loaded; }
 
+void battlevox_clear(void) {
+    battlevox_stop();
+    for (int c = 0; c < VOX_CHARS; c++)
+        for (int m = 0; m < VOX_MOMENTS; m++)
+            for (int k = 0; k < VOX_TAKES; k++) { free(pcm[c][m][k]); pcm[c][m][k] = NULL; frames[c][m][k] = 0; }
+    memset(ntakes, 0, sizeof ntakes);
+    memset(last_take, 0, sizeof last_take);
+    loaded = 0;
+}
+
 int battlevox_add(int c, int m, int take, const uint8_t *wav, size_t len) {
     if (c < 0 || c >= VOX_CHARS || m < 0 || m >= VOX_MOMENTS || take < 0 || take >= VOX_TAKES) return 0;
     int n = 0;
