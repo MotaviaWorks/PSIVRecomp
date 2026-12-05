@@ -598,7 +598,7 @@ static Setting settings[] = {
     {"saves.page", "1", "the page of saves in use, 1 to 4, three slots each: Left / Right in the game's Save window, and past the ends of its Continue and Erase windows, turn the page (Enhanced; Classic keeps to page 1)"},
     {"video.detail", "auto", "the port's own picture (battles, modern text and menus) is drawn at up to 4 times the game's size: auto = at 3 or 2 times on a machine that cannot draw it in a frame's time, so the game never slows down for it; full = always at the display's size"},
     {"video.fullscreen", "0", "1 = start fullscreen (F11 toggles)"},
-    {"video.integer_scaling", INTEGER_SCALING_DEFAULT, "1 = whole-number scaling only (sharpest); 0 = fill the screen"},
+    {"video.integer_scaling", INTEGER_SCALING_DEFAULT, "1 = whole-number scaling only (sharpest) in a window; 0 = fill the window. Fullscreen always fills the screen"},
     {"video.widescreen", "1", "widescreen (other screens keep their shape): 0 off, 1 natural (more map in exploration), 2 side panels with the party in exploration; battles are wide either way"},
     {"video.wide_shape", "16:9", "the widescreen's shape: 16:9, or 21:9 for an ultrawide monitor (more of the world on either side; with side panels, wider cards)"},
     {"video.aspect", "square", "square = square pixels; 4:3 = the console's TV shape (pixels a bit narrower)"},
@@ -1987,7 +1987,13 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / ((float)vdp_width() / (float)h);
     float sw = (float)fw * par, sh = (float)h;
     float s = fminf((float)ow / sw, (float)oh / sh);
-    if (setting_int("video.integer_scaling") && s >= 1.0f) s = floorf(s);
+    /* Whole-number scaling (the sharpest) in a window, which the port sizes in whole steps anyway. Fullscreen and a
+     * maximized window fill the screen: floored, a 224-line picture on a 1080-line screen came out 896 lines tall
+     * with black all round it (GitHub issue 20) */
+    int whole = setting_int("video.integer_scaling")
+             && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED));
+    if (whole && s >= 1.0f) s = floorf(s);
+    int frac = s > 1.0f && s != floorf(s);               /* not a whole number of screen pixels a game pixel */
     SDL_FRect dst = {((float)ow - sw * s) / 2, ((float)oh - sh * s) / 2, sw * s, sh * s};
     pic_dst = dst;
     pic_fw = fw;
@@ -2000,6 +2006,12 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
         int ds = (int)ceilf(s);                          /* compose at about the display scale */
         if (ds < 1) ds = 1;
         if (ds > detail_cap) ds = detail_cap;            /* (at most 4: see detail_watch) */
+        /* A scale that is not a whole number (fullscreen on most screens: 4.82 on a 1080-line screen): the picture
+         * composed near the screen's scale and drawn with linear filtering keeps every game pixel the same size,
+         * where nearest-neighbour would make one in five a screen pixel taller than the rest. Only while the
+         * composed picture is within half again of the screen's scale: further off, the filtering softens more
+         * than the unevenness shows */
+        int blend = frac && s < 1.5f * (float)ds;
         int stride = fw * ds;
         /* Smoothing. Soft: the game's picture (and the water or battle depth drawn into it) is softened
          * here as the graphics card softens a frame that is not composed (smooth.h). Scale2x: the game's
@@ -2054,6 +2066,10 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
             fieldmenu_draw(depth_pixels, stride, ds, fw, h);
             depth_shown = 1;
         }
+        if (blend && !depth_shown && look == LOOK_SHARP) {   /* nothing else composed it: for the even draw below */
+            game_picture(pixels, w, h, stride, ds, look);
+            depth_shown = 1;
+        }
         if (depth_shown) {
             if (fw * ds != depth_tex_w || h * ds != depth_tex_h) {
                 if (depth_texture) SDL_DestroyTexture(depth_texture);
@@ -2094,7 +2110,11 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     uint32_t bd = vdp_color(vdp.reg[7] & 63);
     SDL_SetRenderDrawColor(renderer, (Uint8)(bd >> 16), (Uint8)(bd >> 8), (Uint8)bd, 255);
     SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer, depth_shown ? depth_texture : texture, NULL, &dst);
+    SDL_Texture *shown = depth_shown ? depth_texture : texture;
+    /* (the composed picture, drawn at a scale that is not whole: linear, for even pixels -- see `blend`) */
+    SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
+                                   ? SDL_SCALEMODE_LINEAR : scale_mode());
+    SDL_RenderTexture(renderer, shown, NULL, &dst);
     draw_walk_marker(&dst, fw, pm, w, h);
     map_draw_mini();                                     /* the world map, small, in the corner */
     if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
@@ -2406,7 +2426,8 @@ static const MenuItem DISPLAY_ITEMS[] = {
      "made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.",
      apply_transitions},
     /* (Integer scaling taken out of the menu, 2026-11-19, PsiLok: "seems to be doing nothing" -- the window is
-     * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was) */
+     * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was. Since 12-04 it applies in a
+     * window only: fullscreen fills the screen, GitHub issue 20) */
 };
 /* Scene voices switched: on, with a pack installed, someone has a word to say */
 static void apply_scene_voices(void) {
