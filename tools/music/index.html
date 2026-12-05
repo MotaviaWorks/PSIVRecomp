@@ -1,0 +1,1363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSIV Recomp music workshop</title>
+<!--
+  PSIV Recomp: the music workshop, for music producers. One file, no network: open it in a browser.
+  The game has 52 songs; a music pack gives any of them a file of your own, which the port plays in its place
+  (runtime/music.h). Here you give each song a file, say where it loops and how loud it sits, hear it against the
+  game's own, and export the pack: a .zip the launcher installs (Mods, Audio, Add a music or voice pack).
+  Nothing of the game's is in this page: the pack holds your music only. The same page runs in a browser and in
+  the Windows app (app/Workshop.cs), where the game's own songs play out of your own ROM.
+-->
+<script>
+/* the theme, before anything is drawn */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('psiv-music-1-theme'); } catch (e) { t = null; }
+  if (!/^(light|dark|contrast|game)$/.test(t || '')) {
+    var m = function (q) { return window.matchMedia && matchMedia(q).matches; };
+    t = m('(prefers-contrast: more)') ? 'contrast' : m('(prefers-color-scheme: dark)') ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root {
+  --ui: "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Helvetica Neue", sans-serif;
+  --navy: #00246d; --gold: #ffd45a;
+}
+/* the themes, as the booth's and the translation editor's */
+:root, :root[data-theme=light] {
+  color-scheme: light;
+  --paper: #e8ecf5; --panel: #ffffff; --field: #ffffff; --ink: #141a33; --soft: #556082; --rule: #c9d1e4; --line: 1px;
+  --main: #00246d; --main-ink: #ffffff; --pick: #dfe6f7; --pick-ink: #141a33; --pick-soft: #4b5678; --focus: #9a6b00;
+  --bad: #b3261e; --warn: #8a5a00; --good: #1b6a4c; --wave: #4b5678; --wave-loop: #00246d; --chip: #8a2f6b;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #0f1428; --panel: #171d38; --field: #171d38; --ink: #e6eaf7; --soft: #9aa5c7; --rule: #2c3560;
+  --main: #2f55b8; --main-ink: #ffffff; --pick: #232c55; --pick-ink: #e6eaf7; --pick-soft: #aab4d4; --focus: #ffd45a;
+  --bad: #ff8a80; --warn: #ffc566; --good: #6fd3a8; --wave: #7f8ab0; --wave-loop: #6fdcec; --chip: #f2a6d8;
+}
+:root[data-theme=contrast] {
+  color-scheme: dark;
+  --paper: #000000; --panel: #000000; --field: #000000; --ink: #ffffff; --soft: #ffffff; --rule: #ffffff; --line: 2px;
+  --main: #ffff00; --main-ink: #000000; --pick: #ffffff; --pick-ink: #000000; --pick-soft: #000000; --focus: #ffff00;
+  --bad: #ffa8a0; --warn: #ffd45a; --good: #7dffb0; --wave: #ffffff; --wave-loop: #ffff00; --chip: #7df6ff;
+}
+:root[data-theme=game] {                         /* the port's own menus: blue windows with a pale frame */
+  color-scheme: dark;
+  --paper: #0b1338; --panel: #22388f; --field: #14235f; --ink: #ffffff; --soft: #c3cef5; --rule: #6f83cf;
+  --main: #e9edfb; --main-ink: #14235f; --pick: #e9edfb; --pick-ink: #14235f; --pick-soft: #3b4c93; --focus: #ffd45a;
+  --bad: #ffbfb8; --warn: #ffd67a; --good: #9df0c4; --wave: #c3cef5; --wave-loop: #ffd45a; --chip: #8fe9f7;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; font: 15px/1.45 var(--ui); color: var(--ink); background: var(--paper);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+button, input, select { font: inherit; color: inherit; }
+button {
+  background: var(--panel); color: var(--ink); border: var(--line) solid var(--rule); border-radius: 7px;
+  padding: 5px 12px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--main); }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--main); color: var(--main-ink); border-color: var(--main); font-weight: 600; }
+button.small { font-size: 13px; padding: 3px 9px; border-radius: 6px; }
+button.ghost { background: none; }
+button.on { background: var(--pick); color: var(--pick-ink); border-color: var(--main); }
+input[type=text], input[type=number], select {
+  background: var(--field); border: var(--line) solid var(--rule); border-radius: 7px; padding: 5px 9px;
+}
+input[type=number] { width: 7.5em; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.hidden { display: none !important; }
+.soft { color: var(--soft); }
+.mono { font-variant-numeric: tabular-nums; }
+
+/* ---- the bar at the top */
+#top {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 9px 14px; background: var(--panel); border-bottom: var(--line) solid var(--rule);
+}
+#top .grow { flex: 1 1 auto; }
+#packname { width: 16em; }
+
+/* ---- the two columns */
+#work { flex: 1 1 auto; display: flex; min-height: 0; }
+#list {
+  width: 330px; flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0;
+  border-right: var(--line) solid var(--rule); background: var(--panel);
+}
+#find { display: flex; gap: 6px; padding: 8px; border-bottom: var(--line) solid var(--rule); }
+#find input { flex: 1 1 auto; min-width: 0; }
+#songs { overflow: auto; flex: 1 1 auto; }
+.song {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
+  padding: 6px 10px; border: 0; border-bottom: var(--line) solid var(--rule); border-radius: 0; background: none;
+}
+.song:hover { background: var(--pick); color: var(--pick-ink); }
+.song.on { background: var(--pick); color: var(--pick-ink); border-left: 3px solid var(--main); padding-left: 7px; }
+.song .id { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.song.on .id, .song.on .mine { color: var(--pick-soft); }
+.song .name { flex: 1 1 auto; }
+.song .mine { font-size: 12px; color: var(--good); }
+.song .mine.none { color: var(--soft); }
+
+#song { flex: 1 1 auto; overflow: auto; padding: 14px 18px 24px; min-width: 0; }
+#song h2 .id { color: var(--soft); font-weight: 400; font-size: 13px; margin-left: 8px; }
+.where { color: var(--soft); margin: 0 0 12px; }
+.card {
+  background: var(--panel); border: var(--line) solid var(--rule); border-radius: 10px;
+  padding: 11px 13px; margin: 0 0 12px;
+}
+.card h3 { font-size: 13px; margin: 0 0 7px; font-weight: 600; color: var(--soft); text-transform: none; }
+.row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.row + .row { margin-top: 8px; }
+label.f { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--soft); }
+#wave { width: 100%; height: 168px; display: block; background: var(--field);
+        border: var(--line) solid var(--rule); border-radius: 8px; cursor: text; touch-action: none; }
+#wave.grab { cursor: grabbing; }
+#wave.handle { cursor: col-resize; }
+#viewrow { margin-top: 6px; }
+#playat { font-size: 12px; }
+#waveinfo { font-size: 12px; color: var(--soft); margin-top: 5px; }
+#drop { border: 2px dashed var(--rule); border-radius: 10px; padding: 18px; text-align: center; color: var(--soft); }
+#drop.over { border-color: var(--main); color: var(--ink); }
+#note { min-height: 1.3em; font-size: 13px; color: var(--soft); }
+.bad { color: var(--bad); }
+.good { color: var(--good); }
+.warn { color: var(--warn); }
+#foot {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 8px 14px; background: var(--panel); border-top: var(--line) solid var(--rule);
+}
+#foot .grow { flex: 1 1 auto; }
+dialog {
+  background: var(--panel); color: var(--ink); border: var(--line) solid var(--rule); border-radius: 12px;
+  padding: 18px 20px; max-width: 42em;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+#askrow { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+#help dt { font-weight: 600; margin-top: 10px; }
+#help dd { margin: 2px 0 0; color: var(--soft); }
+#toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--main);
+  color: var(--main-ink); padding: 8px 16px; border-radius: 9px; opacity: 0; pointer-events: none;
+  transition: opacity .18s; max-width: 80vw;
+}
+#toast.on { opacity: 1; }
+@media (max-width: 860px) {
+  #work { flex-direction: column; }
+  #list { width: auto; max-height: 42vh; border-right: 0; border-bottom: var(--line) solid var(--rule); }
+}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <h1>PSIV Recomp music workshop</h1>
+  <label class="f">Pack <input id="packname" type="text" placeholder="as it should be credited" autocomplete="off"></label>
+  <label class="f">Theme
+    <select id="theme">
+      <option value="">Same as my system</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+      <option value="contrast">High contrast</option>
+      <option value="game">The game's windows</option>
+    </select>
+  </label>
+  <span class="grow"></span>
+  <button id="openrom" type="button" class="app hidden">Open my ROM</button>
+  <button id="helpbtn" type="button">How a pack works</button>
+  <button id="addfiles" type="button">Add my files…</button>
+  <button id="export" type="button" class="main">Export the pack</button>
+  <button id="togame" type="button" class="app hidden">Save to the game</button>
+</div>
+
+<div id="work">
+  <div id="list">
+    <div id="find">
+      <input id="search" type="search" placeholder="Search the songs" autocomplete="off">
+      <select id="filter">
+        <option value="all">All 52</option>
+        <option value="mine">With a file</option>
+        <option value="none">Without</option>
+      </select>
+    </div>
+    <div id="songs"></div>
+  </div>
+
+  <div id="song">
+    <h2 id="title">—<span class="id" id="songid"></span></h2>
+    <p class="where" id="where"></p>
+
+    <div class="card" id="theirs">
+      <h3>The game's own</h3>
+      <div class="row">
+        <button id="playchip" type="button" class="small">▶ Hear the game's</button>
+        <select id="chipkind" class="small">
+          <option value="">the chip, as the Mega Drive played it</option>
+          <option value="algol">Algol: the chip remastered</option>
+        </select>
+        <span id="chipnote" class="soft" style="font-size: 12px"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Yours</h3>
+      <div id="drop">Drop an audio file here, or <button id="pickone" type="button" class="small">choose one</button>
+        <div style="font-size: 12px; margin-top: 4px">wav, mp3, flac, ogg, m4a — the pack carries it as a WAV, which is what the game reads</div>
+      </div>
+      <div id="mine" class="hidden">
+        <div class="row">
+          <button id="playmine" type="button" class="small">▶ Play</button>
+          <button id="playseam" type="button" class="small" title="The last seconds before the loop, over the seam, and on">↻ Hear the loop</button>
+          <span id="minename"></span>
+          <span class="grow"></span>
+          <input id="vol" type="range" min="0" max="100" step="5" value="70" title="How loud this is here" style="width: 90px">
+          <button id="drop1" type="button" class="small ghost">Take it out</button>
+        </div>
+        <canvas id="wave" width="1600" height="168"></canvas>
+        <div class="row" id="viewrow">
+          <button id="zoomout" type="button" class="small ghost" title="Show more of it (the mouse wheel does this too)">−</button>
+          <button id="zoomin" type="button" class="small ghost" title="Closer in (the mouse wheel does this too)">+</button>
+          <button id="zoomfit" type="button" class="small ghost" title="The whole file">Fit</button>
+          <button id="zoomloop" type="button" class="small ghost" title="The seam, close up">To the seam</button>
+          <span id="playat" class="mono soft"></span>
+          <span class="grow"></span>
+          <label class="f" title="Written down with the pack, and the ruler counts bars">BPM
+            <input id="bpm" type="number" step="0.01" min="0" max="400" style="width: 6.5em"></label>
+          <label class="f"><input id="snap" type="checkbox"> to the beat</label>
+        </div>
+        <div id="waveinfo"></div>
+        <div class="row">
+          <button id="loophere" type="button" class="small" title="Where the sound has reached is where it loops back to">[ Back to here</button>
+          <button id="loopfrom" type="button" class="small" title="Where the sound has reached is where it loops from">] From here</button>
+          <label class="f">Loops back to <input id="loopa" type="number" step="0.001" min="0"> s</label>
+          <label class="f">from <input id="loopb" type="number" step="0.001" min="0"> s</label>
+          <span id="looplen" class="soft" style="font-size: 12px"></span>
+          <button id="loopall" type="button" class="small ghost" title="The whole file: it starts again at its end">All of it</button>
+          <button id="loopoff" type="button" class="small ghost">No loop</button>
+        </div>
+        <div class="row">
+          <label class="f">Starts at <input id="startat" type="number" step="0.001" min="0"> s</label>
+          <label class="f">Gain <input id="gain" type="number" step="0.5"> dB</label>
+          <button id="level" type="button" class="small ghost" title="Sets the gain so this sits where the game's music sits">Match the game's level</button>
+          <span id="levelnote" class="soft" style="font-size: 12px"></span>
+        </div>
+        <div id="note"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="foot">
+  <span id="count" class="soft"></span>
+  <span class="grow"></span>
+  <span id="size" class="soft"></span>
+</div>
+
+<input id="files" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.opus,.aiff,.aif" multiple class="hidden">
+<input id="one" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.opus,.aiff,.aif" class="hidden">
+
+<dialog id="ask"><h2 id="asktitle"></h2><p id="askbody"></p><div id="askrow"></div></dialog>
+<dialog id="help">
+  <h2>How a music pack works</h2>
+  <dl>
+    <dt>The game has 52 songs</dt>
+    <dd>Each has a number ($81 to $B4). A pack gives any of them a file of yours; the ones you leave alone play as
+      the game always did. You don't need all 52 — a pack of one song is a pack.</dd>
+    <dt>Give a song a file</dt>
+    <dd>Pick the song at the left and drop a file on it, or <b>Add my files…</b> and the workshop matches them by
+      name: <code>8F.wav</code> and <code>8F Meet Them Head-On.mp3</code> both go to $8F, and a file named after the
+      song finds it too.</dd>
+    <dt>Where it loops</dt>
+    <dd>Game music goes round. Set where it loops back to, and where from (the end of the file unless you say
+      otherwise); the port blends the last 15 ms over the seam so the jump doesn't click. <b>Hear the loop</b> plays
+      the seam. A song that shouldn't loop: <b>No loop</b>.</dd>
+    <dt>Finding the loop by ear</dt>
+    <dd>A click on the waveform puts the playhead there and plays on from it; <b>[</b> and <b>]</b> make that spot
+      where the song loops back to, and where it loops from. The wheel zooms in where the mouse is (<b>+</b>,
+      <b>−</b>, <b>Fit</b>, <b>To the seam</b> do it too), the right button or shift drags the view along, and the
+      loop's own marks drag. Playing goes round the loop, as the game will play it. Give the song its <b>BPM</b> and
+      the ruler counts bars, the loop says how many it is long, and <b>to the beat</b> holds every mark to the
+      beat.</dd>
+    <dt>How loud</dt>
+    <dd><b>Match the game's level</b> sets a gain in decibels so your song sits where the game's own music sits.
+      Nothing is re-rendered: the gain is a line in the pack, so your file is untouched.</dd>
+    <dt>Where it begins</dt>
+    <dd>The port starts a file at its first sound, so silence at the head never holds up a battle. An MP3 brings
+      about 25 ms of its encoder's silence with it; set <b>Starts at</b> yourself if you want it exact.</dd>
+    <dt>Export the pack</dt>
+    <dd>A <code>.zip</code>: your songs as WAVs and a <code>music.ini</code> that says which is which. In the game's
+      launcher: <b>Mods</b>, <b>Audio</b>, <b>Add a music or voice pack</b>. The Jukebox (Bonus Modes) plays any song
+      from your pack, and Settings &gt; Music pack turns the whole thing on and off.</dd>
+    <dt>Wave Mode's medley</dt>
+    <dd>The song called <b>Wave Mode</b>, at the foot of the list, is one file for a whole run of five battles — a
+      medley. Its cue times say where each battle's part begins.</dd>
+  </dl>
+  <div id="askrow2" style="display: flex; justify-content: flex-end"><button id="helpok" type="button" class="main">Close</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script id="core">
+/* ------------------------------------------------------------------ the pack, without a page around it
+ * (check.js runs this block on its own: the songs, music.ini, the WAV the port reads, and the zip) */
+
+const SONG_FIRST = 0x81;
+/* the game's 52 songs, by the names the port's Jukebox gives them (main_sdl.c, from the disassembly) */
+const SONGS = [
+  "Tonoe De Pon", "Inn", "Motavia Village", "Motavia Town", "Organic Beat", "Dezolis Town I", "Now on Sale",
+  "Behind the Circuit", "Machine Center", "In the Cave", "Winners", "Field Motavia", "Land Master",
+  "Requiem for Lutz", "Meet Them Head-On", "Ryucross Field", "Dungeon Arrange I", "Fal", "Temple Ngangbius",
+  "Thray", "Defeat at a Blow", "Cybernetic Carnival", "Terrible Sight", "Edge of Darkness", "Dezolis Field I",
+  "Tower", "Take Off! Landale", "Dezolis Town II", "Dezolis Field II", "A Happy Settlement", "Suspicion",
+  "The King of Terrors", "The Age of Fables", "Abyss", "Enemy Appearance", "Her Last Breath", "Pain",
+  "Jijy no Rag", "Dungeon Arrange II (2)", "The Black Blood", "Red Alert", "Laughter", "Mystery",
+  "End of the Millennium", "Explosion", "Staff Roll", "The Promising Future I", "Pao Pao",
+  "Dungeon Arrange II", "The Promising Future II", "Dezolis de Don", "Ooze"];
+/* where each is heard, where the game's own data says so: the field maps hold a song for every place, and 135
+ * scenes put one on themselves. The rest are left blank rather than guessed -- hear them and see. */
+const HEARD = {
+  0x81: "Tonoe", 0x82: "every inn", 0x83: "Krup, Mile, Monsen, Termi, Torinco, Uzo",
+  0x84: "Piata, Aiedo, Kadary, Nalya", 0x85: "Zio's fort, Garuberk Tower", 0x86: "Tyler, Meese, Reshel",
+  0x87: "the shops and the Hunters' Guild", 0x88: "Nurvus, Kuran, the Climate Center, Vahal Fort, the wreckage",
+  0x89: "the Machine Center, Zelan, the spaceports — and the scenes there", 0x8A: "caves and basements",
+  0x8B: "a battle won (the one song the game does not loop)", 0x8C: "Motavia's world map",
+  0x8E: "the Espers' mansion, the Inner Sanctuary", 0x90: "Rykros", 0x91: "the Bio-plant",
+  0x92: "Demi's and Rika's scenes", 0x93: "Gumbious Temple", 0x94: "a scene at the Bio-plant (“You've come, Chaz!”)",
+  0x97: "Zema and Molcum in ruins, Reshel", 0x98: "the Edge", 0x99: "Dezolis's world map",
+  0x9A: "the Towers of Strength, Courage and Anger", 0x9C: "Ryuon, Zosa, Jut",
+  0x9D: "Dezolis once Dark Force is gone", 0x9E: "the quiet scenes (a boy woken, Tallas)",
+  0x9F: "the scenes where something is wrong (Holt in stone)", 0xA4: "the launcher's own song",
+  0xA5: "Krup's inn while Alys lies there", 0xA6: "the pubs", 0xA7: "the Air Castle, Ladea Tower",
+  0xA8: "Zio's scenes", 0xA9: "an emergency (“What was that?”)", 0xAC: "the title",
+  0xAD: "something blowing up", 0xAE: "the credits"};
+const WAVE_ID = 0x100;                           /* Wave Mode's medley: music.ini's "wave" lines (music.h) */
+const LEVEL_PEAK = 0.85;                         /* music.c's LEVEL: where a mastered file sits beside the game's */
+
+function songName(id) { return id === WAVE_ID ? "Wave Mode (a medley)" : SONGS[id - SONG_FIRST] || null; }
+function isSong(id) { return id === WAVE_ID || (id >= SONG_FIRST && id < SONG_FIRST + SONGS.length); }
+function songHex(id) { return id === WAVE_ID ? "wave" : id.toString(16).toUpperCase().padStart(2, "0"); }
+
+/* the file a song's entry becomes in the pack: 8F.wav, or wave.wav */
+function packFile(id, name) {
+  const keep = (name || "").replace(/^.*[\\/]/, "").replace(/\.[A-Za-z0-9]+$/, "").replace(/[^A-Za-z0-9 ()'&.,_-]+/g, " ").trim();
+  return keep ? `${songHex(id)} ${keep}.wav`.slice(0, 90) : `${songHex(id)}.wav`;
+}
+
+/* ---- music.ini, as runtime/music.c reads it back */
+function iniText(entries, who) {
+  const out = [];
+  out.push("; A music pack for PSIV Recomp" + (who ? ": " + who : ""));
+  out.push("; Each line is a song's number, then its file, where it loops (seconds), its gain (dB) and where it begins.");
+  out.push("; The port reads this as runtime/music.h describes it.");
+  for (const e of entries) {
+    const h = songHex(e.id);
+    out.push("");
+    out.push(`; ${songName(e.id)}${e.seconds ? "  (" + fmtTime(e.seconds) + ")" : ""}`);
+    out.push(`${h} = ${e.file}`);
+    if (e.loopEnd > 0) out.push(`${h} loop ${round3(e.loopStart)} ${round3(e.loopEnd)}`);
+    else if (e.loopStart > 0) out.push(`${h} loop ${round3(e.loopStart)}`);
+    if (e.gain) out.push(`${h} gain ${round3(e.gain)}`);
+    if (e.start > 0) out.push(`${h} start ${round3(e.start)}`);
+    if (e.bpm > 0) out.push(`${h} bpm ${round3(e.bpm)}`);          /* the port passes this by; the workshop reads it back */
+    if (e.id === WAVE_ID && e.cues) e.cues.forEach((t, k) => { if (t >= 0) out.push(`wave cue ${k + 1} ${round3(t)}`); });
+  }
+  return out.join("\r\n") + "\r\n";
+}
+
+/* and back again: the same reading as music.c's ini_lookup, for check.js and for a pack opened here */
+function iniParse(text) {
+  const out = new Map();
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.replace(/^[\s]+/, "");
+    if (!line || line[0] === "#" || line[0] === ";") continue;
+    let id, rest;
+    const w = /^wave\b/i.exec(line);
+    if (w) { id = WAVE_ID; rest = line.slice(4); }
+    else {
+      const m = /^([0-9A-Fa-f]{1,3})/.exec(line);
+      if (!m) continue;
+      id = parseInt(m[1], 16);
+      rest = line.slice(m[1].length);
+    }
+    if (!isSong(id)) continue;
+    rest = rest.replace(/^[\s]+/, "");
+    const e = out.get(id) || {id, file: "", loopStart: 0, loopEnd: 0, gain: 0, start: 0, bpm: 0, cues: [-1, -1, -1, -1, -1]};
+    let m2;
+    if (rest[0] === "=") e.file = rest.slice(1).trim();
+    else if ((m2 = /^loop\s+(-?[\d.]+)(?:\s+(-?[\d.]+))?/i.exec(rest))) { e.loopStart = +m2[1]; e.loopEnd = m2[2] ? +m2[2] : 0; }
+    else if ((m2 = /^gain\s+(-?[\d.]+)/i.exec(rest))) e.gain = +m2[1];
+    else if ((m2 = /^start\s+(-?[\d.]+)/i.exec(rest))) e.start = +m2[1];
+    else if ((m2 = /^bpm\s+([\d.]+)/i.exec(rest))) e.bpm = +m2[1];
+    else if ((m2 = /^cue\s+(\d+)\s+(-?[\d.]+)/i.exec(rest))) { const k = +m2[1] - 1; if (k >= 0 && k < 5) e.cues[k] = +m2[2]; }
+    else continue;
+    out.set(id, e);
+  }
+  return out;
+}
+
+function round3(v) { return Math.round(v * 1000) / 1000; }
+function fmtTime(s) {
+  if (!(s > 0)) return "0:00";
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return m + ":" + (r < 10 ? "0" : "") + r.toFixed(r < 10 ? 2 : 2);
+}
+function db(v) { return 20 * Math.log10(Math.max(v, 1e-9)); }
+
+/* ---- the WAV the port reads: 16-bit PCM, one or two channels, the file's own rate, and the loop in a smpl
+ * chunk as well as in music.ini (music.c takes the ini's first, and reads smpl when there is no line) */
+function wavWrite(channels, rate, loop) {
+  const ch = Math.min(2, Math.max(1, channels.length)), frames = channels[0].length;
+  const smpl = loop && loop.end > loop.start ? 68 : 0;
+  const bytes = frames * ch * 2, out = new Uint8Array(44 + smpl + bytes), v = new DataView(out.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+  str(0, "RIFF"); v.setUint32(4, 36 + smpl + bytes, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  let at = 36;
+  if (smpl) {                                    /* one loop: start and end (inclusive), as music.c reads it */
+    str(at, "smpl"); v.setUint32(at + 4, 60, true);
+    for (let i = 0; i < 60; i += 4) v.setUint32(at + 8 + i, 0, true);
+    v.setUint32(at + 8 + 8, Math.round(1e9 / rate), true);      /* sample period, ns */
+    v.setUint32(at + 8 + 12, 60, true);                          /* middle C */
+    v.setUint32(at + 8 + 28, 1, true);                           /* one loop */
+    v.setUint32(at + 8 + 36 + 4, 0, true);                       /* forward */
+    v.setUint32(at + 8 + 36 + 8, loop.start, true);
+    v.setUint32(at + 8 + 36 + 12, Math.max(loop.start, loop.end - 1), true);
+    at += 68;
+  }
+  str(at, "data"); v.setUint32(at + 4, bytes, true);
+  let o = at + 8;
+  for (let i = 0; i < frames; i++)
+    for (let c = 0; c < ch; c++) {
+      const s = Math.max(-1, Math.min(1, channels[c][i]));
+      v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true);
+      o += 2;
+    }
+  return out;
+}
+
+/* a WAV read back (check.js; and a pack opened here): {rate, channels, loop} or null */
+function wavRead(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (o) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  if (bytes.length < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
+  let fmt = 0, ch = 0, rate = 0, bits = 0, at = -1, n = 0, loop = null;
+  for (let p = 12; p + 8 <= bytes.length;) {
+    const id = tag(p), size = v.getUint32(p + 4, true), body = p + 8;
+    if (id === "fmt ") {
+      fmt = v.getUint16(body, true); ch = v.getUint16(body + 2, true);
+      rate = v.getUint32(body + 4, true); bits = v.getUint16(body + 14, true);
+      if (fmt === 0xFFFE && size >= 26) fmt = v.getUint16(body + 24, true);
+    } else if (id === "data") { at = body; n = Math.min(size, bytes.length - body); }
+    else if (id === "smpl" && size >= 60 && v.getUint32(body + 28, true) > 0)
+      loop = {start: v.getUint32(body + 36 + 8, true), end: v.getUint32(body + 36 + 12, true) + 1};
+    p = body + size + (size & 1);
+  }
+  if (at < 0 || !ch || !rate || (fmt !== 1 && fmt !== 3)) return null;
+  const bps = bits >> 3, frames = Math.floor(n / (bps * ch)), channels = [];
+  for (let c = 0; c < ch; c++) channels.push(new Float32Array(frames));
+  for (let i = 0; i < frames; i++)
+    for (let c = 0; c < ch; c++) {
+      const o = at + (i * ch + c) * bps;
+      channels[c][i] = fmt === 3 ? v.getFloat32(o, true) : bps === 1 ? (bytes[o] - 128) / 128
+        : bps === 2 ? v.getInt16(o, true) / 32768
+        : bps === 3 ? ((bytes[o] | bytes[o + 1] << 8 | bytes[o + 2] << 16) << 8 >> 8) / 8388608
+        : v.getInt32(o, true) / 2147483648;
+    }
+  return {rate, channels, loop};
+}
+
+/* how loud a song is: its peak, and the loudest run of 3 s by mean square (near enough to pick a gain by) */
+function loudness(channels, rate) {
+  const n = channels[0].length, win = Math.max(1, Math.round(rate * 3));
+  let peak = 0;
+  const step = Math.max(1, Math.round(rate / 400)), sums = [];
+  let run = 0, count = 0, best = 0;
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (const c of channels) { const x = Math.abs(c[i]); if (x > peak) peak = x; s += c[i] * c[i]; }
+    if (i % step === 0) {
+      const v = s / channels.length;
+      sums.push(v); run += v; count++;
+      const back = Math.round(win / step);
+      if (count > back) { run -= sums[count - back - 1]; }
+      const mean = run / Math.min(count, back);
+      if (mean > best) best = mean;
+    }
+  }
+  return {peak, rms: Math.sqrt(best)};
+}
+
+/* the gain (dB) that puts a song where the game's music sits: its loudest 3 s at the port's level, never
+ * pushing the peak past 1 */
+function gainFor(peak, rms) {
+  const want = LEVEL_PEAK * 0.33;                /* the game's songs run near a third of full scale */
+  let g = db(want) - db(rms || 1e-9);
+  if (peak > 0 && db(peak) + g > -0.5) g = -0.5 - db(peak);
+  return Math.round(Math.max(-24, Math.min(24, g)) * 2) / 2;
+}
+
+/* ---- the .zip (stored, as the voice booth's) */
+function crc32(bytes) {
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) {
+    c = (crc ^ bytes[i]) & 255;
+    for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 0xEDB88320 : c >>> 1;
+    crc = crc >>> 8 ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let at = 0;
+  const u16 = v => [v & 255, v >>> 8 & 255], u32 = v => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.bytes), n = f.bytes.length;
+    const local = new Uint8Array([0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(n), ...u32(n), ...u16(name.length), ...u16(0)]);
+    central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(n), ...u32(n),
+                                 ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(at)]), name);
+    parts.push(local, name, f.bytes);
+    at += local.length + name.length + n;
+  }
+  const csize = central.reduce((s, p) => s + p.length, 0);
+  const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(at), ...u16(0)]);
+  const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  let o = 0;
+  for (const p of all) { out.set(p, o); o += p.length; }
+  return out;
+}
+function zipEntries(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), dec = new TextDecoder();
+  let e = bytes.length - 22;
+  while (e >= 0 && !(bytes[e] === 0x50 && bytes[e + 1] === 0x4B && bytes[e + 2] === 5 && bytes[e + 3] === 6)) e--;
+  if (e < 0) return null;
+  const count = v.getUint16(e + 10, true), out = [];
+  let p = v.getUint32(e + 16, true);
+  for (let i = 0; i < count && p + 46 <= bytes.length; i++) {
+    if (v.getUint32(p, true) !== 0x02014B50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), size = v.getUint32(p + 24, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true);
+    out.push({name: dec.decode(bytes.subarray(p + 46, p + 46 + nl)).replace(/\\/g, "/"), method, size, csize, at});
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+/* a stored entry's bytes */
+function zipRead(bytes, e) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(e.at, true) !== 0x04034B50) return null;
+  const nl = v.getUint16(e.at + 26, true), xl = v.getUint16(e.at + 28, true), from = e.at + 30 + nl + xl;
+  return e.method === 0 ? bytes.subarray(from, from + e.size) : null;
+}
+
+/* which song a file is for, by its name: "8F.wav", "8F Meet Them Head-On.mp3", "wave.wav", or the song's own
+ * name ("meet them head-on (my remix).flac"). -1: none of them */
+function songOf(name) {
+  const base = String(name).replace(/^.*[\\/]/, "").replace(/\.[A-Za-z0-9]+$/, "").trim();
+  if (/^wave\b/i.test(base)) return WAVE_ID;
+  const hex = /^([0-9A-Fa-f]{2})\b/.exec(base);
+  if (hex) { const id = parseInt(hex[1], 16); if (isSong(id)) return id; }
+  const plain = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const b = plain(base);
+  if (!b) return -1;
+  let best = -1, bestLen = 0;
+  for (let i = 0; i < SONGS.length; i++) {
+    const t = plain(SONGS[i]);
+    if (t.length >= 5 && b.includes(t) && t.length > bestLen) { best = SONG_FIRST + i; bestLen = t.length; }
+  }
+  return best;
+}
+
+if (typeof module !== "undefined") module.exports = {
+  SONGS, SONG_FIRST, WAVE_ID, LEVEL_PEAK, HEARD, songName, isSong, songHex, packFile, iniText, iniParse,
+  wavWrite, wavRead, loudness, gainFor, crc32, zipStore, zipEntries, zipRead, songOf, fmtTime, db, round3};
+</script>
+
+<script>
+/* ---------------------------------------------------------------- the page */
+const $ = id => document.getElementById(id);
+const host = window.chrome && window.chrome.webview && location.hostname === "music.invalid" ? window.chrome.webview : null;
+const tell = o => host.postMessage(JSON.stringify(o));
+const STORE = "psiv-music-1";
+
+/* a song being worked on: the file (kept whole, as it was given), what it sounds like, and the pack's lines */
+let songs = new Map();            /* id -> {id, name, bytes, buf, peak, rms, loopStart, loopEnd, start, gain, cues} */
+let cur = SONG_FIRST;             /* the song chosen */
+let packName = "";
+let ac = null;                    /* the audio context, made on the first sound */
+
+function audio() {
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === "suspended") ac.resume();
+  return ac;
+}
+
+/* ---- what is kept between visits: the files in the browser's own store, the lines beside them */
+let idb = null;
+function store() {
+  if (idb) return idb;
+  idb = new Promise((ok, no) => {
+    const r = indexedDB.open(STORE, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  }).catch(() => null);
+  return idb;
+}
+async function keepFile(id, name, bytes) {
+  const d = await store();
+  if (!d) return;
+  try {
+    await new Promise((ok, no) => {
+      const t = d.transaction("files", "readwrite");
+      t.objectStore("files").put({name, bytes}, String(id));
+      t.oncomplete = ok; t.onerror = () => no(t.error);
+    });
+  } catch (e) { /* no room: it stays in this visit only */ }
+}
+async function dropFile(id) {
+  const d = await store();
+  if (!d) return;
+  try { await new Promise(ok => { const t = d.transaction("files", "readwrite"); t.objectStore("files").delete(String(id)); t.oncomplete = ok; t.onerror = ok; }); }
+  catch (e) { /* nothing to do */ }
+}
+async function keptFiles() {
+  const d = await store();
+  if (!d) return [];
+  try {
+    return await new Promise((ok, no) => {
+      const t = d.transaction("files", "readonly"), s = t.objectStore("files"), out = [];
+      const c = s.openCursor();
+      c.onsuccess = () => { const k = c.result; if (!k) return ok(out); out.push({id: +k.key, ...k.value}); k.continue(); };
+      c.onerror = () => no(c.error);
+    });
+  } catch (e) { return []; }
+}
+function keepLines() {
+  const out = {name: packName, songs: {}};
+  for (const [id, s] of songs)
+    out.songs[id] = {loopStart: s.loopStart, loopEnd: s.loopEnd, start: s.start, gain: s.gain, bpm: s.bpm, cues: s.cues};
+  try { localStorage.setItem(STORE + "-pack", JSON.stringify(out)); } catch (e) { /* this visit only */ }
+}
+function readLines() {
+  try { return JSON.parse(localStorage.getItem(STORE + "-pack") || "{}"); } catch (e) { return {}; }
+}
+
+/* ---- a file in: decoded, measured, and given to a song */
+async function addFile(file, id) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let buf = null;
+  try { buf = await audio().decodeAudioData(bytes.slice().buffer); }
+  catch (e) { buf = null; }
+  if (!buf) { say(`${file.name} is not a sound this browser can read.`, "bad"); return null; }
+  if (id === undefined || id < 0) {
+    const guess = songOf(file.name);
+    id = guess >= 0 ? guess : cur;
+  }
+  const channels = [];
+  for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c));
+  const l = loudness(channels, buf.sampleRate);
+  const old = songs.get(id);
+  const s = {
+    id, name: file.name, bytes, buf, channels, peak: l.peak, rms: l.rms,
+    loopStart: old && old.name === file.name ? old.loopStart : 0,
+    loopEnd: old && old.name === file.name ? old.loopEnd : buf.duration,
+    start: old && old.name === file.name ? old.start : 0,
+    gain: old && old.name === file.name ? old.gain : gainFor(l.peak, l.rms),
+    bpm: (old && old.bpm) || 0, head: 0, view: null, pyr: null,
+    cues: (old && old.cues) || [-1, -1, -1, -1, -1]};
+  songs.set(id, s);
+  keepFile(id, file.name, bytes);
+  keepLines();
+  return s;
+}
+
+/* ---- the list at the left */
+function drawList() {
+  const box = $("songs"), find = $("search").value.trim().toLowerCase(), only = $("filter").value;
+  box.textContent = "";
+  const ids = [];
+  for (let i = 0; i < SONGS.length; i++) ids.push(SONG_FIRST + i);
+  ids.push(WAVE_ID);
+  for (const id of ids) {
+    const mine = songs.get(id), name = songName(id);
+    if (only === "mine" && !mine) continue;
+    if (only === "none" && mine) continue;
+    if (find && !(name.toLowerCase().includes(find) || songHex(id).toLowerCase().includes(find)
+                  || (HEARD[id] || "").toLowerCase().includes(find))) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "song" + (id === cur ? " on" : "");
+    b.innerHTML = `<span class="id">${songHex(id)}</span><span class="name"></span>` +
+                  `<span class="mine${mine ? "" : " none"}"></span>`;
+    b.querySelector(".name").textContent = name;
+    b.querySelector(".mine").textContent = mine ? fmtTime(mine.buf.duration) : "—";
+    b.onclick = () => { cur = id; draw(); };
+    box.append(b);
+  }
+  const n = songs.size;
+  $("count").textContent = n ? `${n} song${n === 1 ? "" : "s"} of yours, ${SONGS.length - (songs.has(WAVE_ID) ? n - 1 : n)} left as the game's`
+                             : "No songs yet: drop a file on one at the left.";
+}
+
+/* ---- the song being worked on */
+function draw() {
+  drawList();
+  const s = songs.get(cur);
+  $("title").firstChild.textContent = songName(cur);
+  $("songid").textContent = cur === WAVE_ID ? "a run of five battles" : "$" + songHex(cur);
+  $("where").textContent = cur === WAVE_ID
+    ? "One file for a whole Wave Mode run: it plays from the first battle to the last, through the walks between them."
+    : HEARD[cur] ? "Heard in: " + HEARD[cur] : "";
+  $("theirs").classList.toggle("hidden", cur === WAVE_ID);
+  $("drop").classList.toggle("hidden", !!s);
+  $("mine").classList.toggle("hidden", !s);
+  $("chipnote").textContent = host ? "out of your own ROM, by the game's own driver"
+    : "The Windows app plays the game's own songs out of your ROM; a browser cannot.";
+  $("playchip").disabled = !host;
+  if (!s) { drawWave(); return; }
+  $("minename").textContent = s.name;
+  $("loopa").value = round3(s.loopStart);
+  $("loopb").value = round3(s.loopEnd);
+  $("startat").value = round3(s.start);
+  $("gain").value = round3(s.gain);
+  const dur = s.buf.duration, rate = s.buf.sampleRate, ch = s.buf.numberOfChannels;
+  $("waveinfo").textContent = `${fmtTime(dur)} · ${rate} Hz · ${ch === 1 ? "mono" : ch === 2 ? "stereo" : ch + " channels"}`
+    + ` · peak ${db(s.peak).toFixed(1)} dB · loudest 3 s ${db(s.rms).toFixed(1)} dB`
+    + ` · ${(packSize(s) / 1048576).toFixed(1)} MB in the pack`;
+  const want = gainFor(s.peak, s.rms);
+  $("levelnote").textContent = Math.abs(want - s.gain) < 0.26 ? "it sits where the game's does"
+    : `the game's level would be ${want > 0 ? "+" : ""}${want} dB`;
+  $("playmine").textContent = playing && playing.id === cur && !playing.chip ? "■ Stop" : "▶ Play";
+  $("bpm").value = s.bpm || "";
+  $("playat").textContent = headWords(s);
+  const len = s.loopEnd > s.loopStart ? s.loopEnd - s.loopStart : 0;
+  $("looplen").textContent = len
+    ? "round in " + fmtTime(len) + (s.bpm > 0 ? " — " + round3(len / (60 / s.bpm * 4)) + " bars" : "")
+    : "";
+  $("playchip").textContent = playing && playing.chip ? "■ Stop" : "▶ Hear the game's";
+  drawWave();
+  const words = [];
+  if (s.loopEnd <= s.loopStart) words.push("No loop: the port plays it once and lets the game's own music back in.");
+  if (s.buf.numberOfChannels > 2) words.push("Only the first two channels go in the pack.");
+  if (/\.mp3$/i.test(s.name) && !s.start) words.push("An MP3 brings about 25 ms of silence from its encoder; Starts at can take it off.");
+  if (db(s.peak) + s.gain > -0.1) words.push("With that gain it clips.");
+  $("note").textContent = words.join(" ");
+  $("note").className = db(s.peak) + s.gain > -0.1 ? "bad" : "soft";
+  $("size").textContent = songs.size ? "The pack: " + (totalSize() / 1048576).toFixed(1) + " MB" : "";
+}
+
+function packSize(s) { return 44 + Math.round(s.buf.duration * s.buf.sampleRate) * Math.min(2, s.buf.numberOfChannels) * 2; }
+function totalSize() { let n = 0; for (const s of songs.values()) n += packSize(s); return n; }
+
+/* ---- the waveform: the file at any zoom, with the loop, the ruler and the playhead
+ * Every song keeps the part of itself being looked at (view) and where the sound has reached (head). */
+const RULER = 16;                                /* the strip of times along the top */
+function peaksOf(s) {                            /* the lowest and highest sample every 256, worked out once */
+  if (s.pyr) return s.pyr;
+  const B = 256, n = s.channels[0].length, m = Math.ceil(n / B);
+  const lo = new Float32Array(m), hi = new Float32Array(m);
+  for (let b = 0; b < m; b++) {
+    let a = 1, z = -1;
+    const from = b * B, to = Math.min(n, from + B);
+    for (let i = from; i < to; i++) {
+      let v = 0;
+      for (const ch of s.channels) v += ch[i];
+      v /= s.channels.length;
+      if (v < a) a = v;
+      if (v > z) z = v;
+    }
+    lo[b] = a < 1 ? a : 0;
+    hi[b] = z > -1 ? z : 0;
+  }
+  s.pyr = {B, lo, hi};
+  return s.pyr;
+}
+function view(s) {
+  if (!s.view || s.view[1] <= s.view[0]) s.view = [0, s.buf.duration];
+  return s.view;
+}
+function viewSet(s, from, to) {
+  const dur = s.buf.duration, least = Math.max(0.02, 64 / s.buf.sampleRate);   /* 20 ms, closest in */
+  let a = from, b = to;
+  if (b - a < least) { const mid = (a + b) / 2; a = mid - least / 2; b = mid + least / 2; }
+  if (b - a > dur) { a = 0; b = dur; }
+  if (a < 0) { b -= a; a = 0; }
+  if (b > dur) { a -= b - dur; b = dur; }
+  s.view = [Math.max(0, a), Math.min(dur, b)];
+  drawWave();
+}
+function zoomAt(s, t, by) {                      /* by > 1: further out */
+  const [a, b] = view(s);
+  viewSet(s, t - (t - a) * by, t + (b - t) * by);
+}
+/* where the sound has reached: the playhead, or where it was left */
+function headAt(s) {
+  if (playing && playing.id === s.id && !playing.chip) {
+    let t = playing.at + (audio().currentTime - playing.when);
+    if (playing.loop && s.loopEnd > s.loopStart && t > s.loopEnd)
+      t = s.loopStart + (t - s.loopStart) % Math.max(0.001, s.loopEnd - s.loopStart);
+    return Math.min(t, s.buf.duration);
+  }
+  return s.head || 0;
+}
+function beat(s) { return s.bpm > 0 ? 60 / s.bpm : 0; }
+function toBeat(s, t) {                          /* snapped to the beat, where that is asked for */
+  const b = beat(s);
+  return $("snap").checked && b > 0 ? Math.round(t / b) * b : t;
+}
+
+function drawWave() {
+  const c = $("wave"), g = c.getContext("2d"), s = songs.get(cur);
+  const w = c.width, h = c.height, mid = RULER + (h - RULER) / 2;
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue("--ink") || "#141a33", soft = css.getPropertyValue("--soft") || "#556082";
+  g.clearRect(0, 0, w, h);
+  if (!s) return;
+  const [va, vb] = view(s), span = vb - va, rate = s.buf.sampleRate, n = s.channels[0].length;
+  const X = t => (t - va) / span * w, T = x => va + x / w * span;
+
+  if (s.loopEnd > s.loopStart) {                 /* the part that goes round */
+    g.fillStyle = css.getPropertyValue("--pick") || "#dfe6f7";
+    g.globalAlpha = .5;
+    g.fillRect(X(s.loopStart), RULER, X(s.loopEnd) - X(s.loopStart), h - RULER);
+    g.globalAlpha = 1;
+  }
+
+  /* the ruler: seconds, or bars where a BPM is given */
+  g.fillStyle = soft;
+  g.font = "10px " + (css.getPropertyValue("--ui") || "sans-serif");
+  const b = beat(s), bar = b * 4;
+  let step;
+  if (b > 0) { step = bar; while (X(va + step) - X(va) < 46) step += bar; }
+  else { const want = [.01, .02, .05, .1, .25, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300]; step = want.find(v => v / span * w > 52) || 600; }
+  g.strokeStyle = css.getPropertyValue("--rule") || "#c9d1e4";
+  g.beginPath();
+  for (let t = Math.ceil(va / step) * step; t <= vb; t += step) {
+    const x = Math.round(X(t)) + .5;
+    g.moveTo(x, 0); g.lineTo(x, h);
+    g.fillText(b > 0 ? "bar " + (1 + Math.round(t / bar)) : fmtTime(t), x + 3, 11);
+  }
+  g.globalAlpha = .35; g.stroke(); g.globalAlpha = 1;
+
+  /* the sound itself: from the peaks when they are finer than a column, else the samples */
+  const per = span * rate / w;
+  g.strokeStyle = css.getPropertyValue("--wave") || "#556082";
+  g.beginPath();
+  if (per >= 64) {
+    const p = peaksOf(s), B = p.B;
+    for (let x = 0; x < w; x++) {
+      const f0 = (T(x) * rate) / B, f1 = (T(x + 1) * rate) / B;
+      let lo = 0, hi = 0;
+      for (let k = Math.max(0, Math.floor(f0)); k <= Math.min(p.lo.length - 1, Math.floor(f1)); k++) {
+        if (p.lo[k] < lo) lo = p.lo[k];
+        if (p.hi[k] > hi) hi = p.hi[k];
+      }
+      g.moveTo(x + .5, mid - hi * (h - RULER) / 2);
+      g.lineTo(x + .5, mid - lo * (h - RULER) / 2 + .7);
+    }
+  } else {                                       /* close in: the samples, joined up */
+    let first = true;
+    for (let x = 0; x <= w; x++) {
+      const i = Math.round(T(x) * rate);
+      if (i < 0 || i >= n) continue;
+      let v = 0;
+      for (const ch of s.channels) v += ch[i];
+      v /= s.channels.length;
+      const y = mid - v * (h - RULER) / 2;
+      if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y);
+    }
+  }
+  g.stroke();
+  g.strokeStyle = css.getPropertyValue("--rule") || "#c9d1e4";
+  g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
+
+  const mark = (t, colour, label, flag) => {
+    if (t < va - span || t > vb + span) return;
+    const x = Math.round(X(t)) + .5;
+    g.strokeStyle = colour; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x, RULER); g.lineTo(x, h); g.stroke();
+    g.lineWidth = 1;
+    if (flag) { g.fillStyle = colour; g.fillRect(x - 4, RULER, 8, 7); }
+    if (label) {
+      g.fillStyle = colour;
+      g.fillText(label, Math.min(Math.max(2, x + 4), w - 30), RULER + 11);
+    }
+  };
+  const loopc = css.getPropertyValue("--wave-loop") || "#00246d";
+  if (s.start > 0) mark(s.start, soft, "start", 0);
+  if (s.loopEnd > s.loopStart) { mark(s.loopStart, loopc, "loop", 1); mark(s.loopEnd, loopc, "from", 1); }
+  mark(headAt(s), css.getPropertyValue("--good") || "#1b6a4c", null, 0);
+}
+
+/* the handle under the mouse, if any: "a" the loop's start, "b" its end, "s" where it begins */
+function handleAt(s, x) {
+  const [va, vb] = view(s), w = $("wave").width, X = t => (t - va) / (vb - va) * w;
+  const near = (t) => Math.abs(X(t) - x) < 7;
+  if (s.loopEnd > s.loopStart) {
+    if (near(s.loopStart)) return "a";
+    if (near(s.loopEnd)) return "b";
+  }
+  if (s.start > 0 && near(s.start)) return "s";
+  return "";
+}
+function waveTime(e) {                           /* where on the file the mouse is */
+  const s = songs.get(cur), c = $("wave"), r = c.getBoundingClientRect(), [va, vb] = view(s);
+  return Math.max(0, Math.min(s.buf.duration, va + (e.clientX - r.left) / r.width * (vb - va)));
+}
+
+/* ---- playing: the file, the loop's seam, or the game's own song out of the ROM */
+let playing = null;                              /* {id, src, chip, at, when} */
+function stopPlay() {
+  const s = songs.get(cur);                      /* the playhead stays where the sound reached */
+  if (s && playing && playing.id === cur && !playing.chip) s.head = headAt(s);
+  if (playing) {
+    try { playing.src.stop(); } catch (e) { /* already */ }
+    if (playing.el) { playing.el.pause(); playing.el.src = ""; }
+  }
+  playing = null;
+  draw();
+}
+function vol() { return (+$("vol").value || 0) / 100; }
+
+function playFrom(s, at) {
+  stopPlay();
+  const a = audio(), src = a.createBufferSource(), g = a.createGain();
+  const round = s.loopEnd > s.loopStart;         /* a song that loops goes round here as it will in the game */
+  src.buffer = s.buf;
+  if (round) { src.loop = true; src.loopStart = s.loopStart; src.loopEnd = s.loopEnd; }
+  g.gain.value = vol() * Math.pow(10, s.gain / 20);
+  src.connect(g).connect(a.destination);
+  src.start(0, Math.max(0, Math.min(at, s.buf.duration - 0.001)));
+  src.onended = () => { if (playing && playing.src === src) { s.head = s.buf.duration; playing = null; draw(); } };
+  playing = {id: s.id, src, chip: 0, at, when: a.currentTime, loop: round};
+  draw();
+  tick();
+}
+/* the seam: the last seconds before the loop's end, then on from where it loops back to -- the port's own
+   15 ms blend over the join, so what is heard here is what the game will play */
+function playSeam(s) {
+  if (!(s.loopEnd > s.loopStart)) { say("This one has no loop to hear.", "warn"); return; }
+  const a = audio(), lead = Math.min(4, s.loopEnd - s.loopStart), rate = s.buf.sampleRate;
+  const blend = Math.round(rate * 0.015);
+  const nLead = Math.round(lead * rate), nAfter = Math.round(Math.min(4, s.loopEnd - s.loopStart) * rate);
+  const out = a.createBuffer(Math.min(2, s.buf.numberOfChannels), nLead + nAfter, rate);
+  const a0 = Math.round(s.loopStart * rate), b0 = Math.round(s.loopEnd * rate);
+  for (let c = 0; c < out.numberOfChannels; c++) {
+    const src = s.channels[Math.min(c, s.channels.length - 1)], d = out.getChannelData(c);
+    for (let i = 0; i < nLead; i++) d[i] = src[b0 - nLead + i] || 0;
+    for (let i = 0; i < nAfter; i++) d[nLead + i] = src[a0 + i] || 0;
+    for (let i = 0; i < blend; i++) {            /* the seam, as music.c blends it */
+      const k = i / blend;
+      d[nLead - blend + i] = (src[b0 - blend + i] || 0) * (1 - k) + (src[a0 - blend + i] || 0) * k;
+    }
+  }
+  stopPlay();
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = out;
+  g.gain.value = vol() * Math.pow(10, s.gain / 20);
+  src.connect(g).connect(a.destination);
+  src.start();
+  src.onended = () => { if (playing && playing.src === src) { playing = null; draw(); } };
+  playing = {id: s.id, src, chip: 0, at: s.loopEnd - lead, when: a.currentTime};
+  draw();
+}
+
+/* the game's own song, in the app: the port renders it out of the player's ROM (psiv --headless --song) */
+let chipEl = null;
+function playChip(id) {
+  if (!host) return;
+  if (!chipEl) {
+    chipEl = new Audio();
+    chipEl.onerror = () => { if (playing && playing.chip) { playing = null; say("The game could not play that one.", "bad"); draw(); } };
+  }
+  stopPlay();
+  const kind = $("chipkind").value;
+  chipEl.src = "/music/" + songHex(id) + ".wav" + (kind ? "?" + kind : "");
+  chipEl.volume = vol();
+  say("Out of your ROM, the first time…");
+  chipEl.play().then(() => { say(""); }).catch(() => { playing = null; say("Point Save to the game at your PSIV Recomp folder, or let it find one.", "warn"); draw(); });
+  playing = {id, src: {stop() { chipEl.pause(); }}, el: chipEl, chip: 1, at: 0, when: audio().currentTime};
+  draw();
+}
+
+let ticking = 0;
+function tick() {
+  if (ticking) return;
+  ticking = 1;
+  const step = () => {
+    if (!playing || playing.chip) { ticking = 0; return; }
+    const s = songs.get(cur);
+    if (s) {
+      const [va, vb] = view(s), t = headAt(s);   /* the view follows the sound out of its edges */
+      if (t < va || t > vb) viewSet(s, t - (vb - va) * 0.25, t + (vb - va) * 0.75);
+      $("playat").textContent = headWords(s);
+    }
+    drawWave();
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function say(words, how) {
+  $("note").textContent = words || "";
+  $("note").className = how === "bad" ? "bad" : how === "warn" ? "warn" : how === "good" ? "good" : "soft";
+}
+
+/* ---- the pack itself */
+function entries() {
+  const out = [];
+  for (const id of [...songs.keys()].sort((a, b) => a - b)) {
+    const s = songs.get(id);
+    out.push({id, file: packFile(id, s.name), seconds: s.buf.duration, loopStart: s.loopStart,
+              loopEnd: s.loopEnd > s.loopStart ? s.loopEnd : 0, gain: s.gain, start: s.start, bpm: s.bpm, cues: s.cues});
+  }
+  return out;
+}
+function slug(s) { return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60); }
+
+function buildPack() {
+  if (!songs.size) return null;
+  const es = entries(), files = [];
+  const name = packName.trim() || "my music";
+  const top = "music-" + (slug(name) || "pack") + "/";
+  for (const e of es) {
+    const s = songs.get(e.id);
+    const rate = s.buf.sampleRate;
+    const loop = e.loopEnd > e.loopStart
+      ? {start: Math.round(e.loopStart * rate), end: Math.round(e.loopEnd * rate)} : null;
+    files.push({name: top + e.file, bytes: wavWrite(s.channels, rate, loop)});
+  }
+  files.push({name: top + "music.ini", bytes: new TextEncoder().encode(iniText(es, name))});
+  files.push({name: top + "READ ME.txt", bytes: new TextEncoder().encode(readme(name, es))});
+  return {zip: zipStore(files), name: "music-pack-" + (slug(name) || "pack") + ".zip", songs: es.length};
+}
+
+function readme(name, es) {
+  const lines = [];
+  lines.push(`A music pack for PSIV Recomp: ${name}`);
+  lines.push("=".repeat(("A music pack for PSIV Recomp: " + name).length));
+  lines.push("");
+  lines.push(`${es.length} of the game's 52 songs play from this pack; the rest play as the game always did.`);
+  lines.push("");
+  lines.push("To hear it: start PSIV Recomp, Mods, Audio, Add a music or voice pack, and pick this .zip.");
+  lines.push("(Or put these files in the game's music folder yourself.) Settings > Music pack turns it on and off,");
+  lines.push("and the Jukebox under Bonus Modes plays any song of it.");
+  lines.push("");
+  lines.push("The songs:");
+  for (const e of es) lines.push(`  ${songHex(e.id)}  ${songName(e.id)}  ->  ${e.file}`);
+  lines.push("");
+  lines.push("music.ini says where each song loops, how loud it sits and where it begins; the port reads it as");
+  lines.push("runtime/music.h describes. Made with the PSIV Recomp music workshop (tools/music).");
+  return lines.join("\r\n") + "\r\n";
+}
+
+async function exportPack() {
+  const b = buildPack();
+  if (!b) { ask("Nothing to pack yet", "Give a song a file first.", [["OK", true]]); return; }
+  if (host) {
+    const r = await fetch("/export?name=" + encodeURIComponent(b.name), {method: "POST", body: b.zip})
+      .then(x => x.json()).catch(e => ({words: "That did not save: " + e}));
+    if (r.words) toast(r.words);
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([b.zip], {type: "application/zip"}));
+  a.download = b.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`${b.name}: ${b.songs} song${b.songs === 1 ? "" : "s"}, ${(b.zip.length / 1048576).toFixed(1)} MB`);
+}
+
+async function saveToGame() {
+  const b = buildPack();
+  if (!b) { ask("Nothing to save yet", "Give a song a file first.", [["OK", true]]); return; }
+  const r = await fetch("/game?songs=" + b.songs, {method: "POST", body: b.zip})
+    .then(x => x.json()).catch(e => ({words: "That did not save: " + e}));
+  if (r.words) toast(r.words);
+}
+
+/* a pack opened again: its music.ini and its WAVs back into the workshop */
+async function openPack(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const es = zipEntries(bytes);
+  if (!es) { say("That is not a .zip.", "bad"); return; }
+  const ini = es.find(e => /(^|\/)music\.ini$/i.test(e.name));
+  const lines = ini ? iniParse(new TextDecoder().decode(zipRead(bytes, ini) || new Uint8Array())) : new Map();
+  let n = 0;
+  for (const e of es) {
+    if (!/\.wav$/i.test(e.name)) continue;
+    const raw = zipRead(bytes, e);
+    if (!raw) continue;
+    const base = e.name.replace(/^.*\//, "");
+    let id = songOf(base);
+    for (const [k, v] of lines) if (v.file && v.file.replace(/^.*[\\/]/, "") === base) id = k;
+    if (id < 0) continue;
+    const s = await addFile(new File([raw], base, {type: "audio/wav"}), id);
+    if (!s) continue;
+    const l = lines.get(id);
+    if (l) {
+      if (l.loopStart || l.loopEnd) { s.loopStart = l.loopStart; s.loopEnd = l.loopEnd || s.buf.duration; }
+      if (l.gain) s.gain = l.gain;
+      if (l.start) s.start = l.start;
+      if (l.bpm) s.bpm = l.bpm;
+      if (l.cues) s.cues = l.cues;
+    }
+    n++;
+  }
+  keepLines();
+  draw();
+  toast(n ? `${n} song${n === 1 ? "" : "s"} from the pack` : "Nothing in it the workshop could read.");
+}
+
+/* ---- odds and ends */
+function ask(title, body, buttons) {
+  $("asktitle").textContent = title;
+  $("askbody").textContent = body;
+  const row = $("askrow");
+  row.textContent = "";
+  for (const [words, main, fn] of buttons) {
+    const b = document.createElement("button");
+    b.textContent = words;
+    if (main) b.className = "main";
+    b.onclick = () => { $("ask").close(); if (fn) fn(); };
+    row.append(b);
+  }
+  $("ask").showModal();
+}
+let toastTimer = 0;
+function toast(words) {
+  $("toast").textContent = words;
+  $("toast").classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("on"), 3400);
+}
+
+/* ---- what the buttons do */
+$("theme").onchange = e => {
+  const t = e.target.value;
+  if (t) { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem(STORE + "-theme", t); } catch (x) {} }
+  else { try { localStorage.removeItem(STORE + "-theme"); } catch (x) {} location.reload(); }
+  drawWave();
+};
+$("packname").oninput = () => { packName = $("packname").value; keepLines(); };
+$("search").oninput = drawList;
+$("filter").onchange = drawList;
+$("helpbtn").onclick = () => $("help").showModal();
+$("helpok").onclick = () => $("help").close();
+$("addfiles").onclick = () => $("files").click();
+$("pickone").onclick = () => $("one").click();
+$("export").onclick = exportPack;
+$("togame").onclick = saveToGame;
+$("openrom").onclick = () => tell({what: "pickrom"});
+$("files").onchange = async e => {
+  const list = [...e.target.files];
+  e.target.value = "";
+  let got = 0, last = -1;
+  for (const f of list) {
+    if (/\.zip$/i.test(f.name)) { await openPack(f); continue; }
+    const s = await addFile(f);
+    if (s) { got++; last = s.id; }
+  }
+  if (last >= 0) cur = last;
+  draw();
+  if (got) toast(`${got} file${got === 1 ? "" : "s"} in`);
+};
+$("one").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f && await addFile(f, cur)) draw();
+};
+$("drop1").onclick = () => {
+  const s = songs.get(cur);
+  if (!s) return;
+  ask("Take it out?", `${songName(cur)} goes back to the game's own song. ${s.name} is not deleted from your computer.`,
+      [["Take it out", true, () => { stopPlay(); songs.delete(cur); dropFile(cur); keepLines(); draw(); }], ["Keep it", false]]);
+};
+$("playmine").onclick = () => {
+  const s = songs.get(cur);
+  if (!s) return;
+  if (playing && playing.id === cur && !playing.chip) stopPlay();
+  else playFrom(s, headAt(s) >= s.buf.duration - 0.01 ? (s.start || 0) : headAt(s));
+};
+$("playseam").onclick = () => { const s = songs.get(cur); if (s) playSeam(s); };
+$("playchip").onclick = () => { if (playing && playing.chip) stopPlay(); else playChip(cur); };
+$("vol").oninput = () => { if (chipEl) chipEl.volume = vol(); };
+$("loopa").onchange = () => { const s = songs.get(cur); if (!s) return; s.loopStart = Math.max(0, +$("loopa").value || 0); keepLines(); draw(); };
+$("loopb").onchange = () => { const s = songs.get(cur); if (!s) return; s.loopEnd = Math.max(0, +$("loopb").value || 0); keepLines(); draw(); };
+$("loopall").onclick = () => { const s = songs.get(cur); if (!s) return; s.loopStart = 0; s.loopEnd = s.buf.duration; keepLines(); draw(); };
+$("loopoff").onclick = () => { const s = songs.get(cur); if (!s) return; s.loopStart = 0; s.loopEnd = 0; keepLines(); draw(); };
+$("startat").onchange = () => { const s = songs.get(cur); if (!s) return; s.start = Math.max(0, +$("startat").value || 0); keepLines(); draw(); };
+$("gain").onchange = () => { const s = songs.get(cur); if (!s) return; s.gain = +$("gain").value || 0; keepLines(); draw(); };
+$("level").onclick = () => { const s = songs.get(cur); if (!s) return; s.gain = gainFor(s.peak, s.rms); keepLines(); draw(); };
+
+/* the waveform: a click moves the playhead (and the sound with it), a loop's handle drags, the right button
+   or shift pans, and the wheel zooms where the mouse is */
+let drag = null;                                 /* {kind: "a" | "b" | "s" | "head" | "pan", from, view} */
+$("wave").onmousedown = e => {
+  const s = songs.get(cur);
+  if (!s) return;
+  e.preventDefault();
+  const t = waveTime(e), c = $("wave"), r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * c.width;
+  if (e.button === 2 || e.shiftKey) { drag = {kind: "pan", from: e.clientX, view: view(s).slice(), w: r.width}; c.classList.add("grab"); return; }
+  const h = handleAt(s, x);
+  drag = {kind: h || "head"};
+  if (!h) seek(s, toBeat(s, t));
+  c.classList.add(h ? "handle" : "grab");
+};
+document.addEventListener("mousemove", e => {
+  const s = songs.get(cur);
+  if (!s) return;
+  if (!drag) {                                   /* the pointer says what it would do */
+    const c = $("wave"), r = c.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+      c.classList.toggle("handle", !!handleAt(s, (e.clientX - r.left) / r.width * c.width));
+    return;
+  }
+  if (drag.kind === "pan") {
+    const [a, b] = drag.view, by = (drag.from - e.clientX) / drag.w * (b - a);
+    viewSet(s, a + by, b + by);
+    return;
+  }
+  const t = toBeat(s, waveTime(e));
+  if (drag.kind === "a") s.loopStart = Math.min(t, s.loopEnd - 0.001);
+  else if (drag.kind === "b") s.loopEnd = Math.max(t, s.loopStart + 0.001);
+  else if (drag.kind === "s") s.start = t;
+  else { s.head = t; drawWave(); $("playat").textContent = headWords(s); return; }
+  keepLines();
+  draw();
+});
+document.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const s = songs.get(cur);
+  $("wave").classList.remove("grab", "handle");
+  if (drag.kind === "head" && s && playing && playing.id === cur && !playing.chip) playFrom(s, s.head);
+  drag = null;
+});
+$("wave").oncontextmenu = e => e.preventDefault();
+$("wave").addEventListener("wheel", e => {
+  const s = songs.get(cur);
+  if (!s) return;
+  e.preventDefault();
+  zoomAt(s, waveTime(e), e.deltaY > 0 ? 1.3 : 1 / 1.3);
+}, {passive: false});
+
+function headWords(s) {
+  const t = headAt(s), b = beat(s);
+  return "at " + fmtTime(t) + (b > 0 ? "  (bar " + (1 + Math.floor(t / (b * 4))) + ")" : "");
+}
+function seek(s, t) {
+  s.head = Math.max(0, Math.min(t, s.buf.duration));
+  if (playing && playing.id === cur && !playing.chip) playFrom(s, s.head);
+  else { drawWave(); $("playat").textContent = headWords(s); }
+}
+$("zoomin").onclick = () => { const s = songs.get(cur); if (s) zoomAt(s, headAt(s), 1 / 1.6); };
+$("zoomout").onclick = () => { const s = songs.get(cur); if (s) zoomAt(s, headAt(s), 1.6); };
+$("zoomfit").onclick = () => { const s = songs.get(cur); if (s) viewSet(s, 0, s.buf.duration); };
+$("zoomloop").onclick = () => {                  /* the seam: a second each side of where it goes round */
+  const s = songs.get(cur);
+  if (!s) return;
+  if (s.loopEnd > s.loopStart) viewSet(s, s.loopEnd - 1, s.loopEnd + 0.4);
+  else viewSet(s, 0, Math.min(s.buf.duration, 4));
+};
+$("loophere").onclick = () => {
+  const s = songs.get(cur);
+  if (!s) return;
+  s.loopStart = Math.min(headAt(s), s.buf.duration - 0.002);
+  if (s.loopEnd <= s.loopStart) s.loopEnd = s.buf.duration;
+  keepLines(); draw();
+};
+$("loopfrom").onclick = () => {
+  const s = songs.get(cur);
+  if (!s) return;
+  s.loopEnd = Math.max(headAt(s), s.loopStart + 0.002);
+  keepLines(); draw();
+};
+$("bpm").onchange = () => { const s = songs.get(cur); if (!s) return; s.bpm = Math.max(0, +$("bpm").value || 0); keepLines(); draw(); };
+$("snap").onchange = () => { try { localStorage.setItem(STORE + "-snap", $("snap").checked ? "1" : ""); } catch (e) {} };
+
+/* files dropped anywhere on the page */
+for (const kind of ["dragenter", "dragover"])
+  document.addEventListener(kind, e => { e.preventDefault(); $("drop").classList.add("over"); });
+document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  $("drop").classList.remove("over");
+  const list = [...(e.dataTransfer.files || [])];
+  const onSong = e.target.closest && e.target.closest(".song");
+  let last = -1;
+  for (const f of list) {
+    if (/\.zip$/i.test(f.name)) { await openPack(f); continue; }
+    const s = await addFile(f, list.length === 1 && onSong ? cur : undefined);
+    if (s) last = s.id;
+  }
+  if (last >= 0) cur = last;
+  draw();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === " ") { e.preventDefault(); $("playmine").click(); }
+  if (e.key.toLowerCase() === "l") $("playseam").click();
+  if (e.key.toLowerCase() === "g" && host) $("playchip").click();
+  if (e.key === "[") $("loophere").click();
+  if (e.key === "]") $("loopfrom").click();
+  if (e.key === "+" || e.key === "=") $("zoomin").click();
+  if (e.key === "-") $("zoomout").click();
+  if (e.key.toLowerCase() === "f") $("zoomfit").click();
+  if (e.key === "Home") { const s = songs.get(cur); if (s) seek(s, 0); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {    /* a beat at a time, or a second */
+    const s = songs.get(cur);
+    if (s) { e.preventDefault(); seek(s, headAt(s) + (e.key === "ArrowLeft" ? -1 : 1) * (beat(s) || 1) * (e.shiftKey ? 4 : 1)); }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); host ? saveToGame() : exportPack(); }
+});
+
+/* ---- the Windows app */
+if (host) {
+  document.querySelectorAll(".app").forEach(x => x.classList.remove("hidden"));
+  host.addEventListener("message", e => {
+    const m = JSON.parse(e.data);
+    if (m.what === "say") toast(m.words);
+    if (m.what === "rom") say("Your ROM is in: Hear the game's plays any song from it.", "good");
+  });
+  tell({what: "ready"});
+}
+
+/* ---- what was here last time */
+(async () => {
+  const t = localStorage.getItem(STORE + "-theme");
+  if (t) $("theme").value = t;
+  try { $("snap").checked = !!localStorage.getItem(STORE + "-snap"); } catch (e) { /* this visit only */ }
+  const kept = readLines();
+  packName = kept.name || "";
+  $("packname").value = packName;
+  for (const f of await keptFiles()) {
+    const s = await addFile(new File([f.bytes], f.name), f.id);
+    const l = kept.songs && kept.songs[f.id];
+    if (s && l) {
+      s.loopStart = l.loopStart || 0;
+      s.loopEnd = l.loopEnd || 0;
+      s.start = l.start || 0;
+      s.gain = l.gain || 0;
+      s.bpm = l.bpm || 0;
+      if (l.cues) s.cues = l.cues;
+    }
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

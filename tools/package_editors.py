@@ -1,7 +1,8 @@
-"""Package the editors for players (on Windows): the sprite workshop, the translation editor and the voice booth, each a
-Windows app and the same page for a browser on any system. No game data: both read the player's own ROM.
+"""Package the editors for players (on Windows): the sprite workshop, the translation editor, the voice booth and
+the music workshop, each a Windows app and the same page for a browser on any system. No game data: they read the
+player's own ROM (and, in the music workshop, the producer's own files).
 
-  python tools/package_editors.py WEBVIEW2_FOLDER OUT_FOLDER [sprites|translate|voice]
+  python tools/package_editors.py WEBVIEW2_FOLDER OUT_FOLDER [sprites|translate|voice|music]
 
 WEBVIEW2_FOLDER holds Microsoft's three web view files (see tools/sprites/app/build.bat). Makes
 OUT_FOLDER/Sprite-Workshop-<version>.zip, OUT_FOLDER/Translation-Editor-<version>.zip and OUT_FOLDER/Voice-Booth-<version>.zip,
@@ -25,17 +26,21 @@ Enforcer shows you round.
 2. Press Open my ROM and pick your own Phantasy Star IV (USA) ROM, the same file PSIV Recomp plays. It is read on your
    machine and goes nowhere. None of the game is in here.
 3. Pick someone and draw. Your work is kept as you go.
-4. Give your mod a name and press Save to the game. It asks where your PSIV Recomp is the first time (or unzip this
-   folder into PSIV Recomp's own, and it finds it). Then, in the game's launcher: Mods, and switch yours on. From then
-   on a running game shows each save a moment later. (In a browser: Export mod, and unzip it into the mods folder.)
+4. Give your mod a name (the i at the top) and press Save to the game. It asks where your PSIV Recomp is the first
+   time (or unzip this folder into PSIV Recomp's own, and it finds it). Then, in the game's launcher: Mods, and switch
+   yours on. From then on a running game shows each save a moment later. (In a browser: Export mod, and unzip it into
+   the mods folder.)
 5. To share your mod, export it as a zip. It holds only the pixels you changed; the rest is shown from each player's
    own ROM. Please don't share the game's own art: a picture you moved, copied or had drafted for you is made of the
    game's pixels until you redraw it.
 
-What can be redrawn: the party and the townspeople as they walk (with more frames and finer pixels if you like), the
-party's portraits (a still, or up to eight frames: a blink, the hair), 148 enemies in battle, standing and attacking,
-and the sprites their attacks are drawn with (the bolts, flames and bites). Not yet: the party in battle, Zio and the
-last boss's later forms, the story's illustrations.
+What can be redrawn: the party and the townspeople as they walk (with more frames if you like), the party's
+portraits (a still, or up to eight frames: a blink, the hair), the party as they stand in battle, the 310 story
+panels (the manga illustrations of the cutscenes), 148 enemies in battle, standing and attacking, and the sprites
+their attacks are drawn with (the bolts, flames and bites) -- and an enemy's attack can be drawn on assembled, the
+body and its sprites together as the game plays it, step by step. All but the enemies and their sprites can be drawn
+at two or four pixels to each of the game's, and the port shows that detail wherever it draws the game larger.
+Not yet: Zio and the last boss's later forms.
 
 Everything else: press How to, at the top of the workshop.
 Show what you make, or report a problem: https://discord.gg/YmgWfQGJAr
@@ -107,8 +112,42 @@ Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files un
 A fan project, not affiliated with or endorsed by SEGA.
 """
 
+MUSIC = """Music Workshop, for PSIV Recomp {ver} and later
+{line}
+
+Your music in Phantasy Star IV: give any of the game's 52 songs a file of your own, and the port plays it
+in the game, in battle, everywhere that song is heard.
+
+1. Windows: run MusicWorkshop.exe (keep the .dll files beside it). It isn't code-signed, so Windows may say it
+   protected your PC: More info, then Run anyway.
+   macOS and Linux: open "Music Workshop.html" in your browser. It is the same page.
+2. Drop your files on the workshop. A file named after the song it replaces finds its place by itself
+   (8F.wav, "8F my battle theme.mp3", "meet them head-on (remix).flac"); otherwise pick the song at the left and
+   drop the file on it. wav, mp3, flac, ogg and m4a all go in -- the pack carries WAVs, which is what the game reads.
+3. Say where it loops. Game music goes round, and finding the seam is most of the work, so the waveform is an
+   editor: click it to put the playhead there and play on from it, then press [ for where the song loops back to
+   and ] for where it loops from. The wheel zooms in on the mouse, down to the samples themselves; the loop's own
+   marks drag; playing goes round the loop as the game will play it. Hear the loop plays the seam with the blend
+   the port uses. Match the game's level sets a gain so your song sits where the game's own music sits; nothing
+   is re-rendered.
+4. In the Windows app, Open my ROM once and Hear the game's plays the original of any song out of your own
+   cartridge (the chip, or Algol: the chip remastered), to work against.
+5. Export the pack makes a .zip. In the game's launcher: Mods, Audio, Add a music or voice pack, and pick it.
+   (In the Windows app, Save to the game puts it straight in the game's music folder.) The Jukebox under Bonus
+   Modes plays any song from your pack, and Settings > Music pack turns the whole thing on and off.
+
+The .zip holds your music only: nothing of the game's is in this program. Everything else: press How a pack works,
+at the top of the workshop.
+Questions: https://discord.gg/YmgWfQGJAr
+
+Free software under the GNU GPL v3.0 (LICENSE.txt); the three Microsoft files under their own terms
+(WebView2-license.txt). The page is its own source; the app's is in the source folder
+(source\\tools\\music\\app\\build.bat builds it with the compiler that comes with Windows).
+A fan project, not affiliated with or endorsed by SEGA.
+"""
+
 EDITORS = [('sprites', 'Sprite Workshop', 'SpriteWorkshop.exe', SPRITES), ('translate', 'Translation Editor', 'TranslationEditor.exe', TRANSLATE),
-           ('voice', 'Voice Booth', 'VoiceBooth.exe', VOICE)]
+           ('voice', 'Voice Booth', 'VoiceBooth.exe', VOICE), ('music', 'Music Workshop', 'MusicWorkshop.exe', MUSIC)]
 
 
 def add_source(top, folder):
@@ -124,7 +163,7 @@ def add_source(top, folder):
 
 
 def main():
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('sprites', 'translate', 'voice')):
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('sprites', 'translate', 'voice', 'music')):
         sys.exit(__doc__)
     web, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     only = sys.argv[3] if len(sys.argv) == 4 else None
