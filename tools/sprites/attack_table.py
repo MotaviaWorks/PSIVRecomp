@@ -54,9 +54,15 @@ with open(os.path.join(ROOT, 'runtime', 'enemymoves.h'), 'w', encoding='utf-8', 
 moves = {int(k, 16): {'poses': v['moves'], 'attacks': v.get('attacks', [])} for k, v in data.items() if v.get('moves')}
 fx = {int(k, 16): {'sprites': v['fx'], 'colours': {int(L): [int(c, 16) for c in cs] for L, cs in v['colours'].items()}}
       for k, v in data.items() if v.get('fx')}
+# the attack film (tools/sprites/attack_film.py -> film.json): each enemy's attacks as the game plays them, in steps of
+# [frames, pose, [[tile, size, line, flips, priority, x, y], ...]] -- the body's pose (-1 standing) and the sprites
+# drawn from the attack's art, placed against the block's top left corner
+film_path = os.path.join(HERE, 'film.json')
+film = {int(k, 16): v for k, v in json.load(open(film_path)).items()} if os.path.exists(film_path) else {}
 block = ('/* ATTACKS: made by tools/sprites/attack_table.py from tools/sprites/attacks.json (see there); do not edit */\n'
          'const FOE_MOVES = ' + json.dumps(moves, separators=(',', ':')) + ';\n'
          'const FOE_FX = ' + json.dumps(fx, separators=(',', ':')) + ';\n'
+         'const FOE_FILM = ' + json.dumps(film, separators=(',', ':')) + ';\n'
          '/* END ATTACKS */')
 page = os.path.join(HERE, 'index.html')
 text = open(page, encoding='utf-8', newline='').read()

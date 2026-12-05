@@ -18,8 +18,11 @@ drawn with. The party in battle and the story's illustrations are not in it yet.
    no names in the game, so they are numbered; the picture tells you who is who). Each group folds away by
    the caret on its heading. A townsperson you redraw changes
    everywhere that kind of person appears. Their frame is in the middle to draw on; at the right the game's walk and
-   yours play side by side, at the game's pace.
-4. Write your mod's name, your name and a line about it, and press **Export mod**. Unzip the file into
+   yours play side by side, at the game's pace. **Show** puts the game's, yours or both on stage; the zoom buttons
+   (or Ctrl + the wheel over the stage, or a double click) look closer, and the picture drags about. Both stages
+   zoom and move together.
+4. Press the **i** beside **Export mod**, write your mod's name, your name and a line about it (the launcher's
+   **Mods** page shows all three), and press **Export mod**. Unzip the file into
    the `mods` folder beside your saves (the launcher's **Mods** page makes it when you open it), and switch the mod on
    there. Mods work in Enhanced only.
 
@@ -27,7 +30,7 @@ drawn with. The party in battle and the story's illustrations are not in it yet.
 
 **The Windows app** does three things more. It remembers your ROM. **Save to the game** (Ctrl + S) writes the mod
 straight into your game's `mods` folder: it asks where your game is the first time, and before it goes over a mod that
-was there already. A game that is running with the mod on shows each save a moment later. And it keeps your drawing in
+was there already (**Your mod**, behind the **i** at the top, says where it goes and picks another folder). A game that is running with the mod on shows each save a moment later. And it keeps your drawing in
 a file as you go (`%LOCALAPPDATA%\PSIV Sprite Workshop`), where a browser's own storage fills up after a few large
 pieces. It opens no other page and fetches nothing. It uses the Edge web view (WebView2) that comes with Windows 11 and
 most Windows 10s.
@@ -56,6 +59,13 @@ shows where each of the game's frames begins.
 
 - **Pencil, Fill, Pick colour** work with the chosen colour; **Game's own** paints the game's pixels back. A right
   click takes the colour under it, whatever the tool.
+- **Smudge, Blur and Sharpen** (S, B, H) are after Photoshop's, made for pictures of a few colours. Smudge pushes
+  colours along as you drag, like a finger through wet paint, and pushes the see-through about too. Blur softens the
+  edges you drag over with the in-between colours you have; Sharpen goes the other way, a pixel between a light and
+  a dark taking the nearer of the two. Each stroke of those two works a pixel once: go over it again for more. All
+  three put down only the swatches' colours (yours from the wheel among them) and those the picture already has.
+  While one is in hand, its size and strength show under the tools ([ and ], and with Shift for the strength).
+  Sharpen starts at half, which leaves the game's shading be.
 - **Undo** and **Redo** (Ctrl + Z, Ctrl + Y) cover the picture you are on.
 - **Onion skin** shows the picture before this one in blue (with **Both**, the one after too, in orange)
   wherever this one is empty, so you can see where a leg or an arm was. The walk is a loop, so the first
@@ -65,7 +75,9 @@ shows where each of the game's frames begins.
 - The cross at the left moves the picture a pixel at a time (Shift + the arrow keys). What leaves one edge comes in
   at the other, so nothing is lost.
 - The Left and Right arrow keys step through the pictures.
-- **Canvas: Large** doubles the canvas for fine work.
+- **Canvas** + and - zoom in for fine work (the + and - keys, or Ctrl + the wheel over the picture, which zooms
+  about the pointer); **Fit** (the 0 key) shows the whole picture. Hold Space and drag, or drag with the middle
+  button, to move about.
 
 ## More pixels
 
@@ -83,7 +95,18 @@ them by its own pixels.
 
 Under the picture, choose **the character's own colours** (only those the game's sprite of that character
 uses, so a redraw stays in the character's look) or **all fifteen** of their palette. Pick colour
-takes a colour from the picture. Loading a sheet matches its colours to whichever set is showing.
+takes a colour from the picture. Loading a sheet matches its colours to whichever set is showing, and to your
+own.
+
+The **wheel** at the end of the swatches holds every other colour. Pick a hue round the wheel and its strength
+out from the middle, set the brightness on the bar (or type a hex), and press **Add colour**: it joins the
+character's swatches as one of their own (the swatch with a pin in its corner), up to 223 of them. Choose one of
+yours and open the wheel again to **Change this colour** (everything drawn in it changes) or **Remove** it (what
+was drawn in it becomes the nearest of the game's colours); a double click on its swatch opens the wheel too, and a
+right click removes it. Copy and Paste carry your colours to another character.
+
+The port draws your colours as they are, and keeps them in step with the game's fades: each follows the game
+colour nearest it. PSIV Recomp 0.8.0-beta knows nothing of them and draws that nearest game colour instead.
 
 ## What the game sets
 
@@ -118,6 +141,43 @@ Limits for now: where the port leaves the dialogue's portrait to the game (the t
 own font, and the Talk command chosen from the menu), the game's own portrait shows, not a mod's; and
 Alys's wounded portrait and the story's illustrations are not in the editor.
 
+## In battle
+
+Under **In battle** is each of the party as the battle screen shows them, from behind: one picture, 48 x 48,
+and one frame — the game sets that. **Pixels for each of the game's pixels** works here as it does for a
+walker: draw at 2 or 4 pixels to each of the game's (96 x 96, 192 x 192) and the port draws that detail over
+the picture it has enlarged for the screen. With the modern battle view the party stands in view the whole
+fight; with the game's own view you see them when the camera comes to them.
+
+The port shows yours wherever that block still stands as the game built it. While a member acts, the game
+puts its attack's frames into those tiles and its own picture shows; when they are back in line, yours
+returns. All five are drawn in one palette line of fifteen colours, the same for everyone on the row.
+
+(The workshop finds each member's picture in your ROM from a table of where their tiles are and how their
+block is laid out, measured in staged battles: `tools/sprites/stance_table.py`, `stances.json`.)
+
+## Story panels
+
+Under **Story panels** are the 310 manga illustrations the cutscenes are told in, read out of your ROM.
+Each is one picture, from 56 x 56 up to 184 x 136 — and, like a walker, it can be drawn **2 or 4 pixels to
+each of the game's** (a big panel at four times is 736 x 544). The port keeps the picture at the game's size
+for the cells themselves and draws the finer detail over the enlarged frame, so how much of it shows depends
+on how large the game is drawn: at the game's own size you see the coarser picture, which is what the
+workshop shows you when you step down to 1.
+
+A panel is drawn in **two layers**: the one in front (the figures, usually) over the one behind (the
+scenery), each with a palette line of its own. So a panel has up to thirty colours, and the swatches say
+which layer each belongs to: **1 to 15 are drawn in front, 17 to 31 behind**. A pixel left as nothing shows
+whatever the game draws behind the panel. Draw in either layer's colours and the port puts the picture back
+on both planes, as the game built it.
+
+The port shows your panel wherever that panel still stands where the game put it, and the game's own
+elsewhere — so a panel you haven't touched is the game's, as always.
+
+One practical note: a panel at four times the game's pixels is a few hundred kilobytes, and the browser
+keeps your work as you go in a store of a few megabytes. If the line under the picture says your work is not
+being kept, export the mod — the zip is the real copy.
+
 ## Enemies
 
 Under **Enemies** is everyone the party fights, named as the game names them. An enemy that moves has **poses**: pose 1
@@ -141,7 +201,41 @@ while that attack plays, so the game's moving part never lands on your drawing.
 
 ## Attacks
 
-Under **Attacks** are the sprites the enemies' attacks are drawn with: the bolts, flames, claws, bites and blasts they
+An enemy and its attack sprites are one creature, and the workshop treats them so: while you are drawing either,
+the rail beside the picture lists the others — **Standing**, then **Attack** (or Attack 1, Attack 2 where an enemy
+has sheets in two palettes) — and a click moves between them. A dot marks the ones you have changed.
+
+### The attack, assembled
+
+The game does not draw an attack as one picture. The body takes its attack poses (tiles copied into the block), and
+the claws, bolts and flames are separate sprites, made from the attack's own art and placed by the attack routine:
+some on the body, some flying to the party. So the workshop was given a film of every attack — each enemy staged
+alone and watched as it attacked, frame by frame, the body's pose and every sprite with its place against the block
+(`tools/sprites/attack_film.py`, `film.json`; numbers only, the pictures come from your ROM). 138 enemies have one.
+
+- **The side-by-side plays it.** Every few seconds the enemy attacks as the game draws it: the body in its pose, the
+  sprites where they go, from your poses and your sheets as they stand.
+- **The Frames strip shows the attack's steps**, after the poses: one for each moment something changes, with how
+  long it holds. Click one and you are drawing on the attack *assembled*. Choose a layer under the picture — **the
+  body**, or **the sprites** (of one palette line, where an enemy uses two); the other is dimmed. A pixel is still
+  one of the game's pieces, a cell of the body's pose or a tile of the attack's art, and a stroke goes through to
+  it: it changes in every step that piece appears in, and on the sheet.
+- **Hover a sprite** and the strip marks the other steps that tile is drawn in. That is the one thing the game
+  decides for you: a tile it reuses is the same picture everywhere. Where the body stands (no attack pose), the
+  body's pixels go to its first standing pose.
+- **The body as the game really has it.** Each step records what every cell of the block showed: its own tile in
+  some pose, another of the enemy's tiles the game pointed the cell at, one of the pieces' frames, a tile of the
+  attack's art (those belong to the sprites layer), nothing at all (the game blanks part of the body and draws it
+  with sprites — Locusta rears up that way) — or a tile of an extra block eight enemies load for the attack's body
+  (Locusta's lowered head in the telegraph). Those extra tiles have no sheet yet: they are drawn as the game has
+  them and dimmed, and a stroke there does nothing.
+- Some things stay off while you are on a step: moving, flipping, copying and pasting whole pictures, and the PNGs —
+  those work on a pose or a sheet. Undo takes the stroke back from every piece it touched.
+
+An enemy whose body never changes when it attacks — Locusta is one — is all sprites, and its sheet alone made no
+sense; assembled, it does.
+
+Under **Attacks** are the same sprites gathered in a list of their own: the bolts, flames, claws, bites and blasts they
 send at the party, for 137 enemies. Each has a sheet with every sprite of its attacks on it once, in the colours the
 attack draws it in (an enemy whose attacks use two palettes has two sheets). Draw on the sprites; the rest of the sheet
 is dimmed. In the game the sprites move and change as ever, and each shows your drawing wherever the game draws it.
@@ -162,7 +256,7 @@ changed. A pixel you left as the game has it is stored as "the game's own": the 
 pixel there, read from the player's ROM. So a touched-up sprite holds only your changes. A picture that was moved,
 copied from another or drafted in between is made of the game's own pixels until you redraw it: do that before you
 share it. **Open sprite files** loads a mod's `.spr` files back in, yours or someone
-else's (it asks before they go over something you drew).
+else's (it asks before they go over something you drew). Your own colours go in the same file, after the pictures.
 
 The file's format, for the curious: `runtime/spritemod.h` in the port.
 
