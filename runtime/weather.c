@@ -7,6 +7,7 @@
 #include "sfxsynth.h"
 #include "sound.h"
 #include "uikit.h"
+#include "vdp.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -102,7 +103,7 @@ static const unsigned MASK[NL] = {                          /* what each may be 
 #define MARGIN 48.0f                                        /* game pixels beyond each side */
 
 typedef struct { float x, y, v, len, ground; uint8_t layer; } Drop;
-#define MAX_DROPS 720
+#define MAX_DROPS 1000
 static Drop drops[MAX_DROPS];
 static int ndrops;
 
@@ -112,7 +113,7 @@ static Splash splashes[MAX_SPLASHES];
 static int nsplashes;
 
 typedef struct { float x, y, v, phase, freq, sway, size, ground; uint8_t layer; } Flake;
-#define MAX_FLAKES 420
+#define MAX_FLAKES 640
 static Flake flakes[MAX_FLAKES];
 static int nflakes;
 
@@ -139,8 +140,9 @@ static float rain_target;                                   /* the rain's loudne
 static int thunder_due_variant = -1;
 static float thunder_due_in, thunder_gain;
 
+static float wide_k = 1.0f;                                  /* a view wider than 16:9 (21:9): as many again for its width */
 static int count_for(int base) {
-    return (int)((float)base * (level >= 2 ? 1.6f : 1.0f));
+    return (int)((float)base * (level >= 2 ? 1.6f : 1.0f) * wide_k);
 }
 
 static void drop_spawn(Drop *d, int w, int anywhere) {
@@ -192,6 +194,7 @@ static void rock_spawn(Rock *r, int w, int h, int anywhere) {
 
 static void start_weather(int w, int h) {
     ndrops = nsplashes = nflakes = nrocks = nstars = 0;
+    wide_k = w > 424 ? (float)w / 424.0f : 1.0f;
     wind = kind == WX_STORM ? 0.3f : 0.12f;
     if (kind == WX_RAIN || kind == WX_STORM) {
         static const int N[NL] = {110, 70, 22};
@@ -217,7 +220,7 @@ static void start_weather(int w, int h) {
                 rocks[nrocks].layer = (uint8_t)l;
                 rock_spawn(&rocks[nrocks++], w, h, 1);
             }
-        int n = bg_index == 27 ? 110 : 40;                    /* the Edge is open space: stars */
+        int n = (int)((float)(bg_index == 27 ? 110 : 40) * wide_k);   /* the Edge is open space: stars */
         for (int i = 0; i < n && nstars < MAX_STARS; i++) {
             Star *s = &stars[nstars++];
             s->x = -MARGIN + frand() * ((float)w + 2.0f * MARGIN);
@@ -240,7 +243,7 @@ int weather_active(void) {
         bg_index = battle_bg();
         kind = forced >= 0 ? forced : pick(bg_index);          /* (a vehicle's battle has it too, past the dashboard: issue 14) */
         t_wx = fade = 0.0f;
-        start_weather(424, 224);
+        start_weather(vdp_view_w > 424 ? vdp_view_w : 424, 224);   /* (16:9 with the TV's pixels, or the wider view) */
         static int log_on = -1;
         if (log_on < 0) { const char *v = getenv("PSIV_FX_LOG"); log_on = v && *v == '1'; }
         if (log_on)
@@ -395,16 +398,17 @@ static void make_clouds(void) {
 
 /* a band of cloud at one depth: density from the noise (threshold th),
  * strongest between y0 and y1 (game pixels), drifting at `speed` */
-#define CW 640                                              /* world columns: the view and its margins */
+#define CW (VDP_MAX_W + 224)                                /* world columns: the view and its margins */
 #define CX0 112                                             /* world x of column 0 is -CX0 */
 static void draw_cloud_band(int layer, float y0, float y1, float th, float alpha, float speed, float su, float sv,
                             uint32_t col, int seed) {
     int ow = F->w * F->scale, oh = F->h * F->scale;
     float k = LF[layer], s = 1.0f + k * (F->zoom - 1.0f), cx = (float)F->w * 0.5f, cy = (float)F->h * 0.5f;
-    static int col_w[448 * 4], row_w[240 * 4];
+    static int col_w[VDP_MAX_W * 4], row_w[240 * 4];
     static uint8_t dens[240][CW];                           /* the band's opacity, a world pixel each */
     int wx0 = CW, wx1 = -1;
-    for (int X = 0; X < ow && X < 448 * 4; X++) {           /* the world column of each output column */
+    if (ow > VDP_MAX_W * 4) ow = VDP_MAX_W * 4;
+    for (int X = 0; X < ow; X++) {                          /* the world column of each output column */
         float q = ((float)X + 0.5f) / (float)F->scale;
         int wx = (int)floorf(cx + (q - cx) / s + k * F->cam_x) + CX0;
         col_w[X] = wx < 0 ? 0 : wx >= CW ? CW - 1 : wx;

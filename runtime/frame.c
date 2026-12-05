@@ -69,14 +69,19 @@ static int wide_allowed(void) {
  * sprite builders keep a piece if its x + 128 - base is below the limit:
  * screen x -63 to 319. While frames are drawn wide they keep x -96 to 383
  * (x + 128 from $20 to $1FF, the VDP's 9 bits), as long as the sprite table
- * has room (d6 is the next entry). */
+ * has room (d6 is the next entry). A 21:9 frame (margin m past 64) keeps
+ * x -m-32 to 319+m: past the VDP's 9 bits, read whole by vdp_sprite_x. */
 uint32_t psiv_sprite_xbase(void) {
-    return vdp_view_x0 >= 0 ? 0x41 : 0x20;
+    if (vdp_view_x0 >= 0) return 0x41;
+    int m = -vdp_view_x0;
+    return m > VDP_WIDE_9BIT ? (uint32_t)(96 - m) & 0xFFFFu : 0x20;
 }
 
 uint32_t psiv_sprite_xlimit(uint32_t d6) {
     if (vdp_view_x0 >= 0) return 0x17F;
-    return (d6 & 0xFF) < 80 ? 0x1E0 : 0;
+    if ((d6 & 0xFF) >= 80) return 0;
+    int m = -vdp_view_x0;
+    return m > VDP_WIDE_9BIT ? (uint32_t)(352 + 2 * m) : 0x1E0;
 }
 
 static void frame_sound(void);

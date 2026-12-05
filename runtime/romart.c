@@ -98,6 +98,9 @@ int romart_portrait(int character, int frame, uint8_t *rgba) {
         pal[i][2] = (uint8_t)((c >> 9 & 7) * 255 / 7);
     }
     const uint8_t *mod = spritemod_still('D', character, frame, NULL, NULL);
+    const uint8_t *mine = spritemod_still_coloured('D', character, frame);   /* the same with its own colours in, if it has some */
+    int ncols = 0;
+    const SpritemodColour *cols = spritemod_still_colours('D', character, &ncols);
     for (int ty = 0; ty < 6; ty++)
         for (int tx = 0; tx < 6; tx++) {
             uint32_t a = PORTRAIT_LAYOUT + (uint32_t)(ty * 6 + tx) * 2;
@@ -112,7 +115,9 @@ int romart_portrait(int character, int frame, uint8_t *rgba) {
                     int at = (ty * 8 + y) * ROMART_PORTRAIT + tx * 8 + x;
                     if (mod && mod[at] != 0xFF) v = mod[at] & 15;        /* a mod's pixel */
                     uint8_t *o = &rgba[at * 4];
-                    o[0] = pal[v][0]; o[1] = pal[v][1]; o[2] = pal[v][2]; o[3] = v ? 255 : 0;
+                    int k = mine ? mine[at] - 32 : -1;                   /* one of its own colours */
+                    if (k >= 0 && k < ncols) { o[0] = cols[k].r; o[1] = cols[k].g; o[2] = cols[k].b; o[3] = 255; }
+                    else { o[0] = pal[v][0]; o[1] = pal[v][1]; o[2] = pal[v][2]; o[3] = v ? 255 : 0; }
                 }
         }
     return 1;
@@ -155,9 +160,11 @@ const uint8_t *romart_profile_fine(int character, int frame, int *side) {
     static unsigned made[11][8];                         /* the mods' generation + 1 it was made at; 0: not made */
     static int sides[11][8];
     if (character < 0 || character > 10 || frame < 0 || frame > 7) return NULL;
-    int res = 1;
+    int res = 1, ncols = 0;
     const uint8_t *fine = NULL;
-    if (!spritemod_still('P', character, frame, &res, &fine) || !fine || res < 2) return NULL;
+    /* (finer than the game's, or with colours of its own: at the game's size then) */
+    if (!spritemod_still('P', character, frame, &res, &fine) || !fine) return NULL;
+    spritemod_still_colours('P', character, &ncols);
     unsigned now = spritemod_generation() + 1;
     if (made[character][frame] != now) {
         static uint8_t game[ROMART_PROFILE * ROMART_PROFILE];
@@ -170,7 +177,7 @@ const uint8_t *romart_profile_fine(int character, int frame, int *side) {
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++) {
                 uint8_t v = fine[y * n + x];
-                px[y * n + x] = v == 0xFF ? game[(y / res) * ROMART_PROFILE + x / res] : (uint8_t)(v & 15);
+                px[y * n + x] = v == 0xFF ? game[(y / res) * ROMART_PROFILE + x / res] : v >= 32 && v - 32 < ncols ? v : (uint8_t)(v & 15);
             }
         sides[character][frame] = n;
         made[character][frame] = now;
@@ -179,8 +186,10 @@ const uint8_t *romart_profile_fine(int character, int frame, int *side) {
     return kept[character][frame];
 }
 
-void romart_party_rgba(const uint8_t *index, int count, uint8_t *rgba) {
+void romart_party_rgba(const uint8_t *index, int count, uint8_t *rgba, char kind, int who) {
     uint8_t pal[16][3] = {{0}};
+    int ncols = 0;
+    const SpritemodColour *cols = kind ? spritemod_still_colours(kind, who, &ncols) : NULL;
     if (m68k_rom && m68k_rom_size >= PAL_CHARACTERS + 32)
         for (int i = 0; i < 16; i++) {                    /* ----bbb-ggg-rrr- */
             unsigned c = (unsigned)(m68k_rom[PAL_CHARACTERS + i * 2] << 8 | m68k_rom[PAL_CHARACTERS + i * 2 + 1]);
@@ -189,8 +198,9 @@ void romart_party_rgba(const uint8_t *index, int count, uint8_t *rgba) {
             pal[i][2] = (uint8_t)((c >> 9 & 7) * 255 / 7);
         }
     for (int i = 0; i < count; i++) {
-        int v = index[i] & 15;
+        int v = index[i] & 15, k = index[i] - 32;
         uint8_t *o = &rgba[i * 4];
+        if (k >= 0 && k < ncols) { o[0] = cols[k].r; o[1] = cols[k].g; o[2] = cols[k].b; o[3] = 255; continue; }
         o[0] = pal[v][0]; o[1] = pal[v][1]; o[2] = pal[v][2]; o[3] = v ? 255 : 0;
     }
 }

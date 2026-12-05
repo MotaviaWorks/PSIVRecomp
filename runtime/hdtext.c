@@ -213,7 +213,7 @@ static int font_rows(int tile, uint8_t *rows) {
     return 1;
 }
 
-typedef struct { int x, y, w, h; uint32_t ch, ch2; uint8_t pal; } Cell;   /* ch2: a tile that holds two (ォー) */
+typedef struct { int x, y, w, h; uint32_t ch, ch2; uint8_t pal, code; } Cell;   /* ch2: a tile that holds two (ォー) */
 #define MAX_CELLS 2048
 static Cell cells[MAX_CELLS];
 static int ncells;
@@ -311,6 +311,7 @@ static void jp_window_marks(const VdpLine *lines, int w) {
 static void find_cells(const VdpLine *lines, int w, int h) {
     ncells = 0;
     npatches = 0;
+    if (!dlg_char[1]) build_tables();                     /* (a face of our own: the modern text may be off) */
     /* An edition draws its words itself, a picture of each in tiles of its own (its engine of variable-width
      * letters), where the game's fonts were: no tile there is a letter of them to be read. Its words stay as it
      * draws them */
@@ -325,7 +326,7 @@ static void find_cells(const VdpLine *lines, int w, int h) {
             if (!(e & 0x8000) || (e & 0x1800)) continue;         /* text: high priority, not flipped */
             int t = e & 0x7FF;
             uint32_t ch = 0, ch2 = 0;
-            int ch_h = 8, ch_w = 8;
+            int ch_h = 8, ch_w = 8, code = -1;
             uint8_t rows[32];
             if (jp && t >= CANVAS_LO && t < CANVAS_HI) {       /* the Japanese cartridge: its dialogue's 16 x 16 */
                 if (((t - CANVAS_LO) & 3) || !jp_ok || y + 16 > h || x + 16 > w) continue;
@@ -342,17 +343,18 @@ static void find_cells(const VdpLine *lines, int w, int h) {
                 if (((t - CANVAS_LO) & 1) || !dlg_ready || y + 16 > h) continue;
                 if (!font_rows(t, rows) || !font_rows(t + 1, rows + 8)) continue;
                 for (int c = 0; c < 128; c++)
-                    if (!memcmp(dlg_bitmap[c], rows, 16)) { ch = dlg_char[c]; break; }
+                    if (!memcmp(dlg_bitmap[c], rows, 16)) { ch = dlg_char[c]; code = c; break; }
                 ch_h = 16;
             } else {
-                int code = t >= WIN_FONT_A && t < WIN_FONT_A + 128 ? t - WIN_FONT_A
-                         : t > WIN_FONT_B && t <= 0x7FF ? t - WIN_FONT_B : -1;
+                code = t >= WIN_FONT_A && t < WIN_FONT_A + 128 ? t - WIN_FONT_A
+                     : t > WIN_FONT_B && t <= 0x7FF ? t - WIN_FONT_B : -1;
                 if (code < 0 || !win_char[code] || !font_rows(t, rows)) continue;
                 ch = win_char[code];
             }
             if (!ch) continue;
             Cell *c = &cells[ncells++];
             c->x = x; c->y = y; c->w = ch_w; c->h = ch_h; c->ch = ch; c->ch2 = ch2; c->pal = (uint8_t)(e >> 13 & 3);
+            c->code = (uint8_t)(code < 0 ? 0xFF : code);
         }
     }
     if (jp) jp_window_marks(lines, w);
@@ -431,10 +433,16 @@ static void draw_face(const VdpLine *lines, int w, int h, uint32_t *out, int str
     int P = ROMART_PROFILE;                              /* the picture's side: the game's 80, or a mod's finer one */
     const uint8_t *fine = romart_profile_fine(who, fr, &P);
     if (fine) src = fine; else P = ROMART_PROFILE;
-    float rgb[16][3];
+    float rgb[256][3] = {{0}};
     for (int i = 0; i < 16; i++) {                       /* palette line 2, as it stands */
         uint32_t c = vdp_color(32 + i);
         rgb[i][0] = (float)(c >> 16 & 255); rgb[i][1] = (float)(c >> 8 & 255); rgb[i][2] = (float)(c & 255);
+    }
+    int ncols = 0;
+    const SpritemodColour *cols = spritemod_still_colours('P', who, &ncols);
+    for (int i = 0; i < ncols; i++) {                    /* a mod's own colours (32 and up), as their anchors stand */
+        uint32_t c = spritemod_colour_now(&cols[i], vdp_color(32 + (cols[i].anchor & 15)));
+        rgb[32 + i][0] = (float)(c >> 16 & 255); rgb[32 + i][1] = (float)(c >> 8 & 255); rgb[32 + i][2] = (float)(c & 255);
     }
     int n = 48 * S;
     float k = (float)n / (float)P;                       /* output pixels to one of the picture's */
@@ -563,7 +571,60 @@ static int caption_at(int w, int h, const Caption *q, int *x0, int *y0) {
     return *x0 < w && *y0 < h;
 }
 
+/* ---- a face of our own in place of the game's letters (hdtext.h: a font mod) */
+#define FACE_GLYPHS 128
+static uint8_t *face_dlg, *face_win;     /* 128 x 16 and 128 x 8 bytes, a row to a byte */
+
+void hdtext_face_clear(void) {
+    free(face_dlg);
+    free(face_win);
+    face_dlg = face_win = NULL;
+}
+
+int hdtext_face_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char magic[16] = {0};
+    int fw = 0, fh = 0, count = 0, ok = fgets(magic, sizeof magic, f) != NULL && !strncmp(magic, "PSIVFONT1", 9);
+    ok = ok && fscanf(f, "%d %d %d", &fw, &fh, &count) == 3 && fgetc(f) == '\n'
+         && fw == 8 && (fh == 8 || fh == 16) && count == FACE_GLYPHS;
+    uint8_t *px = ok ? malloc((size_t)count * (size_t)fh) : NULL;
+    ok = px && fread(px, 1, (size_t)count * (size_t)fh, f) == (size_t)count * (size_t)fh;
+    fclose(f);
+    if (!ok) { free(px); return 0; }
+    uint8_t **slot = fh == 16 ? &face_dlg : &face_win;
+    free(*slot);
+    *slot = px;
+    return 1;
+}
+
+int hdtext_face_on(void) { return (face_dlg || face_win) && !enabled; }
+int hdtext_showing(void) { return enabled || hdtext_face_on(); }
+
+/* The game's letters in the face's shapes: where the game put them, in the colours it drew them ($F the letter
+ * on $E), and never over a sprite the game drew on top. */
+static void draw_letters(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int S) {
+    find_cells(lines, w, h);
+    for (int i = 0; i < ncells; i++) {
+        const Cell *c = &cells[i];
+        const uint8_t *g = c->code == 0xFF || c->w != 8 ? NULL
+                         : c->h == 16 ? (face_dlg ? face_dlg + (size_t)c->code * 16 : NULL)
+                         : c->h == 8 ? (face_win ? face_win + (size_t)c->code * 8 : NULL) : NULL;
+        if (!g) continue;
+        uint32_t fg = vdp_color(c->pal * 16 + 15), bg = vdp_color(c->pal * 16 + 14);
+        for (int y = 0; y < c->h && c->y + y < h; y++)
+            for (int x = 0; x < 8 && c->x + x < w; x++) {
+                if (lines[c->y + y].sprite[c->x + x] & 0x80) continue;     /* something of the game's on top */
+                uint32_t col = (g[y] >> (7 - x) & 1) ? fg : bg;
+                for (int yy = 0; yy < S; yy++)
+                    for (int xx = 0; xx < S; xx++)
+                        out[(size_t)((c->y + y) * S + yy) * (size_t)stride + (size_t)((c->x + x) * S + xx)] = col;
+            }
+    }
+}
+
 int hdtext_has_text(const VdpLine *lines, int w, int h) {
+    if (hdtext_face_on()) { find_cells(lines, w, h); return ncells > 0; }
     if (!enabled) return 0;
     if (ncaptions) return 1;
     find_cells(lines, w, h);
@@ -918,7 +979,10 @@ static int draw_row(const VdpLine *lines, int h, uint32_t *out, int stride, int 
 }
 
 void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int scale) {
-    if (!enabled) return;
+    if (!enabled) {
+        if (hdtext_face_on()) draw_letters(lines, w, h, out, stride, scale);
+        return;
+    }
     int tr = translate_showing(), tx = 0, ty = 0, tpal = -1;
     draw_captions(lines, w, h, out, stride, scale);
     draw_face(lines, w, h, out, stride, scale);

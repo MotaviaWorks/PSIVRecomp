@@ -38,6 +38,16 @@
  *     --voices DIR       the party's battle voices from DIR/<name>_<moment>_<n>.wav (battlevox.h)
  *     --scene-voices DIR a voiced-scenes pack: DIR/scenes.txt and its clips (scenevox.h)
  *     --auto-text        auto-advance voiced scenes (scenevox.h)
+ *     --font FILE        a face of the port's own in place of the game's letters (hdtext.h, a font mod);
+ *                        repeatable, since the dialogue's 8 x 16 and the windows' 8 x 8 are two files
+ *     --stances FILE     what each party member's standing block in battle is made of, as JSON
+ *                        (spritemod.h; tools/sprites/stance_table.py makes the workshop's table from it)
+ *     --story-panels DIR every story panel the ROM has (romart.h), as PNGs and a panels.json of their
+ *                        sizes -- to hold the sprite workshop's own reading of them against the port's
+ *     --attack-film FILE what each enemy shows as the battle goes, a line of JSON a frame: its body's
+ *                        pose, what each cell of its block shows, and every sprite drawn from its
+ *                        attack's art, placed against its block (spritemod.h; tools/sprites/attack_film.py
+ *                        stages the battles and makes the table)
  *     --journal N        print the journal (journal.h) at logical frame N: the
  *                        story's step, the steps before it not reached, the jobs
  *     --layers F:PREFIX  frame F's layers as PNGs, plane A's tiles and the sprite
@@ -99,7 +109,11 @@
  *                        Zio at Nurvus: Backdrops); the settings as given (--depth L:1 ...)
  *     --no-intro, --no-strike, --no-backdrops, --no-battle-ui
  *                        Settings > Battles' Opening, Strike zoom, Backdrops and Menus off
+ *                        ... or the launcher's Menu transitions: walk (the party walking
+ *                        Uzo's coast, on Motavia's world map)
  *     --clip FILE        with --preview-scene: its clip recorded into FILE, then stop
+ *     --map-pic LVL:W:H  with --preview-scene walk: instead, the world map round the walk's first
+ *                        view (its middle in the picture's), W x H at level LVL (worldmap_render)
  *     --nice             run at a low priority (the game makes its previews this way)
  *     --worldmap L:PREFIX[:MODE]  the world map (worldmap.h; MODE 1 explored, 2 all of it: the
  *                        default) kept each frame; at logical frame L its pictures -- PREFIX-world.png
@@ -133,6 +147,8 @@
 #include "battlevox.h"
 #include "scenevox.h"
 #include "journal.h"
+#include "romart.h"
+#include "enemyart.h"
 #include "cheats.h"
 #include "arena.h"
 #include "arenapic.h"
@@ -198,6 +214,14 @@ static const char *shot_dir;
 static uint64_t clip_from, clip_to, clip_step = 4;
 static int clip_h;
 static const char *clip_path;
+/* --preview-scene walk: the launcher's Menu transitions (main_sdl.c) */
+static int walk_scene;
+#define WALK_FROM     1000             /* the walk: from here (the map of Motavia whole well before) */
+#define WALK_FRAMES   80
+/* the way they walk, "KEYS:FRAMES,..." from WALK_FROM - its first part's frames (so the line has formed behind the
+ * leader when the clip starts): south down Uzo's sand spit, toward the viewer */
+#define WALK_WAY      "D:40,D:120"
+static int map_pic = -1, map_pic_w, map_pic_h;   /* --map-pic LVL:W:H: the map round the walk's first view, instead */
 /* --worldmap, --worldmap-go */
 static int wm_on, wm_go_x, wm_go_y;
 static uint64_t wm_at, wm_go_at;
@@ -334,7 +358,114 @@ static const char *autosave_path;
 static const char *autosave_file;      /* --autosave FILE: auto save on, each one written there */
 static const char *bot_movie;          /* --bot-movie: the bot's input, as a movie */
 
+static const char *stances_out;          /* --stances FILE: the party's battle blocks (below) */
+static const char *panels_dir;           /* --story-panels DIR: every story panel, as PNGs */
+static FILE *film_out;                   /* --attack-film FILE */
+
+/* --attack-film: one line a frame for each enemy on the screen: its number, where its block stands, the attack
+ * pose it shows whole (-1: standing), how many of its cells are strange, and each sprite drawn from its attack's
+ * art -- tile in that art, size (columns - 1 << 2 | rows - 1), palette line, flips (h | v << 1), priority, and
+ * where it is against the block's top left corner, in pixels. Only frames with something to say: a sprite up,
+ * or the body in an attack pose. */
+static void film_frame(uint64_t f) {
+    int mw = vdp_width(), h40 = mw == 320;
+    uint32_t base = (uint32_t)(vdp.reg[5] & (h40 ? 0x7E : 0x7F)) << 9;
+    int pw = 64 * 8, ph = 32 * 8;                               /* (the film is only of the 64 x 32 plane battles use) */
+    for (int k = 0; k < 4; k++) {
+        int id, col, row, pose, strange;
+        if (!spritemod_enemy_now(k, &id, &col, &row, &pose, &strange)) continue;
+        const EnemyArt *e = enemyart(id);
+        if (!e) continue;
+        unsigned fr = 0x4400u + (unsigned)(k + 5) * 0x40u;
+        int alo = (int)((unsigned)(m68k_ram[fr + 0x10] << 8 | m68k_ram[fr + 0x11]) >> 5);
+        int hs, vs;
+        vdp_plane_scroll(0, col * 8, row * 8, &hs, &vs);
+        int bx = (col * 8 + hs) & (pw - 1), by = (row * 8 - vs) & (ph - 1);   /* the block's top left on the screen */
+        char line[8192];
+        static char cells[SPRITEMOD_CELLS_MAX * 8];
+        int32_t cc[SPRITEMOD_CELLS_MAX];
+        int nc = spritemod_enemy_cells(k, cc), standing = 1;
+        size_t cn = 0;
+        for (int i = 0; i < nc && cn < sizeof cells - 16; i++) {    /* a token a cell: - nothing, ? strange, the pose, #tile of its art, %tile of its pieces' pool, &tile of its extra art, @tile of its attack's (with flips, and p + the palette line) */
+            int c = cc[i];
+            if (c == -1) cells[cn++] = '-';
+            else if (c == -2) cells[cn++] = '?';
+            else if (c & (SPRITEMOD_CELL_TILE | SPRITEMOD_CELL_ATT | SPRITEMOD_CELL_POOL | SPRITEMOD_CELL_EXTRA))
+                cn += (size_t)snprintf(cells + cn, sizeof cells - cn, "%c%X%s%s%s",
+                                       c & SPRITEMOD_CELL_ATT ? '@' : c & SPRITEMOD_CELL_POOL ? '%' : c & SPRITEMOD_CELL_EXTRA ? '&' : '#', (unsigned)(c & 0x7FF),
+                                       c & 0x800 ? "h" : "", c & 0x1000 ? "v" : "", c & SPRITEMOD_CELL_ATT ? (const char *[]){"p0", "p1", "p2", "p3"}[c >> 13 & 3] : "");
+            else cells[cn++] = c < 10 ? (char)('0' + c) : (char)('A' + c - 10);
+            cells[cn++] = ' ';
+            standing &= c == 0;
+        }
+        if (cn) cn--;
+        cells[cn] = 0;
+        int n = snprintf(line, sizeof line, "{\"f\":%llu,\"k\":%d,\"id\":%d,\"pose\":%d,\"strange\":%d,\"bx\":%d,\"by\":%d,\"cells\":\"%s\",\"sp\":[",
+                         (unsigned long long)f, k, id, pose, strange, bx, by, standing ? "" : cells);
+        int link = 0, guard = 0, any = 0;
+        do {
+            const uint8_t *s = &vdp.vram[(base + (uint32_t)link * 8) & 0xFFFF];
+            const uint8_t *c = &vdp.sat_cache[((uint32_t)link * 8) & (h40 ? 0x3FF : 0x1FF)];
+            int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
+            unsigned size = c[2] & 0xF;
+            unsigned attr = (unsigned)(s[4] << 8 | s[5]);
+            int tile = (int)(attr & 0x7FF), cnt = (int)(((size >> 2) + 1) * ((size & 3) + 1));
+            if (e->natt && tile >= alo && tile + cnt <= alo + e->natt) {
+                int same = 1;
+                for (int j = 0; j < cnt && same; j++)
+                    same = !memcmp(&vdp.vram[((uint32_t)(tile + j) * 32u) & 0xFFFF], e->att + (size_t)(tile - alo + j) * 32, 32);
+                if (same && n < (int)sizeof line - 80) {
+                    n += snprintf(line + n, sizeof line - (size_t)n, "%s[%d,%u,%u,%u,%u,%d,%d]", any ? "," : "",
+                                  tile - alo, size, attr >> 13 & 3, attr >> 11 & 3, attr >> 15 & 1, sx - bx, sy - by);
+                    any = 1;
+                }
+            }
+            link = c[3] & 0x7F;
+        } while (link && ++guard < 80);
+        if (!any && pose < 0 && standing) continue;
+        int rlo = 0, rnt = 0, ralo = 0, rnatt = 0, rnpool = 0;
+        spritemod_enemy_ranges(k, &rlo, &rnt, &ralo, &rnatt, &rnpool);
+        fprintf(film_out, "%s],\"lo\":%d,\"tiles\":%d,\"alo\":%d,\"natt\":%d,\"npool\":%d}\n", line, rlo, rnt, ralo, rnatt, rnpool);
+    }
+}
+static const char *faces[4];             /* --font FILE: faces in place of the game's letters */
+static int nfaces;
+static void write_stances(void);
+
+/* --story-panels DIR: every story panel the ROM has, as the port reads them (romart_panel), for holding the sprite
+ * workshop's own reading of them against this one */
+static void write_panels(const char *dir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/panels.json", dir);
+    FILE *f = fopen(path, "w");
+    if (!f) { fprintf(stderr, "--story-panels: cannot write into %s\n", dir); return; }
+    int n = 0;
+    fputs("{\n", f);
+    for (int i = 0; i < 7 * 64; i++) {
+        int w = 0, h = 0;
+        uint8_t *rgba = romart_panel(i, &w, &h);
+        if (!rgba) continue;
+        if (n++) fputs(",\n", f);
+        fprintf(f, "  \"%02X\": {\"w\": %d, \"h\": %d}", (unsigned)i, w, h);
+        snprintf(path, sizeof path, "%s/panel_%02X.png", dir, (unsigned)i);
+        uint32_t *px = malloc((size_t)w * (size_t)h * 4);
+        if (px) {
+            for (int p = 0; p < w * h; p++)       /* the PNG writer's own order */
+                px[p] = (uint32_t)rgba[p * 4 + 2] | (uint32_t)rgba[p * 4 + 1] << 8 |
+                        (uint32_t)rgba[p * 4] << 16 | 0xFF000000u;
+            save_png_stride(path, px, w, h, w);
+            free(px);
+        }
+        free(rgba);
+    }
+    fputs("\n}\n", f);
+    fclose(f);
+    printf("--story-panels: %d of them into %s\n", n, dir);
+}
+
 static void report(void) {
+    if (stances_out) write_stances();
+    if (film_out) { fclose(film_out); film_out = NULL; }
     if (bot_movie && testbot_on()) {
         FILE *mf = fopen(bot_movie, "w");
         if (mf) { testbot_movie(mf); fclose(mf); printf("wrote %s\n", bot_movie); }
@@ -431,6 +562,57 @@ static FILE *replay;
 static const char *replay_path;
 static uint64_t logical, dump_at, dump_until, mismatched_frames;
 static uint64_t journal_at;              /* --journal N */
+
+/* --stances FILE: what each party member's standing block in battle is made of (spritemod.h), for
+ * tools/sprites/stance_table.py. The first time a member is seen standing whole is kept. */
+static struct {
+    int seen, tiles, base, attr;
+    uint32_t key;
+    uint16_t cells[36], pal[16];
+    uint8_t pic[48 * 48], bytes[0x30 * 32];
+} stances[11];
+
+static void stances_frame(void) {
+    for (int k = 0; k < 5; k++) {
+        int who = -1, base = 0, tiles = 0, attr = 0;
+        uint32_t key = 0;
+        if (!spritemod_stance(k, &who, &key, &base, &tiles, &attr, NULL, NULL, NULL)) continue;
+        if (who < 0 || who > 10 || stances[who].seen) continue;
+        stances[who].seen = 1;
+        stances[who].key = key;
+        stances[who].base = base;
+        stances[who].tiles = tiles;
+        stances[who].attr = attr;
+        spritemod_stance(k, NULL, NULL, NULL, NULL, NULL, stances[who].cells, stances[who].pic, stances[who].bytes);
+        for (int i = 0; i < 16; i++) stances[who].pal[i] = vdp.cram[(attr >> 4 & 3) * 16 + i];
+        printf("stance: %d stands: key B%X, %d tiles at %03X, palette line %d\n",
+               who, (unsigned)key, tiles, (unsigned)base, attr >> 4 & 3);
+    }
+}
+
+static void write_stances(void) {
+    FILE *f = fopen(stances_out, "w");
+    if (!f) { fprintf(stderr, "--stances: cannot write %s\n", stances_out); return; }
+    int n = 0;
+    fputs("{\n", f);
+    for (int who = 0; who < 11; who++) {
+        if (!stances[who].seen) continue;
+        if (n++) fputs(",\n", f);
+        fprintf(f, "  \"%d\": {\"key\": \"%08X\", \"base\": %d, \"tiles\": %d, \"attr\": %d,\n    \"cells\": [",
+                who, (unsigned)stances[who].key, stances[who].base, stances[who].tiles, stances[who].attr);
+        for (int i = 0; i < 36; i++) fprintf(f, "%s%u", i ? ", " : "", stances[who].cells[i]);
+        fputs("],\n    \"pal\": [", f);
+        for (int i = 0; i < 16; i++) fprintf(f, "%s%u", i ? ", " : "", stances[who].pal[i]);
+        fputs("],\n    \"pic\": \"", f);
+        for (int i = 0; i < 48 * 48; i++) fprintf(f, "%X", stances[who].pic[i] & 15);
+        fputs("\",\n    \"bytes\": \"", f);
+        for (int i = 0; i < stances[who].tiles * 32; i++) fprintf(f, "%02X", stances[who].bytes[i]);
+        fputs("\"}", f);
+    }
+    fputs("\n}\n", f);
+    fclose(f);
+    printf("wrote %s (%d of the party)\n", stances_out, n);
+}
 
 /* the journal as it stands (journal.h), for checking its steps against saves */
 static void print_journal(void) {
@@ -775,7 +957,7 @@ static void dump_layers(const char *prefix, uint64_t when, int w, int h) {
     do {
         const uint8_t *s = &vdp.vram[(base + (uint32_t)link * 8) & 0xFFFF];
         const uint8_t *c = &vdp.sat_cache[((uint32_t)link * 8) & (h40 ? 0x3FF : 0x1FF)];
-        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
         int vs = (c[2] & 3) + 1, hs = (c[2] >> 2 & 3) + 1;
         uint16_t attr = (uint16_t)(s[4] << 8 | s[5]);
         long px = 0;
@@ -795,6 +977,44 @@ static void dump_layers(const char *prefix, uint64_t when, int w, int h) {
     fclose(t);
     printf("layers of %llu: %s.{b,a,w,s,top,c}.png, %s.{plane_a,sprites}.txt\n",
            (unsigned long long)when, prefix, prefix);
+}
+
+/* ------------------------------------------------------------------ the launcher's scene (--preview-scene walk) */
+static void clip_done(int ok, const char *why) {
+    if (!ok) {
+        fprintf(stderr, "--clip: %s\n", why);
+        exit(1);
+    }
+    int n = clip_rec_frames();
+    if (!clip_rec_save(clip_path)) {
+        fprintf(stderr, "--clip: could not write %s\n", clip_path);
+        exit(1);
+    }
+    printf("clip: %s, %d frames (%s)\n", clip_path, n, why);
+    report();
+    exit(0);
+}
+
+/* --map-pic: the map of the world the party walks, centred on the middle of the view as it is now (the walk's first
+ * picture), going on round its edges: lvl 0 a map pixel a pixel, lvl 2 a quarter (worldmap_render). One picture. */
+static void map_picture(void) {
+    if (!worldmap_ready()) clip_done(0, "the map isn't whole yet");
+    unsigned bg = m68k_ram[0xEC24];
+    int camx = m68k_ram[bg ? 0xEF9C : 0xEF94] << 8 | m68k_ram[(bg ? 0xEF9C : 0xEF94) + 1];
+    int camy = m68k_ram[bg ? 0xEF98 : 0xEF90] << 8 | m68k_ram[(bg ? 0xEF98 : 0xEF90) + 1];
+    /* the view's middle (the camera: its 320 x 224's top left; the picture sits 2 pixels higher than it says -- measured,
+     * the walk's first picture against this one: its land the same, pixel for pixel) */
+    int cx = camx + 160, cy = camy + 110;
+    int w = map_pic_w, h = map_pic_h, W, H;
+    worldmap_size(&W, &H);
+    uint32_t *buf = malloc((size_t)w * (size_t)h * 4);
+    if (!buf || !clip_rec_begin(w, h, 1)) clip_done(0, "out of memory");
+    int ox = map_pic ? (cx >> map_pic) - w / 2 : cx - w / 2, oy = map_pic ? (cy >> map_pic) - h / 2 : cy - h / 2;
+    worldmap_render(buf, w, w, h, ox, oy, map_pic, 1, 3);
+    clip_rec_frame(buf, w);
+    free(buf);
+    printf("map: %s %dx%d, view middle %d,%d (camera %d,%d), level %d\n", worldmap_name(), W, H, cx, cy, camx, camy, map_pic);
+    clip_done(1, "the map");
 }
 
 void platform_frame(const uint32_t *pixels, int width, int height) {
@@ -832,6 +1052,8 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
                 }
             }
         }
+        if (stances_out) stances_frame();
+        if (film_out) film_frame(logical);
         if (journal_at && logical == journal_at) print_journal();
         if ((autosave_at && logical == autosave_at) || autosave_file) {
             static uint8_t made[AUTOSAVE_SIZE];
@@ -892,7 +1114,8 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
             hdtext_upscale(pixels, VDP_MAX_W, width, height, mid, out_w * hs, hs);
             if (water_scale && fieldfx_prepare(frame_lines, width, height))
                 fieldfx_draw(pixels, VDP_MAX_W, width, height, mid, out_w * hs, hs);
-            if (hdtext_enabled() && hdtext_has_text(frame_lines, width, height))
+            if (spritemod_fine()) spritemod_draw(frame_lines, width, height, mid, out_w * hs, hs);
+            if (hdtext_showing() && hdtext_has_text(frame_lines, width, height))
                 hdtext_draw(frame_lines, width, height, mid, out_w * hs, hs);
             panels_draw(depth_buf, out_w * hs, hs, pm, width, height);
             hires = 1;
@@ -904,7 +1127,12 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
                 fieldfx_draw(pixels, VDP_MAX_W, width, height, depth_buf, width * hs, hs);
                 hires = 1;
             }
-            if (hdtext_enabled() && hdtext_has_text(frame_lines, width, height)) {
+            if (spritemod_fine()) {                        /* a mod's finer pictures, over the game's */
+                if (!hires) hdtext_upscale(pixels, VDP_MAX_W, width, height, depth_buf, width * hs, hs);
+                spritemod_draw(frame_lines, width, height, depth_buf, width * hs, hs);
+                hires = 1;
+            }
+            if (hdtext_showing() && hdtext_has_text(frame_lines, width, height)) {
                 if (!hires) hdtext_upscale(pixels, VDP_MAX_W, width, height, depth_buf, width * hs, hs);
                 hdtext_draw(frame_lines, width, height, depth_buf, width * hs, hs);
                 hires = 1;
@@ -945,7 +1173,10 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
             printf("shot: logical %llu frame %llu sample %u\n", (unsigned long long)logical, (unsigned long long)f,
                    (unsigned)wav_samples);
     }
-    if (clip_path && bylogical && fresh && logical >= clip_from && logical <= clip_to
+    if (walk_scene && fresh) worldmap_frame();
+    if (clip_path && bylogical && fresh && map_pic >= 0) {
+        if (logical == clip_from) map_picture();
+    } else if (clip_path && bylogical && fresh && logical >= clip_from && logical <= clip_to
         && (logical - clip_from) % clip_step == 0) {     /* --clip: a settings preview */
         int cw = sw, ch = clip_h && clip_h < sh ? clip_h : sh;
         if (clip_rec_frames() == 0 && !clip_rec_begin(cw, ch, (int)(60 / clip_step))) {
@@ -1146,11 +1377,14 @@ static void movie_add(uint64_t at, const char *keys, uint64_t len) {
 /* (2026-11-19, more of them, PsiLok: "opening": the same battle from its start, the flash and the opening's close-up;
  * "menus": its first turn, the whole picture with the menus; "zio": the Arena's fight with Zio at Nurvus, his stage --
  * that one 2) */
+/* (2026-12-04, PsiLok: the launcher's Menu transitions, main_sdl.c -- "walk": the party walking Uzo's coast, and with
+ * --map-pic the map of Motavia round that view, for Load game's dive down to them) */
 static int preview_scene(const char *name) {
     static const struct { uint64_t f; const char *k; uint64_t n; } CONT[] = {{290, "S", 4}, {460, "S", 4}, {560, "C", 2}, {620, "C", 2}};
     int opening = !strcmp(name, "opening"), menus = !strcmp(name, "menus"), zio = !strcmp(name, "zio");
+    walk_scene = !strcmp(name, "walk");
     int battle = !strcmp(name, "battle") || opening || menus;
-    if (!battle && !zio && strcmp(name, "field")) return 0;
+    if (!battle && !zio && strcmp(name, "field") && !walk_scene) return 0;
     for (int k = 0; k < 4; k++) {                         /* Continue: by frame and by logical frame alike */
         presses[npress].frame = CONT[k].f;
         presses[npress].keys = parse_keys(CONT[k].k);
@@ -1185,6 +1419,31 @@ static int preview_scene(const char *name) {
         clip_from = opening ? 764 : menus ? 840 : 1092;   /* (the battle starts at 784) */
         clip_to = opening ? 960 : menus ? 1104 : 1340;
         clip_h = menus ? 0 : 164;                         /* the battle, above its menus; or with them */
+    } else if (walk_scene) {
+        pokes[npoke].from = 720;                          /* no random battles */
+        pokes[npoke].to = 4000;
+        pokes[npoke].addr = 0xECE7;
+        pokes[npoke].val = 0;
+        npoke++;
+        worldmap_set_mode(2);                             /* the map kept as it goes (--map-pic) */
+        clip_from = WALK_FROM;                            /* the map is whole by then; the walk starts there */
+        clip_to = WALK_FROM + WALK_FRAMES;
+        clip_h = 0;
+        const char *way = WALK_WAY;
+        uint64_t at = WALK_FROM - strtoull(strchr(way, ':') ? strchr(way, ':') + 1 : "0", NULL, 10);
+        for (const char *s = way; *s;) {
+            char k[8] = "";
+            int n = (int)strcspn(s, ":");
+            snprintf(k, sizeof k, "%.*s", n < 7 ? n : 7, s);
+            uint64_t len = s[n] == ':' ? strtoull(s + n + 1, NULL, 10) : 0;
+            movie_add(at, k, len);
+            at += len;
+            s += strcspn(s, ",");
+            if (*s == ',') s++;
+        }
+        clip_step = 1;
+        frame_limit = clip_to + 200;
+        return 1;
     } else {
         pokes[npoke].from = 720;                          /* Random_Battles_Flag: none */
         pokes[npoke].to = 1000;
@@ -1195,7 +1454,7 @@ static int preview_scene(const char *name) {
         clip_to = 1008;                                   /* (PsiLok, 2026-11-19: no walking in these) */
         clip_h = 0;
     }
-    clip_step = menus ? 6 : 4;                            /* (the menus: made at twice the size, fewer frames) */
+    clip_step = menus ? 6 : 4;         /* (the menus: made at twice the size, fewer frames) */
     frame_limit = clip_to + 200;
     return 1;
 }
@@ -1315,7 +1574,7 @@ int main(int argc, char **argv) {
             testbot_start(seed, walk, battles, vehicle);
         } else if (!strcmp(argv[i], "--preview-scene") && i + 1 < argc) {
             int s = preview_scene(argv[++i]);
-            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, zio or field\n"); return 2; }
+            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, zio, field or walk\n"); return 2; }
             arena_pick = s == 2 ? 5 : 9;                   /* (zio: the Arena's fight itself) */
             preview_party = s != 2;
         } else if (!strcmp(argv[i], "--worldmap") && i + 1 < argc) {
@@ -1334,6 +1593,15 @@ int main(int argc, char **argv) {
             if (*e == ':') wm_go_y = (int)strtol(e + 1, &e, 10);
         } else if (!strcmp(argv[i], "--clip") && i + 1 < argc) {
             clip_path = argv[++i];
+        } else if (!strcmp(argv[i], "--map-pic") && i + 1 < argc) {   /* LVL:W:H */
+            char *e;
+            map_pic = (int)strtol(argv[++i], &e, 10);
+            if (*e == ':') map_pic_w = (int)strtol(e + 1, &e, 10);
+            if (*e == ':') map_pic_h = (int)strtol(e + 1, &e, 10);
+            if (map_pic < 0 || map_pic > 4 || map_pic_w < 16 || map_pic_h < 16 || map_pic_w > 4096 || map_pic_h > 4096) {
+                fprintf(stderr, "--map-pic LVL:W:H (LVL 0-4, 16-4096 pixels)\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--nice")) {
 #ifdef _WIN32
             SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
@@ -1444,6 +1712,19 @@ int main(int argc, char **argv) {
             printf("voices: %d takes\n", battlevox_count());
         } else if (!strcmp(argv[i], "--auto-text")) {
             scenevox_set_auto(1);
+        } else if (!strcmp(argv[i], "--font") && i + 1 < argc) {       /* a font mod's face */
+            if (nfaces < (int)(sizeof faces / sizeof *faces)) faces[nfaces++] = argv[++i];
+            else i++;
+        } else if (!strcmp(argv[i], "--story-panels") && i + 1 < argc) {   /* every story panel, as PNGs (not
+                                                       * --panels, the side panels: Widescreen's preview, 2026-12-04) */
+            panels_dir = argv[++i];
+        } else if (!strcmp(argv[i], "--attack-film") && i + 1 < argc) {  /* what each enemy shows, a line a frame */
+            film_out = fopen(argv[++i], "w");
+            if (!film_out) { fprintf(stderr, "--attack-film: cannot write %s\n", argv[i]); return 1; }
+            spritemod_want_film(1);
+        } else if (!strcmp(argv[i], "--stances") && i + 1 < argc) {    /* the party's battle blocks, measured */
+            stances_out = argv[++i];
+            spritemod_want_stances(1);
         } else if (!strcmp(argv[i], "--journal") && i + 1 < argc) {
             journal_at = strtoull(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--scene-voices") && i + 1 < argc) {
@@ -1649,7 +1930,10 @@ int main(int argc, char **argv) {
     if (!cart_select(which)) { fprintf(stderr, "this build has no program for %s\n", cart_name(which)); return 1; }
     if (which != CART_USA) printf("cartridge: %s\n", cart_name(which));
     bus_init(rom, n);
+    if (panels_dir) { write_panels(panels_dir); return 0; }      /* the story panels, and no game */
     if (getenv("PSIV_SPRITEMOD")) spritemod_set_file(getenv("PSIV_SPRITEMOD"));   /* a mod's sprite files, as the app takes them */
+    for (int i = 0; i < nfaces; i++)
+        printf("font: %s%s\n", faces[i], hdtext_face_file(faces[i]) ? "" : " (not read)");
     if (panels_on || battleui_enabled()) printf("portraits: %d from the ROM\n", panels_init());
     if (sram_in) {
         FILE *sf = fopen(sram_in, "rb");

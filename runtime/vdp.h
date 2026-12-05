@@ -12,15 +12,29 @@
 
 #include <stdint.h>
 
-#define VDP_MAX_W 448            /* widest line drawn: 320 plus widescreen margins */
+#define VDP_MAX_W 576            /* widest line drawn: 320 plus widescreen margins (21:9 with the TV's pixels: 568) */
 #define VDP_MAX_H 240
-#define VDP_WIDE_MAX 64          /* largest widescreen margin on each side */
+#define VDP_WIDE_MAX 128         /* largest widescreen margin on each side */
+#define VDP_WIDE_9BIT 64         /* margins up to this keep sprites in the VDP's own x range (-128 to 383) */
 
 /* The columns drawn: screen x from vdp_view_x0, vdp_view_w of them. Normally
  * 0 and the mode's width (320); widescreen draws margins beyond both edges,
  * straight from the planes (they hold more of the map than is shown) and the
  * sprite table. Set by the frame loop before each frame. */
 extern int vdp_view_x0, vdp_view_w;
+
+/* A sprite's screen x from its x word in the sprite table. The VDP reads 9 bits (x + 128, so -128 to 383). A
+ * 21:9 frame reaches past that, so while one is drawn the game's sprite builders keep pieces out to its edges
+ * (frame.c) and the word they wrote, all 16 bits of it, is read as a number: -128 to 1023 (x + 128) is a place
+ * in the wide frame; anything else is read as the VDP would. Up to 16:9 (margins of VDP_WIDE_9BIT or less)
+ * this is exactly the VDP's reading. */
+static inline int vdp_sprite_x(unsigned word) {
+    if (vdp_view_x0 < -VDP_WIDE_9BIT) {
+        int v = (int16_t)(uint16_t)word;
+        if (v >= -128 && v < 0x400) return v - 128;
+    }
+    return (int)(word & 0x1FF) - 128;
+}
 
 typedef struct {
     uint8_t  vram[0x10000];
@@ -76,12 +90,15 @@ typedef struct {
     uint8_t plane_a[VDP_MAX_W];  /* plane A as drawn, also where the window covers it */
     uint16_t plane_a_tile[VDP_MAX_W]; /* plane A's name-table entry under each pixel */
     uint8_t plane_a_txy[VDP_MAX_W];   /* and where in that tile: x | y << 3 (before flips) */
+    uint16_t plane_a_cell[VDP_MAX_W]; /* which of plane A's 64 x 32 cells it is (0xFFFF: another size of plane) */
     uint8_t plane_a_under[VDP_MAX_W]; /* 1: drawn in by an override that stays behind low-priority sprites */
     uint8_t window[VDP_MAX_W];   /* window plane, where it is shown */
     uint8_t win_in[VDP_MAX_W];   /* 1 where the window replaces plane A */
     uint8_t sprite[VDP_MAX_W];
     uint8_t sprite_no[VDP_MAX_W];/* which sprite-table entry drew each sprite pixel */
     uint8_t sprite_own[VDP_MAX_W];/* with vdp_sprite_art set: the game's own pixel where a sprite pixel is */
+    uint16_t sprite_tile[VDP_MAX_W];/* with vdp_sprite_art or vdp_tile_art set: the tile a sprite pixel is from (0xFFFF: a picture of vdp_sprite_art's) */
+    uint8_t sprite_txy[VDP_MAX_W];/* and where in it: x | y << 3, as the tile is stored (the flips undone) */
     uint8_t backdrop;            /* palette index */
 } VdpLine;
 
@@ -104,11 +121,14 @@ extern const VdpSpriteArt *vdp_sprite_art;
  * tile is stored: 0 nothing, 1-15 a colour of the sprite's own palette line, 255 the tile's own). A sprite with
  * vdp_sprite_art set shows that instead. Display only, as vdp_sprite_art. */
 extern const uint8_t *const *vdp_tile_art;
-/* Other pictures for cells of plane A (a mod's: the party standing in battle). NULL, or 32 x 64 entries by the
- * name table's cell; where `px` is set the cell shows those 64 pixels (0 nothing, 1-15 a colour, 255 the
- * game's own pixel) with `attr` (the palette line << 4, $80 priority). Display only. */
+/* Other pictures for cells of a plane (a mod's: the party standing in battle, a story panel). NULL, or
+ * 32 x 64 entries by the name table's cell; where `px` is set the cell shows those 64 pixels (0 nothing,
+ * 1-15 a colour, 255 the game's own pixel) with `attr` (the palette line << 4, $80 priority). Plane B's is
+ * the same for the plane behind, so a picture of two layers can be put back as the game drew it: where
+ * plane A's picture is nothing, plane B's shows. Display only. */
 typedef struct { const uint8_t *px; uint8_t attr; } VdpCellArt;
 extern const VdpCellArt *vdp_plane_a_art;
+extern const VdpCellArt *vdp_plane_b_art;
 /* With an override, per cell: bit 0 = its tile stays behind low-priority
  * sprites (a picture the port put back, which the game's own action sprites
  * pass in front of); bit 1 = its pixels come from vdp_tile_shadow, a copy of
@@ -133,6 +153,8 @@ extern int (*vdp_margin_entry)(int plane, int x, int y, int px, int py);
  * as the line renderer finds it; and the name-table word at a plane pixel. */
 void     vdp_plane_xy(int plane, int x, int y, int *px, int *py);
 uint16_t vdp_plane_entry(int plane, int px, int py);
+/* a plane's scroll at screen (x, y): its cell c, row r is on the screen at (c * 8 + hs, r * 8 - vs), modulo the plane */
+void vdp_plane_scroll(int plane, int x, int y, int *hs, int *vs);
 int      vdp_plane_cells(int *wcells, int *hcells);   /* the planes' size; returns the base of plane A */
 
 void vdp_render_line(int y, VdpLine *out);

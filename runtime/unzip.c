@@ -1,7 +1,8 @@
 /*
- * The ROM out of a .zip: see unzip.h.
+ * The ROM out of a .zip: see unzip.h. (A .7z is handed to un7z.c.)
  */
 #include "unzip.h"
+#include "un7z.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +11,7 @@ static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] 
 static uint32_t le32(const uint8_t *p) { return le16(p) | le16(p + 2) << 16; }
 
 int unzip_is_zip(const uint8_t *data, size_t n) {
-    return n >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4;
+    return (n >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4) || un7z_is(data, n);
 }
 
 /* ------------------------------------------------------------------ inflate (RFC 1951) */
@@ -184,7 +185,29 @@ static int rom_like(const uint8_t *name, size_t n) {
     return 0;
 }
 
+/* a .7z's ROM: the first file named like one */
+typedef struct { size_t len; int found; } Rom7z;
+static int rom7z_want(const char *name, size_t nlen, void *ud) { (void)ud; return rom_like((const uint8_t *)name, nlen); }
+static int rom7z_take(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    (void)name, (void)nlen, (void)data;
+    Rom7z *r = ud;
+    r->len = size;
+    r->found = 1;
+    return 0;
+}
+
 size_t unzip_rom(const uint8_t *zip, size_t n, uint8_t *out, size_t cap, char *err, size_t errn) {
+    if (un7z_is(zip, n)) {
+        Rom7z r = {0, 0};
+        char why[200] = "";
+        if (un7z_each(zip, n, out, cap, rom7z_want, rom7z_take, &r, why, sizeof why) < 0) {
+            snprintf(err, errn, "%s", strstr(why, "too big (") ? "the .7z holds a file too big to be this game" : why);
+            return 0;
+        }
+        if (!r.found) snprintf(err, errn, "the .7z holds no Mega Drive ROM (.md, .bin, .gen or .smd)");
+        else if (!r.len) snprintf(err, errn, "the .7z's ROM is an empty file");
+        return r.found ? r.len : 0;
+    }
     /* the end-of-directory record: the last 22 bytes plus up to 64 KB of comment */
     size_t eocd = 0;
     int found = 0;
@@ -248,7 +271,23 @@ static int ends_with(const char *name, size_t nlen, const char *suffix) {
     return nlen == s || name[nlen - s - 1] == '/';          /* the whole last part(s) of the path */
 }
 
+/* a .7z: the first file whose path ends with the suffix */
+typedef struct { const char *suffix; char *name; size_t namen; int found; } Find7z;
+static int find7z(const char *nm, size_t nlen, size_t size, void *ud) {
+    (void)size;
+    Find7z *f = ud;
+    if (!ends_with(nm, nlen, f->suffix) || nlen >= f->namen) return 1;
+    memcpy(f->name, nm, nlen);
+    f->name[nlen] = 0;
+    f->found = 1;
+    return 0;
+}
+
 int unzip_find(const uint8_t *zip, size_t n, const char *suffix, char *name, size_t namen) {
+    if (un7z_is(zip, n)) {
+        Find7z f = {suffix, name, namen, 0};
+        return un7z_names(zip, n, find7z, &f) > 0 && f.found;
+    }
     size_t entries, dir;
     if (!directory(zip, n, &entries, &dir)) return 0;
     for (size_t e = 0, p = dir; e < entries; e++) {
@@ -267,6 +306,7 @@ int unzip_find(const uint8_t *zip, size_t n, const char *suffix, char *name, siz
 }
 
 int unzip_names(const uint8_t *zip, size_t n, int (*fn)(const char *name, size_t nlen, size_t size, void *ud), void *ud) {
+    if (un7z_is(zip, n)) return un7z_names(zip, n, fn, ud);
     size_t entries, dir;
     if (!directory(zip, n, &entries, &dir)) return -1;
     int count = 0;
@@ -286,6 +326,7 @@ int unzip_names(const uint8_t *zip, size_t n, int (*fn)(const char *name, size_t
 int unzip_each(const uint8_t *zip, size_t n, uint8_t *buf, size_t cap,
                int (*fn)(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud), void *ud,
                char *err, size_t errn) {
+    if (un7z_is(zip, n)) return un7z_each(zip, n, buf, cap, NULL, fn, ud, err, errn);
     size_t entries, dir;
     if (!directory(zip, n, &entries, &dir)) { snprintf(err, errn, "the .zip is damaged or incomplete"); return -1; }
     int count = 0;

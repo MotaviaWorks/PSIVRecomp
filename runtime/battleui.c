@@ -316,7 +316,7 @@ void battleui_frame(void) {
         int tile = attr & 0x7FF;
         if ((attr & 0xE000) == 0xE000 && tile >= 0x17C && tile <= 0x183) {
             hidden[i] = 1;
-            int y = ((s[0] << 8 | s[1]) & 0x3FF) - 128, x = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+            int y = ((s[0] << 8 | s[1]) & 0x3FF) - 128, x = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
             if (npointers < 8 && x > -16 && x < 336 && y > -16 && y < 240) {
                 pointers[npointers].x = x;
                 pointers[npointers].y = y;
@@ -469,7 +469,7 @@ static int low_sprites(void) {
     do {
         const uint8_t *s = &vdp.vram[(sat + (uint32_t)link * 8) & 0xFFFF];
         const uint8_t *c = &vdp.sat_cache[((uint32_t)link * 8) & 0x3FF];
-        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
         if (!(s[4] & 0x80) && sx > -32 && sx < 352 && sy > -32 && sy < 224) n++;
         link = c[3] & 0x7F;
     } while (link && ++count < 80);

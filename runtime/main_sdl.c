@@ -52,6 +52,7 @@
 #include "walkto.h"
 #include "worldmap.h"
 #include "titleart.h"
+#include "filmart.h"
 #include "translate.h"
 #include "perf.h"
 #include "par.h"
@@ -388,7 +389,7 @@ static int voicepack_install(const char *path, char *err, size_t errn, char *who
     if (!unzip_is_zip(zip, n) || (!unzip_find(zip, n, "scenes/scenes.txt", index, sizeof index) &&
                                   !unzip_find(zip, n, "scenes.txt", index, sizeof index))) {
         SDL_free(zip);
-        snprintf(err, errn, "That isn't a voice pack: a voice pack is a .zip with voices/scenes/scenes.txt in it.");
+        snprintf(err, errn, "That isn't a voice pack: a voice pack is a .zip (or .7z) with voices/scenes/scenes.txt in it.");
         return -1;
     }
     PackJob *j = calloc(1, sizeof *j);
@@ -422,7 +423,7 @@ static int voicepack_install(const char *path, char *err, size_t errn, char *who
     return pages;
 }
 
-/* a voice pack's .zip dropped into the home folder (or beside the program)
+/* a voice pack's .zip (or .7z) dropped into the home folder (or beside the program)
  * installs itself at the start, once: 1 if one did (and is loaded) */
 static int quip_pending;                       /* a pack unpacked itself at the start: a quip in the launcher */
 static int voicepack_nearby(void) {
@@ -435,9 +436,11 @@ static int voicepack_nearby(void) {
     if (f) { size_t k = fread(last, 1, sizeof last - 1, f); last[k] = 0; fclose(f); }
     for (int d = 0; d < nd; d++) {
         int count = 0;
-        char **names = SDL_GlobDirectory(dirs[d], "*.zip", SDL_GLOB_CASEINSENSITIVE, &count);
+        char **names = SDL_GlobDirectory(dirs[d], "*", SDL_GLOB_CASEINSENSITIVE, &count);
         if (!names) continue;
         for (int i = 0; i < count; i++) {
+            const char *dot = strrchr(names[i], '.');
+            if (!dot || (SDL_strcasecmp(dot, ".zip") && SDL_strcasecmp(dot, ".7z"))) continue;
             char path[1400], id[700], err[700];
             SDL_PathInfo info;
             snprintf(path, sizeof path, "%s%s", dirs[d], names[i]);
@@ -596,7 +599,8 @@ static Setting settings[] = {
     {"video.detail", "auto", "the port's own picture (battles, modern text and menus) is drawn at up to 4 times the game's size: auto = at 3 or 2 times on a machine that cannot draw it in a frame's time, so the game never slows down for it; full = always at the display's size"},
     {"video.fullscreen", "0", "1 = start fullscreen (F11 toggles)"},
     {"video.integer_scaling", INTEGER_SCALING_DEFAULT, "1 = whole-number scaling only (sharpest); 0 = fill the screen"},
-    {"video.widescreen", "1", "16:9 widescreen (other screens keep their shape): 0 off, 1 natural (more map in exploration), 2 side panels with the party in exploration; battles are wide either way"},
+    {"video.widescreen", "1", "widescreen (other screens keep their shape): 0 off, 1 natural (more map in exploration), 2 side panels with the party in exploration; battles are wide either way"},
+    {"video.wide_shape", "16:9", "the widescreen's shape: 16:9, or 21:9 for an ultrawide monitor (more of the world on either side; with side panels, wider cards)"},
     {"video.aspect", "square", "square = square pixels; 4:3 = the console's TV shape (pixels a bit narrower)"},
     {"video.filter", "nearest", "nearest = sharp pixels; linear = smoothed; scale2x = the Scale2x / Scale3x filter: stair-steps rounded off, nothing blurred"},
     {"video.vsync", "off", "on = each picture waits for the display's refresh, so it never tears (on a display that refreshes 60 times a second or more); off = the game keeps its own time"},
@@ -671,6 +675,7 @@ static Setting settings[] = {
     {"enhance.auto_text", "off", "auto-advance in voiced scenes (the north button or V turns it on and off): on / off"},
     {"enhance.world_map", "off", "a map of the planet you walk (Motavia, Dezolis, Rykros): off / explored (only where you have been) / all -- a small one in the corner, the whole map on its key (keys.map, pad.map) or a tap on the small one; click a place on it and the party walks there"},
     {"enhance.journal_notes", "on", "a note in the corner when the story moves on (the menu's Journal says what to do next): on / off"},
+    {"enhance.menu_transitions", "plain", "the launcher's menus: plain, or dramatic -- it opens on a montage of the story's panels, a credit and the title's four cards coming into focus, Load game dives down the map of Motavia to the party; the cards from your ROM, the dive's scenes made once from it (previews/), any button skips them"},
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
 };
@@ -1161,7 +1166,7 @@ static int read_rom_named(const char *path, const char *name, uint8_t *rom, uint
     SDL_CloseIO(io);
     const uint8_t *raw = file;
     int zipped = unzip_is_zip(file, n);
-    if (zipped) {                                        /* most ROM sets are zipped: the ROM inside */
+    if (zipped) {                                        /* most ROM sets are zipped (a .zip or a .7z): the ROM inside */
         char why[200];
         n = unzip_rom(file, n, unpacked, sizeof unpacked, why, sizeof why);
         if (!n) {
@@ -1170,10 +1175,6 @@ static int read_rom_named(const char *path, const char *name, uint8_t *rom, uint
             return 0;
         }
         raw = unpacked;
-    }
-    if (n >= 6 && !memcmp(raw, "7z\xBC\xAF\x27\x1C", 6)) {
-        snprintf(err, errn, "%s is a .7z archive. Extract the ROM from it first, then choose the extracted file.", name);
-        return 0;
     }
     int smd = n % 16384 == 512 && raw[8] == 0xAA && raw[9] == 0xBB;
     if ((smd ? n - 512 : n) > 0x400000) {               /* bigger than any cartridge: not this game */
@@ -1266,7 +1267,7 @@ static int find_rom_nearby(uint8_t *rom, uint32_t *size, int want) {   /* want: 
         if (!names) continue;
         for (int i = 0; i < count; i++) {
             const char *dot = strrchr(names[i], '.');
-            int zip = dot && !SDL_strcasecmp(dot, ".zip");
+            int zip = dot && (!SDL_strcasecmp(dot, ".zip") || !SDL_strcasecmp(dot, ".7z"));
             if (!dot || (!zip && SDL_strcasecmp(dot, ".bin") && SDL_strcasecmp(dot, ".md") && SDL_strcasecmp(dot, ".gen")
                          && SDL_strcasecmp(dot, ".smd") && SDL_strcasecmp(dot, ".68k")))
                 continue;
@@ -1305,17 +1306,17 @@ static int pick_rom(uint8_t *rom, uint32_t *size, int want) {
     if (want == CART_JAPAN)
         snprintf(intro, sizeof intro,
                  "Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or "
-                 ".smd, or the .zip it came in). It's checked, then kept beside your other one, with saves of its own:\n"
+                 ".smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\n"
                  "%srom/psiv-jp.bin", home);
     else if (want == CART_USA)
         snprintf(intro, sizeof intro,
-                 "Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip it came in). It's "
+                 "Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's "
                  "checked, then kept beside your other one, with saves of its own:\n%srom/psiv.bin", home);
     else
     snprintf(intro, sizeof intro,
              "Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge "
              "(the USA one, or the Japanese original), and ships none of the game.\n\n"
-             "Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip it came in). It's checked, then "
+             "Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then "
              "kept here with your saves:\n%srom/psiv.bin\n\n"
              "You can also put the file in that folder before starting the game.", home);
     message(SDL_MESSAGEBOX_INFORMATION, intro, window);
@@ -2011,7 +2012,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
             if (fieldfx_prepare(frame_lines, w, h)) fieldfx_draw(pixels, VDP_MAX_W, w, h, mid, stride, ds);
             if (soft) smooth_soften(mid, stride, w * ds, h * ds, ds);
             if (spritemod_fine()) spritemod_draw(frame_lines, w, h, mid, stride, ds);   /* a mod's finer sprites: their detail */
-            if (hdtext_enabled() && hdtext_has_text(frame_lines, w, h)) hdtext_draw(frame_lines, w, h, mid, stride, ds);
+            if (hdtext_showing() && hdtext_has_text(frame_lines, w, h)) hdtext_draw(frame_lines, w, h, mid, stride, ds);
             panels_draw(depth_pixels, stride, ds, pm, w, h);
             depth_shown = 1;
         } else {
@@ -2034,7 +2035,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
                 depth_shown = 1;
             }
             /* modern text (not over a battle's opening: the game's windows are out of the close-up) */
-            if (hdtext_enabled() && depth_intro() <= 0.4f && hdtext_has_text(frame_lines, w, h)) {
+            if (hdtext_showing() && depth_intro() <= 0.4f && hdtext_has_text(frame_lines, w, h)) {
                 if (!depth_shown) game_picture(pixels, w, h, stride, ds, look);
                 hdtext_draw(frame_lines, w, h, depth_pixels, stride, ds);
                 depth_shown = 1;
@@ -2164,10 +2165,13 @@ static void cycle_battle_fog(void) {
 static int classic_mode(void) { return !strcmp(setting("enhance.mode"), "classic"); }
 
 /* widescreen margin for the current settings: 16:9 is 400 pixels wide with
- * square pixels, 424 with the 4:3 TV pixel shape */
+ * square pixels, 424 with the 4:3 TV pixel shape; 21:9 (64:27, the ultrawide
+ * monitors' 2560 x 1080 and 3440 x 1440 near enough) is 532, or 568 */
 static int wide_margin(void) {
     if (classic_mode() || !setting_int("video.widescreen")) return 0;
-    return strcmp(setting("video.aspect"), "4:3") ? 40 : 52;
+    int tv = !strcmp(setting("video.aspect"), "4:3");
+    if (!strcmp(setting("video.wide_shape"), "21:9")) return tv ? 124 : 106;
+    return tv ? 52 : 40;
 }
 
 /* keep the window's height and give it the frame's shape */
@@ -2311,6 +2315,7 @@ static void touch_arrange_end(void) {                 /* Done, Esc, Back: kept *
     touch_edit(0);
 }
 
+static void apply_transitions(void);              /* (Menu transitions: their scenes made, if not yet) */
 static void apply_rumble(void) {                  /* changed in the menu: a taste of the new level */
     rumble_set_level(rumble_setting());
     rumble_test();
@@ -2369,8 +2374,11 @@ static const MenuItem DISPLAY_ITEMS[] = {
     {"Fullscreen", "video.fullscreen", {"0", "1"}, {"Off", "On"}, 0, 0, 0, 0,
      "Fill the screen. F11 switches it too.", apply_video},
     {"Widescreen", "video.widescreen", {"0", "1", "2"}, {"Off", "Natural", "Side panels"}, 0, 0, 0, 1,
-     "16:9. Natural: more of the world on either side. Side panels: the party's cards in the margins while "
+     "Natural: more of the world on either side. Side panels: the party's cards in the margins while "
      "exploring. Battles are wide either way.", apply_enhancements},
+    {"Wide shape", "video.wide_shape", {"16:9", "21:9"}, {"16:9", "21:9"}, 0, 0, 0, 1,
+     "16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, "
+     "and wider battles.", apply_enhancements},
     {"Pixel shape", "video.aspect", {"square", "4:3"}, {"Square", "4:3 TV"}, 0, 0, 0, 0,
      "4:3 TV: the slightly narrow pixels the console showed on a television.", apply_enhancements},
     {"Smoothing", "video.filter", {"nearest", "linear", "scale2x"}, {"Off", "Soft", "Scale2x"}, 0, 0, 0, 0,
@@ -2384,6 +2392,12 @@ static const MenuItem DISPLAY_ITEMS[] = {
     {"Trees", "enhance.trees", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "Trees sway in the breeze, more at their tops, with light flickering through the leaves.",
      apply_enhancements},
+    /* (2026-12-04, PsiLok: "make navigating the menus more dramatic") */
+    {"Menu transitions", "enhance.menu_transitions", {"plain", "dramatic"}, {"Plain", "Dramatic"}, 0, 0, 0, 1,
+     "Dramatic: the launcher opens on a montage of the story's panels, a credit and the title's four cards coming "
+     "into focus, then flashes to its menu; "
+     "Load game dives down the map of Motavia to the party walking (made once from your ROM, a few seconds after "
+     "you choose it). Any button skips them.", apply_transitions},
     /* (Integer scaling taken out of the menu, 2026-11-19, PsiLok: "seems to be doing nothing" -- the window is
      * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was) */
 };
@@ -2530,12 +2544,22 @@ static const char *const EDITION_TEXT = "In their game: the party's finer portra
 
 enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOURNAL, MENU_LOAD, MENU_ARENA,
        MENU_ARENA_PREP, MENU_ARENA_TPL, MENU_WAVE, MENU_WAVE_SETUP, MENU_WAVE_RESULT, MENU_BONUS, MENU_JUKEBOX,
-       MENU_REWIND, MENU_MODS, MENU_MODS_LIST };
+       MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE };
+static int scene_skip;                /* a Menu transition's scene (MENU_SCENE): a press cuts it to its flash */
+static float scene_credit;            /* the launcher's opening: its credit's strength now, 0..1 (menu_layout draws it) */
 static int menu_screen, menu_sel;     /* in Settings, -1 = the page bar */
 static int in_launcher;               /* the launcher is up: the game hasn't started */
 static int launcher_go;               /* its Start game was chosen */
 static const char *const LAUNCHER_LABELS[] = {"Continue", "Load game", "Start game", "Bonus Modes", "Mods", "Mode", "Settings", "Quit"};
 enum { L_CONTINUE, L_LOAD, L_START, L_ARENA, L_MODS, L_MODE, L_SETTINGS, L_QUIT, N_LAUNCHER };
+static int film_there(void);
+static void film_press(void);
+static int film_skip;                 /* the film: 1 it said how to skip, 2 skipped */
+static uint64_t film_asked;           /* ... when (SDL_GetTicks) */
+static SDL_FRect film_dst;            /* where its picture is in the window (its bands above and below inside) */
+static double film_now;               /* how far into it, seconds */
+static int start_film;                /* Start game's choice: 0 the original title, 1 the opening film */
+static int launch_new;                /* ... the film was chosen: a new game, its title passed unseen */
 static int launch_has_continue(void);
 static int launch_first(void) { return launch_has_continue() ? L_CONTINUE : L_START; }   /* Continue, Load game: only with a save */
 static int launch_rows(void) { return N_LAUNCHER - launch_first(); }
@@ -2555,6 +2579,8 @@ static const uint8_t *load_cartridge(void) { return load_on_auto() ? auto_page :
 #define LOAD_PICK_SFX 0xCC
 static void launcher_sfx(int id, int ms);
 static int launcher_music;                 /* (defined with the launcher's music: its driver is running) */
+static int scene_load_ready(void);         /* (Menu transitions: Load game's scene is on, and made) */
+static int scene_load_pending;             /* ... chosen: it plays at the launcher's next turn */
 /* The Jukebox (Bonus Modes): the game's 52 songs, $81-$B4, by the names the disassembly gives them.
  * One chosen plays in the launcher in place of its own song (launcher_music_run), by the game's own
  * driver -- or your own file for it from the music folder, as in the game (music.h). */
@@ -2593,7 +2619,9 @@ static void load_enter(void) {
         if (!launcher_music) bus_init(rom_buf, rom_size);
         ui_portraits_init();
     }
-    launcher_sfx(LOAD_OPEN_SFX, 350);
+    if (scene_load_ready()) scene_load_pending = 1; /* Menu transitions: the dive to the party first (its sound at
+                                                      * the flash) */
+    else launcher_sfx(LOAD_OPEN_SFX, 350);
     load_page = cont.ok && cont.page == AUTO_PAGE && load_tabs() > load_pages() ? load_pages()
               : cont.ok && cont.page < load_pages() ? cont.page : 0;
     menu_sel = cont.ok ? cont.slot : 0;              /* on the save Continue would take */
@@ -3262,11 +3290,14 @@ static SDL_Time changed_at(const char *path, Uint64 *size) {
 /* the sprite files of the mods that are on, read again if there are others of them, or one was saved anew; 1 if so */
 static int mods_apply(void) {
     static char want[SPRITEMOD_LIST];
+    static char fwant[2048];                           /* the mods' faces (hdtext.h: *.psivfont) */
     static Uint64 loaded;                              /* those read last, told by their names, times and sizes (0: none) */
     char tr_file[1300] = "", tr_font[1300] = "";       /* a translation's pack, and its font */
     size_t len = 0;
     Uint64 now = 0;
     want[0] = 0;
+    fwant[0] = 0;
+    size_t flen = 0;
     n_mod_dirs = 0;
     if (!classic_mode() && SDL_getenv("PSIV_SPRITEMOD")) snprintf(want, sizeof want, "%s", SDL_getenv("PSIV_SPRITEMOD"));
     else if (!classic_mode()) {
@@ -3288,6 +3319,11 @@ static int mods_apply(void) {
                 for (int i = 0; files && i < count && len + strlen(dir) + strlen(files[i]) + 3 < sizeof want; i++)
                     len += (size_t)snprintf(want + len, sizeof want - len, "%s/%s;", dir, files[i]);
                 SDL_free(files);
+                int nfonts = 0;
+                char **faces = SDL_GlobDirectory(dir, "*.psivfont", SDL_GLOB_CASEINSENSITIVE, &nfonts);
+                for (int i = 0; faces && i < nfonts && flen + strlen(dir) + strlen(faces[i]) + 3 < sizeof fwant; i++)
+                    flen += (size_t)snprintf(fwant + flen, sizeof fwant - flen, "%s/%s;", dir, faces[i]);
+                SDL_free(faces);
                 if (!tr_file[0]) translation_find(dir, tr_file, sizeof tr_file, tr_font, sizeof tr_font);   /* (the first) */
             }
             name = end ? end + 1 : NULL;
@@ -3297,21 +3333,31 @@ static int mods_apply(void) {
      * translation itself; the sprites are the same in all three) */
     if (psiv_cart != CART_USA) tr_file[0] = tr_font[0] = 0;
     translation_set(tr_file, tr_font);
-    if (want[0]) now = 14695981039346656037u;
-    for (const char *p = want; *p;) {
-        char path[1300];
-        size_t n = strcspn(p, ";"), k = n < sizeof path - 1 ? n : sizeof path - 1;
-        Uint64 part[2] = {0, 0};
-        memcpy(path, p, k);
-        path[k] = 0;
-        part[0] = (Uint64)changed_at(path, &part[1]);
-        for (size_t i = 0; i < k; i++) now = (now ^ (unsigned char)path[i]) * 1099511628211u;
-        for (int i = 0; i < 2; i++) now = (now ^ part[i]) * 1099511628211u;
-        p += n + (p[n] == ';');
-    }
+    if (want[0] || fwant[0]) now = 14695981039346656037u;
+    for (int which = 0; which < 2; which++)
+        for (const char *p = which ? fwant : want; *p;) {
+            char path[1300];
+            size_t n = strcspn(p, ";"), k = n < sizeof path - 1 ? n : sizeof path - 1;
+            Uint64 part[2] = {0, 0};
+            memcpy(path, p, k);
+            path[k] = 0;
+            part[0] = (Uint64)changed_at(path, &part[1]);
+            for (size_t i = 0; i < k; i++) now = (now ^ (unsigned char)path[i]) * 1099511628211u;
+            for (int i = 0; i < 2; i++) now = (now ^ part[i]) * 1099511628211u;
+            p += n + (p[n] == ';');
+        }
     if (now == loaded) return 0;
     loaded = now;
     spritemod_set_file(want);
+    hdtext_face_clear();                               /* a mod's face, if any of them has one */
+    for (const char *p = fwant; *p;) {
+        char path[1300];
+        size_t n = strcspn(p, ";"), k = n < sizeof path - 1 ? n : sizeof path - 1;
+        memcpy(path, p, k);
+        path[k] = 0;
+        hdtext_face_file(path);
+        p += n + (p[n] == ';');
+    }
     return 1;
 }
 
@@ -3388,15 +3434,15 @@ static void takes_watch(void) {
 #define MODS_MAX 32
 typedef struct {
     char folder[64], name[64], author[48], about[220], language[64];
-    int sprites, lines, sounds, type, on;            /* type: the section its mod.txt puts it in, or -1 */
+    int sprites, faces, lines, sounds, type, on;     /* type: the section its mod.txt puts it in, or -1 */
     int edition;                                     /* the edition it stands for (its mod.txt: edition = rt), or 0 */
 } ModInfo;
 static ModInfo mod_list[MODS_MAX];
 static int mod_count;
 
-/* The page's four sections. A mod is in each one it has something for -- a translation pack, sprite files, sound
- * files -- or in Misc if none of them; a mod.txt's "type = translations / visuals / audio / misc" puts it in that
- * one only */
+/* The page's four sections. A mod is in each one it has something for -- a translation pack, sprite files, a
+ * face for the game's letters, sound files -- or in Misc if none of them; a mod.txt's
+ * "type = translations / visuals / audio / misc" puts it in that one only */
 enum { MC_TRANSLATIONS, MC_VISUALS, MC_AUDIO, MC_MISC, MOD_CATS };
 static const char *const MOD_CAT_NAME[MOD_CATS] = {"Translations", "Visuals", "Audio", "Misc"};
 static int mods_cat;                                 /* the section open */
@@ -3404,9 +3450,9 @@ static int mods_cat;                                 /* the section open */
 static int mod_in(const ModInfo *m, int cat) {
     if (m->type >= 0) return m->type == cat;
     if (cat == MC_TRANSLATIONS) return m->lines > 0 || m->edition;
-    if (cat == MC_VISUALS) return m->sprites > 0;
+    if (cat == MC_VISUALS) return m->sprites > 0 || m->faces > 0;
     if (cat == MC_AUDIO) return m->sounds > 0;
-    return !m->lines && !m->sprites && !m->sounds && !m->edition;
+    return !m->lines && !m->sprites && !m->faces && !m->sounds && !m->edition;
 }
 
 /* a translation: a pack's lines, or an edition. One at a time */
@@ -3467,6 +3513,10 @@ static void mods_scan(void) {
         char **spr = SDL_GlobDirectory(path, "*.spr", SDL_GLOB_CASEINSENSITIVE, &n);
         m->sprites = spr ? n : 0;
         SDL_free(spr);
+        n = 0;
+        char **fc = SDL_GlobDirectory(path, "*.psivfont", SDL_GLOB_CASEINSENSITIVE, &n);
+        m->faces = fc ? n : 0;                       /* a face in place of the game's letters (hdtext.h) */
+        SDL_free(fc);
         static const char *const SOUNDS[] = {"*.wav", "*.ogg", "*.mp3", "*.flac"};
         for (size_t g = 0; g < SDL_arraysize(SOUNDS); g++) {
             int c = 0;
@@ -3667,6 +3717,8 @@ static void mods_added(const char *folder, const char *what, const char *more) {
         snprintf(size, sizeof size, ": %d line%s", mod_list[k].lines, mod_list[k].lines == 1 ? "" : "s");
     else if (mod_list[k].sprites)
         snprintf(size, sizeof size, ": %d sprite file%s", mod_list[k].sprites, mod_list[k].sprites == 1 ? "" : "s");
+    else if (mod_list[k].faces)
+        snprintf(size, sizeof size, ": %d face%s for the game's letters", mod_list[k].faces, mod_list[k].faces == 1 ? "" : "s");
     snprintf(msg, sizeof msg, "%s %s%s.%s%s", mod_list[k].name, what, size, more ? more : "", extra);
     SDL_Log("mods: %s %s (%s, %d lines)", folder, what, mod_list[k].language, mod_list[k].lines);
     message(SDL_MESSAGEBOX_INFORMATION, msg, window);
@@ -3935,7 +3987,7 @@ static int mods_add_zipped_patch(const uint8_t *data, size_t n) {
     return 1;
 }
 
-/* A mod the player downloaded: a .zip (a translation pack, with its font and licence beside it; a Sprite Workshop
+/* A mod the player downloaded: a .zip or .7z (a translation pack, with its font and licence beside it; a Sprite Workshop
  * mod; a fan translation's patch) or a translation pack alone */
 static void mods_add_pack(const char *picked, const uint8_t *data, size_t n) {
     char bare[200], want[48], folder[64], msg[1600], err[300] = "";
@@ -3957,7 +4009,7 @@ static void mods_add_pack(const char *picked, const uint8_t *data, size_t n) {
         }
     } else if (!translate_is_pack((const char *)data, n, z.language, sizeof z.language, &z.lines) || z.lines <= 0) {
         z.found = 0;
-        snprintf(msg, sizeof msg, "%s\n\nThis isn't a translation: a pack (.txt or .zip) or a fan translation's patch (.ips).",
+        snprintf(msg, sizeof msg, "%s\n\nThis isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).",
                  base);
         message(SDL_MESSAGEBOX_ERROR, msg, window);
         return;
@@ -4118,7 +4170,8 @@ static void mods_add_voices(const char *path) {
 }
 
 /* A section's last row: a mod from a file -- a translation (.zip, .txt) or a fan translation's patch (.ips), a
- * Sprite Workshop mod (.zip), the music pack or the voice pack (.zip). Whichever it is, it goes where it belongs. */
+ * Sprite Workshop mod (.zip), the music pack or the voice pack (.zip); any .zip may be a .7z (un7z.h). Whichever it
+ * is, it goes where it belongs. */
 static void mods_add(void) {
     char msg[1600];
     dialog_done = 0;
@@ -4130,9 +4183,9 @@ static void mods_add(void) {
 #if defined(SDL_PLATFORM_ANDROID)
         SDL_ShowOpenFileDialog(on_pick, NULL, window, NULL, 0, NULL, false);
 #else
-        static const SDL_DialogFileFilter TR[] = {{"A translation (.zip, .txt, .ips, .bps)", "zip;txt;ips;bps"}, {"All files", "*"}};
-        static const SDL_DialogFileFilter SND[] = {{"A music pack or the voice pack (.zip)", "zip"}, {"All files", "*"}};
-        static const SDL_DialogFileFilter MOD[] = {{"A mod (.zip)", "zip"}, {"All files", "*"}};
+        static const SDL_DialogFileFilter TR[] = {{"A translation (.zip, .7z, .txt, .ips, .bps)", "zip;7z;txt;ips;bps"}, {"All files", "*"}};
+        static const SDL_DialogFileFilter SND[] = {{"A music pack or the voice pack (.zip, .7z)", "zip;7z"}, {"All files", "*"}};
+        static const SDL_DialogFileFilter MOD[] = {{"A mod (.zip, .7z)", "zip;7z"}, {"All files", "*"}};
         SDL_ShowOpenFileDialog(on_pick, NULL, window, mods_cat == MC_TRANSLATIONS ? TR : mods_cat == MC_AUDIO ? SND : MOD, 2,
                                NULL, false);
 #endif
@@ -4808,8 +4861,21 @@ static void rewind_button(int down, int is_pad) {
     }
 }
 
+/* Start game, with an opening film in the opening folder: the original title, or the film */
+static void start_enter(void) {
+    launcher_sfx(LOAD_OPEN_SFX, 350);
+    menu_screen = MENU_START;
+    menu_sel = start_film;
+}
+static void start_pick(int k) {
+    start_film = k;
+    launcher_go = k ? 5 : 1;
+}
+
 /* one key or button press while the menu is open */
 static void menu_input(int up, int down, int left, int right, int ok, int back) {
+    if (menu_screen == MENU_FILM) { if (ok || back) film_press(); return; }
+    if (menu_screen == MENU_SCENE) { if (up || down || left || right || ok || back) scene_skip = 1; return; }
     if (back) {
         if (menu_screen == MENU_LAUNCHER) menu_sel = L_QUIT;
         else if (menu_screen == MENU_MAIN) menu_close();
@@ -4830,6 +4896,7 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         else if (menu_screen == MENU_BONUS && in_launcher) { menu_screen = MENU_LAUNCHER; menu_sel = L_ARENA; }
         else if (menu_screen == MENU_MODS_LIST) { menu_screen = MENU_MODS; menu_sel = mods_cat; }
         else if (menu_screen == MENU_MODS) { menu_screen = MENU_LAUNCHER; menu_sel = L_MODS; }
+        else if (menu_screen == MENU_START) { menu_screen = MENU_LAUNCHER; menu_sel = L_START; }
         else {                                       /* back to the main menu, on the line it came from */
             menu_sel = menu_screen == MENU_SETTINGS ? M_SETTINGS
                      : menu_screen == MENU_JOURNAL || menu_screen == MENU_BONUS ? M_JOURNAL
@@ -4899,6 +4966,11 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         if (ok) mods_row_ok(menu_sel);
         return;
     }
+    if (menu_screen == MENU_START) {                  /* how a new game opens */
+        if (up || down) menu_sel = !menu_sel;
+        if (ok) start_pick(menu_sel);
+        return;
+    }
     if (menu_screen == MENU_BONUS) {                  /* the modes, and the Jukebox */
         if (up) menu_sel = (menu_sel + 2) % 3;
         if (down) menu_sel = (menu_sel + 1) % 3;
@@ -4936,7 +5008,8 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         if ((left || right) && menu_sel == L_MODE) item_change(MODE_ITEM, right ? 1 : -1);
         if ((left || right) && menu_sel == L_START && rom_both()) cart_switch(right ? CART_JAPAN : CART_USA);
         if (ok) {
-            if (menu_sel == L_START) launcher_go = 1;
+            if (menu_sel == L_START && film_there() && !classic_mode()) start_enter();
+            else if (menu_sel == L_START) start_pick(0);
             else if (menu_sel == L_CONTINUE) launcher_go = 2;
             else if (menu_sel == L_LOAD) load_enter();
             else if (menu_sel == L_ARENA) bonus_enter();
@@ -5019,6 +5092,7 @@ static uint64_t menu_drawn;                      /* what the texture shows (menu
 static int m_ttf;                                /* drawing into menu_buf with the TrueType font */
 static UiCanvas m_cv;
 static float m_S, m_ox, m_oy;                    /* render pixels per unit; the panel's top left */
+static int m_alpha = 255;                        /* m_text's: the film's words fade by it */
 
 static float m_debug_scale(float cap) {          /* SDL's font: capitals 7 of its 8 pixels */
     float k = floorf(cap * m_S / 7.0f + 0.3f);
@@ -5050,7 +5124,7 @@ static float m_width(const char *s, float cap) {
 static void m_text(float x, float base, float cap, const char *s, uint32_t c, int align) {
     if (align) x -= m_width(s, cap) / (align == 1 ? 1.0f : 2.0f);
     if (m_ttf) {
-        ui_text(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, 255);
+        ui_text(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, m_alpha);
         return;
     }
     float k = m_debug_scale(cap);
@@ -5206,8 +5280,8 @@ static void menu_hint(char *out, size_t n) {
         else snprintf(out, n, "Enter on / off%sDel delete%sUp / Down choose%sEsc back", sep, sep, sep);
         return;
     }
-    if (menu_screen == MENU_BONUS) {
-        if (touch_visible()) snprintf(out, n, "Tap a mode%sTap outside to go back", sep);
+    if (menu_screen == MENU_BONUS || menu_screen == MENU_START) {
+        if (touch_visible()) snprintf(out, n, "%s%sTap outside to go back", menu_screen == MENU_START ? "Tap one" : "Tap a mode", sep);
         else if (menu_last_pad && pad)
             snprintf(out, n, "%s open%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep, sep, pad_button_name(pad_of[IN_B]));
         else snprintf(out, n, "Enter open%sUp / Down choose%sEsc back", sep, sep);
@@ -5340,7 +5414,9 @@ static void menu_pad_repeat(void) {
  * game -- by the game itself, windowless (psiv --headless --preview-scene), one clip at a time
  * in the background at a low priority, into the player's folder (previews/). Then kept. */
 /* (text: the modern text and battle menus at that scale; 0 none) */
-typedef struct { const char *name, *scene, *args; int text; } PreviewSpec;
+/* (launch: one of the launcher's Menu transitions' scenes, made only with those on) */
+static int transitions_on(void);
+typedef struct { const char *name, *scene, *args; int text, launch; } PreviewSpec;
 static const PreviewSpec PREVIEWS[] = {
     {"battle", "battle", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},   /* (the defaults; no rain but Weather's own) */
     {"depth0", "battle", "--depth 0:1 --fog 1 --fx 1 --weather 0", 1},
@@ -5366,6 +5442,12 @@ static const PreviewSpec PREVIEWS[] = {
     {"zio0", "zio", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
     {"fieldp", "field", "--water 1 --wide 40 --panels", 1},
+    /* the launcher's Menu transitions (2026-12-04; last, so the settings' own come first): the battle that opens it
+     * (with its sounds beside it, .cues), and Load game's walk with the map of Motavia round it, whole at a quarter
+     * and close at full size */
+    {"lwalk", "walk", "--water 1 --wide 40", 0, 1},
+    {"lworld", "walk", "--water 1 --wide 40 --map-pic 2:1024:1024", 0, 1},
+    {"lnear", "walk", "--water 1 --wide 40 --map-pic 0:2048:1280", 0, 1},
 };
 #define N_PREVIEWS (int)(sizeof PREVIEWS / sizeof PREVIEWS[0])
 #define PREVIEWS_VERSION "2"                         /* in the files' names: a new one makes them again */
@@ -5417,12 +5499,15 @@ static int preview_index(const char *name) {
         if (!strcmp(PREVIEWS[i].name, name)) return i;
     return -1;
 }
-static int previews_count(void) {                    /* made so far */
+static int maker_launch;                             /* the Menu transitions' scenes are wanted too (as the maker
+                                                      * started: the setting, read on the main thread) */
+static int preview_wanted(int i) { return !PREVIEWS[i].launch || maker_launch; }
+static int previews_missing(void) {                  /* wanted, not made yet */
     int n = 0;
     char p[1200];
     for (int i = 0; i < N_PREVIEWS; i++) {
         preview_path(i, p, sizeof p, 0);
-        n += file_exists(p);
+        n += preview_wanted(i) && !file_exists(p);
     }
     return n;
 }
@@ -5450,7 +5535,7 @@ static int SDLCALL previews_maker(void *ud) {
     for (int i = 0; i < N_PREVIEWS; i++) {
         char path[1200], part[1200], font[1200], argbuf[256];
         preview_path(i, path, sizeof path, 0);
-        if (file_exists(path)) continue;
+        if (!preview_wanted(i) || file_exists(path)) continue;
         preview_path(i, part, sizeof part, 1);
         const char *args[40];
         int n = 0;
@@ -5504,8 +5589,9 @@ static int SDLCALL previews_maker(void *ud) {
 
 /* the clips not made yet: made now, in the background (not on phones: one program at a time) */
 static void previews_start(void) {
+    maker_launch = transitions_on();                 /* (a maker at work sees it too: the scenes are last in its list) */
     if (MOBILE || !rom_ready || previews_failed || SDL_GetAtomicInt(&previews_busy)) return;
-    if (previews_count() == N_PREVIEWS) return;
+    if (!previews_missing()) return;
     if (rom_arg) snprintf(maker_rom, sizeof maker_rom, "%s", rom_arg);
     else path_in_home(maker_rom, sizeof maker_rom, "rom/psiv.bin");
     if (!file_exists(maker_rom)) return;
@@ -5686,12 +5772,14 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         prev_show.cy = po->cy;
         prev_show.cw = po->cw;
     } else {                                         /* not made yet */
-        int made = previews_count();
+        int wanted = 0;
+        for (int i = 0; i < N_PREVIEWS; i++) wanted += preview_wanted(i);
+        int made = wanted - previews_missing();
         char t[120];
         if (MOBILE) snprintf(t, sizeof t, "Previews aren't made on phones yet.");
         else if (previews_failed) snprintf(t, sizeof t, "The previews couldn't be made (psiv.log says why).");
         else if (!rom_ready) snprintf(t, sizeof t, "Made from your ROM once it's installed.");
-        else snprintf(t, sizeof t, "Making the previews from your ROM: %d of %d", made, N_PREVIEWS);
+        else snprintf(t, sizeof t, "Making the previews from your ROM: %d of %d", made, wanted);
         m_wrap(x0 + 4.0f, top + h / 2, x1 - x0 - 8.0f, 6.5f, 2, 3.7f, t, C_DIM, 1);
     }
 }
@@ -6374,7 +6462,7 @@ static void draw_launcher(float W, float H, const char *hint) {
                                : rom_ready ? (psiv_cart == CART_JAPAN ? "Your Phantasy Star: Sennenki no Owari ni (Japan), checked and ready."
                                                                        : "Your Phantasy Star IV (USA), checked and ready.")
                                : rom_problem[0] ? "The ROM that's installed can't be used: Start game says why, then asks for another."
-                               : "Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip it came in.")
+                               : "Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.")
         : menu_sel == L_MODE ? (classic ? "Classic: the original game, unchanged. Every addition is off."
                                 : "Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.")
         : menu_sel == L_SETTINGS ? "The display, sound, battles and controls, and what each button does."
@@ -6801,11 +6889,11 @@ static void draw_mods_list(float W, float H, const char *hint) {
             static const char *const ADD[MOD_CATS] = {"Add a translation", "Add sprites", "Add a music or voice pack",
                                                       "Add a mod"};
             static const char *const HOW[MOD_CATS] = {
-                "Pick the file you downloaded: a translation pack (.zip, .txt) or a fan translation's patch (.ips, .bps, "
-                "or the .zip it came in). It goes in here, switched on.",
-                "Pick a mod's .zip, as the Sprite Workshop exports it. It goes in here, switched on.",
-                "Pick the pack's .zip: a music pack goes in the music folder, the voice pack in voices. Switched on.",
-                "Pick a mod's .zip. It goes in the mods folder, switched on, and shows in the sections it belongs to."};
+                "Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, "
+                ".bps, or the .zip or .7z it came in). It goes in here, switched on.",
+                "Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.",
+                "Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.",
+                "Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to."};
             if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
             else m_box(pad, a, W - pad, b, 8.0f, 0x1C2A5C, 0x152048, 255);
             m_text(pad + 10.0f, a + 12.5f, 6.0f, ADD[mods_cat], sel ? C_INK : C_TEXT, 0);
@@ -6824,6 +6912,10 @@ static void draw_mods_list(float W, float H, const char *hint) {
             if (m->author[0]) n = snprintf(t, sizeof t, "by %s", m->author);
             if (m->sprites)
                 n += snprintf(t + n, sizeof t - (size_t)n, "%s%d sprite file%s", n ? "   " : "", m->sprites, m->sprites == 1 ? "" : "s");
+            if (m->faces)
+                n += snprintf(t + n, sizeof t - (size_t)n, "%s%d face%s for the game's letters%s", n ? "   " : "", m->faces,
+                              m->faces == 1 ? "" : "s",
+                              SDL_strcasecmp(setting("enhance.text"), "original") ? "   (needs Text: The game's own)" : "");
             if (m->lines)
                 n += snprintf(t + n, sizeof t - (size_t)n, "%sa translation: %d line%s%s", n ? "   " : "", m->lines,
                               m->lines == 1 ? "" : "s",
@@ -6877,6 +6969,28 @@ static void draw_mods_list(float W, float H, const char *hint) {
         m_text(W - pad - 2.0f, H - 6.5f, 3.4f, t, C_DIM, 1);
     }
     if (classic) m_text(pad + 2.0f, H - 15.0f, 3.6f, "Mods are off in Classic. Set Mode to Enhanced to use them.", C_SOFT, 0);
+    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
+}
+
+/* Start game: how it opens, a card each */
+static void draw_start(float W, float H, const char *hint) {
+    const float pad = 10.0f;
+    static const char *const NAME[2] = {"Original title", "Cinematic opening"};
+    static const char *const ABOUT[2] = {
+        "The game as it starts by itself: the title screen, its story and its own menu.",
+        "The story told as a film. A new game begins as it ends."};
+    m_text(pad + 2.0f, 17.0f, 6.4f, "Start game", C_GOLD, 0);
+    draw_back_button(W, pad);
+    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
+    for (int k = 0; k < 2; k++) {
+        int sel = menu_sel == k;
+        float a = 34.0f + 45.0f * (float)k, b = a + 38.0f;
+        if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
+        else m_box(pad, a, W - pad, b, 8.0f, 0x243470, 0x1A2658, 255);
+        m_text(pad + 10.0f, a + 14.0f, 6.4f, NAME[k], sel ? C_INK : C_GOLD, 0);
+        m_wrap(pad + 10.0f, a + 24.0f, W - 2.0f * pad - 20.0f, 6.6f, 2, 3.8f, ABOUT[k], sel ? C_INK_SOFT : C_VALUE, 0);
+        m_hit(pad, a, W - pad, b, HIT_ROW, k);
+    }
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
@@ -7591,11 +7705,69 @@ static void draw_rewind(float W, float H, const char *hint) {
     m_text(12.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
+/* The film's words (filmart_caption: the game's own prologue, from the ROM, through a translation if one is on), over
+ * the middle of its picture: bold, edged in black, two lines at most (three smaller ones when two will not hold
+ * them), fading in and out. */
+static void film_words(void) {
+    char words[512];
+    float a = filmart_caption(film_now, words, sizeof words);
+    if (a <= 0.0f || !words[0] || film_dst.h <= 0.0f) return;
+    float ph = film_dst.h * (202.0f / 270.0f) / m_S;                             /* the picture, in units */
+    float mid = (film_dst.y + film_dst.h * (135.0f / 270.0f)) / m_S;             /* its middle */
+    float x0 = film_dst.x / m_S + film_dst.w / m_S * 0.08f, w = film_dst.w / m_S * 0.84f;
+    float cap = ph * 0.040f, lh = cap * 1.42f;
+    int lines = m_wrap(x0, 0, w, lh, 9, cap, words, 0, 1);                        /* (counted only) */
+    if (lines > 2) { cap *= 0.84f; lh = cap * 1.38f; lines = m_wrap(x0, 0, w, lh, 3, cap, words, 0, 1); }
+    if (lines < 1) return;
+    float base = mid - ((float)(lines - 1) * lh + cap) / 2.0f + cap;             /* the block centred on the middle */
+    float d = fmaxf(1.0f / m_S, cap * 0.075f);                                   /* the edge: a pixel and a half at 1080 lines */
+    static const float OX[9] = {-1, 1, 0, 0, -1, 1, -1, 1, 0.6f}, OY[9] = {0, 0, -1, 1, -1, -1, 1, 1, 1.6f};
+    int was = m_alpha;
+    m_alpha = (int)(a * 235.0f);
+    for (int k = 0; k < 9; k++) m_wrap(x0 + OX[k] * d, base + OY[k] * d, w, lh, lines, cap, words, 0x0A0806, 1);
+    m_alpha = (int)(a * 255.0f);
+    m_wrap(x0, base, w, lh, lines, cap, words, 0xF6F2E8, 1);                      /* bold: the face twice, a hair apart */
+    m_wrap(x0 + d * 0.55f, base, w, lh, lines, cap, words, 0xF6F2E8, 1);
+    m_alpha = was;
+}
+
+/* the film's words as they stand now, and whether the skip hint is up: the menu's picture is drawn again when
+ * they change (menu_signature) */
+static uint64_t film_sig(void) {
+    if (menu_screen == MENU_SCENE) return (uint64_t)(scene_credit * 64.0f) + 7;   /* (the opening's credit, fading) */
+    if (menu_screen != MENU_FILM) return 0;
+    char words[512];
+    float a = filmart_caption(film_now, words, sizeof words);
+    uint64_t h = (uint64_t)(a * 48.0f) + 1 + (film_skip == 1 && SDL_GetTicks() - film_asked < 4000 ? 1000u : 0u);
+    for (const char *p = words; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211ull;
+    return h;
+}
+
 static void menu_layout(float W, float H) {
     char hint[200];
     menu_hint(hint, sizeof hint);
     if (menu_screen == MENU_LAUNCHER) {
         draw_launcher(W, H, hint);
+        return;
+    }
+    if (menu_screen == MENU_SCENE) {                 /* the launcher's opening: its credit, in the middle */
+        if (scene_credit > 0.0f) {
+            int was = m_alpha;
+            m_alpha = (int)(scene_credit * 255.0f);
+            m_text(W / 2.0f, H / 2.0f - 11.0f, 5.0f, "a fan project by", C_SOFT, 2);
+            m_text(W / 2.0f, H / 2.0f + 5.5f, 10.0f, "MotaviaWorks", C_GOLD, 2);
+            m_text(W / 2.0f, H / 2.0f + 17.5f, 5.0f, "and fans", C_SOFT, 2);   /* (PsiLok, 12-04: a nod) */
+            m_text(W / 2.0f, H - 8.0f, 3.4f, "Not affiliated with or endorsed by SEGA.", C_HINT, 2);   /* the small print */
+            m_alpha = was;
+        }
+        return;
+    }
+    if (menu_screen == MENU_FILM) {                  /* the film's own: its words under the picture; how to skip it, above */
+        film_words();
+        if (film_skip == 1 && SDL_GetTicks() - film_asked < 4000)
+            m_text(W - 8.0f, fmaxf(6.0f, (film_dst.y + film_dst.h * (34.0f / 270.0f)) / m_S - 2.0f), 4.2f,
+                   touch_visible() ? "Tap again to skip" : "Press again to skip", C_SOFT, 1);
+        (void)H;
         return;
     }
     m_box(0, 0, W, H, 7.0f, C_PANEL_TOP, C_PANEL_LOW, 244);
@@ -7612,6 +7784,8 @@ static void menu_layout(float W, float H) {
         draw_mods_list(W, H, hint);
     } else if (menu_screen == MENU_BONUS) {
         draw_bonus(W, H, hint);
+    } else if (menu_screen == MENU_START) {
+        draw_start(W, H, hint);
     } else if (menu_screen == MENU_JUKEBOX) {
         draw_jukebox(W, H, hint);
     } else if (menu_screen == MENU_WAVE) {
@@ -7672,7 +7846,7 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)(prep_grab + 2), (uint64_t)tpl_btn, prep_sig(), wave_menu_sig(),
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
                         (uint64_t)jukebox_files, (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
-                        (uint64_t)rw_n, rw_n ? rw_pts[0] : 0};
+                        (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig()};
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) h = (h ^ parts[i]) * 1099511628211ull;
     for (int i = 0; i < NSETTINGS; i++)
@@ -7688,7 +7862,7 @@ static void menu_draw(void) {
         return;
     }
     float fade = menu_opened ? fminf(1.0f, (float)(SDL_GetTicks() - menu_opened) / 140.0f) : 1.0f;
-    int launcher_screen = menu_screen == MENU_LAUNCHER;
+    int launcher_screen = menu_screen == MENU_LAUNCHER || menu_screen == MENU_FILM || menu_screen == MENU_SCENE;
     if (!launcher_screen) {                          /* dim the game (or the launcher) behind */
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(165.0f * fade));
@@ -7710,7 +7884,7 @@ static void menu_draw(void) {
                    || menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL || menu_screen == MENU_WAVE
                    || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT || menu_screen == MENU_BONUS || menu_screen == MENU_MODS
                    || menu_screen == MENU_MODS_LIST
-                   || menu_screen == MENU_JUKEBOX;
+                   || menu_screen == MENU_JUKEBOX || menu_screen == MENU_START;
         int big = settings || load || menu_screen == MENU_JOURNAL || menu_screen == MENU_REWIND;
         W = big ? 288.0f : menu_screen == MENU_QUIT ? 176.0f : 168.0f;
         H = settings ? SETTINGS_H : load ? LOAD_H : menu_screen == MENU_REWIND ? rewind_menu_h(W) : big ? 168.0f
@@ -7806,6 +7980,8 @@ static void menu_wheel(float y) {
 
 /* a tap or a click on the menu: what's under it; outside the panel, back */
 static void menu_tap(float rx, float ry) {
+    if (menu_screen == MENU_FILM) { film_press(); return; }
+    if (menu_screen == MENU_SCENE) { scene_skip = 1; return; }
     if (rx < menu_panel.x || ry < menu_panel.y || rx >= menu_panel.x + menu_panel.w || ry >= menu_panel.y + menu_panel.h) {
         menu_input(0, 0, 0, 0, 0, 1);
         return;
@@ -7851,6 +8027,9 @@ static void menu_tap(float rx, float ry) {
         } else if (menu_screen == MENU_MODS_LIST) { /* a mod on or off; the last row adds one */
             menu_sel = h->index;
             mods_row_ok(menu_sel);
+        } else if (menu_screen == MENU_START) {     /* the title, or the film */
+            menu_sel = h->index;
+            start_pick(menu_sel);
         } else if (menu_screen == MENU_BONUS) {     /* a mode: open it */
             menu_sel = h->index;
             bonus_open(menu_sel);
@@ -9945,8 +10124,10 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
     }
 }
 
-/* the launcher's picture; shade: black over it, 0..1 (the fades in and out) */
-static void launcher_present(uint64_t t0, float shade) {
+/* the launcher's picture, drawn (not shown); shade: black over it, 0..1 (the fades in and out) */
+static uint64_t scene_flash_ns;            /* a Menu transition's flash: when it struck (SDL_GetTicksNS), 0 none */
+#define SCENE_FLASH_MS 560.0f              /* ... the white, fading off the menu */
+static void launcher_paint(uint64_t t0, float shade) {
     int ow, oh;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
     float S = launch_scale(ow, oh);
@@ -9963,6 +10144,21 @@ static void launcher_present(uint64_t t0, float shade) {
         SDL_FRect all = {0, 0, (float)ow, (float)oh};
         SDL_RenderFillRect(renderer, &all);
     }
+    if (scene_flash_ns) {                            /* a scene's flash, going */
+        float k = (float)(SDL_GetTicksNS() - scene_flash_ns) / 1e6f / SCENE_FLASH_MS;
+        if (k >= 1.0f) scene_flash_ns = 0;
+        else {
+            float a = (1.0f - k) * (1.0f - k);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(a * 255.0f));
+            SDL_FRect all = {0, 0, (float)ow, (float)oh};
+            SDL_RenderFillRect(renderer, &all);
+        }
+    }
+}
+/* ... and shown */
+static void launcher_present(uint64_t t0, float shade) {
+    launcher_paint(t0, shade);
     test_shots();
     SDL_RenderPresent(renderer);
 }
@@ -10104,6 +10300,629 @@ static void launcher_music_stop(void) {
 
 static int launch_has_continue(void) { return cont.ok; }
 
+/* ------------------------------------------------------------------ the opening film
+ * An optional pack: opening/opening.film (a clip, clip.h: 480 x 270 at 15 pictures a second), opening.wav and
+ * opening.cues (the game's pictures over it, from the ROM: filmart.h) in the player's folder. With one, Start game asks (MENU_START): the title as it is, or the film, which is played
+ * here, before the console is switched on; then the title goes by unseen to a new game, as Continue's to a save.
+ * Any button says how to skip it, and the same again does. */
+
+static int film_there(void) {
+    char p[1100];
+    path_in_home(p, sizeof p, "opening/opening.film");
+    return file_exists(p);
+}
+
+static void film_press(void) {
+    uint64_t now = SDL_GetTicks();
+    if (now < film_asked) return;                      /* (the press that started it, still held) */
+    film_skip = film_skip == 1 && now - film_asked < 4000 ? 2 : film_skip == 2 ? 2 : 1;
+    film_asked = now;
+}
+
+static void film_play(void) {
+    char p[1100];
+    ClipReader r;
+    path_in_home(p, sizeof p, "opening/opening.film");
+    if (!clip_reader_open(p, &r)) { SDL_Log("opening film: %s can't be read", p); return; }
+    SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h), *big = NULL;
+    uint32_t *pic = malloc((size_t)r.w * (size_t)r.h * 4);
+    if (!tex || !pic) { if (tex) SDL_DestroyTexture(tex); free(pic); clip_reader_close(&r); return; }
+    path_in_home(p, sizeof p, "opening/opening.cues");
+    char *cues = SDL_LoadFile(p, NULL);                /* (ends with a 0) */
+    bus_init(rom_buf, rom_size);                       /* (the ROM, if the launcher's music did not need it) */
+    int arts = cues ? filmart_load(cues) : 0;
+    SDL_free(cues);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    int big_k = 0;
+    /* its sound, whole, in a stream of its own */
+    SDL_AudioStream *snd = NULL;
+    SDL_AudioSpec spec;
+    Uint8 *wav = NULL;
+    Uint32 wav_len = 0;
+    path_in_home(p, sizeof p, "opening/opening.wav");
+    if (SDL_LoadWAV(p, &spec, &wav, &wav_len) && (snd = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL)) != NULL) {
+        SDL_PutAudioStreamData(snd, wav, (int)wav_len);
+        SDL_FlushAudioStream(snd);
+    }
+    SDL_free(wav);
+    float vol = (float)setting_int("audio.volume") / 100.0f;
+    if (snd) { SDL_SetAudioStreamGain(snd, vol); SDL_ResumeAudioStreamDevice(snd); }
+    menu_screen = MENU_FILM;
+    menu_sel = 0;
+    n_menu_hits = 0;                                   /* (a tap anywhere is a press) */
+    menu_panel = (SDL_FRect){0, 0, 0, 0};
+    film_skip = 0;
+    film_asked = SDL_GetTicks() + 900;
+    uint64_t t0 = SDL_GetTicksNS(), leaving = 0, passes = 0;
+    int word_lines = 0, sayings = filmart_sayings(&word_lines);
+    SDL_Log("opening film: %d pictures, %.1f s, %d from the ROM, its words %d times (%d lines)", r.n, (double)r.n / r.fps, arts, sayings, word_lines);
+    int over = 0;                                      /* the last one shown had some of the game's on it */
+    for (;;) {
+        handle_events(NULL, 0, 0);
+        if (test_menu_script) menu_script_step();
+        if (film_skip == 2 && !leaving) leaving = SDL_GetTicksNS();
+        float out = leaving ? (float)(SDL_GetTicksNS() - leaving) / 4.0e8f : 0.0f;
+        double now = test_menu_script ? (double)passes++ / r.fps : (double)(SDL_GetTicksNS() - t0) / 1e9;
+        film_now = now;
+        int at = (int)(now * r.fps + 1e-6);
+        if (at >= r.n || out >= 1.0f) break;
+        int read = 0, ok = 1;
+        while (ok && r.k <= at) { ok = clip_reader_next(&r); read |= ok; }
+        if (!ok) break;
+        int art = filmart_active(now);
+        if (read || art || over) {
+            for (int i = 0; i < r.w * r.h; i++) {
+                uint32_t v = r.px[i], cr = v >> 11, cg = v >> 5 & 63, cb = v & 31;
+                pic[i] = 0xFF000000u | (cr << 3 | cr >> 2) << 16 | (cg << 2 | cg >> 4) << 8 | (cb << 3 | cb >> 2);
+            }
+            if (art) filmart_draw(pic, r.w, r.h, now);
+            SDL_UpdateTexture(tex, NULL, pic, r.w * 4);
+            over = art;
+        }
+        if (snd) SDL_SetAudioStreamGain(snd, vol * (1.0f - out));
+        /* enlarged whole steps first, so that its pixels stay even at any size of window */
+        int ow, oh;
+        SDL_GetRenderOutputSize(renderer, &ow, &oh);
+        float s = fminf((float)ow / (float)r.w, (float)oh / (float)r.h);
+        int k = (int)ceilf(s - 0.001f);
+        if (k < 1) k = 1;
+        if (k > 8) k = 8;
+        if (k != big_k) {
+            if (big) SDL_DestroyTexture(big);
+            big = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, r.w * k, r.h * k);
+            if (big) SDL_SetTextureScaleMode(big, SDL_SCALEMODE_LINEAR);
+            big_k = k;
+        }
+        if (big) {
+            SDL_SetRenderTarget(renderer, big);
+            SDL_RenderTexture(renderer, tex, NULL, NULL);
+            SDL_SetRenderTarget(renderer, NULL);
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_FRect dst = {floorf(((float)ow - (float)r.w * s) / 2), floorf(((float)oh - (float)r.h * s) / 2), (float)r.w * s, (float)r.h * s};
+        film_dst = dst;
+        SDL_RenderTexture(renderer, big ? big : tex, NULL, &dst);
+        menu_draw();                                 /* its words, and how to skip it */
+        if (out > 0.0f) {
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(fminf(out, 1.0f) * 255.0f));
+            SDL_FRect all = {0, 0, (float)ow, (float)oh};
+            SDL_RenderFillRect(renderer, &all);
+        }
+        test_shots();
+        SDL_RenderPresent(renderer);
+        SDL_Delay(4);
+    }
+    SDL_Log("opening film: %s after %.1f s", leaving ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9);
+    if (snd) SDL_DestroyAudioStream(snd);
+    if (big) SDL_DestroyTexture(big);
+    SDL_DestroyTexture(tex);
+    free(pic);
+    filmart_free();
+    clip_reader_close(&r);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderPresent(renderer);
+}
+
+/* ------------------------------------------------------------------ Menu transitions
+ * An option (Settings > Display > Menu transitions: Dramatic; PsiLok's idea, 2026-12-04: "make navigating the menus
+ * more dramatic"). The launcher opens on a montage of the game's own story panels and monsters shrinking away into
+ * the black, out of which comes "a fan project by MotaviaWorks and fans" (and the small print, "Not affiliated with
+ * or endorsed by SEGA."), fading in and out, then the
+ * title's four cards coming into focus one by one (scene_open; PsiLok, 12-04, in place of a first opening on a battle), the
+ * launcher's own song from its first note; then the flash and the menu.
+ * Load game dives down the map of Motavia, from the whole planet to the party walking Uzo's sand spit, and flashes
+ * into the saves: clips made from the player's ROM with the settings' previews, and only once the option is on
+ * (PREVIEWS: lworld, lnear, lwalk; headless.c --preview-scene walk); until they are there it opens as it always did.
+ * Any button, click or tap cuts to the flash. */
+#define LOAD_IN   0.30f                    /* s: Load game's map comes up over the launcher */
+#define LOAD_DIVE 1.45f                    /* ... the dive ends (from the start) */
+#define LOAD_MEET 0.30f                    /* ... the walk's picture comes up over the map's, from LOAD_DIVE - this */
+#define LOAD_WALK 1.00f                    /* ... and it walks on this long once the dive is done */
+static int scene_open_done;                /* the opening: once a run */
+
+static int transitions_on(void) {
+    return !MOBILE && !classic_mode() && !SDL_strcasecmp(setting("enhance.menu_transitions"), "dramatic");
+}
+static void apply_transitions(void) { previews_start(); }
+
+static int transition_clip(const char *name, char *out, size_t n) {
+    int i = preview_index(name);
+    if (i < 0) return 0;
+    preview_path(i, out, n, 0);
+    return file_exists(out);
+}
+static int scene_load_ready(void) {
+    char p[1200];
+    return transitions_on() && rom_ready && transition_clip("lworld", p, sizeof p) && transition_clip("lnear", p, sizeof p)
+           && transition_clip("lwalk", p, sizeof p);
+}
+
+static void rgb565_to_argb(const uint16_t *s, uint32_t *d, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        uint32_t v = s[i], cr = v >> 11, cg = v >> 5 & 63, cb = v & 31;
+        d[i] = 0xFF000000u | (cr << 3 | cr >> 2) << 16 | (cg << 2 | cg >> 4) << 8 | (cb << 3 | cb >> 2);
+    }
+}
+/* a clip's picture as a texture of its own (NULL: no room) */
+static SDL_Texture *scene_texture(const uint16_t *px, int w, int h) {
+    uint32_t *pic = malloc((size_t)w * (size_t)h * 4);
+    if (!pic) return NULL;
+    rgb565_to_argb(px, pic, (size_t)w * (size_t)h);
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (t) {
+        SDL_UpdateTexture(t, NULL, pic, w * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+    }
+    free(pic);
+    return t;
+}
+/* a clip's picture (tex, NEAREST) at dst with its pixels even at any size: enlarged whole steps first (into big, kept
+ * between calls), then smoothly the rest of the way, as the opening film is */
+typedef struct { SDL_Texture *big; int k; } Even;
+static void draw_even(Even *e, SDL_Texture *tex, int w, int h, const SDL_FRect *dst, float alpha) {
+    int k = (int)ceilf(fmaxf(dst->w / (float)w, dst->h / (float)h) - 0.001f);
+    k = k < 1 ? 1 : k > 8 ? 8 : k;
+    if (k != e->k) {
+        if (e->big) SDL_DestroyTexture(e->big);
+        e->big = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w * k, h * k);
+        if (e->big) {
+            SDL_SetTextureScaleMode(e->big, SDL_SCALEMODE_LINEAR);
+            SDL_SetTextureBlendMode(e->big, SDL_BLENDMODE_BLEND);
+        }
+        e->k = k;
+    }
+    SDL_Texture *src = tex;
+    if (e->big) {
+        SDL_SetRenderTarget(renderer, e->big);
+        SDL_SetTextureAlphaModFloat(tex, 1.0f);
+        SDL_RenderTexture(renderer, tex, NULL, NULL);
+        SDL_SetRenderTarget(renderer, NULL);
+        src = e->big;
+    }
+    SDL_SetTextureAlphaModFloat(src, alpha);
+    SDL_RenderTexture(renderer, src, NULL, dst);
+}
+static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+static double scene_time(uint64_t t0, uint64_t *passes) {    /* s since t0 (a test's script: by its passes) */
+    return test_menu_script ? (double)(*passes)++ / 60.0 : (double)(SDL_GetTicksNS() - t0) / 1e9;
+}
+
+/* the next picture's turn: soon (the display's own pace, with V-Sync); recording a video (--record), at 60 a second */
+static void scene_wait(uint64_t t0, int shown) {
+    if (!test_record_path) { SDL_Delay(4); return; }
+    uint64_t at = t0 + (uint64_t)shown * 1000000000ull / 60ull, now = SDL_GetTicksNS();
+    if (at > now) SDL_DelayPrecise(at - now);
+}
+
+/* The opening (PsiLok, 12-04), three parts:
+ * - the montage ("a 'marvel theatrical intro' paying homage of the comics"): the game's own story panels and a few of
+ *   its monsters, drawn from the ROM, each blown up and out of focus somewhere on the screen, then shrinking away into
+ *   the black as it comes sharp, ever more of them ever quicker; a new pick each time. Only the story's start (panels
+ *   0x00-0x28: Motavia, up to Zio; PsiLok chose "early story only") and common monsters of that stretch;
+ * - out of it, the credit (scene_credit, drawn by menu_layout);
+ * - then the title's cards as the game's own title brings them on -- Rune at the top, Wren on the right, Rika below,
+ *   Chaz on the left, each where the game puts it on its 320 x 224 screen -- each coming up in its place out of a blur
+ *   into focus ("blur (focus) instead of swiping"); the newest lit as it comes sharp, the ones before it dimming, as
+ *   the game's do. */
+#define OPEN_BITS       19                         /* the montage: how many go by */
+#define OPEN_BIT_FIRST  0.15f                      /* s: the first comes */
+#define OPEN_BIT_GAP    0.34f                      /* ... the next this much later, each gap 0.87 of the last ... */
+#define OPEN_BIT_GAP_MIN 0.075f                    /* ... down to this */
+#define OPEN_BIT_LIFE   1.15f                      /* ... each there this long, from blown up to gone */
+#define OPEN_CREDIT_IN  0.60f                      /* the credit: fades in over this, from the last bit's coming + 0.7 */
+#define OPEN_CREDIT_HOLD 1.10f                     /* ... then is there this long */
+#define OPEN_CREDIT_OUTS 0.60f                     /* ... and fades out over this */
+#define OPEN_CARDS_AFTER 0.20f                     /* the first card, this long after the credit is gone */
+#define OPEN_CARD_GAP   0.50f                      /* ... the next, this much later */
+#define OPEN_FOCUS      0.62f                      /* ... each comes into focus over this */
+#define OPEN_HOLD       1.05f                      /* all four, this long after the last is sharp; then the flash */
+#define OPEN_BLURS      4                          /* a card's blur, in steps each twice the last (OPEN_SIGMA0 card pixels first) */
+#define OPEN_SIGMA0     1.5f
+#define OPEN_PAD        36                         /* room round a blurred picture for its edge to spread into */
+#define BIT_BLURS       3                          /* a montage bit's blur: 2, 4, 8 of its pixels */
+static const struct { const char *name; int x, y; } OPEN_CARDS[4] = {
+    {"rune", 0, 8}, {"wren", 176, 0}, {"rika", 0, 112}, {"chaz", 32, 0},
+};
+static const int OPEN_FOES[] = {0x0C, 0x0E, 0x0F, 0x10, 0x1E, 0x21, 0x22, 0x36, 0x38};   /* Igglanova, Locusta, Fanbite,
+                                                    * Grasshound, Crawler, Blob, Zol Slug, Whistle, Sand Newt */
+#define OPEN_PANEL_LAST 0x28                       /* the story's panels the montage may show: 0 to this, but ... */
+static const int OPEN_PANEL_SKIP[] = {0x29};       /* (... not these: Alys hurt) */
+
+/* three box blurs one way: a, b (W x H, four floats a pixel) and back, ending in b; r its reach */
+static void open_box(float *a, float *b, int W, int H, int r, int across) {
+    int n = across ? W : H, lines = across ? H : W;
+    size_t step = across ? 4 : (size_t)W * 4, line = across ? (size_t)W * 4 : 4;
+    float k = 1.0f / (float)(2 * r + 1);
+    for (int pass = 0; pass < 3; pass++) {
+        float *src = pass == 1 ? b : a, *dst = pass == 1 ? a : b;
+        for (int l = 0; l < lines; l++) {
+            const float *s = src + (size_t)l * line;
+            float *d = dst + (size_t)l * line, sum[4] = {0};
+            for (int i = 0; i <= r && i < n; i++)
+                for (int q = 0; q < 4; q++) sum[q] += s[(size_t)i * step + q];
+            for (int x = 0; x < n; x++) {
+                for (int q = 0; q < 4; q++) d[(size_t)x * step + q] = sum[q] * k;
+                int in = x + r + 1, out = x - r;
+                for (int q = 0; q < 4; q++) {
+                    if (in < n) sum[q] += s[(size_t)in * step + q];
+                    if (out >= 0) sum[q] -= s[(size_t)out * step + q];
+                }
+            }
+        }
+    }
+}
+
+/* a picture (RGBA, w x h) blurred -- about a Gaussian of sigma of its pixels (three box blurs each way) -- spread into
+ * `pad` of its pixels round it, as a texture; at half its size if `half` (one shown large: quicker, and it doesn't
+ * show). opaque: its clear pixels as black. */
+static SDL_Texture *open_blur(const uint8_t *rgba, int w, int h, float sigma, int pad, int half, int opaque) {
+    int f = half ? 2 : 1, iw = (w + f - 1) / f, ih = (h + f - 1) / f, pd = pad / f, W = iw + 2 * pd, H = ih + 2 * pd;
+    float sg = sigma / (float)f;
+    int r = (int)floorf((sqrtf(4.0f * sg * sg + 1.0f) - 1.0f) / 2.0f + 0.5f);
+    if (r < 1) r = 1;
+    float *a = calloc((size_t)W * (size_t)H * 4, sizeof *a), *b = calloc((size_t)W * (size_t)H * 4, sizeof *b);
+    uint8_t *out = malloc((size_t)W * (size_t)H * 4);
+    SDL_Texture *t = NULL;
+    if (a && b && out) {
+        for (int y = 0; y < ih; y++)                 /* colours by their alpha, so an edge goes to clear, not black */
+            for (int x = 0; x < iw; x++) {
+                float v[4] = {0};
+                for (int dy = 0; dy < f; dy++)
+                    for (int dx = 0; dx < f; dx++) {
+                        int X = x * f + dx, Y = y * f + dy;
+                        if (X >= w || Y >= h) continue;
+                        const uint8_t *c = &rgba[((size_t)Y * w + X) * 4];
+                        float al = opaque ? 1.0f : (float)c[3] / 255.0f;
+                        v[0] += c[0] * al; v[1] += c[1] * al; v[2] += c[2] * al; v[3] += al;
+                    }
+                float *d = &a[((size_t)(y + pd) * W + x + pd) * 4];
+                for (int q = 0; q < 4; q++) d[q] = v[q] / (float)(f * f);
+            }
+        open_box(a, b, W, H, r, 1);
+        open_box(b, a, W, H, r, 0);
+        for (size_t i = 0, n = (size_t)W * (size_t)H; i < n; i++) {   /* (the passes end in a) */
+            const float *v = &a[i * 4];
+            uint8_t *o = &out[i * 4];
+            float al = v[3] > 1e-4f ? v[3] : 1.0f;
+            for (int q = 0; q < 3; q++) { float c = v[q] / al; o[q] = (uint8_t)(c >= 255.0f ? 255 : c <= 0.0f ? 0 : c + 0.5f); }
+            o[3] = (uint8_t)(v[3] >= 1.0f ? 255 : v[3] <= 0.0f ? 0 : v[3] * 255.0f + 0.5f);
+        }
+        if ((t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, W, H)) != NULL) {
+            SDL_UpdateTexture(t, NULL, out, W * 4);
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+        }
+    }
+    free(a); free(b); free(out);
+    return t;
+}
+
+/* a picture drawn `at` steps out of focus (0 sharp, nb the most; between two, the two crossfaded) at d, A strong:
+ * the sharp one by ev (pixels even) if given, else as it is; the blurred ones pad_px wider round */
+static void open_focus_draw(SDL_Texture *sharp, Even *ev, int w, int h, SDL_Texture *const *blur, int nb,
+                            const SDL_FRect *d, float pad_px, float at, float A) {
+    int lo = (int)floorf(at);
+    float frac = at - (float)lo;
+    if (lo >= nb) { lo = nb; frac = 0.0f; }
+    if (lo < 0) { lo = 0; frac = 0.0f; }
+    for (int pass = 0; pass < 2; pass++) {
+        int b = lo + pass;
+        float a = pass ? A * frac : A;
+        if (a <= 0.0f || b > nb) continue;
+        if (b == 0) {
+            if (ev) draw_even(ev, sharp, w, h, d, a);
+            else { SDL_SetTextureAlphaModFloat(sharp, a); SDL_RenderTexture(renderer, sharp, NULL, d); }
+        } else {
+            SDL_SetTextureAlphaModFloat(blur[b - 1], a);
+            SDL_RenderTexture(renderer, blur[b - 1], NULL,
+                              &(SDL_FRect){d->x - pad_px, d->y - pad_px, d->w + 2.0f * pad_px, d->h + 2.0f * pad_px});
+        }
+    }
+}
+
+typedef struct { SDL_Texture *sharp, *blur[BIT_BLURS]; int w, h, panel; float t0, k0, ox, oy; } OpenBit;
+
+/* the montage's pictures: a new pick each time (panels, now and then a monster), and when and where each comes */
+static int open_bits_make(OpenBit *bits, float *last) {
+    static uint64_t seed;
+    seed ^= SDL_GetTicksNS() * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E5ull;
+#define OPEN_RAND() (seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17, (float)(seed >> 40) / 16777216.0f)
+    int panels[OPEN_PANEL_LAST + 1], np = 0, foes[sizeof OPEN_FOES / sizeof OPEN_FOES[0]], nf = 0, n = 0;
+    for (int k = 0; k <= OPEN_PANEL_LAST; k++) {
+        int skip = 0;
+        for (size_t q = 0; q < sizeof OPEN_PANEL_SKIP / sizeof OPEN_PANEL_SKIP[0]; q++) skip |= OPEN_PANEL_SKIP[q] == k;
+        if (!skip) panels[np++] = k;
+    }
+    for (size_t q = 0; q < sizeof OPEN_FOES / sizeof OPEN_FOES[0]; q++) foes[nf++] = OPEN_FOES[q];
+    for (int k = np - 1; k > 0; k--) { int r = (int)(OPEN_RAND() * (float)(k + 1)) % (k + 1), x = panels[k]; panels[k] = panels[r]; panels[r] = x; }
+    for (int k = nf - 1; k > 0; k--) { int r = (int)(OPEN_RAND() * (float)(k + 1)) % (k + 1), x = foes[k]; foes[k] = foes[r]; foes[r] = x; }
+    float t = OPEN_BIT_FIRST, gap = OPEN_BIT_GAP;
+    int pi = 0, fi = 0;
+    for (int k = 0; k < OPEN_BITS; k++) {
+        int foe = k % 4 == 2 && fi < nf;             /* (every fourth, a monster) */
+        int w = 0, h = 0;
+        uint8_t *px = NULL;
+        while (!px && (foe ? fi < nf : pi < np)) px = foe ? filmart_enemy(foes[fi++], &w, &h) : romart_panel(panels[pi++], &w, &h);
+        if (!px) continue;
+        OpenBit *b = &bits[n];
+        memset(b, 0, sizeof *b);
+        b->w = w, b->h = h, b->panel = !foe;
+        if (b->panel) for (int q = 0; q < w * h; q++) px[q * 4 + 3] = 255;   /* (a panel: the whole of it, black and all) */
+        int ok = (b->sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h)) != NULL;
+        if (ok) {
+            SDL_UpdateTexture(b->sharp, NULL, px, w * 4);
+            SDL_SetTextureBlendMode(b->sharp, SDL_BLENDMODE_BLEND);
+        }
+        for (int q = 0; q < BIT_BLURS && ok; q++) ok = (b->blur[q] = open_blur(px, w, h, 2.0f * (float)(1 << q), OPEN_PAD, 1, b->panel)) != NULL;
+        free(px);
+        if (!ok) {
+            if (b->sharp) SDL_DestroyTexture(b->sharp);
+            for (int q = 0; q < BIT_BLURS; q++) if (b->blur[q]) SDL_DestroyTexture(b->blur[q]);
+            continue;
+        }
+        b->t0 = t;
+        b->k0 = 1.45f + 0.6f * OPEN_RAND();          /* how much larger than the screen holds it, at first */
+        b->ox = (OPEN_RAND() * 2.0f - 1.0f) * 0.42f;   /* where, from the middle (of the window's width, height) */
+        b->oy = (OPEN_RAND() * 2.0f - 1.0f) * 0.34f;
+        *last = t;
+        t += gap;
+        gap = fmaxf(OPEN_BIT_GAP_MIN, gap * 0.87f);
+        n++;
+    }
+#undef OPEN_RAND
+    return n;
+}
+
+/* the opening, before the launcher's menu: once a run. 1 if it played (the menu then comes up out of its flash) */
+static int scene_open(void) {
+    if (scene_open_done || !transitions_on() || !rom_ready) return 0;
+    scene_open_done = 1;
+    if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
+    SDL_Texture *tex[4] = {0}, *blur[4][OPEN_BLURS] = {{0}};
+    int cw[4] = {0}, ch[4] = {0}, ok = 1;
+    uint64_t made = SDL_GetTicksNS();
+    for (int i = 0; i < 4 && ok; i++) {
+        uint8_t *px = filmart_card(OPEN_CARDS[i].name, &cw[i], &ch[i]);
+        if (px && (tex[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, cw[i], ch[i])) != NULL) {
+            SDL_UpdateTexture(tex[i], NULL, px, cw[i] * 4);
+            SDL_SetTextureScaleMode(tex[i], SDL_SCALEMODE_NEAREST);
+            for (int b = 0; b < OPEN_BLURS && ok; b++)
+                ok = (blur[i][b] = open_blur(px, cw[i], ch[i], OPEN_SIGMA0 * (float)(1 << b), OPEN_PAD, 0, 1)) != NULL;
+        } else ok = 0;
+        free(px);
+    }
+    if (!ok) {
+        SDL_Log("menu transitions: the title's cards can't be made from this ROM");
+        for (int i = 0; i < 4; i++) {
+            if (tex[i]) SDL_DestroyTexture(tex[i]);
+            for (int b = 0; b < OPEN_BLURS; b++) if (blur[i][b]) SDL_DestroyTexture(blur[i][b]);
+        }
+        return 0;
+    }
+    OpenBit bits[OPEN_BITS];
+    float last = 0.0f;
+    int nbits = open_bits_make(bits, &last);
+    /* the credit out of the montage's end, the cards after it */
+    float cred0 = nbits ? last + 0.70f : 0.0f, cred1 = cred0 + OPEN_CREDIT_IN, cred2 = cred1 + OPEN_CREDIT_HOLD,
+          cred3 = cred2 + OPEN_CREDIT_OUTS, card0 = cred3 + OPEN_CARDS_AFTER;
+    const float end = card0 + 3.0f * OPEN_CARD_GAP + OPEN_FOCUS + OPEN_HOLD;
+    SDL_Log("menu transitions: the opening's %d montage pictures and four cards made in %.2f s", nbits,
+            (double)(SDL_GetTicksNS() - made) / 1e9);
+    Even even[4] = {{0}};
+    int was = menu_screen;
+    menu_screen = MENU_SCENE;
+    n_menu_hits = 0;                                 /* (a tap anywhere is a press) */
+    scene_skip = 0;
+    scene_credit = 0.0f;
+    uint64_t t0 = SDL_GetTicksNS(), passes = 0;
+    int shown = 0;
+    for (;;) {
+        handle_events(NULL, 0, 0);
+        if (test_menu_script) menu_script_step();
+        float t = (float)scene_time(t0, &passes);
+        if (scene_skip || t >= end) break;
+        launcher_music_run();
+        scene_credit = t < cred0 ? 0.0f : t < cred2 ? clamp01((t - cred0) / OPEN_CREDIT_IN) : clamp01((cred3 - t) / OPEN_CREDIT_OUTS);
+        scene_credit *= scene_credit * (3.0f - 2.0f * scene_credit);   /* (eased) */
+        int ow, oh;
+        SDL_GetRenderOutputSize(renderer, &ow, &oh);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        /* the montage: each from blown up to a speck, toward the middle; sharp by 30% of its time; going at the end */
+        for (int i = 0; i < nbits; i++) {
+            const OpenBit *b = &bits[i];
+            float v = (t - b->t0) / OPEN_BIT_LIFE;
+            if (v < 0.0f || v >= 1.0f) continue;
+            float fit = fminf((float)ow / (float)b->w, (float)oh / (float)b->h) * (b->panel ? 0.80f : 0.60f);
+            float k = expf(logf(b->k0) + (logf(0.10f) - logf(b->k0)) * powf(v, 0.70f));   /* (away, quickest at first) */
+            float sc = fit * k, pull = 1.0f - 0.85f * v;
+            float cx = (float)ow * (0.5f + b->ox * pull), cy = (float)oh * (0.5f + b->oy * pull);
+            SDL_FRect d = {cx - (float)b->w * sc / 2.0f, cy - (float)b->h * sc / 2.0f, (float)b->w * sc, (float)b->h * sc};
+            float f = 1.0f - clamp01(v / 0.30f), at = f * f * (float)BIT_BLURS;
+            float A = clamp01((t - b->t0) / 0.10f) * (1.0f - clamp01((v - 0.55f) / 0.45f));
+            SDL_SetTextureScaleMode(b->sharp, sc >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+            open_focus_draw(b->sharp, NULL, b->w, b->h, b->blur, BIT_BLURS, &d, (float)OPEN_PAD * sc, at, A);
+        }
+        /* the cards, on the game's screen as large as the window holds */
+        float s = fminf((float)ow / 320.0f, (float)oh / 224.0f);
+        SDL_FRect fr = {floorf(((float)ow - 320.0f * s) / 2), floorf(((float)oh - 224.0f * s) / 2), 320.0f * s, 224.0f * s};
+        SDL_SetRenderClipRect(renderer, &(SDL_Rect){(int)fr.x, (int)fr.y, (int)ceilf(fr.w), (int)ceilf(fr.h)});
+        for (int i = 0; i < 4; i++) {
+            float go = card0 + (float)i * OPEN_CARD_GAP, u = clamp01((t - go) / OPEN_FOCUS);
+            if (t < go) break;
+            SDL_FRect d = {fr.x + (float)OPEN_CARDS[i].x * s, fr.y + (float)OPEN_CARDS[i].y * s, (float)cw[i] * s, (float)ch[i] * s};
+            /* how far out of focus: the most at first, pulled in evenly (eased at both ends); up out of the dark */
+            float e = u * u * (3.0f - 2.0f * u), in = clamp01(u / 0.25f);
+            open_focus_draw(tex[i], &even[i], cw[i], ch[i], blur[i], OPEN_BLURS, &d, (float)OPEN_PAD * s,
+                            (1.0f - e) * (float)OPEN_BLURS, in * in * (3.0f - 2.0f * in));
+            float dim = 1.0f;                        /* the later ones coming: this one a little darker each */
+            for (int k = i + 1; k < 4; k++) dim *= 1.0f - 0.28f * clamp01((t - (card0 + (float)k * OPEN_CARD_GAP)) / OPEN_FOCUS);
+            float lit = u < 1.0f ? 0.0f : 0.26f * (1.0f - clamp01((t - go - OPEN_FOCUS) / 0.40f));   /* lit as it comes sharp */
+            if (dim < 1.0f) {
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)((1.0f - dim) * 255.0f));
+                SDL_RenderFillRect(renderer, &d);
+            }
+            if (lit > 0.0f) {
+                SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(lit * 255.0f));
+                SDL_RenderFillRect(renderer, &d);
+            }
+        }
+        SDL_SetRenderClipRect(renderer, NULL);
+        menu_draw();                                 /* the credit */
+        test_shots();
+        SDL_RenderPresent(renderer);
+        scene_wait(t0, ++shown);
+    }
+    SDL_Log("menu transitions: the opening %s after %.1f s (%d pictures)", scene_skip ? "skipped" : "over",
+            (double)(SDL_GetTicksNS() - t0) / 1e9, shown);
+    scene_credit = 0.0f;
+    scene_flash_ns = SDL_GetTicksNS();
+    menu_screen = was;
+    for (int i = 0; i < 4; i++) {
+        if (even[i].big) SDL_DestroyTexture(even[i].big);
+        SDL_DestroyTexture(tex[i]);
+        for (int b = 0; b < OPEN_BLURS; b++) SDL_DestroyTexture(blur[i][b]);
+    }
+    for (int i = 0; i < nbits; i++) {
+        SDL_DestroyTexture(bits[i].sharp);
+        for (int q = 0; q < BIT_BLURS; q++) SDL_DestroyTexture(bits[i].blur[q]);
+    }
+    return 1;
+}
+
+/* Load game's (load_enter has opened it underneath: MENU_LOAD): the map of Motavia, the whole planet as tall as the
+ * window (it goes on round, so it fills a wide one), comes up over the launcher and dives down to the view of the
+ * party's walk -- the map round that view whole at a quarter (lworld, its middle the view's), and at full size
+ * close to it (lnear) -- then the walk itself comes up exactly over it and walks on; the flash, and the saves. */
+static void scene_load(uint64_t lt0) {
+    char pw[1200], pn[1200], pk[1200];
+    scene_load_pending = 0;
+    Clip world = {0}, nearc = {0};
+    ClipReader r = {0};
+    int have = transition_clip("lworld", pw, sizeof pw) && transition_clip("lnear", pn, sizeof pn) && transition_clip("lwalk", pk, sizeof pk)
+               && clip_load(pw, &world) && clip_load(pn, &nearc) && clip_reader_open(pk, &r) && clip_reader_next(&r);
+    SDL_Texture *wt = have ? scene_texture(world.px, world.w, world.h) : NULL;
+    SDL_Texture *nt = have ? scene_texture(nearc.px, nearc.w, nearc.h) : NULL;
+    SDL_Texture *vt = have ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h) : NULL;
+    uint32_t *pic = have ? malloc((size_t)r.w * (size_t)r.h * 4) : NULL;
+    float map_w = (float)world.w * 4.0f;             /* (the planet: lworld is at a quarter) */
+    int near_w = nearc.w, near_h = nearc.h;
+    clip_free(&world);
+    clip_free(&nearc);
+    if (!wt || !nt || !vt || !pic) {
+        SDL_Log("menu transitions: Load game's scene can't be shown");
+        if (wt) SDL_DestroyTexture(wt);
+        if (nt) SDL_DestroyTexture(nt);
+        if (vt) SDL_DestroyTexture(vt);
+        free(pic);
+        if (r.data) clip_reader_close(&r);
+        launcher_sfx(LOAD_OPEN_SFX, 350);
+        return;
+    }
+    SDL_SetTextureScaleMode(vt, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureBlendMode(vt, SDL_BLENDMODE_BLEND);
+    rgb565_to_argb(r.px, pic, (size_t)r.w * (size_t)r.h);   /* the walk's first picture, held until the dive is done */
+    SDL_UpdateTexture(vt, NULL, pic, r.w * 4);
+    Even even = {0};
+    int was = menu_screen, was_sel = menu_sel;
+    menu_screen = MENU_SCENE;
+    n_menu_hits = 0;
+    scene_skip = 0;
+    float walk_s = (float)(r.n - 1) / (float)r.fps, end = LOAD_DIVE + fminf(LOAD_WALK, walk_s);
+    uint64_t t0 = SDL_GetTicksNS(), passes = 0;
+    int shown = 0;
+    for (;;) {
+        handle_events(NULL, 0, 0);
+        if (test_menu_script) menu_script_step();
+        float t = (float)scene_time(t0, &passes);
+        if (scene_skip || t >= end) break;
+        launcher_music_run();
+        int at = t <= LOAD_DIVE ? 0 : (int)((t - LOAD_DIVE) * (float)r.fps), read = 0;
+        while (r.k <= at && clip_reader_next(&r)) read = 1;
+        if (read) {
+            rgb565_to_argb(r.px, pic, (size_t)r.w * (size_t)r.h);
+            SDL_UpdateTexture(vt, NULL, pic, r.w * 4);
+        }
+        int ow, oh;
+        SDL_GetRenderOutputSize(renderer, &ow, &oh);
+        float cx = (float)ow / 2.0f, cy = (float)oh / 2.0f;
+        float s0 = (float)oh / map_w;                /* screen pixels a map pixel: the planet as tall as the window ... */
+        float s1 = fmaxf((float)ow / (float)r.w, (float)oh / (float)r.h);   /* ... down to the walk filling it */
+        float u = clamp01(t / LOAD_DIVE), e = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
+        float s = expf(logf(s0) + (logf(s1) - logf(s0)) * e);
+        float a_in = clamp01(t / LOAD_IN);
+        if (a_in < 1.0f) {                           /* the launcher under it, going */
+            menu_screen = MENU_LAUNCHER;
+            menu_sel = L_LOAD;
+            launcher_paint(lt0, 0.0f);
+            menu_screen = MENU_SCENE;
+            menu_sel = was_sel;
+        } else {
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+        }
+        float ws = map_w * s, x0 = cx - ws / 2.0f, y0 = cy - ws / 2.0f;
+        SDL_SetTextureAlphaModFloat(wt, a_in);
+        for (int j = -1; j <= 1; j++)                /* (Motavia goes round: its neighbours fill the sides) */
+            for (int i = -1; i <= 1; i++) {
+                SDL_FRect d = {x0 + (float)i * ws, y0 + (float)j * ws, ws, ws};
+                if (d.x < (float)ow && d.y < (float)oh && d.x + d.w > 0.0f && d.y + d.h > 0.0f) SDL_RenderTexture(renderer, wt, NULL, &d);
+            }
+        float na = clamp01((s - 0.30f) / 0.35f) * a_in;   /* the close map, sharper, as it nears */
+        if (na > 0.0f) {
+            SDL_FRect d = {cx - (float)near_w * s / 2.0f, cy - (float)near_h * s / 2.0f, (float)near_w * s, (float)near_h * s};
+            SDL_SetTextureScaleMode(nt, s >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+            SDL_SetTextureAlphaModFloat(nt, na);
+            SDL_RenderTexture(renderer, nt, NULL, &d);
+        }
+        float va = clamp01((t - (LOAD_DIVE - LOAD_MEET)) / LOAD_MEET);   /* the walk, over the very same view */
+        if (va > 0.0f) {
+            SDL_FRect d = {cx - (float)r.w * s / 2.0f, cy - (float)r.h * s / 2.0f, (float)r.w * s, (float)r.h * s};
+            draw_even(&even, vt, r.w, r.h, &d, va);
+        }
+        test_shots();
+        SDL_RenderPresent(renderer);
+        scene_wait(t0, ++shown);
+    }
+    SDL_Log("menu transitions: Load game's %s after %.1f s", scene_skip ? "skipped" : "over",
+            (double)(SDL_GetTicksNS() - t0) / 1e9);
+    menu_screen = was;
+    menu_sel = was_sel;
+    scene_flash_ns = SDL_GetTicksNS();
+    launcher_sfx(LOAD_OPEN_SFX, 350);
+    if (even.big) SDL_DestroyTexture(even.big);
+    SDL_DestroyTexture(wt);
+    SDL_DestroyTexture(nt);
+    SDL_DestroyTexture(vt);
+    free(pic);
+    clip_reader_close(&r);
+}
+
 /* until Start game or Continue is chosen with a ROM in hand (Quit ends the program) */
 static void launcher(void) {
     in_launcher = 1;
@@ -10120,6 +10939,8 @@ static void launcher(void) {
     stars_init();
     logo_load();
     uint64_t t0 = SDL_GetTicks();
+    if (scene_open()) t0 = SDL_GetTicks() - 1000;    /* Menu transitions: the opening first, the menu out of its flash
+                                                      * (not out of black) */
     for (;;) {
         handle_events(NULL, 0, 0);
         if (classic_mode() != for_classic) {         /* the mode switched: Classic has the first page only */
@@ -10133,12 +10954,14 @@ static void launcher(void) {
             launcher_go = 0;
             if (rom_ensure()) {                      /* the ROM's there (or just chosen): off we go */
                 launch_continue = go == 2 && cont.ok;
+                launch_new = go == 5;                /* (5: a new game by way of the opening film) */
                 if (go != 3) launch_arena = -1;      /* (3: a fight in the Boss Arena) */
                 if (go != 4) launch_wave = -1;       /* (4: a run of Wave Mode) */
                 break;
             }
         }
         if (test_menu_script) menu_script_step();
+        if (scene_load_pending) scene_load(t0);      /* Load game chosen, with Menu transitions: its dive first */
         rumble_output();                             /* the Rumble setting's sample */
         float in = test_menu_script ? 1.0f : fminf(1.0f, (float)(SDL_GetTicks() - t0) / 450.0f);
         launcher_present(t0, 1.0f - in);             /* out of black (a test's shots: at once) */
@@ -10159,6 +10982,7 @@ static void launcher(void) {
         SDL_Delay(launcher_music ? 12 : 16);
     }
     launcher_music_stop();
+    if (launch_new) film_play();                     /* the opening film, then the game's first scene */
     touch_suspend(0);
     in_launcher = 0;
     menu_screen = MENU_CLOSED;
@@ -10506,6 +11330,8 @@ static void game_setup(void) {
     sram_load();
     if (launch_continue && cont.page == AUTO_PAGE) auto_swap_in();   /* the auto save: in the cartridge's place till loaded */
     if (launch_continue) savepages_continue(cont.slot);   /* through the title to that save, unseen */
+    else if (launch_new) savepages_new_game();         /* ... or, the film seen, to a new game */
+    launch_new = 0;
     autosave_reset();
     }
 }

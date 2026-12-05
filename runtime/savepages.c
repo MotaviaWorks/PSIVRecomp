@@ -20,6 +20,7 @@
 #include <string.h>
 
 #define JOY_PRESSED  0xEF03u          /* Joypad_Pressed: 4 Left, 8 Right, $F0 the buttons */
+#define OPTION       0xEC9Eu          /* Window_Option_Index: the line of the title's menu (Continue, Start, Erase) */
 #define OPTION_2     0xEC9Fu          /* Window_Option_Index_2: the slot the cursor is on */
 #define INIT_FLAG    0xEC9Bu          /* Window_Init_Flag: bit 0 = the window in front has listed itself */
 #define BAD_SLOTS    0xED59u          /* a bit for each slot with no save in it */
@@ -83,6 +84,7 @@ static int slot_saved(int k) { return savepages_saved(bus_sram, k); }
 #define CONTINUE_GIVE_UP 6000         /* frames: far more than the logo and the title take */
 static int cont_slot = -1;            /* the slot to take: -1 none, or taken */
 static int cont_on, cont_frames;
+static int cont_new, cont_menu;       /* a new game instead; 1: the title's menu, Start its second line (with saves) */
 static void (*saved_fn)(int page, int slot);
 
 void savepages_on_save(void (*fn)(int page, int slot)) { saved_fn = fn; }
@@ -91,20 +93,28 @@ void savepages_continue(int slot) {
     cont_slot = slot;
     cont_on = slot >= 0 && slot <= 2;
     cont_frames = 0;
+    cont_new = cont_menu = 0;
+}
+
+void savepages_new_game(void) {
+    cont_slot = -1;
+    cont_on = cont_new = 1;
+    cont_frames = cont_menu = 0;
 }
 
 int savepages_continuing(void) {
     if (!cont_on) return 0;
     unsigned mode = (unsigned)(m68k_ram[GAME_MODE] << 8 | m68k_ram[GAME_MODE + 1]);
     if ((cont_slot < 0 && mode >= 8) || ++cont_frames > CONTINUE_GIVE_UP) {   /* in the game; or something is wrong */
-        cont_on = 0;
+        cont_on = cont_new = 0;
         cont_slot = -1;
     }
     return cont_on;
 }
 
 unsigned char savepages_pad(void) {
-    return cont_on && cont_slot >= 0 && (cont_frames & 1) ? 0x80 : 0;      /* Start, pressed anew each time */
+    if (cont_on && cont_new && cont_menu) m68k_ram[OPTION] = 1;             /* (its Start cleared it again: Title_StartOption) */
+    return cont_on && (cont_new || cont_slot >= 0) && (cont_frames & 1) ? 0x80 : 0;      /* Start, pressed anew each time */
 }
 
 static int page_has_saves(void) {
@@ -120,6 +130,7 @@ void psiv_savepage_title(void) {
         cont_on = 0;                                             /* the title, as it is */
         cont_slot = -1;
     }
+    if (cont_on && cont_new) { cont_menu = page_has_saves(); return; }
     if (!go_fn) return;
     if (cont_on) return;                              /* Continue: the page it was started with */
     if (pages <= 1) { turn_to(0); return; }

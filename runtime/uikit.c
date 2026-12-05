@@ -231,7 +231,7 @@ const UiImage *ui_profile(int id) {
         const uint8_t *fine = romart_profile_fine(id, frame, &side);     /* a mod's, finer than the game's */
         if (!fine) side = ROMART_PROFILE;
         uint8_t *px = malloc((size_t)side * (size_t)side * 4);
-        if (px && fine) romart_party_rgba(fine, side * side, px);
+        if (px && fine) romart_party_rgba(fine, side * side, px, 'P', id);
         if (px && (fine || romart_profile(id, frame, px))) {
             im->w = im->h = side;
             im->rgba = px;

@@ -71,6 +71,81 @@ static void money_string(uint32_t v, char *out, size_t n) {   /* 12,345 */
     out[o] = 0;
 }
 
+/* A 21:9 margin's card, about twice as wide as it is tall: the portrait down its left side, the name and level
+ * across the top, then HP, TP and EXP a line each, label, bar and numbers side by side. (16:9's cards are
+ * taller than wide and stack them under the portrait: panels_draw.) */
+static void wide_card(const Canvas *cv, int id, float cx0, float cy0, float cx1, float cy1) {
+    unsigned base = CHAR_STATS + (unsigned)id * 0x80;
+    unsigned level = ram16(base + 0x08), hp = ram16(base + 0x0E), mhp = ram16(base + 0x10);
+    unsigned tp = ram16(base + 0x12), mtp = ram16(base + 0x14), status = ram8(base + 0x16);
+    uint32_t exp = ram32(base + 0x0A);
+    int dead = (status & 0x44) != 0;
+    float card_h = cy1 - cy0, ip = card_h * 0.06f, room = card_h - 2 * ip;
+    /* a whole multiple of its 48 pixels where it fits; nearly twice: as big as there is room for */
+    float ps = room >= 96.0f ? 96.0f : room >= 76.0f ? floorf(room) : room >= 48.0f ? 48.0f : room;
+    float px = cx0 + ip + (room - ps) * 0.5f, py = cy0 + (card_h - ps) * 0.5f;
+    if (ui_portrait(id)) {
+        round_rect(cv, px, py, px + ps, py + ps, ps * 0.16f, 0x1C2C5E, 255);
+        ui_image(cv, ui_portrait(id), px, py, ps, dead, 255);
+    } else {
+        round_rect(cv, px, py, px + ps, py + ps, ps * 0.16f, 0x2A3F7A, 255);
+        char ini[8] = {0};
+        const char *nm = NAMES[id];
+        int len = 1;
+        while (len < 4 && (nm[len] & 0xC0) == 0x80) len++;
+        memcpy(ini, nm, (size_t)len);
+        text(cv, px + ps * 0.3f, py + ps * 0.72f, ps * 0.45f, ini, 0xE8ECFF);
+    }
+    float tx = cx0 + ip + room + ip * 1.2f, tr = cx1 - ip * 1.2f, top = cy0 + ip;
+    /* the top line: name, a status tag after it, the level at the right */
+    float name_cap = room * 0.2f, name_base = top + name_cap * 1.05f;
+    char lv[48];
+    snprintf(lv, sizeof lv, TRF("Lv %u"), level);
+    float lv_cap = name_cap * 0.78f, lv_w = ui_text_width(lv, lv_cap);
+    text_right(cv, tr, name_base, lv_cap, lv, 0x9FB4E8);
+    const char *st = NULL;
+    uint32_t stc = 0;
+    if (dead) { st = "Down"; stc = 0xFF6B6B; }
+    else if (status & 0x01) { st = "Poison"; stc = 0xC98CFF; }
+    else if (status & 0x02) { st = "Paralyzed"; stc = 0xFFD65C; }
+    else if (status & 0x28) { st = "Asleep"; stc = 0x8CD3FF; }
+    else if (status & 0x10) { st = "Sealed"; stc = 0xB8B8B8; }
+    float st_cap = name_cap * 0.7f, st_w = st ? ui_text_width(st, st_cap) + name_cap * 0.6f : 0;
+    float name_room = tr - tx - lv_w - name_cap * 0.6f - st_w, name_w = ui_text_width(NAMES[id], name_cap);
+    float name_fit = name_w > name_room && name_w > 0 ? name_cap * name_room / name_w : name_cap;
+    text(cv, tx, name_base, name_fit, NAMES[id], dead ? 0x8890A8 : 0xFFFFFF);
+    if (st) text(cv, tx + ui_text_width(NAMES[id], name_fit) + name_cap * 0.6f, name_base, st_cap, st, stc);
+    /* HP, TP, EXP: the bars line up between the labels and the widest numbers */
+    char nums[3][32];
+    float frac[3];
+    snprintf(nums[0], sizeof nums[0], "%u/%u", hp, mhp);
+    frac[0] = mhp ? (float)hp / (float)mhp : 0;
+    snprintf(nums[1], sizeof nums[1], "%u/%u", tp, mtp);
+    frac[1] = mtp ? (float)tp / (float)mtp : 0;
+    unsigned init = rom16(LEVEL_TABLES + (unsigned)id * 6);
+    uint32_t table = rom32(LEVEL_TABLES + (unsigned)id * 6 + 2);
+    if (level >= 99 || !table || level < init) {
+        snprintf(nums[2], sizeof nums[2], "max");
+        frac[2] = 1.0f;
+    } else {
+        uint32_t next = rom32(table + (level - init) * 22);
+        uint32_t prev = level > init ? rom32(table + (level - init - 1) * 22) : 0;
+        snprintf(nums[2], sizeof nums[2], TRF("%lu to go"), (unsigned long)(next > exp ? next - exp : 0));
+        frac[2] = next > prev ? (float)(exp > prev ? exp - prev : 0) / (float)(next - prev) : 1.0f;
+    }
+    static const char *const LAB[3] = {"HP", "TP", "EXP"};
+    /* a line each: the label and the numbers over a bar the width of the text column */
+    float y0 = name_base + name_cap * 0.25f, row = (cy1 - ip - y0) / 3.0f;
+    float lab = fminf(row * 0.5f, name_cap * 0.72f), bh = fmaxf(2.0f, row * 0.17f);
+    for (int r = 0; r < 3; r++) {
+        float base_y = y0 + row * (float)r + lab * 1.2f;
+        uint32_t col = r == 0 ? (frac[0] > 0.5f ? 0x4CD07D : frac[0] > 0.25f ? 0xF2C84B : 0xF0524F) : r == 1 ? 0x47A6F2 : 0xE8B33B;
+        text(cv, tx, base_y, lab, LAB[r], 0x9FB4E8);
+        text_right(cv, tr, base_y, lab, nums[r], 0xFFFFFF);
+        bar(cv, tx, base_y + row * 0.14f, tr, r == 2 ? bh * 0.7f : bh, frac[r], col);
+    }
+}
+
 void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h) {
     float P = (float)(margin * S), H = (float)(h * S), pad = P * 0.07f;
     Canvas left = {out, stride, 0, 0, margin * S, h * S};
@@ -110,6 +185,10 @@ void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h
         float cx0 = pad, cy0 = top + (float)k * (card_h + gap), cx1 = P - pad, cy1 = cy0 + card_h;
         round_rect(&left, cx0, cy0, cx1, cy1, P * 0.05f, 0x2E4C9A, 140);              /* border */
         round_rect(&left, cx0 + 1, cy0 + 1, cx1 - 1, cy1 - 1, P * 0.05f, 0x12204A, 235);
+        if (cx1 - cx0 > card_h * 1.6f) {                          /* 21:9: a wide card */
+            wide_card(&left, ids[k], cx0, cy0, cx1, cy1);
+            continue;
+        }
         /* the portrait at a whole multiple of its 48 pixels where it fits,
          * so the pixel art stays even; scaled down only in small windows */
         float ip = pad * 0.7f, room = fminf((cx1 - cx0) * 0.5f, card_h * 0.42f), ps;
@@ -177,7 +256,7 @@ void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h
     }
 
     /* ---- right: meseta and the inventory */
-    float rx0 = right.x0 + pad, rx1 = right.x1 - pad, cap = P * 0.085f;
+    float rx0 = right.x0 + pad, rx1 = right.x1 - pad, cap = fminf(P, 64.0f * (float)S) * 0.085f;   /* (21:9: no bigger than 16:9's widest) */
     float y = pad;
     round_rect(&right, rx0, y, rx1, y + cap * 4.6f, P * 0.05f, 0x2E4C9A, 140);
     round_rect(&right, rx0 + 1, y + 1, rx1 - 1, y + cap * 4.6f - 1, P * 0.05f, 0x12204A, 235);
@@ -197,19 +276,28 @@ void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h
     float line = cap * 1.75f, item_cap = cap * 0.82f;
     y += cap * 2.3f;
     int shown = 0;
-    int fits = (int)((list_bottom - pad * 0.6f - y) / line);
+    int rows = (int)((list_bottom - pad * 0.6f - y) / line);
+    /* a 21:9 margin has room for two columns of them (16:9's, one) */
+    int cols = rx1 - rx0 > 60.0f * (float)S ? 2 : 1, fits = rows * cols;
+    float col_w = (rx1 - rx0 - pad * 0.7f) / (float)cols, list_y = y;
     for (int i = 0; i < 40; i++) {
         unsigned id = ram8(INVENTORY + (unsigned)i);
         if (!id) continue;
+        float ix = rx0 + pad * 0.7f + col_w * (float)(rows > 0 ? shown / rows : 0);
+        y = list_y + line * (float)(rows > 0 ? shown % rows : 0);
         if (shown == fits - 1 && count - shown > 1) {            /* the last line says how many more */
             char more[32];
             snprintf(more, sizeof more, TRF("+%d more"), count - shown);
-            text(&right, rx0 + pad * 0.7f, y + line * 0.8f, item_cap, more, 0x9FB4E8);
+            text(&right, ix, y + line * 0.8f, item_cap, more, 0x9FB4E8);
             break;
         }
         const char *nm = ui_item_name((int)id)[0] ? ui_item_name((int)id) : "?";
-        text(&right, rx0 + pad * 0.7f, y + line * 0.8f, item_cap, nm, 0xF0F3FF);
-        y += line;
+        float fit = item_cap;
+        if (cols > 1) {                                           /* (a long name: smaller, to keep to its column) */
+            float nw = ui_text_width(nm, item_cap), room = col_w - pad * 0.5f;
+            if (nw > room && nw > 0) fit = item_cap * room / nw;
+        }
+        text(&right, ix, y + line * 0.8f, fit, nm, 0xF0F3FF);
         shown++;
         if (shown >= fits) break;
     }

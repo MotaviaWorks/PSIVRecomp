@@ -197,6 +197,7 @@ const uint8_t *vdp_sprite_hidden;
 const VdpSpriteArt *vdp_sprite_art;
 const uint8_t *const *vdp_tile_art;
 const VdpCellArt *vdp_plane_a_art;
+const VdpCellArt *vdp_plane_b_art;
 const uint8_t *vdp_plane_a_flags;
 const uint8_t *vdp_tile_shadow;
 const uint16_t *vdp_plane_a_back;
@@ -232,6 +233,11 @@ static int plane_vscroll(int plane, int x, int mode_w) {
     return vdp.vsram[(col * 2 + plane) % 40] & 0x3FF;
 }
 
+void vdp_plane_scroll(int plane, int x, int y, int *hs, int *vs) {
+    *hs = plane_hscroll(plane, y);
+    *vs = plane_vscroll(plane, x, vdp_width());
+}
+
 void vdp_plane_xy(int plane, int x, int y, int *px, int *py) {
     int pw = plane_cells(vdp.reg[16] & 3) * 8, ph = plane_cells(vdp.reg[16] >> 4 & 3) * 8;
     *px = (x - plane_hscroll(plane, y)) & (pw - 1);
@@ -264,7 +270,7 @@ uint16_t vdp_plane_entry(int plane, int px, int py) {
 /* each renderer draws screen columns x0 .. x0+width-1 into out[0..width-1];
  * mode_w is the mode's own width (320 or 256): widescreen draws beyond it */
 static void render_plane(int y, int plane, uint8_t *out, uint16_t *entries, uint8_t *txy, uint8_t *under,
-                         int x0, int width, int mode_w) {
+                         uint16_t *cells_out, int x0, int width, int mode_w) {
     int wcells = plane_cells(vdp.reg[16] & 3), hcells = plane_cells(vdp.reg[16] >> 4 & 3);
     uint32_t base = plane_base(plane);
     int hscroll = plane_hscroll(plane, y);
@@ -282,6 +288,7 @@ static void render_plane(int y, int plane, uint8_t *out, uint16_t *entries, uint
                 if (entries) entries[i] = 0;
                 if (txy) txy[i] = (uint8_t)((px & 7) | (py & 7) << 3);
                 if (under) under[i] = 0;
+                if (cells_out) cells_out[i] = 0xFFFF;
                 continue;
             }
             if (m >= 0) e = (uint16_t)m;
@@ -310,8 +317,9 @@ static void render_plane(int y, int plane, uint8_t *out, uint16_t *entries, uint
                 below = 1;
             }
         }
-        if (plane == 0 && vdp_plane_a_art && wcells == 64 && py < 256) {        /* a mod's picture for this cell */
-            const VdpCellArt *ca = &vdp_plane_a_art[(py >> 3) * 64 + (px >> 3)];
+        const VdpCellArt *art = plane == 0 ? vdp_plane_a_art : plane == 1 ? vdp_plane_b_art : NULL;
+        if (art && wcells == 64 && py < 256) {                                 /* a mod's picture for this cell */
+            const VdpCellArt *ca = &art[(py >> 3) * 64 + (px >> 3)];
             if (ca->px) {
                 uint8_t v = ca->px[(py & 7) * 8 + (px & 7)];
                 if (v != 0xFF) out[i] = (v & 15) ? (uint8_t)((v & 15) | ca->attr) : 0;
@@ -320,6 +328,7 @@ static void render_plane(int y, int plane, uint8_t *out, uint16_t *entries, uint
         if (entries) entries[i] = e;
         if (txy) txy[i] = (uint8_t)((px & 7) | (py & 7) << 3);
         if (under) under[i] = below;
+        if (cells_out) cells_out[i] = wcells == 64 && py < 256 ? (uint16_t)((py >> 3) * 64 + (px >> 3)) : 0xFFFF;
     }
 }
 
@@ -345,7 +354,8 @@ static void render_window(int y, uint8_t *out, uint8_t *in_out, int x0, int widt
  * set the collision flag, and the game stores that flag (VDP_Status_Reg). */
 #define SPRITE_MARGIN 32
 
-static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, int x0, int width, int mode_w) {
+static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint16_t *tile_at, uint8_t *txy_at,
+                           int x0, int width, int mode_w) {
     int h40 = mode_w == 320;
     uint32_t base = (uint32_t)(vdp.reg[5] & (h40 ? 0x7E : 0x7F)) << 9;
     int max_sprites = h40 ? 80 : 64, per_line = h40 ? 20 : 16, max_px = h40 ? 320 : 256;
@@ -366,7 +376,7 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, int 
         int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128;
         int vs = (c[2] >> 0 & 3) + 1, hs = (c[2] >> 2 & 3) + 1;
         uint16_t attr = (uint16_t)(s[4] << 8 | s[5]);
-        int sx = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+        int sx = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
         link = c[3] & 0x7F;
         if (y >= sy && y < sy + vs * 8) {
             if (++drawn > per_line) { vdp.sprite_status |= 0x40; break; }   /* per-line limit: overflow */
@@ -411,6 +421,8 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, int 
                         out[x - x0] = q;
                         who[x - x0] = (uint8_t)me;
                         own[x - x0] = p;
+                        tile_at[x - x0] = art ? 0xFFFF : (uint16_t)(tile & 0x07FF);   /* (a mod's own colours: spritemod_draw) */
+                        txy_at[x - x0] = (uint8_t)((tx & 7) | (ty & 7) << 3);
                     }
                     continue;
                 }
@@ -438,10 +450,10 @@ void vdp_render_line(int y, VdpLine *l) {
         memset(l->sprite, 0, (size_t)w);
         return;
     }
-    render_plane(y, 1, l->plane_b, NULL, NULL, NULL, x0, w, mw);
-    render_plane(y, 0, l->plane_a, l->plane_a_tile, l->plane_a_txy, l->plane_a_under, x0, w, mw);
+    render_plane(y, 1, l->plane_b, NULL, NULL, NULL, NULL, x0, w, mw);
+    render_plane(y, 0, l->plane_a, l->plane_a_tile, l->plane_a_txy, l->plane_a_under, l->plane_a_cell, x0, w, mw);
     render_window(y, l->window, l->win_in, x0, w, mw);
-    render_sprites(y, l->sprite, l->sprite_no, l->sprite_own, x0, w, mw);
+    render_sprites(y, l->sprite, l->sprite_no, l->sprite_own, l->sprite_tile, l->sprite_txy, x0, w, mw);
     if (vdp_sprite_hidden)
         for (int i = 0; i < w; i++)
             if (l->sprite[i] && vdp_sprite_hidden[l->sprite_no[i] & 0x7F]) l->sprite[i] = 0;

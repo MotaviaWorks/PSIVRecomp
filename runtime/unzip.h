@@ -4,6 +4,8 @@
  * directory, takes the first Mega Drive ROM-like entry (.md .bin .gen .smd
  * .68k) and unpacks it: stored, or deflated (RFC 1951). No zip64, no
  * encryption -- a ROM archive needs neither.
+ *
+ * A .7z goes through the same calls (un7z.h): unzip_is_zip says yes to one, and the rest hand it to un7z.c.
  */
 #ifndef PSIV_UNZIP_H
 #define PSIV_UNZIP_H

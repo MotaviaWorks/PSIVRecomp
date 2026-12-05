@@ -28,6 +28,10 @@ typedef struct {
     const uint8_t *art;       /* poses x tiles x 32 bytes; then the same again as they flash when struck */
     int natt;                 /* the tiles of its attack's art (in video memory from the fighter's +$10) */
     const uint8_t *att;       /* natt x 32 bytes, as the ROM has them */
+    int npool;                /* the pieces' pool: the frames their tiles are copied from (the attack film) */
+    const uint8_t *pool;      /* npool x 32 bytes, as the ROM has them */
+    int nextra;               /* a few enemies' extra art for the attack's body, loaded right after their tiles */
+    const uint8_t *extra;     /* nextra x 32 bytes, as the ROM has them; the game's table at $7D7C says who */
 } EnemyArt;
 
 /* NULL: no such enemy, or not one drawn this way */

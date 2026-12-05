@@ -62,8 +62,9 @@ if(GEN_RT_SOURCES)
 endif()
 
 if(MSVC)
-  # /bigobj: some generated files hold thousands of labels
-  set(WARN /W3 /WX /bigobj /wd4102)
+  # /bigobj: some generated files hold thousands of labels; /utf-8: the sources are UTF-8, whatever the
+  # Windows code page (on a Chinese or Japanese system C4819 would stop the build under /WX)
+  set(WARN /W3 /WX /bigobj /wd4102 /utf-8)
   # portable C (fopen, strtok) rather than the MSVC-only _s variants
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
@@ -120,6 +121,19 @@ if(NOT EXISTS ${CMAKE_SOURCE_DIR}/third_party/stb/stb_truetype.h)
 endif()
 set_source_files_properties(runtime/hdtext.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/stb)
 
+# A mod, a pack or a ROM in a .7z (runtime/un7z.c): the LZMA SDK's decoder (third_party/lzma, public domain; see README).
+# Built without warnings-as-errors: its code.
+set(LZMA_DIR ${CMAKE_SOURCE_DIR}/third_party/lzma)
+if(NOT EXISTS ${LZMA_DIR}/7zArcIn.c)
+  message(FATAL_ERROR "third_party/lzma is missing (see README)")
+endif()
+add_library(psiv_lzma STATIC
+  ${LZMA_DIR}/7zArcIn.c ${LZMA_DIR}/7zBuf.c ${LZMA_DIR}/7zBuf2.c ${LZMA_DIR}/7zCrc.c ${LZMA_DIR}/7zCrcOpt.c ${LZMA_DIR}/7zDec.c
+  ${LZMA_DIR}/7zStream.c ${LZMA_DIR}/Bcj2.c ${LZMA_DIR}/Bra.c ${LZMA_DIR}/Bra86.c ${LZMA_DIR}/BraIA64.c ${LZMA_DIR}/CpuArch.c
+  ${LZMA_DIR}/Delta.c ${LZMA_DIR}/Lzma2Dec.c ${LZMA_DIR}/LzmaDec.c ${LZMA_DIR}/Ppmd7.c ${LZMA_DIR}/Ppmd7Dec.c)
+target_compile_definitions(psiv_lzma PRIVATE Z7_PPMD_SUPPORT Z7_EXTRACT_ONLY)
+target_include_directories(psiv_lzma PUBLIC ${LZMA_DIR})
+
 # The game's own stack (runtime/coro.h, for rewind): one routine in assembly per platform
 if(MSVC)
   enable_language(ASM_MASM)
@@ -135,17 +149,17 @@ endif()
 # Hardware: bus, VDP, sound, frame loop (object files, so the code<->hardware calls link either way)
 set(HW_SOURCES runtime/cart.c runtime/ipsimport.c runtime/bus.c runtime/vdp.c runtime/sound.c runtime/algol.c runtime/algol2.c runtime/snesbank.c runtime/music.c runtime/fpview.c runtime/walkto.c runtime/frame.c runtime/depth.c runtime/sfx.c runtime/sfxsynth.c runtime/hdtext.c runtime/smooth.c runtime/scalex.c
                runtime/romart.c runtime/uikit.c runtime/panels.c runtime/battleui.c runtime/fieldmenu.c runtime/spritemod.c runtime/enemyart.c runtime/translate.c runtime/battledesc.c runtime/rumble.c runtime/widemap.c runtime/worldmap.c runtime/mixbus.c
-               runtime/weather.c runtime/fieldfx.c runtime/battlevox.c runtime/scenevox.c runtime/cheats.c runtime/arena.c runtime/arenapic.c runtime/clip.c runtime/wave.c runtime/journal.c runtime/rewind.c runtime/titleart.c runtime/perf.c runtime/par.c runtime/savepages.c runtime/autosave.c runtime/coro.c ${CORO_ASM})
-set(TEST_SOURCES runtime/headless.c runtime/sha256.c runtime/testbot.c runtime/unzip.c)
+               runtime/weather.c runtime/fieldfx.c runtime/battlevox.c runtime/scenevox.c runtime/cheats.c runtime/arena.c runtime/arenapic.c runtime/clip.c runtime/filmart.c runtime/wave.c runtime/journal.c runtime/rewind.c runtime/titleart.c runtime/perf.c runtime/par.c runtime/savepages.c runtime/autosave.c runtime/coro.c ${CORO_ASM})
+set(TEST_SOURCES runtime/headless.c runtime/sha256.c runtime/testbot.c runtime/unzip.c runtime/un7z.c)
 
 # Headless front end: scripted input, PNG screenshots
 if(PSIV_TOOLS)
   add_executable(psiv_headless ${TEST_SOURCES} ${HW_SOURCES})
-  target_link_libraries(psiv_headless PRIVATE psiv_code psiv_sound_chips)
+  target_link_libraries(psiv_headless PRIVATE psiv_code psiv_sound_chips psiv_lzma)
   target_compile_options(psiv_headless PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:${WARN}>)
 
   add_executable(psiv_headless_trace ${TEST_SOURCES} ${HW_SOURCES})
-  target_link_libraries(psiv_headless_trace PRIVATE psiv_code_trace psiv_sound_chips)
+  target_link_libraries(psiv_headless_trace PRIVATE psiv_code_trace psiv_sound_chips psiv_lzma)
   target_compile_options(psiv_headless_trace PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:${WARN}>)
 endif()
 
@@ -155,7 +169,7 @@ if(WIN32 AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/SDL3-3.4.20/cmake)
 endif()
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-  set(GAME_SOURCES runtime/main_sdl.c runtime/par_sdl.c runtime/touch.c runtime/unzip.c runtime/sha256.c ${HW_SOURCES})
+  set(GAME_SOURCES runtime/main_sdl.c runtime/par_sdl.c runtime/touch.c runtime/unzip.c runtime/un7z.c runtime/sha256.c ${HW_SOURCES})
   if(NOT ANDROID)                       # psiv --headless: the settings' previews made (Android can't start a second program)
     list(APPEND GAME_SOURCES runtime/headless_app.c runtime/testbot.c)
   endif()
@@ -169,9 +183,9 @@ if(SDL3_FOUND)
     add_executable(psiv WIN32 ${GAME_SOURCES})
   endif()
   if(PSIV_PORTABLE AND TARGET SDL3::SDL3-static)
-    target_link_libraries(psiv PRIVATE psiv_code psiv_sound_chips SDL3::SDL3-static)
+    target_link_libraries(psiv PRIVATE psiv_code psiv_sound_chips psiv_lzma SDL3::SDL3-static)
   else()
-    target_link_libraries(psiv PRIVATE psiv_code psiv_sound_chips SDL3::SDL3)
+    target_link_libraries(psiv PRIVATE psiv_code psiv_sound_chips psiv_lzma SDL3::SDL3)
   endif()
   if(PSIV_PORTABLE AND NOT WIN32 AND NOT APPLE AND NOT ANDROID)
     target_link_options(psiv PRIVATE -static-libgcc -static-libstdc++)

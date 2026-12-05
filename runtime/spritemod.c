@@ -44,24 +44,151 @@ static uint32_t rom32(uint32_t a) {
  * or A and a hash of the first tiles of its art in video memory (the townspeople: their table of
  * animations is one for all of them, so their art is what tells them apart).
  * A still is one picture and no more (FRAMES and MULT 1): B and a hash, a member standing in battle (below);
- * P or D and a party member's number, their portraits (spritemod_still). E and an enemy's number has a picture for
+ * P or D and a party member's number, their portraits (spritemod_still); S and a story panel's number, the
+ * panel (below -- its pixels say which of its two layers they are on). E and an enemy's number has a picture for
  * each of its poses (below); X, its number and a palette line, the tiles of its attack's art, 8 wide and 8 high
- * each, one under the other (fx_frame). */
-typedef struct { int w, h, frames, mult, res, ticks, rest; char kind; uint32_t target, drawn; uint8_t *px, *fine, *cells; } Art;
-/* (px: the pictures at the game's size, for its sprite drawing; fine: as the file has them, res pixels to
- * each of the game's, for spritemod_draw; NULL where res is 1; cells: an enemy's, cut into cells of 64 pixels;
- * drawn: an enemy's, a bit for each pose with a pixel of the file's own in it) */
+ * each, one under the other (fx_frame).
+ * After the pictures a file may carry colours of its own (the workshop's colour wheel; spritemod.h): "COLOURS N\n",
+ * N records of six bytes -- red, green, blue; the game's colour it goes by (its anchor, as the pictures count
+ * colours); that colour's word as the game had it when the file was made, high byte first -- then the pictures again
+ * with only those pixels: 32 + the colour's number where one is, anything else elsewhere. The pictures before have
+ * the game's colour nearest it in its place, so a port that reads no further (0.8.0-beta) shows that. */
+typedef struct {
+    int w, h, frames, mult, res, ticks, rest, ncols;
+    char kind;
+    uint32_t target, drawn;
+    uint8_t *px, *fine, *cells, *pxc, *fcells, *owncell;
+    SpritemodColour *cols;
+} Art;
+/* (px: the pictures at the game's size, in the game's colours, for its sprite drawing; fine: as the file has them,
+ * res pixels to each of the game's and with its own colours in (32 + i), for spritemod_draw -- NULL where res is 1
+ * and it has none; cells: an enemy's, cut into cells of 64 pixels; drawn: an enemy's, a bit for each pose with a
+ * pixel of the file's own in it. With colours of its own (ncols of them, cols): pxc, a portrait's pictures at the
+ * game's size with them in, where res is more than 1 (at res 1 that is fine); fcells, an enemy's cells with them in;
+ * owncell, for pictures of whole cells, 1 for each cell with one of them in it) */
 static Art arts[MAX_FILES];
 static int narts;
+
+/* A cell's finer picture, for spritemod_draw: where it starts in the file's own picture, how many of its
+ * pixels go to each of the game's, that picture's row length, and the palette lines the cell is drawn in --
+ * the layer in front (colours 1-15) and, for a panel, the one behind (17-31); the file's own colours, and own,
+ * whether the cell has one of them in it (at res 1 that is all a cell is kept for). */
+typedef struct { const uint8_t *px; const SpritemodColour *cols; int res, stride, own; uint8_t attr, attr_back; } FineCell;
+static FineCell fine_cells[32 * 64];
+static int fine_cells_any;
+
+/* keep a cell's finer picture (a still's: its one picture), if the file has one, or colours of its own in it */
+static void fine_cell(int at, const Art *a, int cx, int cy, uint8_t attr, uint8_t attr_back) {
+    int own = a->owncell && a->owncell[cy * (a->w / 8) + cx];
+    if (!a->fine || (a->res < 2 && !own)) return;
+    int stride = a->w * a->res;
+    fine_cells[at].px = a->fine + (size_t)(cy * 8 * a->res) * (size_t)stride + (size_t)(cx * 8 * a->res);
+    fine_cells[at].cols = a->cols;
+    fine_cells[at].res = a->res;
+    fine_cells[at].stride = stride;
+    fine_cells[at].own = own;
+    fine_cells[at].attr = attr;
+    fine_cells[at].attr_back = attr_back;
+    fine_cells_any = 1;
+}
+
+/* An own colour follows the game's colour it goes by: where that is darker than it was, by the share of each of
+ * its red, green and blue it has lost; where lighter, by the share of the way to white it has gone. A part the
+ * anchor has none of goes as the others go darker, so a colour by a blue one still fades to black. */
+uint32_t spritemod_colour_now(const SpritemodColour *c, uint32_t now) {
+    if ((now & 0xFFFFFFu) == (c->was & 0xFFFFFFu)) return 0xFF000000u | (uint32_t)c->r << 16 | (uint32_t)c->g << 8 | c->b;
+    int mine[3] = {c->r, c->g, c->b}, was[3], is[3], had = 0, kept = 0;
+    for (int k = 0; k < 3; k++) {
+        was[k] = (int)(c->was >> (16 - 8 * k) & 255);
+        is[k] = (int)(now >> (16 - 8 * k) & 255);
+        if (was[k] && is[k] <= was[k]) { had += was[k]; kept += is[k]; }
+    }
+    uint32_t out = 0xFF000000u;
+    for (int k = 0; k < 3; k++) {
+        int v = mine[k];
+        if (is[k] > was[k]) v += (255 - v) * (is[k] - was[k]) / (255 - was[k]);
+        else if (was[k]) v = v * is[k] / was[k];
+        else if (had) v = v * kept / had;
+        out |= (uint32_t)v << (16 - 8 * k);
+    }
+    return out;
+}
+
+/* own colour c (32 and up) of cols as it shows now: its anchor as the palette lines the piece is drawn in have it
+ * (line: the line's first colour, 0, 16, 32 or 48; line_back, a panel's back layer's) */
+static uint32_t own_colour(const SpritemodColour *cols, int c, int line, int line_back) {
+    const SpritemodColour *k = &cols[c - 32];
+    int a = k->anchor;
+    uint32_t now = a >= 1 && a <= 15 ? vdp_color(line | a) : a >= 17 && a <= 31 ? vdp_color(line_back | (a - 16)) : k->was;
+    return spritemod_colour_now(k, now);
+}
+
+/* the colour most of a res x res block of a finer picture has (rows of `row`); with none, the game's own (255) if
+ * any of it is that, else nothing */
+static uint8_t block_colour(const uint8_t *src, int res, size_t row) {
+    uint8_t seen[16];
+    int count[16], kinds = 0, best = -1, own = 0;
+    for (int j = 0; j < res; j++)
+        for (int i = 0; i < res; i++) {
+            uint8_t v = src[(size_t)j * row + (size_t)i];
+            if (v == 0xFF) { own = 1; continue; }
+            if (!v || v == 16) continue;
+            int k = 0;
+            while (k < kinds && seen[k] != v) k++;
+            if (k == kinds) { if (kinds == 16) continue; seen[kinds] = v; count[kinds++] = 0; }
+            if (++count[k] > (best < 0 ? 0 : count[best])) best = k;
+        }
+    return best >= 0 ? seen[best] : own ? 0xFF : 0;
+}
+
 static VdpSpriteArt slots[80];
-static struct { const uint8_t *px; int res; } fine_slots[80];       /* the finer picture of a piece's, if it has one */
+static struct { const uint8_t *px; const SpritemodColour *cols; int res; } fine_slots[80];   /* a piece's finer picture (or one with colours of its own) */
 static int fine_any;
+static int own_taken;                 /* this frame's own colours were taken to be drawn elsewhere (spritemod_own_take) */
 static struct { int x, y, still; } was[OBJ_COUNT];
 static int logging = -1;
+static int want_stances;             /* learn the party's battle blocks with no mod loaded (spritemod_stance) */
+static int want_film;                /* keep what each enemy shows, with no mod loaded (spritemod_enemy_now) */
+static struct { int id, col, row, pose, strange, ncells, lo, alo, ntiles, natt, npool; int32_t cells[SPRITEMOD_CELLS_MAX]; } film_now[4];   /* (the four enemies) */
 static unsigned generation;
 static unsigned ticks_gone;                          /* the game's frames gone by: the clock a still's frames play to */
 
-static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'X'; }
+static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'S' || k == 'X'; }
+
+/* The colours of its own a file carries after its pictures (above), into a->cols and a->ncols: the pictures with
+ * them in (a new buffer of n bytes, `main`'s pixel wherever none is), or NULL when it has none, or they cannot be
+ * read -- the game's nearest show then, as in a port that reads no further. */
+static uint8_t *own_colours(Art *a, FILE *f, const uint8_t *main, size_t n, const char *path) {
+    char line[24];
+    int count = 0;
+    if (!fgets(line, sizeof line, f)) return NULL;                    /* (none: the file ends with its pictures) */
+    if (sscanf(line, "COLOURS %d", &count) != 1 || count < 1 || count > SPRITEMOD_COLOURS_MAX || !strchr(line, '\n')) {
+        fprintf(stderr, "spritemod: %s: something after the pictures that is not colours: left out\n", path);
+        return NULL;
+    }
+    uint8_t rec[SPRITEMOD_COLOURS_MAX * 6];
+    SpritemodColour *cols = malloc((size_t)count * sizeof *cols);
+    uint8_t *raw = malloc(n);
+    if (!cols || !raw || fread(rec, 6, (size_t)count, f) != (size_t)count || fread(raw, 1, n, f) != n) {
+        fprintf(stderr, "spritemod: %s: its own colours cannot be read: the game's nearest show\n", path);
+        free(cols);
+        free(raw);
+        return NULL;
+    }
+    for (int i = 0; i < count; i++) {
+        const uint8_t *r = &rec[i * 6];
+        unsigned w = (unsigned)(r[4] << 8 | r[5]);                     /* ----bbb-ggg-rrr-, as vdp_color reads it */
+        cols[i].r = r[0];
+        cols[i].g = r[1];
+        cols[i].b = r[2];
+        cols[i].anchor = r[3];
+        cols[i].was = 0xFF000000u | ((w >> 1 & 7) * 255 / 7) << 16 | ((w >> 5 & 7) * 255 / 7) << 8 | (w >> 9 & 7) * 255 / 7;
+    }
+    for (size_t i = 0; i < n; i++) raw[i] = raw[i] >= 32 && raw[i] < 32 + count ? raw[i] : main[i];
+    a->cols = cols;
+    a->ncols = count;
+    return raw;
+}
 
 static int load(Art *a, const char *path) {
     FILE *f = fopen(path, "rb");
@@ -85,11 +212,16 @@ static int load(Art *a, const char *path) {
         ok = fscanf(f, "%d %d %d %d %15s", &a->w, &a->h, &a->frames, &a->mult, key) == 5;
     else ok = 0;
     ok = ok && fgetc(f) == '\n' && (key[0] == 'R' || key[0] == 'A' || still_kind(key[0]))
-          && a->w > 0 && a->w <= (key[0] == 'E' ? 512 : 96) && a->h > 0 && a->h <= (key[0] == 'E' ? 224 : key[0] == 'X' ? 8192 : 96)
+          && a->w > 0 && a->w <= (key[0] == 'E' || key[0] == 'S' ? 512 : 96)
+          && a->h > 0 && a->h <= (key[0] == 'E' || key[0] == 'S' ? 224 : key[0] == 'X' ? 8192 : 96)
           && a->frames > 0 && a->frames <= (key[0] == 'E' ? ENEMYART_POSES : 8)
           && a->mult > 0 && a->mult <= 8 && (res == 1 || res == 2 || res == 4);
     if (ok && key[0] == 'P') ok = a->w == 80 && a->h == 80 && a->mult == 1;
     if (ok && key[0] == 'D') ok = a->w == 48 && a->h == 48 && a->mult == 1;
+    /* (standing in battle: the block is plane A's cells, which are drawn at the game's own pixels) */
+    if (ok && key[0] == 'B') ok = a->w == 48 && a->h == 48 && a->frames == 1 && a->mult == 1;
+    /* (a story panel: cells too, and whole cells. Its size is held against the ROM's where it is drawn) */
+    if (ok && key[0] == 'S') ok = !(a->w & 7) && !(a->h & 7) && a->frames == 1 && a->mult == 1;
     /* (an enemy: at the game's pixels. Its size and poses are held against the ROM's where it is drawn: the mods
      * may be read before the ROM is) */
     if (ok && key[0] == 'E') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1 && res == 1;
@@ -97,8 +229,11 @@ static int load(Art *a, const char *path) {
     if (ok) {
         size_t pics = (still_kind(key[0]) ? 1u : 4u) * (size_t)a->frames * (size_t)a->mult, small = (size_t)a->w * (size_t)a->h;
         size_t big = small * (size_t)res * (size_t)res;
-        uint8_t *fine = malloc(pics * big);
+        uint8_t *fine = malloc(pics * big), *raw = NULL;
         ok = fine && fread(fine, 1, pics * big, f) == pics * big;
+        for (size_t i = 0; ok && i < pics * big; i++)      /* (32-254 are no colour of the game's: as its low bits say) */
+            if (fine[i] >= 32 && fine[i] != 0xFF) fine[i] &= 31;
+        if (ok) raw = own_colours(a, f, fine, pics * big, path);   /* its own colours, if it has some */
         if (ok && res > 1) {
             /* Finer pictures: the game's sprite drawing carries them at its own size, a block of RES x RES
              * as one pixel -- the colour most of what is drawn in it has; with nothing drawn, the game's own
@@ -106,21 +241,19 @@ static int load(Art *a, const char *path) {
              * the sprite's wherever the fine picture has anything, and spritemod_draw puts the detail back. */
             a->px = malloc(pics * small);
             ok = a->px != NULL;
+            if (ok && raw && (key[0] == 'P' || key[0] == 'D')) ok = (a->pxc = malloc(pics * small)) != NULL;
+            size_t row = (size_t)a->w * (size_t)res;
             for (size_t p = 0; ok && p < pics; p++)
                 for (int y = 0; y < a->h; y++)
                     for (int x = 0; x < a->w; x++) {
-                        int count[16] = {0}, best = 0, most = 0, own = 0;
-                        for (int j = 0; j < res; j++)
-                            for (int i = 0; i < res; i++) {
-                                int v = fine[p * big + (size_t)((y * res + j) * a->w * res + x * res + i)];
-                                if (v == 0xFF) own = 1;
-                                else if ((v & 15) && ++count[v & 15] > most) { most = count[v & 15]; best = v & 15; }
-                            }
-                        a->px[p * small + (size_t)(y * a->w + x)] = (uint8_t)(best ? best : own ? 0xFF : 0);
+                        size_t at = p * big + (size_t)(y * res) * row + (size_t)(x * res);
+                        a->px[p * small + (size_t)(y * a->w + x)] = block_colour(fine + at, res, row);
+                        if (a->pxc) a->pxc[p * small + (size_t)(y * a->w + x)] = block_colour(raw + at, res, row);   /* (a portrait's, with its own colours) */
                     }
+            if (raw) { free(fine); fine = raw; raw = NULL; }  /* (the detail as the file has it, its own colours in) */
             a->fine = fine;
             a->res = res;
-        } else { a->px = fine; a->res = 1; }
+        } else { a->px = fine; a->fine = raw; a->res = 1; }   /* (at the game's size the file's picture is kept for its own colours) */
         if (ok && key[0] == 'E') {
             size_t cw = (size_t)a->w / 8, cells = cw * ((size_t)a->h / 8);
             a->cells = malloc(pics * cells * 64 * 2);    /* (the second half: as they flash when struck) */
@@ -134,6 +267,24 @@ static int load(Art *a, const char *path) {
                 a->cells[pics * cells * 64 + i] = v == 0xFF || v == 0 || v == 2 ? v : 1;
                 if (v != 0xFF) a->drawn |= 1u << (i / (cells * 64));
             }
+            if (ok && a->ncols) {                         /* the same with its own colours in (none as it flashes, struck) */
+                a->fcells = malloc(pics * cells * 64);
+                ok = a->fcells != NULL;
+                for (size_t q = 0; ok && q < pics; q++)
+                    for (size_t i = 0; i < cells; i++)
+                        for (size_t y = 0; y < 8; y++)
+                            memcpy(&a->fcells[(q * cells + i) * 64 + y * 8], &a->fine[q * small + (i / cw * 8 + y) * (size_t)a->w + i % cw * 8], 8);
+            }
+        }
+        if (ok && a->ncols && !(a->w & 7) && !(a->h & 7)) {   /* a picture of whole cells: which have its own colours in */
+            size_t cw = (size_t)a->w / 8, cells = cw * ((size_t)a->h / 8), row = (size_t)a->w * (size_t)a->res, side = 8 * (size_t)a->res;
+            a->owncell = calloc(pics * cells, 1);
+            ok = a->owncell != NULL;
+            for (size_t p = 0; ok && p < pics; p++)
+                for (size_t i = 0; i < big; i++) {
+                    uint8_t v = a->fine[p * big + i];
+                    if (v >= 32 && v != 0xFF) a->owncell[p * cells + i / row / side * cw + i % row / side] = 1;
+                }
         }
     }
     fclose(f);
@@ -142,18 +293,27 @@ static int load(Art *a, const char *path) {
         free(a->px);
         free(a->fine);
         free(a->cells);
-        a->px = a->fine = a->cells = NULL;
+        free(a->pxc);
+        free(a->fcells);
+        free(a->owncell);
+        free(a->cols);
+        memset(a, 0, sizeof *a);
         return 0;
     }
     a->kind = key[0];
     a->target = (uint32_t)strtoul(key + 1, NULL, 16);
-    fprintf(stderr, "spritemod: %s: for %c%X, %d x %d, %d frames a facing, each drawn %d times over\n", path,
+    fprintf(stderr, "spritemod: %s: for %c%X, %d x %d, %d frames a facing, each drawn %d times over", path,
             a->kind, (unsigned)a->target, a->w, a->h, a->frames, a->mult);
+    if (a->ncols) fprintf(stderr, ", %d colour%s of its own", a->ncols, a->ncols == 1 ? "" : "s");
+    fputc('\n', stderr);
     return 1;
 }
 
 int spritemod_set_file(const char *paths) {
-    for (int i = 0; i < narts; i++) { free(arts[i].px); free(arts[i].fine); free(arts[i].cells); }
+    for (int i = 0; i < narts; i++) {
+        free(arts[i].px); free(arts[i].fine); free(arts[i].cells);
+        free(arts[i].pxc); free(arts[i].fcells); free(arts[i].owncell); free(arts[i].cols);
+    }
     vdp_plane_a_art = NULL;
     vdp_tile_art = NULL;
     narts = 0;
@@ -196,6 +356,19 @@ int spritemod_still_frames(char kind, int who) {
     return a ? a->frames : 0;
 }
 
+const SpritemodColour *spritemod_still_colours(char kind, int who, int *count) {
+    const Art *a = still_art(kind, who);
+    if (count) *count = a ? a->ncols : 0;
+    return a && a->ncols ? a->cols : NULL;
+}
+
+const uint8_t *spritemod_still_coloured(char kind, int who, int frame) {
+    const Art *a = still_art(kind, who);
+    if (!a || !a->ncols || frame < 0 || frame >= a->frames) return NULL;
+    const uint8_t *p = a->res > 1 ? a->pxc : a->fine;
+    return p ? p + (size_t)frame * (size_t)a->w * (size_t)a->h : NULL;
+}
+
 /* frame 0 for `rest` of the game's frames (or `ticks`, if that is longer), then each of the others for `ticks`,
  * round and round; each member a little out of step with the others, so they do not all blink together */
 int spritemod_still_now(char kind, int who) {
@@ -204,6 +377,97 @@ int spritemod_still_now(char kind, int who) {
     unsigned each = a->ticks > 0 ? (unsigned)a->ticks : 6u, first = (unsigned)a->rest > each ? (unsigned)a->rest : each;
     unsigned t = (ticks_gone + (unsigned)who * 37u) % (first + (unsigned)(a->frames - 1) * each);
     return t < first ? 0 : 1 + (int)((t - first) / each);
+}
+
+/* ---- the story's panels (the manga illustrations of its cutscenes). The game decompresses a panel's art into
+ * video memory and writes its cells to plane A (the layer in front) and plane B (the one behind), at
+ * Panel_X_Pos, Panel_Y_Pos; Panel_Index says which panel it is and Panel_Num how many are up, since they stack.
+ * A file for one (S and its number in hex) holds a picture of the same size: 0 nothing, 1-15 a colour of the
+ * front layer's palette line, 17-31 one of the back layer's, 255 the game's own pixel. It is put back as cell
+ * art on both planes -- plane A where the picture is a front colour, plane B where it is a back one -- wherever
+ * the panel still stands where the game put it. (romart.c reads the same panels out of the ROM for the port's
+ * own pages; tools/sprites draws them from the ROM the same way.) */
+#define PANEL_INDEX   0xED00u          /* the newest panel's number */
+#define PANEL_NUM     0xED02u          /* how many are up */
+#define PANEL_DEST    0xED10u          /* its record, as Panel_Create copies it: the tile its art went to */
+#define PANEL_COLS    0xED16u
+#define PANEL_ROWS    0xED17u
+#define PANEL_X       0xED18u
+#define PANEL_Y       0xED19u
+#define PANELS_UP     8                /* panels at once: more than the game ever puts up */
+#define PANEL_CELLS   (32 * 64)
+
+static struct { int index, x, y, cols, rows; unsigned dest; } panels[PANELS_UP];
+static int panels_n, said_panel = -1;
+static VdpCellArt panel_a[PANEL_CELLS], panel_b[PANEL_CELLS];
+static uint8_t panel_px_a[PANEL_CELLS][64], panel_px_b[PANEL_CELLS][64];
+
+static void panels_frame(void) {
+    int num = (int)r8(PANEL_NUM);
+    if (num < 0 || num > PANELS_UP) num = 0;
+    if (num < panels_n) panels_n = num;                        /* some taken down */
+    if (num > panels_n) {                                      /* a new one: the record is the newest's */
+        for (int i = panels_n; i < num && i < PANELS_UP; i++) panels[i].index = -1;   /* not seen being made */
+        if (num - 1 < PANELS_UP) {
+            panels[num - 1].index = (int)r16(PANEL_INDEX);
+            panels[num - 1].dest = r16(PANEL_DEST);
+            panels[num - 1].cols = (int)r8(PANEL_COLS);
+            panels[num - 1].rows = (int)r8(PANEL_ROWS);
+            panels[num - 1].x = (int)r8(PANEL_X);
+            panels[num - 1].y = (int)r8(PANEL_Y);
+            if (logging)
+                fprintf(stderr, "spritemod: panel %02X is up: %d x %d cells at column %d row %d, art at %03X\n",
+                        (unsigned)panels[num - 1].index, panels[num - 1].cols, panels[num - 1].rows,
+                        panels[num - 1].x, panels[num - 1].y, panels[num - 1].dest);
+        }
+        panels_n = num;
+    }
+    if (!panels_n || !narts) return;
+    int drew = 0;
+    for (int i = 0; i < panels_n && i < PANELS_UP; i++) {
+        if (panels[i].index < 0) continue;
+        int cols = panels[i].cols, rows = panels[i].rows;
+        if (cols < 1 || rows < 1 || cols > 40 || rows > 28) continue;
+        const Art *a = NULL;
+        for (int k = 0; k < narts && !a; k++)
+            if (arts[k].kind == 'S' && arts[k].target == (uint32_t)panels[i].index &&
+                arts[k].w == cols * 8 && arts[k].h == rows * 8) a = &arts[k];
+        if (!a) continue;
+        /* still where it was put? its cells must still be drawn from its own art */
+        int mine = 0, cells = 0;
+        for (int cy = 0; cy < rows; cy++)
+            for (int cx = 0; cx < cols; cx++) {
+                int r = panels[i].y + cy, c = panels[i].x + cx;
+                if (r < 0 || r >= 32 || c < 0 || c >= 64) continue;
+                unsigned t = vdp_plane_entry(0, c * 8, r * 8) & 0x7FFu;   /* a tile of its own art? */
+                cells++;
+                if (t >= panels[i].dest && t < panels[i].dest + (unsigned)(cols * rows)) mine++;
+            }
+        if (!cells || mine * 2 < cells) continue;
+        for (int cy = 0; cy < rows; cy++)
+            for (int cx = 0; cx < cols; cx++) {
+                int r = panels[i].y + cy, c = panels[i].x + cx;
+                if (r < 0 || r >= 32 || c < 0 || c >= 64) continue;
+                int at = r * 64 + c;
+                uint16_t ea = vdp_plane_entry(0, c * 8, r * 8), eb = vdp_plane_entry(1, c * 8, r * 8);
+                for (int p = 0; p < 64; p++) {
+                    uint8_t v = a->px[(size_t)(cy * 8 + p / 8) * (size_t)a->w + (size_t)(cx * 8 + p % 8)];
+                    panel_px_a[at][p] = v == 0xFF ? 0xFF : v < 16 ? v : 0;
+                    panel_px_b[at][p] = v == 0xFF ? 0xFF : v < 16 ? (uint8_t)(v ? 0xFF : 0) : (uint8_t)(v - 16);
+                }
+                panel_a[at].px = panel_px_a[at];
+                panel_a[at].attr = (uint8_t)((ea >> 13 & 3) << 4 | (ea & 0x8000 ? 0x80 : 0));
+                panel_b[at].px = panel_px_b[at];
+                panel_b[at].attr = (uint8_t)((eb >> 13 & 3) << 4 | (eb & 0x8000 ? 0x80 : 0));
+                fine_cell(at, a, cx, cy, panel_a[at].attr, panel_b[at].attr);
+                drew = 1;
+            }
+        if (logging && said_panel != panels[i].index) {
+            said_panel = panels[i].index;
+            fprintf(stderr, "spritemod: panel %02X: replaced\n", (unsigned)panels[i].index);
+        }
+    }
+    if (drew) { vdp_plane_a_art = panel_a; vdp_plane_b_art = panel_b; }
 }
 
 /* ---- battles: the party standing
@@ -218,12 +482,16 @@ int spritemod_still_now(char kind, int who) {
 #define FIGHTERS 0x4400                /* $40 each, the party's five first: +0 in use, +$C x + 128, +$E their art in video memory */
 #define B_ROW0   15
 #define B_CELLS  36
+#define B_TILES_MAX 0x30               /* the run of tiles a block can be built from */
 typedef struct {
     int base, tiles;                   /* their first tile, and how many the layout uses */
     uint16_t cell[B_CELLS];            /* the layout: each cell's tile less the base, with its flip bits */
     uint8_t attr;
     uint32_t key, set;                 /* the picture's hash; the hash of the tiles' bytes it was made from */
     const Art *art;
+    int who;                           /* the member standing there (0 Chaz .. 10 Seth), -1 unknown */
+    uint8_t pic[48 * 48];              /* the picture the block makes, as it was learned */
+    uint8_t bytes[B_TILES_MAX * 32];   /* and the tiles it was made from */
 } Stance;
 static Stance stance[5];
 static VdpCellArt cell_art[32 * 64];
@@ -273,7 +541,8 @@ static int enemies_frame(void) {
         for (int i = 0; i < narts && !a; i++)
             if (arts[i].kind == 'E' && (int)arts[i].target == id && arts[i].cells && e && arts[i].w == e->w * 8 && arts[i].h == e->h * 8 &&
                 (arts[i].frames == e->poses || arts[i].frames == e->idle)) a = &arts[i];
-        if (!e || (!a && !logging)) { last[k][0] = -1; continue; }
+        film_now[k - ENEMY_FIRST].id = -1;
+        if (!e || (!a && !logging && !want_film)) { last[k][0] = -1; continue; }
         int cells = e->w * e->h, n = 0, col = ((int)r16(f + 0x0C) - 128) / 8 - e->w / 2, row = 15 - e->h;
         const uint8_t *src;
         for (int i = 0; i < cells; i++) n += enemy_cell_is(e, i, lo, cell_now(row + i / e->w, col + i % e->w, &src));
@@ -309,6 +578,37 @@ static int enemies_frame(void) {
             strange += first[i] < 0;
         }
         for (int q = 0; q < e->poses * 2 && whole < 0 && n; q++) if (fits[q] && q % e->poses < e->idle) whole = q;
+        if (want_film) {                                 /* for the film: the attack pose the block shows whole, if one */
+            int acting = -1, alo = (int)(r16(f + 0x10) >> 5);
+            for (int q = 0; q < e->poses * 2 && acting < 0 && n; q++) if (fits[q] && q % e->poses >= e->idle) acting = q % e->poses;
+            film_now[k - ENEMY_FIRST].id = id;
+            film_now[k - ENEMY_FIRST].col = col;
+            film_now[k - ENEMY_FIRST].row = row;
+            film_now[k - ENEMY_FIRST].pose = n ? acting : -1;
+            film_now[k - ENEMY_FIRST].strange = strange;
+            film_now[k - ENEMY_FIRST].lo = lo; film_now[k - ENEMY_FIRST].alo = alo; film_now[k - ENEMY_FIRST].ntiles = e->tiles;
+            film_now[k - ENEMY_FIRST].natt = e->natt; film_now[k - ENEMY_FIRST].npool = e->npool;
+            film_now[k - ENEMY_FIRST].ncells = cells < SPRITEMOD_CELLS_MAX ? cells : SPRITEMOD_CELLS_MAX;
+            for (int i = 0; i < film_now[k - ENEMY_FIRST].ncells; i++) {
+                const uint8_t *src;
+                uint16_t w = cell_now(row + i / e->w, col + i % e->w, &src);
+                int q = first[i] < 0 ? -2 : first[i] % e->poses;   /* (a standing pose is 0: the pieces' own clock is not the film's) */
+                int t = (int)(w & 0x7FF) - lo, ta = (int)(w & 0x7FF) - alo;   /* the tile the cell points at: in its art, or its attack's */
+                int bits = (int)(w >> 11 & 0xF) << 11;              /* the entry's flips and palette line, as they are */
+                int tx = t - e->tiles;                               /* the extra art sits right after its own */
+                int code = !n ? -1
+                    : enemy_cell_is(e, i, lo, w) ? (q < 0 ? -2 : q < e->idle ? 0 : q)
+                    : t >= 0 && t < e->tiles ? (SPRITEMOD_CELL_TILE | bits | t)
+                    : tx >= 0 && tx < e->nextra ? (SPRITEMOD_CELL_EXTRA | bits | tx)
+                    : ta >= 0 && ta < e->natt ? (SPRITEMOD_CELL_ATT | bits | ta) : -1;
+                if (code == -1 && n && e->pool) {                       /* a frame of the pieces' pool: told by content */
+                    const uint8_t *bytes = &src[((uint32_t)(w & 0x7FF) * 32u) & 0xFFFF];
+                    for (int p = 0; p < e->npool && code == -1; p++)
+                        if (!memcmp(bytes, e->pool + (size_t)p * 32, 32)) code = SPRITEMOD_CELL_POOL | bits | p;
+                }
+                film_now[k - ENEMY_FIRST].cells[i] = code;
+            }
+        }
         if (logging && (last[k][0] != id || last[k][1] != n || last[k][2] != strange)) {
             fprintf(stderr, "spritemod: battle: enemy %d is E%02X (%d x %d cells, %d poses, %d of them acting): %d of %d cells at column %d row %d, %d of them strange, pose %d%s\n",
                     k - ENEMY_FIRST, (unsigned)id, e->w, e->h, e->poses, e->poses - e->idle, n, cells, col, row, strange, whole, a && n && !strange ? ": replaced" : "");
@@ -324,6 +624,16 @@ static int enemies_frame(void) {
             ca->px = a->cells + ((size_t)(q < e->poses ? q : a->frames + q - e->poses) * (size_t)cells + (size_t)i) * 64;
             ca->attr = (uint8_t)((w >> 13 & 3) << 4 | (w & 0x8000 ? 0x80 : 0));
             any = 1;
+            if (a->fcells && a->owncell && q < e->poses && a->owncell[(size_t)q * (size_t)cells + (size_t)i]) {
+                FineCell *fc = &fine_cells[(r & 31) * 64 + (c & 63)];    /* its own colours, over the game's nearest (not as it flashes) */
+                fc->px = a->fcells + ((size_t)q * (size_t)cells + (size_t)i) * 64;
+                fc->cols = a->cols;
+                fc->res = 1;
+                fc->stride = 8;
+                fc->own = 1;
+                fc->attr = fc->attr_back = ca->attr;
+                fine_cells_any = 1;
+            }
         }
     }
     return any;
@@ -338,11 +648,20 @@ static const uint8_t *tile_art[2048];
 static uint8_t fx_px[ENEMY_LAST - ENEMY_FIRST + 1][1024][64];
 static int fx_made[ENEMY_LAST - ENEMY_FIRST + 1] = {-1, -1, -1, -1};   /* whose tiles fx_px holds: id << 8 | files, or -1 */
 static unsigned fx_gen;
+/* the files' own colours on those tiles: 32 + a number of fx_cols (each file's after those of the files before it),
+ * 0 where none is; fx_own, 1 for a tile with any. tile_fine and tile_cols: the same by the tile in video memory, for
+ * spritemod_draw */
+static uint8_t fx_fine[ENEMY_LAST - ENEMY_FIRST + 1][1024][64], fx_own[ENEMY_LAST - ENEMY_FIRST + 1][1024];
+static SpritemodColour fx_cols[ENEMY_LAST - ENEMY_FIRST + 1][SPRITEMOD_COLOURS_MAX];
+static const uint8_t *tile_fine[2048];
+static const SpritemodColour *tile_cols[2048];
+static int tile_fine_any;
 
 static void fx_frame(void) {
     int any = 0;
     if (fx_gen != generation) { fx_gen = generation; for (int k = 0; k <= ENEMY_LAST - ENEMY_FIRST; k++) fx_made[k] = -1; }
-    for (int t = 0; t < 2048; t++) tile_art[t] = NULL;
+    for (int t = 0; t < 2048; t++) { tile_art[t] = NULL; tile_fine[t] = NULL; }
+    tile_fine_any = 0;
     for (int k = ENEMY_FIRST; k <= ENEMY_LAST; k++) {
         unsigned f = FIGHTERS + (unsigned)k * 0x40;
         int K = k - ENEMY_FIRST, id = r16(f) ? (int)r16(f + 0x12) : -1, files = 0;
@@ -351,12 +670,23 @@ static void fx_frame(void) {
         int n = e->natt < 1024 ? e->natt : 1024;
         if (fx_made[K] < 0 || fx_made[K] >> 8 != id) {   /* its files' tiles together: a pixel the game's own unless one has it */
             memset(fx_px[K], 0xFF, sizeof fx_px[K]);
+            memset(fx_fine[K], 0, sizeof fx_fine[K]);
+            memset(fx_own[K], 0, sizeof fx_own[K]);
+            int ncols = 0;
             for (int i = 0; i < narts; i++) {
                 const Art *a = &arts[i];
                 if (a->kind != 'X' || (int)(a->target >> 4) != id) continue;
+                /* its own colours, numbered after the files' before it (beyond the room there is: the game's nearest) */
+                int base = a->ncols && a->fine && ncols + a->ncols <= SPRITEMOD_COLOURS_MAX ? ncols : -1;
+                if (base >= 0) { memcpy(&fx_cols[K][base], a->cols, (size_t)a->ncols * sizeof *a->cols); ncols += a->ncols; }
                 for (int t = 0; t < n && t < a->h / 8; t++)
-                    for (int p = 0; p < 64; p++)
-                        if (a->px[t * 64 + p] != 0xFF) fx_px[K][t][p] = a->px[t * 64 + p];
+                    for (int p = 0; p < 64; p++) {
+                        uint8_t v = a->px[t * 64 + p], c = base >= 0 ? a->fine[t * 64 + p] : 0;
+                        if (v == 0xFF) continue;
+                        fx_px[K][t][p] = v;
+                        fx_fine[K][t][p] = c >= 32 && c != 0xFF ? (uint8_t)(c + base) : 0;
+                        fx_own[K][t] |= fx_fine[K][t][p] != 0;
+                    }
                 files++;
             }
             fx_made[K] = id << 8 | (files > 255 ? 255 : files);
@@ -367,6 +697,7 @@ static void fx_frame(void) {
             int vt = (lo + t) & 0x7FF;
             if (memcmp(&vdp.vram[(uint32_t)vt * 32u], e->att + (size_t)t * 32, 32)) continue;   /* holds something else now */
             tile_art[vt] = fx_px[K][t];
+            if (fx_own[K][t]) { tile_fine[vt] = fx_fine[K][t]; tile_cols[vt] = fx_cols[K]; tile_fine_any = 1; }
             set++;
         }
         any |= set > 0;
@@ -383,7 +714,7 @@ static void battle_frame(void) {
     static unsigned made;
     if (made != generation) { made = generation; memset(stance, 0, sizeof stance); }   /* other mods: learn them again */
     vdp_plane_a_art = NULL;
-    if (!narts && !logging) return;
+    if (!narts && !logging && !want_stances && !want_film) return;
     int bases[5], any = 0;
     for (int k = 0; k < 5; k++) bases[k] = r16(FIGHTERS + (unsigned)k * 0x40) ? (int)(r16(FIGHTERS + (unsigned)k * 0x40 + 0x0E) >> 5) : -1;
     memset(cell_art, 0, sizeof cell_art);
@@ -423,6 +754,14 @@ static void battle_frame(void) {
                     }
             }
             uint32_t key = bytes_hash(pic, sizeof pic), set = bytes_hash(&from[((uint32_t)lo * 32u) & 0xFFFF], most * 32);
+            if (want_stances) {                           /* keep what the block is made of, for --stances */
+                uint32_t stats = r32(FIGHTERS + (unsigned)k * 0x40 + 4) & 0xFFFFu;
+                st->who = stats >= 0xF500u && stats < 0xF500u + 11 * 0x80u && !((stats - 0xF500u) % 0x80u)
+                          ? (int)((stats - 0xF500u) / 0x80u) : -1;
+                memcpy(st->pic, pic, sizeof st->pic);
+                memcpy(st->bytes, &from[((uint32_t)lo * 32u) & 0xFFFF],
+                       (size_t)(most < B_TILES_MAX ? most : B_TILES_MAX) * 32u);
+            }
             if (key != st->key || !st->tiles) {
                 st->art = NULL;
                 for (int a = 0; a < narts && !st->art; a++)
@@ -461,6 +800,7 @@ static void battle_frame(void) {
             if ((uint16_t)(((e & 0x7FF) - lo) | (e & 0x1800)) != st->cell[i] || !(src == vdp.vram ? vram_ok : shadow_ok)) continue;
             cell_art[(r & 31) * 64 + (c & 63)].px = cell_px[k][i];
             cell_art[(r & 31) * 64 + (c & 63)].attr = st->attr;
+            fine_cell((r & 31) * 64 + (c & 63), st->art, i % 6, i / 6, st->attr, st->attr);
             any = 1;
         }
     }
@@ -469,15 +809,62 @@ static void battle_frame(void) {
     fx_frame();
 }
 
+void spritemod_want_stances(int on) { want_stances = on != 0; }
+void spritemod_want_film(int on) { want_film = on != 0; }
+
+int spritemod_enemy_ranges(int k, int *lo, int *ntiles, int *alo, int *natt, int *npool) {
+    if (k < 0 || k > ENEMY_LAST - ENEMY_FIRST || film_now[k].id < 0) return 0;
+    *lo = film_now[k].lo; *ntiles = film_now[k].ntiles; *alo = film_now[k].alo; *natt = film_now[k].natt; *npool = film_now[k].npool;
+    return 1;
+}
+
+int spritemod_enemy_cells(int k, int32_t *cells) {
+    if (k < 0 || k > ENEMY_LAST - ENEMY_FIRST || film_now[k].id < 0) return 0;
+    memcpy(cells, film_now[k].cells, (size_t)film_now[k].ncells * sizeof cells[0]);
+    return film_now[k].ncells;
+}
+
+int spritemod_enemy_now(int k, int *id, int *col, int *row, int *pose, int *strange) {
+    if (k < 0 || k > ENEMY_LAST - ENEMY_FIRST || film_now[k].id < 0) return 0;
+    if (id) *id = film_now[k].id;
+    if (col) *col = film_now[k].col;
+    if (row) *row = film_now[k].row;
+    if (pose) *pose = film_now[k].pose;
+    if (strange) *strange = film_now[k].strange;
+    return 1;
+}
+
+int spritemod_stance(int k, int *who, uint32_t *key, int *base, int *tiles, int *attr,
+                     uint16_t *cells, uint8_t *pic, uint8_t *bytes) {
+    if (k < 0 || k >= 5 || !stance[k].tiles) return 0;
+    const Stance *st = &stance[k];
+    if (who) *who = st->who;
+    if (key) *key = st->key;
+    if (base) *base = st->base;
+    if (tiles) *tiles = st->tiles;
+    if (attr) *attr = st->attr;
+    if (cells) memcpy(cells, st->cell, sizeof st->cell);
+    if (pic) memcpy(pic, st->pic, sizeof st->pic);
+    if (bytes) memcpy(bytes, st->bytes, (size_t)(st->tiles < B_TILES_MAX ? st->tiles : B_TILES_MAX) * 32u);
+    return 1;
+}
+
 void spritemod_frame(void) {
     ticks_gone++;
     vdp_sprite_art = NULL;
     vdp_plane_a_art = NULL;
+    vdp_plane_b_art = NULL;
     vdp_tile_art = NULL;
     fine_any = 0;
+    fine_cells_any = 0;
+    tile_fine_any = 0;
+    own_taken = 0;
+    memset(fine_cells, 0, sizeof fine_cells);
+    for (int k = 0; k < 4; k++) film_now[k].id = -1;    /* (the film: nothing seen yet this frame) */
     if (logging < 0) logging = getenv("PSIV_SPRITEMOD_LOG") != NULL;
     if ((int)r16(GAME_MODE) / 4 == 5) { battle_frame(); return; }
     memset(stance, 0, sizeof stance);
+    panels_frame();                                  /* the story's panels, in whatever mode shows them */
     static int said = -1;
     static long tick;
     tick++;
@@ -509,7 +896,7 @@ void spritemod_frame(void) {
         const uint8_t *s = &vdp.vram[(sat + (uint32_t)link * 8u) & 0xFFFF];
         entry[nsp] = link;
         sp[nsp].y = ((s[0] << 8 | s[1]) & 0x3FF) - 128;
-        sp[nsp].x = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+        sp[nsp].x = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
         sp[nsp].h = ((s[2] & 3) + 1) * 8;
         sp[nsp].w = ((s[2] >> 2 & 3) + 1) * 8;
         sp[nsp].tile = (s[4] << 8 | s[5]) & 0x7FF;
@@ -626,8 +1013,9 @@ void spritemod_frame(void) {
                 v->w = (int16_t)a->w;
                 v->h = (int16_t)a->h;
                 any = 1;
-                if (a->fine) {
+                if (a->fine) {                               /* (finer, or with colours of its own) */
                     fine_slots[entry[k]].px = a->fine + (size_t)(px - a->px) * (size_t)(a->res * a->res);
+                    fine_slots[entry[k]].cols = a->cols;
                     fine_slots[entry[k]].res = a->res;
                     fine_any = 1;
                 }
@@ -636,16 +1024,123 @@ void spritemod_frame(void) {
     if (any) vdp_sprite_art = slots;
 }
 
-int spritemod_fine(void) { return fine_any && vdp_sprite_art != NULL; }
+/* a block of ds x ds of the output, for one of the game's pixels */
+static void fill_block(uint32_t *out, int stride, int x, int y, int ds, uint32_t colour) {
+    uint32_t *row = out + (size_t)(y * ds) * (size_t)stride + (size_t)(x * ds);
+    for (int j = 0; j < ds; j++, row += stride)
+        for (int i = 0; i < ds; i++) row[i] = colour;
+}
+
+/* The same, for the kinds the game draws as cells of a plane (a story panel, a member standing in battle, an
+ * enemy): a game pixel at a time, where the cell's own picture is the layer the line shows. A pixel of the finer
+ * picture that is nothing, or the game's own, leaves what is already drawn -- so the coarser picture the
+ * cell carries stands wherever the finer one says nothing in particular. Where nothing is enlarged (ds 1), or the
+ * picture is no finer than the game's, only the file's own colours are drawn, over the game's nearest, which the
+ * cell carries. */
+static void draw_fine_cells(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int ds) {
+    for (int y = 0; y < h; y++) {
+        const VdpLine *l = &lines[y];
+        for (int x = 0; x < w; x++) {
+            int cell = l->plane_a_cell[x];
+            if (cell >= 32 * 64 || !fine_cells[cell].px || l->win_in[x]) continue;
+            const FineCell *f = &fine_cells[cell];
+            int only_own = f->res < 2 || ds < 2;
+            if (only_own && (!f->own || own_taken)) continue;
+            uint8_t shown, under;
+            vdp_line_codes(l, x, &shown, &under);
+            if (shown != under) continue;                      /* the game put something in front */
+            int tx = l->plane_a_txy[x] & 7, ty = l->plane_a_txy[x] >> 3 & 7, la = f->attr & 0x30, lb = f->attr_back & 0x30;
+            if (f->res < 2) {                                  /* the game's size: the pixel, if it is one of its own colours */
+                uint8_t c = f->px[(size_t)ty * (size_t)f->stride + (size_t)tx];
+                if (c >= 32 && c != 0xFF) fill_block(out, stride, x, y, ds, own_colour(f->cols, c, la, lb));
+                continue;
+            }
+            uint32_t *row = out + (size_t)(y * ds) * (size_t)stride + (size_t)(x * ds);
+            for (int j = 0; j < ds; j++, row += stride) {
+                const uint8_t *src = f->px + (size_t)(ty * f->res + (j * 2 + 1) * f->res / (ds * 2)) * (size_t)f->stride
+                                     + (size_t)(tx * f->res);
+                for (int i = 0; i < ds; i++) {
+                    uint8_t c = src[(i * 2 + 1) * f->res / (ds * 2)];
+                    if (c >= 32 && c != 0xFF) row[i] = own_colour(f->cols, c, la, lb);
+                    else if (only_own || !c || c == 0xFF || c == 16) continue;
+                    else row[i] = c < 16 ? vdp_color(la | c) : vdp_color(lb | (c - 16));
+                }
+            }
+        }
+    }
+}
+
+/* An enemy's attack sprites (fx_frame): where a sprite's pixel comes from a tile a file gives one of its own colours
+ * there, and the sprite is the layer the line shows, that colour over the game's nearest. */
+static void draw_fine_tiles(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int ds) {
+    for (int y = 0; y < h; y++) {
+        const VdpLine *l = &lines[y];
+        for (int x = 0; x < w; x++) {
+            uint8_t s = l->sprite[x], shown, under;
+            unsigned t = l->sprite_tile[x];
+            if (!s || t >= 2048 || !tile_fine[t]) continue;
+            uint8_t c = tile_fine[t][l->sprite_txy[x] & 63];
+            if (c < 32) continue;
+            vdp_line_codes(l, x, &shown, &under);
+            if (shown != s) continue;                          /* behind something */
+            fill_block(out, stride, x, y, ds, own_colour(tile_cols[t], c, s & 0x30, s & 0x30));
+        }
+    }
+}
+
+int spritemod_fine(void) {
+    return (fine_any && vdp_sprite_art != NULL) || fine_cells_any || (tile_fine_any && vdp_tile_art != NULL);
+}
+
+static uint32_t own_px[2][VDP_MAX_H * VDP_MAX_W];     /* spritemod_own_take's: plane A's, the sprites' */
+
+int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes) {
+    const VdpLine *lines = lines_;
+    int cells = 0, tiles = tile_fine_any && vdp_tile_art;
+    for (int i = 0; i < 32 * 64 && fine_cells_any && !cells; i++) cells = fine_cells[i].px && fine_cells[i].own;
+    if (!cells && !tiles) return 0;
+    if (w > VDP_MAX_W) w = VDP_MAX_W;
+    if (h > VDP_MAX_H) h = VDP_MAX_H;
+    for (int y = 0; y < h; y++) {
+        const VdpLine *l = &lines[y];
+        uint32_t *pa = &own_px[0][(size_t)y * VDP_MAX_W], *ps = &own_px[1][(size_t)y * VDP_MAX_W];
+        for (int x = 0; x < w; x++) {
+            pa[x] = ps[x] = 0;
+            int cell = l->plane_a_cell[x];
+            if (cells && cell < 32 * 64 && fine_cells[cell].own && !l->win_in[x] && l->plane_a[x]) {
+                const FineCell *f = &fine_cells[cell];
+                int tx = l->plane_a_txy[x] & 7, ty = l->plane_a_txy[x] >> 3 & 7;
+                /* the game's pixel: at res 1 the file's; finer, the colour most of its block has */
+                uint8_t c = f->res < 2 ? f->px[(size_t)ty * (size_t)f->stride + (size_t)tx]
+                          : block_colour(f->px + (size_t)(ty * f->res) * (size_t)f->stride + (size_t)(tx * f->res), f->res, (size_t)f->stride);
+                if (c >= 32 && c != 0xFF)
+                    pa[x] = (uint32_t)l->plane_a[x] << 24 | (own_colour(f->cols, c, f->attr & 0x30, f->attr_back & 0x30) & 0xFFFFFFu);
+            }
+            unsigned t = l->sprite_tile[x];
+            if (tiles && l->sprite[x] && t < 2048 && tile_fine[t]) {
+                uint8_t c = tile_fine[t][l->sprite_txy[x] & 63];
+                if (c >= 32) ps[x] = (uint32_t)l->sprite[x] << 24 | (own_colour(tile_cols[t], c, l->sprite[x] & 0x30, l->sprite[x] & 0x30) & 0xFFFFFFu);
+            }
+        }
+    }
+    own_taken = 1;
+    planes[0] = own_px[0];
+    planes[1] = own_px[1];
+    return 1;
+}
 
 /* The finer sprites' detail, over the enlarged picture. A game pixel at a time, where one of their pieces is
  * the layer the line shows (not where the game puts a roof or a tree in front): each of its ds x ds output
- * pixels takes the fine picture's pixel there -- a colour of the piece's palette line; "the game's own",
- * which is the game's pixel for the whole block; or nothing, which is what the line shows with no sprite.
- * The colours are looked up as the frame ends, so the game's fades carry over. */
+ * pixels takes the fine picture's pixel there -- a colour of the piece's palette line; one of the file's own
+ * colours; "the game's own", which is the game's pixel for the whole block; or nothing, which is what the line
+ * shows with no sprite. A file at the game's size has only its own colours drawn so, over the game's nearest.
+ * The colours are looked up as the frame ends, so the game's fades carry over (the own ones by their anchors). */
 void spritemod_draw(const void *lines_, int w, int h, uint32_t *out, int stride, int ds) {
     const VdpLine *lines = lines_;
     if (!spritemod_fine() || ds < 1) return;
+    if (fine_cells_any) draw_fine_cells(lines, w, h, out, stride, ds);
+    if (tile_fine_any && vdp_tile_art && !own_taken) draw_fine_tiles(lines, w, h, out, stride, ds);
+    if (!fine_any || !vdp_sprite_art) return;
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w; x++) {
@@ -656,16 +1151,23 @@ void spritemod_draw(const void *lines_, int w, int h, uint32_t *out, int stride,
             vdp_line_codes(l, x, &shown, &under);
             if (shown != s) continue;                               /* behind something: the game's picture stands */
             const VdpSpriteArt *v = &slots[me];
+            const SpritemodColour *cols = fine_slots[me].cols;
             int res = fine_slots[me].res, fw = v->w * res;
             int ax = (x + vdp_view_x0 - v->x0) * res, ay = (y - v->y0) * res;
             if (ax < 0 || ay < 0 || ax >= fw || ay >= v->h * res) continue;
+            if (res < 2) {                                          /* the game's size: only its own colours go over */
+                uint8_t c = fine_slots[me].px[(size_t)ay * (size_t)fw + (size_t)ax];
+                if (c >= 32 && c != 0xFF) fill_block(out, stride, x, y, ds, own_colour(cols, c, s & 0x30, s & 0x30));
+                continue;
+            }
             uint32_t below = vdp_color(under & 0x3F), own = l->sprite_own[x] ? vdp_color(l->sprite_own[x] & 0x3F) : below;
             uint32_t *row = out + (size_t)(y * ds) * (size_t)stride + (size_t)(x * ds);
             for (int j = 0; j < ds; j++, row += stride) {
                 const uint8_t *src = fine_slots[me].px + (size_t)(ay + (j * 2 + 1) * res / (ds * 2)) * (size_t)fw + (size_t)ax;
                 for (int i = 0; i < ds; i++) {
                     uint8_t c = src[(i * 2 + 1) * res / (ds * 2)];
-                    row[i] = c == 0xFF ? own : (c & 15) ? vdp_color((s & 0x30) | (c & 15)) : below;
+                    row[i] = c == 0xFF ? own : c >= 32 ? own_colour(cols, c, s & 0x30, s & 0x30)
+                           : (c & 15) ? vdp_color((s & 0x30) | (c & 15)) : below;
                 }
             }
         }

@@ -25,6 +25,7 @@
  * changes and a moment after the field settles (its tiles are all in then).
  */
 #include "worldmap.h"
+#include "frame.h"
 #include "par.h"
 #include "bus.h"
 #include "m68k.h"
@@ -120,9 +121,11 @@ static void explore(int w) {
         if (abs(dx) > 48 || abs(dy) > 48) return;
     }
     int pcx = px >> 4, pcy = py >> 4, changed = 0;
+    /* as wide again as a 21:9 view (its margin past 64 pixels a side) */
+    long rx = frame_wide_margin > 64 ? (160 + frame_wide_margin) / 16 + 1 : 12;
     for (int j = -8; j <= 8; j++)
-        for (int i = -12; i <= 12; i++) {
-            if (i * i * 64 + j * j * 144 > 64 * 144 * 27 / 20) continue;      /* (an ellipse and a third) */
+        for (int i = (int)-rx; i <= rx; i++) {
+            if ((long)i * i * 64 * 144 + (long)j * j * 144 * rx * rx > 64L * 144 * rx * rx * 27 / 20) continue;   /* (an ellipse and a third) */
             int x = pcx + i, y = pcy + j;
             if (w < 2) { x &= 255; y &= 255; }
             else if (x < 0 || y < 0 || x >= cw || y >= ch) continue;

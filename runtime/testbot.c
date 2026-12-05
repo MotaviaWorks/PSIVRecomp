@@ -39,8 +39,8 @@ static unsigned r8(unsigned a) { return m68k_ram[a & 0xFFFF]; }
 static unsigned r16(unsigned a) { return (unsigned)m68k_ram[a & 0xFFFF] << 8 | m68k_ram[(a + 1) & 0xFFFF]; }
 
 enum { BOOT, BOARD, WALK, BATTLE, AFTER, SAVE, DONE };
-enum { P_ATTACK, P_TECH, P_SKILL, P_ITEM, P_MACRO, P_RUN, P_MIX, NPLANS };
-static const char *const plan_name[NPLANS] = { "attack", "tech", "skill", "item", "macro", "run", "mix" };
+enum { P_ATTACK, P_TECH, P_SKILL, P_ITEM, P_MACRO, P_RUN, P_MIX, P_DEFEND, NPLANS };
+static const char *const plan_name[NPLANS] = { "attack", "tech", "skill", "item", "macro", "run", "mix", "defend" };
 static const char *const cmd_name[5] = { "attack", "tech", "skill", "item", "defend" };
 static const char *const char_name[11] = { "Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "Raja", "Kyra", "Seth" };
 
@@ -248,6 +248,7 @@ static int choose(void) {
     case P_TECH: return 1;
     case P_SKILL: return 2;
     case P_ITEM: return rnd(2) ? 3 : 0;
+    case P_DEFEND: return 4;                      /* (the attack film: the party stands and takes it) */
     default: {
         uint32_t x = rnd(100);
         if (getenv("PSIV_BOT_SHOW"))                /* for footage: no items, no defending */

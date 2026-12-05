@@ -104,6 +104,25 @@ static int make(int id, EnemyArt *e) {
         int hi = art[i] >> 4, lo = art[i] & 15;
         art[all + i] = (uint8_t)((hi == 0 || hi == 2 ? hi : 1) << 4 | (lo == 0 || lo == 2 ? lo : 1));
     }
+    /* the pieces' pool, for the attack film: a cell the game points at one of its frames is told by content */
+    e->npool = 0;
+    e->pool = NULL;
+    if (have_pool > 0) {
+        uint8_t *keep = malloc((size_t)have_pool * 32);
+        if (keep) { memcpy(keep, pool, (size_t)have_pool * 32); e->npool = have_pool; e->pool = keep; }
+    }
+    /* the extra art a few enemies load after their tiles, for the attack's body: the game's own table ($7D7C) */
+    static const struct { int id; uint32_t at; } EXTRA[] = {{0x0E, 0x2109A0u}, {0x0F, 0x2109A0u}, {0x10, 0x2109A0u}, {0x27, 0x208C02u},
+                                                             {0x28, 0x208C02u}, {0x33, 0x206E96u}, {0x34, 0x206E96u}, {0x35, 0x206E96u}};
+    e->nextra = 0;
+    e->extra = NULL;
+    for (size_t x = 0; x < sizeof EXTRA / sizeof EXTRA[0]; x++) {
+        if (EXTRA[x].id != id || EXTRA[x].at >= m68k_rom_size) continue;
+        static uint8_t xb[MAX_TILES * 32];
+        int nx = romart_nemesis(m68k_rom + EXTRA[x].at, m68k_rom_size - EXTRA[x].at, xb, sizeof xb) / 32;
+        uint8_t *keep = nx > 0 ? malloc((size_t)nx * 32) : NULL;
+        if (keep) { memcpy(keep, xb, (size_t)nx * 32); e->nextra = nx; e->extra = keep; }
+    }
     /* the art of its attacks (sprites): a mod's X file redraws it */
     e->natt = 0;
     e->att = NULL;

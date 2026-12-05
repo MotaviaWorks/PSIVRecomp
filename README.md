@@ -38,6 +38,7 @@ build\native-Release\psiv.exe                          # play (run from the proj
 | `SDL3-3.4.20/` | Window, input, audio (Windows only; Linux uses the system SDL3) | `SDL3-devel-3.4.20-VC.zip` from github.com/libsdl-org/SDL releases |
 | `ymfm/src/` | YM2612 FM chip (BSD-3) | github.com/aaronsgiles/ymfm, commit in `ymfm/COMMIT`: `src/ymfm.h`, `ymfm_fm.h/.ipp`, `ymfm_opn.h/.cpp`, `ymfm_adpcm.h/.cpp`, `ymfm_ssg.h/.cpp`, `ymfm_misc.h/.cpp` |
 | `chips/` | Z80 CPU (zlib) | `chips/z80.h` from github.com/floooh/chips, commit in `chips/COMMIT` |
+| `lzma/` | Reading a `.7z` (public domain) | LZMA SDK 26.06, `lzma2606.7z` from 7-zip.org/sdk.html (github.com/ip7z/7zip releases): from its `C/`, `7zArcIn.c 7zBuf.c 7zBuf2.c 7zCrc.c 7zCrcOpt.c 7zDec.c 7zStream.c Bcj2.c Bra.c Bra86.c BraIA64.c CpuArch.c Delta.c Lzma2Dec.c LzmaDec.c Ppmd7.c Ppmd7Dec.c` and every `.h`; version in `lzma/VERSION` |
 
 The PSG is implemented in `runtime/sound.c`. Android and the portable Linux
 build also need the SDL3 3.4.20 source (`SDL3-3.4.20.tar.gz`, same releases
@@ -94,7 +95,7 @@ is committed in `res/fonts/` with its licence.
 - **First run:** with no `rom/psiv.bin`, a dump in the home folder or `rom/`
   installs itself at startup; otherwise Start game asks for it in a file
   dialog (Android: the system picker), and cancelling returns to the launcher.
-  `.smd`, raw, or either inside a `.zip` (`runtime/unzip.c`); checked by
+  `.smd`, raw, or either inside a `.zip` or `.7z` (`runtime/unzip.c`, `un7z.c`); checked by
   SHA-256 and kept as `rom/psiv.bin`. Testing hooks: `--test-pick FILE`
   answers the dialog, `--no-dialogs` sends message boxes to the log.
 - **Home folder:** next to the program when writable (the zip, the tarball),
@@ -232,6 +233,28 @@ about 25 MB; `runtime/clip.h`: RGB565, each frame against the last,
 deflated). The battle is the Boss Arena's tenth party on Uzo's grass,
 Motavia, fighting a random battle; the field is Uzo's coast. Not on Android
 yet (it can't start a second program).
+
+**Menu transitions** (Display; off unless chosen: Plain / Dramatic). The
+launcher opens on a montage, a nod to the comics before a superhero film:
+the game's own story panels and a few of its monsters, drawn from your
+ROM, each blown up and out of focus somewhere on the screen and shrinking
+away into the black as it comes sharp, ever quicker -- a new pick each
+time, and only from the start of the story (Motavia, up to Zio). Out of
+it comes "a fan project by MotaviaWorks and fans", with "Not affiliated
+with or endorsed by SEGA." in small print at the bottom; then the title's
+four cards -- Rune, Wren, Rika and Chaz -- come into focus one by one
+where the game's own title puts them, the newest lit as it comes sharp and
+the others dimming, and it flashes white into its menu (about 9 seconds). The launcher's own song plays from its first note (the one
+chosen for the launcher, if its music is on). Load game dives down the map
+of Motavia, from the whole planet to the party walking Uzo's sand spit, and
+flashes into the saves. Any button, click or tap cuts to the flash. The
+dive's scenes are made like the previews, only once the option is on
+(three clips, about 11 MB, in a few seconds): `--preview-scene walk` (the
+walk; with `--map-pic LVL:W:H`, the world map round its first view
+instead: the whole planet at a quarter and the close part at full size,
+their middles the view's). The scenes: `scene_open` and `scene_load` in
+`runtime/main_sdl.c` (the cards: `filmart_card`); until the clips are made
+Load game opens as it always did.
 
 The additions:
 
@@ -519,7 +542,10 @@ The additions:
   the townspeople as they walk, with up to four pictures to each of the
   game's frames and four pixels to each of its own along a side; the party's
   portraits, still or moving; the enemies in battle, standing and attacking,
-  and the sprites their attacks are drawn with) and a
+  and the sprites their attacks are drawn with), a *face* for the game's own
+  letters (a `.psivfont` file, `runtime/hdtext.h`: a glyph for each of the
+  game's codes, drawn where the game draws its own, so it shows with
+  Settings > Text set to the game's own; `tools/fontface.py` draws one) and a
   *translation* (a pack, and a font if the language needs one:
   `runtime/translate.h`). The game goes on exactly as it does: the port draws
   other pictures and words where the game's would show, and nothing the game
@@ -534,7 +560,10 @@ The additions:
   a mod's `.zip` (its folder, as in `mods/`), a translation pack (`.txt`), a
   fan translation's patch (`.ips`, `.bps`), the music pack, the voice pack or
   a voice actor's takes (each unpacked where it is read from: `music/`,
-  `voices/scenes/`, `voices/takes/<name>/`). Added
+  `voices/scenes/`, `voices/takes/<name>/`). Any of those archives may be a
+  `.7z` instead of a `.zip` (`runtime/un7z.c`, with the LZMA SDK's decoder:
+  LZMA, LZMA2, PPMd and 7-Zip's filters, solid or not; not an encrypted one,
+  and a solid block of at most 1 GiB, as it is unpacked in memory). Added
   means switched on; one translation is on at a time. Audio also holds the
   music pack's and the voices' switches (Settings > Sound's own).
 - **Music pack** (on / off; it was "Your music"): audio files of your own -- a remix, say -- play
@@ -634,6 +663,12 @@ The additions:
   The title, intro and other screens built for 320 pixels keep their shape.
   `psiv_headless --wide-plain` shows the margins the old way, for comparison;
   `PSIV_WIDEMAP_LOG=1` logs how the screen and the map agree.
+  **Wide shape: 21:9** (`video.wide_shape`) is for ultrawide monitors: 532
+  pixels wide, 568 with the TV shape. That reaches past the 383 pixels the
+  VDP's 9-bit sprite x can address, so while a 21:9 frame is drawn the game's
+  sprite builders keep pieces out to its edges and the port reads the x word
+  they wrote whole (`vdp_sprite_x` in `runtime/vdp.h`); at 16:9 and below
+  everything reads exactly as before.
 
 - **Text** (modern / original): dialogue, menus and battle windows redrawn
   with a TrueType font (`enhance.text_font`, Segoe UI by default) at full
@@ -643,9 +678,10 @@ The additions:
   Needs `third_party/stb/stb_truetype.h` (public domain).
 
 - **Side panels** (Widescreen: Side panels): in exploration the game keeps its
-  original view and the 16:9 margins show the party -- a card per member
+  original view and the margins show the party -- a card per member
   (portrait, level, HP / TP / EXP bars, status) and meseta with the
-  inventory. Portraits, item names and level tables come from your ROM at
+  inventory. At 21:9 the cards are wide (the portrait beside the bars) and
+  the items fill two columns. Portraits, item names and level tables come from your ROM at
   startup; nothing from the game ships with the port.
 
 - **Field menu** (modern / original; `runtime/fieldmenu.c`): the camp menu
@@ -949,7 +985,7 @@ Windows (`asl` on Linux) and fails unless the result is byte-identical.
 | `tools/sprites/` | For artists: the sprite workshop, a page for a browser (`index.html`) and a Windows app around it (`app/`). It reads the walking frames, the party's portraits and the enemies out of your ROM, shows the game's and yours side by side, and exports a mod that holds only what you changed; see its `README.md` |
 | `tools/translate/` | For translators: an editor that opens in a browser (`index.html`) and its command-line twin, and a Windows app around it (`app/`), which read the game's text out of your ROM and write a pack of your translation alone to share; a pack in a mod's folder shows in the game (Text: Modern); see its `README.md` |
 | `runtime/` | CPU (`m68k.*`), bus, VDP + renderer (`vdp.*`), frame loop, SDL3 and headless front ends; touch controls, rumble, zip reader, glibc compatibility |
-| `third_party/` | SDL3 for Windows builds, ymfm, z80.h, stb (fetched, never committed) |
+| `third_party/` | SDL3 for Windows builds, ymfm, z80.h, stb, the LZMA SDK's 7z decoder (fetched, never committed) |
 | `res/` | The app's icon: an original four-point star in the game's window colours, drawn by `tools/make_icon.py` (which also writes `runtime/icon.h` and Android's launcher icons); `fonts/`: Noto Sans (OFL); no game art |
 | `android/` | Android manifest, resources and activity (`tools/build_android.sh`) |
 | `analysis/` | Generated analysis: `functions.json` (every function entry and why), `indirect_targets.{json,md}` (addresses and labels only) |

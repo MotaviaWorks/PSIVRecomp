@@ -190,7 +190,7 @@ static int swinging(void) {
     do {
         const uint8_t *s = &vdp.vram[(sat + (uint32_t)link * 8) & 0xFFFF];
         const uint8_t *c = &vdp.sat_cache[((uint32_t)link * 8) & 0x3FF];
-        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = ((s[6] << 8 | s[7]) & 0x1FF) - 128;
+        int sy = ((c[0] << 8 | c[1]) & 0x3FF) - 128, sx = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
         if (!(s[4] & 0x80) && sx > -32 && sx < 352 && sy > -32 && sy < 224) return 1;
         link = c[3] & 0x7F;
     } while (link && ++count < 80);

@@ -45,6 +45,8 @@ void savepages_on_save(void (*fn)(int page, int slot));
  * ends when the game leaves its title for the map, or gives up if the
  * slot turns out to hold no save (the title is shown instead). */
 void savepages_continue(int slot);
+/* the same way past the title to a new game (after the opening film): its Start, whatever saves there are */
+void savepages_new_game(void);
 int  savepages_continuing(void);
 unsigned char savepages_pad(void);
 

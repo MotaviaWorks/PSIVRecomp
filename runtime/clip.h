@@ -34,6 +34,17 @@ int  clip_load(const char *path, Clip *c);
 int  clip_unpack(const uint8_t *d, size_t len, Clip *c);
 void clip_free(Clip *c);
 
+/* the same file a frame at a time, for a long one (the opening film: main_sdl.c) */
+typedef struct {
+    int w, h, n, fps, k;                       /* k: the frames read so far */
+    uint16_t *px;                              /* the last one read, RGB565 (black before the first) */
+    uint8_t *data, *raw;
+    size_t len, at;
+} ClipReader;
+int  clip_reader_open(const char *path, ClipReader *r);
+int  clip_reader_next(ClipReader *r);          /* 1: px is the next frame; 0: the end (or a broken file) */
+void clip_reader_close(ClipReader *r);
+
 /* raw deflate of n bytes into out (cap bytes): its size, 0 if it didn't fit */
 size_t clip_deflate(const uint8_t *in, size_t n, uint8_t *out, size_t cap);
 

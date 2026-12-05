@@ -47,8 +47,11 @@ custom soundtrack ideas/
 *.smc
 *.sfc
 
-# Your own music files in place of the game's songs (runtime/music.h)
-music/
+# Your own music files in place of the game's songs (runtime/music.h): the game's own folder, not tools/music
+/music/
+
+# The opening film, an optional pack (runtime/main_sdl.c: film_play)
+/opening/
 
 # The translators' tool's workbook (it holds the game's script, never committed)
 psiv-dialogue*.csv

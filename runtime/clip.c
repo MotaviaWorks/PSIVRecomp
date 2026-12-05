@@ -268,3 +268,46 @@ int clip_load(const char *path, Clip *c) {
     free(d);
     return ok;
 }
+
+/* ------------------------------------------------------------------ playing, a frame at a time */
+void clip_reader_close(ClipReader *r) {
+    free(r->px);
+    free(r->raw);
+    free(r->data);
+    memset(r, 0, sizeof *r);
+}
+
+int clip_reader_open(const char *path, ClipReader *r) {
+    memset(r, 0, sizeof *r);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    r->data = n > 17 ? malloc((size_t)n) : NULL;
+    int ok = r->data && fread(r->data, 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    const uint8_t *d = r->data;
+    if (!ok || memcmp(d, "PSIVCLIP1", 9)) { clip_reader_close(r); return 0; }
+    r->len = (size_t)n;
+    r->at = 17;
+    r->w = d[9] << 8 | d[10]; r->h = d[11] << 8 | d[12]; r->n = d[13] << 8 | d[14]; r->fps = d[15] << 8 | d[16];
+    if (r->fps <= 0) r->fps = 15;
+    if (r->w <= 0 || r->h <= 0 || r->n <= 0 || r->w > 4096 || r->h > 4096) { clip_reader_close(r); return 0; }
+    size_t px = (size_t)r->w * (size_t)r->h;
+    r->px = calloc(px, 2);
+    r->raw = malloc(px * 2);
+    if (!r->px || !r->raw) { clip_reader_close(r); return 0; }
+    return 1;
+}
+
+int clip_reader_next(ClipReader *r) {
+    if (!r->px || r->k >= r->n || r->at + 4 > r->len) return 0;
+    const uint8_t *d = r->data + r->at;
+    size_t z = (size_t)d[0] << 24 | (size_t)d[1] << 16 | (size_t)d[2] << 8 | d[3], px = (size_t)r->w * (size_t)r->h;
+    if (z > r->len - r->at - 4 || unzip_inflate(d + 4, z, r->raw, px * 2) != px * 2) { r->k = r->n; return 0; }
+    r->at += 4 + z;
+    for (size_t i = 0; i < px; i++) r->px[i] ^= (uint16_t)(r->raw[2 * i] << 8 | r->raw[2 * i + 1]);
+    r->k++;
+    return 1;
+}

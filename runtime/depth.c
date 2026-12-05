@@ -29,6 +29,7 @@
 #include "weather.h"
 #include "par.h"
 #include "scalex.h"
+#include "spritemod.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -610,6 +611,8 @@ typedef struct {
     const uint8_t *L[NLAYERS], *mi;                  /* the layers and the pan's picture, rows of ls */
     int ls, ui_div;                                  /* (ui_div: output pixels to a pixel of the windows' layer) */
     const int16_t *cb, *ce, *cp, *rb, *re, *rp;      /* the maps into them */
+    const uint32_t *own_a, *own_s;                   /* a mod's own colours at the game's size, plane A's and the sprites'
+                                                      * (spritemod_own_take); NULL: none */
 } Rows;
 
 /* the storm's light this frame (weather.c), for what the port draws of a stage itself: on, each channel's share
@@ -1060,6 +1063,16 @@ static void pd_rows(void *ctx, int y0, int y1) {
     }
 }
 
+/* A layer's colour at its game pixel (u, v), whose code is c: a mod's own colour there, if it has one and the code is
+ * the one it was worked out for (Scale2x's enlarged layers take a neighbour's code at an edge), under the storm's
+ * light as the palette is; else the palette's */
+static inline uint32_t own_or(const uint32_t *own, int v, int u, uint8_t c, const uint32_t *tpal) {
+    uint32_t o;
+    if (!own || ((o = own[(size_t)v * VDP_MAX_W + (size_t)u]) >> 24) != c) return tpal[c & 0x3F];
+    o |= 0xFF000000u;
+    return bd_tint ? tinted(o, bd_tm[0], bd_tm[1], bd_tm[2], bd_ta[0], bd_ta[1], bd_ta[2]) : o;
+}
+
 static void compose_rows(void *ctx, int y0, int y1) {
     const Rows *q = ctx;
     uint32_t *out = q->out;
@@ -1118,22 +1131,22 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 continue;
             }
             if ((c = l_ui[X / ui_div]) != 0) { dst[X] = pal[c & 0x3F]; fr[X] = 3; continue; }
-            int pu = 0;                                       /* the party here, and if put back (under action) */
+            int pu = 0, pv = -1;                              /* the party here, and if put back (under action); its row */
             c = 0;
             if (step) {                                       /* the others in front, a step down; the one up */
                 if (l_mo && (u = col_pa[X]) >= 0 && (c = l_mo[cp[X]]) != 0) pu = 1;
-                if (!c && l_pt && (u = col_pa[X]) >= 0 && (c = l_pt[cp[X]]) != 0) pu = party_under[vpt][u];
+                if (!c && l_pt && (u = col_pa[X]) >= 0 && (c = l_pt[cp[X]]) != 0) { pu = party_under[vpt][u]; pv = vpt; }
             } else if (vp >= 0) {
                 if (!panning) {
-                    if ((u = col_pa[X]) >= 0 && (c = l_pa[cp[X]]) != 0) pu = party_under[vp][u];
+                    if ((u = col_pa[X]) >= 0 && (c = l_pa[cp[X]]) != 0) { pu = party_under[vp][u]; pv = vp; }
                 } else {
                     int XT = X - t_out, XO = X - a_out;
-                    if (XT >= 0 && XT < ow && (u = col_pa[XT]) >= 0 && (c = l_pa[cp[XT]]) != 0) pu = party_under[vp][u];
+                    if (XT >= 0 && XT < ow && (u = col_pa[XT]) >= 0 && (c = l_pa[cp[XT]]) != 0) { pu = party_under[vp][u]; pv = vp; }
                     if (!c && XO >= 0 && XO < ow && (u = col_pa[XO]) >= 0 && (c = l_mi[cp[XO]]) != 0) pu = 1;
                 }
             }
             if (c && !(pu && ve >= 0 && col_en[X] >= 0 && l_ac[ce[X]])) {
-                uint32_t pc = tpal[c & 0x3F];
+                uint32_t pc = pv >= 0 ? own_or(q->own_a, pv, u, (uint8_t)c, tpal) : tpal[c & 0x3F];
                 if (lit && ve >= 0 && col_en[X] >= 0) {                /* the party catches some of the light */
                     const uint8_t *lp = light_px[ve][col_en[X]];
                     int r = (int)(pc >> 16 & 255) + lp[0] / 3, g = (int)(pc >> 8 & 255) + lp[1] / 3, b = (int)(pc & 255) + lp[2] / 3;
@@ -1146,8 +1159,8 @@ static void compose_rows(void *ctx, int y0, int y1) {
             /* behind it: action, enemies, background */
             uint32_t far;
             uint8_t what = WX_FRONT_ENEMY;
-            if (ve >= 0 && (u = col_en[X]) >= 0 && (c = l_ac[ce[X]]) != 0) far = tpal[c & 0x3F];
-            else if (ve >= 0 && u >= 0 && (c = l_en[ce[X]]) != 0) far = tpal[c & 0x3F];
+            if (ve >= 0 && (u = col_en[X]) >= 0 && (c = l_ac[ce[X]]) != 0) far = own_or(q->own_s, ve, u, (uint8_t)c, tpal);
+            else if (ve >= 0 && u >= 0 && (c = l_en[ce[X]]) != 0) far = own_or(q->own_a, ve, u, (uint8_t)c, tpal);
             /* (Profound Darkness: what the plane holds of the boss itself stays, and is seen through the enemies'
              * camera as the rest of the boss is, so its two halves never part) */
             else if (pd_on && ve >= 0 && u >= 0 && pd_keep[fe / pd_div][ce[X] / pd_div])
@@ -1951,6 +1964,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     bd_tm[0] = tmr; bd_tm[1] = tmg; bd_tm[2] = tmb; bd_ta[0] = tar; bd_ta[1] = tag; bd_ta[2] = tab;
     Rows rows = {out, out_stride, scale, ow, pal, tpal, panning, t_out, a_out, lit, fog_on, tint_r, tint_g, tint_b,
                  t_dy, a_dy, oh};
+    const uint32_t *own_planes[2];                            /* a mod's own colours: each layer's through its camera */
+    if (spritemod_own_take(lines, w, h, own_planes)) { rows.own_a = own_planes[0]; rows.own_s = own_planes[1]; }
     const uint8_t *near_fine = NULL;                          /* (Scale2x: the sprites on the party, enlarged) */
     pd_div = fine ? fine : 1;
     if (fine) {                                               /* every layer through the filter, now they are sorted */
@@ -2007,7 +2022,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
                     }
                 }
                 if ((c & 0x80) ? f == 3 : (f == 1 || f == 3)) continue;
-                dst[X] = zf_on ? zf_over(tpal[c & 0x3F], X, Y, zf_feet[ve][u]) : tpal[c & 0x3F];
+                uint32_t col = own_or(rows.own_s, ve, u, c, tpal);
+                dst[X] = zf_on ? zf_over(col, X, Y, zf_feet[ve][u]) : col;
                 front[Y][X] = WX_FRONT_PARTY;                 /* with the party, for the weather */
             }
         }

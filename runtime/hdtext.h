@@ -36,6 +36,21 @@ int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);
 void hdtext_set_enabled(int on);
 int  hdtext_enabled(void);
 
+/* A face of the port's own in place of the game's letters -- a font mod (*.psivfont in a mod's folder), read
+ * where the modern text is off, so the game's own words keep their places and the look is the game's. A file:
+ *
+ *     PSIVFONT1
+ *     8 16 128            width, height and how many glyphs (8 x 16: the dialogue; 8 x 8: the windows)
+ *     <COUNT x HEIGHT bytes>   a row to a byte, 1 bit a pixel, the leftmost first
+ *
+ * The glyphs stand in the game's own order (Art_DialogueFont's codes, or the window font's), so a file is a
+ * drop-in for the letters the game draws; nothing the game can read is changed, the letters are only drawn
+ * another way. 1 if the file was read. */
+int  hdtext_face_file(const char *path);
+void hdtext_face_clear(void);
+int  hdtext_face_on(void);        /* a face is loaded and the modern text is off: the game's letters are redrawn */
+int  hdtext_showing(void);        /* the modern text, or a face: hdtext_draw has something to do */
+
 /* does this frame show any text? */
 int  hdtext_has_text(const VdpLine *lines, int w, int h);
 
