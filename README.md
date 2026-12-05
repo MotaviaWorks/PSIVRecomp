@@ -245,16 +245,19 @@ with or endorsed by SEGA." in small print at the bottom; then the title's
 four cards -- Rune, Wren, Rika and Chaz -- come into focus one by one
 where the game's own title puts them, the newest lit as it comes sharp and
 the others dimming, and it flashes white into its menu (about 9 seconds). The launcher's own song plays from its first note (the one
-chosen for the launcher, if its music is on). Load game dives down the map
-of Motavia, from the whole planet to the party walking Uzo's sand spit, and
-flashes into the saves. Any button, click or tap cuts to the flash. The
-dive's scenes are made like the previews, only once the option is on
-(three clips, about 11 MB, in a few seconds): `--preview-scene walk` (the
-walk; with `--map-pic LVL:W:H`, the world map round its first view
-instead: the whole planet at a quarter and the close part at full size,
-their middles the view's). The scenes: `scene_open` and `scene_load` in
-`runtime/main_sdl.c` (the cards: `filmart_card`); until the clips are made
-Load game opens as it always did.
+chosen for the launcher, if its music is on). A save started -- Continue, or one picked in Load game -- dives down the
+map of the planet it was made on, from the planet whole to the spot it was
+made at, through clouds on the way down, the party's leader standing there
+(a save made in a town, a cave or a tower: at its door on the world map),
+and the game comes up out of a flash -- or, for a save made in a place,
+dissolves in as its door draws nearer. Any button, click or tap cuts it short. The planets' maps are
+made like the previews, only once the option is on (three clips, about
+3.5 MB, in a few seconds): `--preview-scene walk --walk-world N --map-pic 0:whole`
+(the walk set down on planet N, and the whole of its world map recorded in
+place of the walk). The scenes: `scene_open` and `scene_start` in
+`runtime/main_sdl.c` (the cards: `filmart_card`; the save's spot:
+`save_place`); until the maps are made, and for a save made in space, a
+save starts as it always did.
 
 The additions:
 

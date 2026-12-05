@@ -110,10 +110,12 @@
  *     --no-intro, --no-strike, --no-backdrops, --no-battle-ui
  *                        Settings > Battles' Opening, Strike zoom, Backdrops and Menus off
  *                        ... or the launcher's Menu transitions: walk (the party walking
- *                        Uzo's coast, on Motavia's world map)
+ *                        Uzo's coast, on Motavia's world map; --walk-world 1 or 2: set down on
+ *                        Dezolis or Rykros instead)
  *     --clip FILE        with --preview-scene: its clip recorded into FILE, then stop
  *     --map-pic LVL:W:H  with --preview-scene walk: instead, the world map round the walk's first
- *                        view (its middle in the picture's), W x H at level LVL (worldmap_render)
+ *                        view (its middle in the picture's), W x H at level LVL (worldmap_render);
+ *                        LVL:whole, the whole of it
  *     --nice             run at a low priority (the game makes its previews this way)
  *     --worldmap L:PREFIX[:MODE]  the world map (worldmap.h; MODE 1 explored, 2 all of it: the
  *                        default) kept each frame; at logical frame L its pictures -- PREFIX-world.png
@@ -222,6 +224,8 @@ static int walk_scene;
  * leader when the clip starts): south down Uzo's sand spit, toward the viewer */
 #define WALK_WAY      "D:40,D:120"
 static int map_pic = -1, map_pic_w, map_pic_h;   /* --map-pic LVL:W:H: the map round the walk's first view, instead */
+static int map_pic_whole;                        /* --map-pic LVL:whole: the whole of the map */
+static int walk_world;                           /* --walk-world: the planet the walk is set down on (0-2) */
 /* --worldmap, --worldmap-go */
 static int wm_on, wm_go_x, wm_go_y;
 static uint64_t wm_at, wm_go_at;
@@ -1007,10 +1011,13 @@ static void map_picture(void) {
     int cx = camx + 160, cy = camy + 110;
     int w = map_pic_w, h = map_pic_h, W, H;
     worldmap_size(&W, &H);
+    if (map_pic_whole) { w = W >> map_pic; h = H >> map_pic; }
+    if (w < 1 || h < 1) clip_done(0, "no map");
     uint32_t *buf = malloc((size_t)w * (size_t)h * 4);
     if (!buf || !clip_rec_begin(w, h, 1)) clip_done(0, "out of memory");
-    int ox = map_pic ? (cx >> map_pic) - w / 2 : cx - w / 2, oy = map_pic ? (cy >> map_pic) - h / 2 : cy - h / 2;
-    worldmap_render(buf, w, w, h, ox, oy, map_pic, 1, 3);
+    int ox = map_pic_whole ? 0 : map_pic ? (cx >> map_pic) - w / 2 : cx - w / 2;
+    int oy = map_pic_whole ? 0 : map_pic ? (cy >> map_pic) - h / 2 : cy - h / 2;
+    worldmap_render(buf, w, w, h, ox, oy, map_pic, 1, map_pic_whole ? 0 : 3);
     clip_rec_frame(buf, w);
     free(buf);
     printf("map: %s %dx%d, view middle %d,%d (camera %d,%d), level %d\n", worldmap_name(), W, H, cx, cy, camx, camy, map_pic);
@@ -1174,8 +1181,8 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
                    (unsigned)wav_samples);
     }
     if (walk_scene && fresh) worldmap_frame();
-    if (clip_path && bylogical && fresh && map_pic >= 0) {
-        if (logical == clip_from) map_picture();
+    if (clip_path && bylogical && fresh && map_pic >= 0) {   /* (once the map is whole; a planet's can take a while) */
+        if (logical >= clip_from && (worldmap_ready() || logical >= clip_from + 2400)) map_picture();
     } else if (clip_path && bylogical && fresh && logical >= clip_from && logical <= clip_to
         && (logical - clip_from) % clip_step == 0) {     /* --clip: a settings preview */
         int cw = sw, ch = clip_h && clip_h < sh ? clip_h : sh;
@@ -1302,6 +1309,9 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
             }
             m68k_ram[0xEF00] = 0;                              /* Game_Mode_Index: load the field map */
             m68k_ram[0xEF01] = 8;
+            if (walk_scene && teleports[i].map == 1)           /* (the walk on Dezolis: EventFlag_Snowstorm $80 set, or the
+                                                                * party stops on the snow for a word on it) */
+                m68k_ram[0xF100 + (0x80 >> 3)] |= 0x80 >> (0x80 & 7);
             printf("%s %llu: teleport to map %02X at %X,%X facing %X align %X\n", bylogical ? "logical" : "frame",
                    (unsigned long long)when, teleports[i].map, teleports[i].x, teleports[i].y, teleports[i].face,
                    teleports[i].align);
@@ -1401,12 +1411,21 @@ static int preview_scene(const char *name) {
         frame_limit = clip_to + 200;
         return 2;
     }
+    static const unsigned SPOTS[3][2] = {{0x1C, 0x16C}, {0x48, 0xA4}, {0x80, 0x82}};   /* Uzo's west shore; Ryuon's door; the
+                                                                                          * Silence Temple's (--walk-world) */
+    int ww = walk_scene ? walk_world : 0;
     teleports[nteleport].frame = 700;
-    teleports[nteleport].map = 0;
-    teleports[nteleport].x = battle ? 0x22 : 0x1C;        /* Uzo: its grass; its west shore */
-    teleports[nteleport].y = battle ? 0x170 : 0x16C;
+    teleports[nteleport].map = (unsigned)ww;
+    teleports[nteleport].x = battle ? 0x22 : SPOTS[ww][0];   /* Uzo: its grass; its west shore */
+    teleports[nteleport].y = battle ? 0x170 : SPOTS[ww][1];
     teleports[nteleport].face = teleports[nteleport].align = 0;
     nteleport++;
+    if (ww) {                                             /* World_Index: that planet */
+        pokes[npoke].from = pokes[npoke].to = 700;
+        pokes[npoke].addr = 0xF401;
+        pokes[npoke].val = (uint8_t)ww;
+        npoke++;
+    }
     if (battle) {
         static const struct { uint32_t a; uint8_t v; } P[] = {{0xEC21, 0x14}, {0xECFC, 0xFF}, {0xECEE, 0x02}};
         for (int k = 0; k < 3; k++) {                     /* a random battle, as RunRandomBattles starts one */
@@ -1442,7 +1461,7 @@ static int preview_scene(const char *name) {
             if (*s == ',') s++;
         }
         clip_step = 1;
-        frame_limit = clip_to + 200;
+        frame_limit = clip_to + 2600;                     /* (--map-pic may wait on the map) */
         return 1;
     } else {
         pokes[npoke].from = 720;                          /* Random_Battles_Flag: none */
@@ -1528,6 +1547,8 @@ int main(int argc, char **argv) {
     const char *ips_patch = NULL, *ips_out = NULL;        /* --ips-import PATCH OUT: a fan translation's patch -> a pack */
     int arena_pick = -1, preview_party = 0;
     const char *arena_pic_out = NULL;
+    for (int i = 1; i + 1 < argc; i++)                    /* (--walk-world first: --preview-scene walk sets the party down) */
+        if (!strcmp(argv[i], "--walk-world")) walk_world = atoi(argv[i + 1]);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--rom") && i + 1 < argc) rom_path = argv[++i];
         else if (!strcmp(argv[i], "--ips-import") && i + 2 < argc) { ips_patch = argv[++i]; ips_out = argv[++i]; }
@@ -1575,7 +1596,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--preview-scene") && i + 1 < argc) {
             int s = preview_scene(argv[++i]);
             if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, zio, field or walk\n"); return 2; }
-            arena_pick = s == 2 ? 5 : 9;                   /* (zio: the Arena's fight itself) */
+            arena_pick = s == 2 ? 5 : walk_scene && walk_world == 1 ? 13 : 9;   /* (zio: the Arena's fight itself; a walk on
+                                                            * Dezolis: a save past Garuberk's storm, which stops the party
+                                                            * for a word each time it comes out on the snow) */
             preview_party = s != 2;
         } else if (!strcmp(argv[i], "--worldmap") && i + 1 < argc) {
             char *e;
@@ -1596,12 +1619,18 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--map-pic") && i + 1 < argc) {   /* LVL:W:H */
             char *e;
             map_pic = (int)strtol(argv[++i], &e, 10);
-            if (*e == ':') map_pic_w = (int)strtol(e + 1, &e, 10);
-            if (*e == ':') map_pic_h = (int)strtol(e + 1, &e, 10);
+            if (*e == ':' && !strcmp(e + 1, "whole")) { map_pic_whole = 1; map_pic_w = map_pic_h = 16; }
+            else {
+                if (*e == ':') map_pic_w = (int)strtol(e + 1, &e, 10);
+                if (*e == ':') map_pic_h = (int)strtol(e + 1, &e, 10);
+            }
             if (map_pic < 0 || map_pic > 4 || map_pic_w < 16 || map_pic_h < 16 || map_pic_w > 4096 || map_pic_h > 4096) {
-                fprintf(stderr, "--map-pic LVL:W:H (LVL 0-4, 16-4096 pixels)\n");
+                fprintf(stderr, "--map-pic LVL:W:H (LVL 0-4, 16-4096 pixels), or LVL:whole\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--walk-world") && i + 1 < argc) {
+            walk_world = atoi(argv[++i]);
+            if (walk_world < 0 || walk_world > 2) { fprintf(stderr, "--walk-world 0-2 (Motavia, Dezolis, Rykros)\n"); return 2; }
         } else if (!strcmp(argv[i], "--nice")) {
 #ifdef _WIN32
             SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);

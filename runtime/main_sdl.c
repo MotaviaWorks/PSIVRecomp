@@ -675,7 +675,7 @@ static Setting settings[] = {
     {"enhance.auto_text", "off", "auto-advance in voiced scenes (the north button or V turns it on and off): on / off"},
     {"enhance.world_map", "off", "a map of the planet you walk (Motavia, Dezolis, Rykros): off / explored (only where you have been) / all -- a small one in the corner, the whole map on its key (keys.map, pad.map) or a tap on the small one; click a place on it and the party walks there"},
     {"enhance.journal_notes", "on", "a note in the corner when the story moves on (the menu's Journal says what to do next): on / off"},
-    {"enhance.menu_transitions", "plain", "the launcher's menus: plain, or dramatic -- it opens on a montage of the story's panels, a credit and the title's four cards coming into focus, Load game dives down the map of Motavia to the party; the cards from your ROM, the dive's scenes made once from it (previews/), any button skips them"},
+    {"enhance.menu_transitions", "plain", "the launcher's menus: plain, or dramatic -- it opens on a montage of the story's panels, a credit and the title's four cards coming into focus, and a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at; drawn from your ROM, the planets' maps made once from it (previews/), any button skips them"},
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
 };
@@ -925,6 +925,10 @@ static int classic_mode(void);
 static struct { int ok, page, slot, level; uint32_t meseta; } cont;
 static int launch_continue;                /* Continue was chosen: the game goes straight to that save */
 static int continuing_now;                 /* ... and is on its way there, unseen (savepages_continuing) */
+static SDL_Texture *scene_hold;            /* Menu transitions: a save's dive's last picture, shown while it is (scene_start) */
+static void scene_release(void);           /* ... let go as the game shows: in a flash, or dissolving into the place */
+static void scene_hold_draw(int ow, int oh);
+static void scene_flash_draw(int ow, int oh);
 
 /* (the pages as continue_find read them: the launcher's Load game lists what each slot holds) */
 static uint8_t save_pages[SAVEPAGES_MAX][BUS_SRAM_SIZE];
@@ -1963,13 +1967,12 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     if (continuing_now) {                                /* Continue: the title goes by unseen, in black */
         static unsigned skipped;
         if ((skipped++ & 7) == 0) {
+            int cw, ch;
+            SDL_GetRenderOutputSize(renderer, &cw, &ch);
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             SDL_RenderClear(renderer);
-            if (arena_mode) {                            /* (the Boss Arena: its card already) */
-                int cw, ch;
-                SDL_GetRenderOutputSize(renderer, &cw, &ch);
-                arena_card(cw, ch, 1.0f);
-            }
+            scene_hold_draw(cw, ch);                     /* (Menu transitions: the dive's last picture, till the game shows) */
+            if (arena_mode) arena_card(cw, ch, 1.0f);    /* (the Boss Arena: its card already) */
             SDL_RenderPresent(renderer);
         }
         return;
@@ -2102,6 +2105,9 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     savepages_draw(ow, oh);                             /* which page of saves the game's window shows */
     if (map_open) map_draw_full(ow, oh);                 /* the whole world map */
     if (menu_is_open()) menu_draw();
+    scene_hold_draw(ow, oh);                             /* (Menu transitions: a save's dive's last picture over the map's
+                                                          * loading till the field is up; a place's, dissolving into it) */
+    scene_flash_draw(ow, oh);                            /* (Menu transitions: the game out of a save's dive, in a flash) */
     test_shots();
     {
         uint64_t t0 = SDL_GetTicksNS();
@@ -2396,8 +2402,9 @@ static const MenuItem DISPLAY_ITEMS[] = {
     {"Menu transitions", "enhance.menu_transitions", {"plain", "dramatic"}, {"Plain", "Dramatic"}, 0, 0, 0, 1,
      "Dramatic: the launcher opens on a montage of the story's panels, a credit and the title's four cards coming "
      "into focus, then flashes to its menu; "
-     "Load game dives down the map of Motavia to the party walking (made once from your ROM, a few seconds after "
-     "you choose it). Any button skips them.", apply_transitions},
+     "a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was "
+     "made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.",
+     apply_transitions},
     /* (Integer scaling taken out of the menu, 2026-11-19, PsiLok: "seems to be doing nothing" -- the window is
      * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was) */
 };
@@ -2579,8 +2586,6 @@ static const uint8_t *load_cartridge(void) { return load_on_auto() ? auto_page :
 #define LOAD_PICK_SFX 0xCC
 static void launcher_sfx(int id, int ms);
 static int launcher_music;                 /* (defined with the launcher's music: its driver is running) */
-static int scene_load_ready(void);         /* (Menu transitions: Load game's scene is on, and made) */
-static int scene_load_pending;             /* ... chosen: it plays at the launcher's next turn */
 /* The Jukebox (Bonus Modes): the game's 52 songs, $81-$B4, by the names the disassembly gives them.
  * One chosen plays in the launcher in place of its own song (launcher_music_run), by the game's own
  * driver -- or your own file for it from the music folder, as in the game (music.h). */
@@ -2619,9 +2624,7 @@ static void load_enter(void) {
         if (!launcher_music) bus_init(rom_buf, rom_size);
         ui_portraits_init();
     }
-    if (scene_load_ready()) scene_load_pending = 1; /* Menu transitions: the dive to the party first (its sound at
-                                                      * the flash) */
-    else launcher_sfx(LOAD_OPEN_SFX, 350);
+    launcher_sfx(LOAD_OPEN_SFX, 350);
     load_page = cont.ok && cont.page == AUTO_PAGE && load_tabs() > load_pages() ? load_pages()
               : cont.ok && cont.page < load_pages() ? cont.page : 0;
     menu_sel = cont.ok ? cont.slot : 0;              /* on the save Continue would take */
@@ -5442,12 +5445,11 @@ static const PreviewSpec PREVIEWS[] = {
     {"zio0", "zio", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
     {"fieldp", "field", "--water 1 --wide 40 --panels", 1},
-    /* the launcher's Menu transitions (2026-12-04; last, so the settings' own come first): the battle that opens it
-     * (with its sounds beside it, .cues), and Load game's walk with the map of Motavia round it, whole at a quarter
-     * and close at full size */
-    {"lwalk", "walk", "--water 1 --wide 40", 0, 1},
-    {"lworld", "walk", "--water 1 --wide 40 --map-pic 2:1024:1024", 0, 1},
-    {"lnear", "walk", "--water 1 --wide 40 --map-pic 0:2048:1280", 0, 1},
+    /* the launcher's Menu transitions (2026-12-04; last, so the settings' own come first): the three planets' world
+     * maps, whole, for the dive down to a save's spot as it starts (scene_start) */
+    {"lmota", "walk", "--water 1 --wide 40 --walk-world 0 --map-pic 0:whole", 0, 1},
+    {"ldezo", "walk", "--water 1 --wide 40 --walk-world 1 --map-pic 0:whole", 0, 1},
+    {"lryk", "walk", "--water 1 --wide 40 --walk-world 2 --map-pic 0:whole", 0, 1},
 };
 #define N_PREVIEWS (int)(sizeof PREVIEWS / sizeof PREVIEWS[0])
 #define PREVIEWS_VERSION "2"                         /* in the files' names: a new one makes them again */
@@ -9644,6 +9646,13 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             auto_swap_out();                             /* (the auto save: the page of saves back in the cartridge) */
             autosave_reset();
         }
+        if (scene_hold && !continuing_now) {             /* the dive's picture gives way to the game, in a flash -- once
+                                                          * the field is up (the title's window stays while the map loads) */
+            static unsigned waited, lit;
+            unsigned mode = (unsigned)(m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]);   /* Game_Mode_Index: $C the field */
+            if (mode == 0x0C) lit++; else lit = 0;       /* (... and lit: the game fades it in from black) */
+            if (lit > 28 || ++waited > 360) { scene_release(); waited = lit = 0; }
+        }
     }
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
@@ -10127,6 +10136,16 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
 /* the launcher's picture, drawn (not shown); shade: black over it, 0..1 (the fades in and out) */
 static uint64_t scene_flash_ns;            /* a Menu transition's flash: when it struck (SDL_GetTicksNS), 0 none */
 #define SCENE_FLASH_MS 560.0f              /* ... the white, fading off the menu */
+static void scene_flash_draw(int ow, int oh) {   /* a scene's flash, going: over the launcher; over the game's first frames */
+    if (!scene_flash_ns) return;
+    float k = (float)(SDL_GetTicksNS() - scene_flash_ns) / 1e6f / SCENE_FLASH_MS;
+    if (k >= 1.0f) { scene_flash_ns = 0; return; }
+    float a = (1.0f - k) * (1.0f - k);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(a * 255.0f));
+    SDL_FRect all = {0, 0, (float)ow, (float)oh};
+    SDL_RenderFillRect(renderer, &all);
+}
 static void launcher_paint(uint64_t t0, float shade) {
     int ow, oh;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
@@ -10144,17 +10163,7 @@ static void launcher_paint(uint64_t t0, float shade) {
         SDL_FRect all = {0, 0, (float)ow, (float)oh};
         SDL_RenderFillRect(renderer, &all);
     }
-    if (scene_flash_ns) {                            /* a scene's flash, going */
-        float k = (float)(SDL_GetTicksNS() - scene_flash_ns) / 1e6f / SCENE_FLASH_MS;
-        if (k >= 1.0f) scene_flash_ns = 0;
-        else {
-            float a = (1.0f - k) * (1.0f - k);
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(a * 255.0f));
-            SDL_FRect all = {0, 0, (float)ow, (float)oh};
-            SDL_RenderFillRect(renderer, &all);
-        }
-    }
+    scene_flash_draw(ow, oh);
 }
 /* ... and shown */
 static void launcher_present(uint64_t t0, float shade) {
@@ -10433,14 +10442,22 @@ static void film_play(void) {
  * or endorsed by SEGA."), fading in and out, then the
  * title's four cards coming into focus one by one (scene_open; PsiLok, 12-04, in place of a first opening on a battle), the
  * launcher's own song from its first note; then the flash and the menu.
- * Load game dives down the map of Motavia, from the whole planet to the party walking Uzo's sand spit, and flashes
- * into the saves: clips made from the player's ROM with the settings' previews, and only once the option is on
- * (PREVIEWS: lworld, lnear, lwalk; headless.c --preview-scene walk); until they are there it opens as it always did.
+ * A save started -- Continue, or one picked in Load game (PsiLok, 12-04: "I'd like to do that [as] a game continues or
+ * loads from a save"; before that, Load game itself dived down Motavia to the party walking Uzo's sand spit) -- dives
+ * down the map of the planet it was made on, from the planet whole to the spot it was made at, the party's leader
+ * standing there (made in a town, a cave or a tower: at its door on the world map), through clouds on the way down,
+ * and the game comes up out of a flash -- or, a save made in a place, dissolves in as its door draws nearer
+ * (scene_start; PsiLok, 12-04: "maybe a dissolve, or possible through clouds"). The planets' maps are made from the player's ROM with the settings' previews, only once the
+ * option is on (PREVIEWS: lmota, ldezo, lryk; headless.c --preview-scene walk --walk-world N --map-pic 0:whole);
+ * until they are there, and for a save made in space (Zelan, Kuran, the Air Castle), a save starts as it always did.
  * Any button, click or tap cuts to the flash. */
-#define LOAD_IN   0.30f                    /* s: Load game's map comes up over the launcher */
-#define LOAD_DIVE 1.45f                    /* ... the dive ends (from the start) */
-#define LOAD_MEET 0.30f                    /* ... the walk's picture comes up over the map's, from LOAD_DIVE - this */
-#define LOAD_WALK 1.00f                    /* ... and it walks on this long once the dive is done */
+#define START_IN   0.30f                   /* s: the planet comes up over the launcher */
+#define START_DIVE 2.00f                   /* ... the dive ends (from the start) */
+#define START_PAN  0.80f                   /* ... the planet's middle has given way to the spot by this much of it */
+#define START_LAND 0.40f                   /* ... the leader comes up on the spot over the dive's last this */
+#define START_HOLD 0.45f                   /* ... and stands there this long; then the game */
+#define START_DISSOLVE 0.85f               /* s: a save made in a place: its door nearer and the place through it, from the
+                                            * dive's last picture (one on the world map: a flash, the view the same) */
 static int scene_open_done;                /* the opening: once a run */
 
 static int transitions_on(void) {
@@ -10453,32 +10470,6 @@ static int transition_clip(const char *name, char *out, size_t n) {
     if (i < 0) return 0;
     preview_path(i, out, n, 0);
     return file_exists(out);
-}
-static int scene_load_ready(void) {
-    char p[1200];
-    return transitions_on() && rom_ready && transition_clip("lworld", p, sizeof p) && transition_clip("lnear", p, sizeof p)
-           && transition_clip("lwalk", p, sizeof p);
-}
-
-static void rgb565_to_argb(const uint16_t *s, uint32_t *d, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        uint32_t v = s[i], cr = v >> 11, cg = v >> 5 & 63, cb = v & 31;
-        d[i] = 0xFF000000u | (cr << 3 | cr >> 2) << 16 | (cg << 2 | cg >> 4) << 8 | (cb << 3 | cb >> 2);
-    }
-}
-/* a clip's picture as a texture of its own (NULL: no room) */
-static SDL_Texture *scene_texture(const uint16_t *px, int w, int h) {
-    uint32_t *pic = malloc((size_t)w * (size_t)h * 4);
-    if (!pic) return NULL;
-    rgb565_to_argb(px, pic, (size_t)w * (size_t)h);
-    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
-    if (t) {
-        SDL_UpdateTexture(t, NULL, pic, w * 4);
-        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-    }
-    free(pic);
-    return t;
 }
 /* a clip's picture (tex, NEAREST) at dst with its pixels even at any size: enlarged whole steps first (into big, kept
  * between calls), then smoothly the rest of the way, as the opening film is */
@@ -10815,112 +10806,342 @@ static int scene_open(void) {
     return 1;
 }
 
-/* Load game's (load_enter has opened it underneath: MENU_LOAD): the map of Motavia, the whole planet as tall as the
- * window (it goes on round, so it fills a wide one), comes up over the launcher and dives down to the view of the
- * party's walk -- the map round that view whole at a quarter (lworld, its middle the view's), and at full size
- * close to it (lnear) -- then the walk itself comes up exactly over it and walks on; the flash, and the saves. */
-static void scene_load(uint64_t lt0) {
-    char pw[1200], pn[1200], pk[1200];
-    scene_load_pending = 0;
-    Clip world = {0}, nearc = {0};
-    ClipReader r = {0};
-    int have = transition_clip("lworld", pw, sizeof pw) && transition_clip("lnear", pn, sizeof pn) && transition_clip("lwalk", pk, sizeof pk)
-               && clip_load(pw, &world) && clip_load(pn, &nearc) && clip_reader_open(pk, &r) && clip_reader_next(&r);
-    SDL_Texture *wt = have ? scene_texture(world.px, world.w, world.h) : NULL;
-    SDL_Texture *nt = have ? scene_texture(nearc.px, nearc.w, nearc.h) : NULL;
-    SDL_Texture *vt = have ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h) : NULL;
-    uint32_t *pic = have ? malloc((size_t)r.w * (size_t)r.h * 4) : NULL;
-    float map_w = (float)world.w * 4.0f;             /* (the planet: lworld is at a quarter) */
-    int near_w = nearc.w, near_h = nearc.h;
-    clip_free(&world);
-    clip_free(&nearc);
-    if (!wt || !nt || !vt || !pic) {
-        SDL_Log("menu transitions: Load game's scene can't be shown");
-        if (wt) SDL_DestroyTexture(wt);
-        if (nt) SDL_DestroyTexture(nt);
-        if (vt) SDL_DestroyTexture(vt);
-        free(pic);
-        if (r.data) clip_reader_close(&r);
-        launcher_sfx(LOAD_OPEN_SFX, 350);
-        return;
+/* The save's spot: where on which planet. Made on the world map, where the leader stood (Saved_Char_X/Y_Pos: the
+ * sprite's top left, in the map's pixels); made in a town, a house, a cave or a tower, at the place's door on the world
+ * map -- the cell under its way in, where the game sets the party down on leaving (the ways in: each planet's
+ * Map_Transition_Data_2; the field maps by id, MapID_Piata $10 ... MapID_GaruberkTower $19F; the Bio-Plant lies under
+ * Birth Valley by Zema, Nurvus under Zio's Fort, the Soldier's Temple past the Island Cave, the Elsydeon's cave under
+ * the Esper Mansion, the hangar in Tyler) */
+typedef struct { uint16_t first, last; uint8_t world, x, y; } StartPlace;   /* field maps first..last: the planet, the way in's cell */
+static const StartPlace START_PLACES[] = {
+    {0x010, 0x01C, 0, 0x2C, 0x8B},   /* Piata, its academy */
+    {0x01D, 0x023, 0, 0x3C, 0x63},   /* Mile */
+    {0x024, 0x02C, 0, 0x62, 0x51},   /* Zema, Birth Valley */
+    {0x02D, 0x02D, 0, 0x80, 0x78},   /* (the unused Valley Maze) */
+    {0x039, 0x03F, 0, 0x6C, 0x97},   /* Krup */
+    {0x040, 0x040, 0, 0x52, 0x9D},   /* Molcum */
+    {0x041, 0x04A, 0, 0x96, 0x57},   /* Tonoe, its basement */
+    {0x04B, 0x053, 0, 0x50, 0x29},   /* Nalya */
+    {0x054, 0x067, 0, 0x22, 0x39},   /* Aiedo */
+    {0x068, 0x072, 0, 0x30, 0x51},   /* Kadary */
+    {0x073, 0x07A, 0, 0xB4, 0x65},   /* Monsen */
+    {0x07B, 0x080, 0, 0xE0, 0x75},   /* Termi */
+    {0x081, 0x081, 0, 0x24, 0x34},   /* the Passageway (its Aiedo end) */
+    {0x082, 0x08B, 0, 0x38, 0x5D},   /* Zio's Fort */
+    {0x08C, 0x091, 0, 0xCE, 0x8A},   /* Ladea Tower */
+    {0x092, 0x09A, 0, 0x77, 0x9A},   /* the Island Cave, the Soldier's Temple past it */
+    {0x09B, 0x0A1, 0, 0x80, 0x78},   /* the Valley Maze */
+    {0x0A2, 0x0AD, 0, 0x62, 0x51},   /* the Bio-Plant */
+    {0x0AE, 0x0B6, 0, 0x4A, 0x23},   /* the Wreckage */
+    {0x0B7, 0x0B9, 0, 0x72, 0xB3},   /* the Machine Center */
+    {0x0BA, 0x0BE, 0, 0xC4, 0x51},   /* the Plate System */
+    {0x0BF, 0x0BF, 0, 0x34, 0x59},   /* Motavia's spaceport */
+    {0x0C0, 0x0C3, 1, 0x7E, 0x0D},   /* the Climate Center */
+    {0x0C4, 0x0C7, 1, 0x54, 0x5F},   /* the Weapon Plant */
+    {0x0C8, 0x0CB, 0, 0xA2, 0x27},   /* Vahal Fort */
+    {0x0CC, 0x0D3, 0, 0x38, 0x5D},   /* Nurvus */
+    {0x0D4, 0x0D4, 1, 0x0C, 0x47},   /* Dezolis's spaceport */
+    {0x0D5, 0x0D7, 0, 0x38, 0x5D},   /* Nurvus */
+    {0x0D8, 0x0D8, 0, 0x80, 0x78},   /* the Valley Maze's two mouths */
+    {0x0D9, 0x0D9, 0, 0x94, 0x5C},
+    {0x0DA, 0x0DA, 0, 0x24, 0x34},   /* the Passageway's, by Aiedo and by Kadary */
+    {0x0DB, 0x0DB, 0, 0x20, 0x48},
+    {0x0E0, 0x0E5, 0, 0x0E, 0xB5},   /* Uzo */
+    {0x0E6, 0x0EB, 0, 0xC0, 0xB1},   /* Torinco */
+    {0x0EC, 0x0EC, 0, 0xB4, 0x65},   /* Monsen's cave */
+    {0x0ED, 0x0ED, 0, 0xDA, 0xA8},   /* the Rappy's cave */
+    {0x0F0, 0x0F1, 2, 0x40, 0x40},   /* the Silence Temple, Le Roof's room */
+    {0x0F2, 0x0F6, 2, 0x20, 0x20},   /* the Strength Tower */
+    {0x0F7, 0x0FB, 2, 0x60, 0x60},   /* the Courage Tower */
+    {0x0FC, 0x0FE, 2, 0x22, 0x60},   /* the Anger Tower */
+    {0x100, 0x108, 0, 0x37, 0x6F},   /* the Edge */
+    {0x120, 0x125, 1, 0x0E, 0x43},   /* Tyler */
+    {0x126, 0x12C, 1, 0x40, 0x1F},   /* Zosa */
+    {0x12D, 0x134, 1, 0x92, 0x33},   /* Meese */
+    {0x136, 0x143, 1, 0x78, 0x49},   /* Jut */
+    {0x144, 0x14B, 1, 0x24, 0x51},   /* Ryuon */
+    {0x14C, 0x14C, 1, 0x24, 0x5D},   /* Raja's temple */
+    {0x14D, 0x157, 1, 0x7E, 0x2B},   /* Reshel */
+    {0x158, 0x15C, 1, 0x22, 0x02},   /* Myst Vale */
+    {0x15D, 0x15E, 1, 0xE6, 0x35},   /* the Elsydeon's cave */
+    {0x15F, 0x15F, 1, 0x0E, 0x43},   /* the hangar */
+    {0x160, 0x165, 1, 0x7C, 0x43},   /* Gumbious */
+    {0x166, 0x16F, 1, 0xE6, 0x35},   /* the Esper Mansion, the Inner Sanctuary */
+    {0x199, 0x19F, 1, 0xBA, 0x05},   /* Garuberk Tower */
+};
+#define N_START_PLACES ((int)(sizeof START_PLACES / sizeof START_PLACES[0]))
+
+/* a save's slot (its $A00 bytes): 1 with the planet (0 Motavia, 1 Dezolis, 2 Rykros), the leader's sprite's top left in
+ * its map's pixels, who leads (0-10) and whether it was made in a place (a town, a house, a cave, a tower) rather than
+ * on the world map; 0: made in space (Zelan, Kuran, the Air Castle), or no telling */
+static int save_place(const uint8_t *d, int *world, int *x, int *y, int *leader, int *place) {
+    int map = d[0x304] << 8 | d[0x305];                                /* Saved_Field_Map_Index */
+    *leader = d[0x30A] < 11 ? d[0x30A] : 0;                            /* Current_Party_Slots: the first */
+    *place = map > 2;
+    if (map <= 2) {                                                    /* the world map itself */
+        *world = map;
+        *x = d[0x306] << 8 | d[0x307];                                 /* Saved_Char_X_Pos, Saved_Char_Y_Pos */
+        *y = d[0x308] << 8 | d[0x309];
+        if (map < 2) { *x &= 4095; *y &= 4095; }
+        return 1;
     }
-    SDL_SetTextureScaleMode(vt, SDL_SCALEMODE_NEAREST);
-    SDL_SetTextureBlendMode(vt, SDL_BLENDMODE_BLEND);
-    rgb565_to_argb(r.px, pic, (size_t)r.w * (size_t)r.h);   /* the walk's first picture, held until the dive is done */
-    SDL_UpdateTexture(vt, NULL, pic, r.w * 4);
-    Even even = {0};
+    for (int i = 0; i < N_START_PLACES; i++)
+        if (map >= START_PLACES[i].first && map <= START_PLACES[i].last) {
+            *world = START_PLACES[i].world;
+            *x = START_PLACES[i].x * 16;
+            *y = (START_PLACES[i].y + 1) * 16;
+            return 1;
+        }
+    return 0;
+}
+
+static int scene_hold_place;               /* the save was made in a place: the game dissolves in (else: a flash) */
+static uint64_t scene_hold_fade;           /* ... since when (SDL_GetTicksNS), 0: not yet */
+static void scene_hold_drop(void) {
+    if (scene_hold) SDL_DestroyTexture(scene_hold);
+    scene_hold = NULL;
+    scene_hold_fade = 0;
+}
+static void scene_release(void) {
+    if (!scene_hold) return;
+    if (scene_hold_place) { if (!scene_hold_fade) scene_hold_fade = SDL_GetTicksNS(); }
+    else { scene_hold_drop(); scene_flash_ns = SDL_GetTicksNS(); }
+}
+/* the held picture over the whole output; dissolving: fading off the game, its middle (the door) drawing nearer */
+static void scene_hold_draw(int ow, int oh) {
+    if (!scene_hold) return;
+    float k = scene_hold_fade ? (float)(SDL_GetTicksNS() - scene_hold_fade) / 1e9f / START_DISSOLVE : 0.0f;
+    if (k >= 1.0f) { scene_hold_drop(); return; }
+    float e = k * k * (3.0f - 2.0f * k), z = expf(logf(2.4f) * e);
+    SDL_FRect d = {(float)ow * (1.0f - z) / 2.0f, (float)oh * (1.0f - z) / 2.0f, (float)ow * z, (float)oh * z};
+    SDL_SetTextureAlphaModFloat(scene_hold, 1.0f - e);
+    SDL_RenderTexture(renderer, scene_hold, NULL, &d);
+}
+
+static float sstep(float a, float b, float x) {
+    x = clamp01((x - a) / (b - a));
+    return x * x * (3.0f - 2.0f * x);
+}
+/* clouds to dive through: a tile of them, soft, from a few octaves of lattice noise (new each time) */
+#define CLOUD_PX 256
+static SDL_Texture *cloud_make(void) {
+    static uint32_t rnd = 0;
+    if (!rnd) rnd = (uint32_t)SDL_GetTicksNS() | 1u;
+    uint32_t *px = malloc(CLOUD_PX * CLOUD_PX * 4);
+    float *n = calloc(CLOUD_PX * CLOUD_PX, sizeof *n);
+    if (!px || !n) { free(px); free(n); return NULL; }
+    float wsum = 0.0f;
+    for (int oct = 0; oct < 4; oct++) {                /* lattices of 6, 12, 24, 48 cells across (the tile goes round) */
+        int L = 6 << oct;
+        float w = 1.0f / (float)(1 << oct), *lat = malloc((size_t)L * L * sizeof *lat);
+        if (!lat) break;
+        for (int i = 0; i < L * L; i++) {
+            rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5;
+            lat[i] = (float)(rnd & 0xFFFF) / 65535.0f;
+        }
+        for (int y = 0; y < CLOUD_PX; y++)
+            for (int x = 0; x < CLOUD_PX; x++) {
+                float fx = (float)x * L / CLOUD_PX, fy = (float)y * L / CLOUD_PX;
+                int x0 = (int)fx, y0 = (int)fy, x1 = (x0 + 1) % L, y1 = (y0 + 1) % L;
+                float tx = fx - x0, ty = fy - y0;
+                tx = tx * tx * (3.0f - 2.0f * tx);
+                ty = ty * ty * (3.0f - 2.0f * ty);
+                float a = lat[y0 * L + x0] + (lat[y0 * L + x1] - lat[y0 * L + x0]) * tx;
+                float b = lat[y1 * L + x0] + (lat[y1 * L + x1] - lat[y1 * L + x0]) * tx;
+                n[y * CLOUD_PX + x] += (a + (b - a) * ty) * w;
+            }
+        wsum += w;
+        free(lat);
+    }
+    for (int i = 0; i < CLOUD_PX * CLOUD_PX; i++) {
+        float v = n[i] / wsum, a = sstep(0.47f, 0.66f, v), lum = 228.0f + 27.0f * sstep(0.55f, 0.80f, v);
+        uint8_t l = (uint8_t)lum, hi = (uint8_t)fminf(255.0f, lum + 8.0f);
+        px[i] = (uint32_t)l | (uint32_t)l << 8 | (uint32_t)hi << 16 | (uint32_t)(a * 255.0f) << 24;   /* RGBA32: R G B A */
+    }
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, CLOUD_PX, CLOUD_PX);
+    if (t) {
+        SDL_UpdateTexture(t, NULL, px, CLOUD_PX * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+    }
+    free(px);
+    free(n);
+    return t;
+}
+
+typedef struct {
+    SDL_Texture *far, *near, *spr, *cloud; /* the planet at a quarter; whole (NULL: too big for the card); the leader; clouds */
+    int W, H, wrap_x, wrap_y;              /* the map's size in its pixels; it goes round (Motavia: both ways) */
+    float sx, sy;                          /* the leader's top left on it */
+    Even even;
+} StartScene;
+
+/* the dive at t seconds, over the whole output (hold: its last picture, for scene_hold) */
+static void start_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int hold) {
+    float cx = (float)ow / 2.0f, cy = (float)oh / 2.0f;
+    float s0 = fminf((float)ow / (float)S->W, (float)oh / (float)S->H) * 0.92f;   /* the planet whole, with a margin */
+    float s1 = fmaxf((float)oh / 224.0f, s0 * 2.0f);  /* ... down to the game's own scale: a map pixel a game pixel */
+    float u = clamp01(t / START_DIVE), e = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
+    float v = clamp01(u / START_PAN), ep = v * v * v * (v * (v * 6.0f - 15.0f) + 10.0f);
+    float s = expf(logf(s0) + (logf(s1) - logf(s0)) * e);
+    float tx = S->sx + 8.0f, ty = S->sy + 24.0f;      /* the leader's feet: the dive's end */
+    float mx = (float)S->W / 2.0f + (tx - (float)S->W / 2.0f) * ep;   /* the middle of the view: the planet's, then the spot */
+    float my = (float)S->H / 2.0f + (ty - (float)S->H / 2.0f) * ep;
+    float a_in = clamp01(t / START_IN);
+    if (a_in < 1.0f) {                               /* the launcher under it, going */
+        int was = menu_screen;
+        menu_screen = MENU_LAUNCHER;
+        launcher_paint(lt0, 0.0f);
+        menu_screen = was;
+    } else {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+    }
+    float ws = (float)S->W * s, hs = (float)S->H * s, x0 = cx - mx * s, y0 = cy - my * s;
+    float na = S->near ? clamp01((s - 0.30f) / 0.35f) * a_in : 0.0f;   /* the map whole, sharper, as it nears */
+    SDL_SetTextureAlphaModFloat(S->far, a_in);
+    if (S->near) {
+        SDL_SetTextureAlphaModFloat(S->near, na);
+        SDL_SetTextureScaleMode(S->near, s >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    }
+    for (int j = -S->wrap_y; j <= S->wrap_y; j++)    /* (a planet that goes round: its neighbours fill the sides) */
+        for (int i = -S->wrap_x; i <= S->wrap_x; i++) {
+            SDL_FRect d = {x0 + (float)i * ws, y0 + (float)j * hs, ws, hs};
+            if (d.x >= (float)ow || d.y >= (float)oh || d.x + d.w <= 0.0f || d.y + d.h <= 0.0f) continue;
+            SDL_RenderTexture(renderer, S->far, NULL, &d);
+            if (na > 0.0f) SDL_RenderTexture(renderer, S->near, NULL, &d);
+        }
+    if (S->cloud) {                                  /* through the clouds: two layers, nearer the eye than the ground (so
+                                                      * growing faster), each gone by as it fills the view */
+        static const float K[2] = {2.1f, 3.4f}, OX[2] = {0.0f, 530.0f}, OY[2] = {0.0f, 310.0f};
+        for (int L = 0; L < 2; L++) {
+            float in0 = L ? 0.12f : 0.06f, out0 = L ? 0.56f : 0.46f;
+            float ca = sstep(in0, in0 + 0.22f, u) * (1.0f - sstep(out0, out0 + 0.20f, u)) * a_in;
+            if (ca <= 0.0f) continue;
+            float sc = s * K[L], P = 1400.0f * sc;   /* a tile of clouds over 1400 of the map's units */
+            float ox = cx - (mx + OX[L] + t * 26.0f) * sc, oy = cy - (my + OY[L] + t * 10.0f) * sc;
+            int i0 = (int)floorf(-ox / P), i1 = (int)floorf(((float)ow - ox) / P);
+            int j0 = (int)floorf(-oy / P), j1 = (int)floorf(((float)oh - oy) / P);
+            SDL_SetTextureAlphaModFloat(S->cloud, ca);
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++) {
+                    SDL_FRect d = {ox + (float)i * P, oy + (float)j * P, P, P};
+                    SDL_RenderTexture(renderer, S->cloud, NULL, &d);
+                }
+        }
+    }
+    float la = clamp01((t - (START_DIVE - START_LAND)) / START_LAND);   /* the leader, on the spot */
+    if (la > 0.0f && S->spr) {
+        SDL_FRect d = {cx + (S->sx - mx) * s, cy + (S->sy - my) * s, (float)ROMART_FIELD_W * s, (float)ROMART_FIELD_H * s};
+        if (hold) {                                  /* (into a texture: no render target of draw_even's) */
+            SDL_SetTextureAlphaModFloat(S->spr, la);
+            SDL_RenderTexture(renderer, S->spr, NULL, &d);
+        } else draw_even(&S->even, S->spr, ROMART_FIELD_W, ROMART_FIELD_H, &d, la);
+    }
+}
+
+static const char *const START_CLIPS[3] = {"lmota", "ldezo", "lryk"};
+/* Continue, or a save picked in Load game: its dive. 1: shown, its last picture held (scene_hold) till the game shows,
+ * the launcher's picture gone under it; 0: the option off, the maps not made yet, the save made in space -- the
+ * launcher goes down to black as ever */
+static int scene_start(uint64_t lt0) {
+    if (!transitions_on() || !rom_ready || !cont.ok) return 0;
+    const uint8_t *d = cont.page == AUTO_PAGE ? &auto_page[0x100] : &save_pages[cont.page][0x100 + cont.slot * 0xA00];
+    StartScene S = {0};
+    int world, sx, sy, leader, place;
+    char p[1200];
+    if (!save_place(d, &world, &sx, &sy, &leader, &place) || !transition_clip(START_CLIPS[world], p, sizeof p)) return 0;
+    Clip map = {0};
+    if (!clip_load(p, &map) || map.n < 1 || map.w < 4 || map.h < 4) { clip_free(&map); return 0; }
+    S.W = map.w;
+    S.H = map.h;
+    S.wrap_x = world < 2;                            /* Motavia and Dezolis go round; Motavia both ways */
+    S.wrap_y = world == 0;
+    S.sx = (float)sx;
+    S.sy = (float)sy;
+    int fw = map.w / 4, fh = map.h / 4;              /* the planet at a quarter: the far view, smooth as it shrinks */
+    uint32_t *far = malloc((size_t)fw * (size_t)fh * 4);
+    if (far) {
+        for (int j = 0; j < fh; j++)
+            for (int i = 0; i < fw; i++) {
+                unsigned r = 0, g = 0, b = 0;
+                for (int v = 0; v < 4; v++)
+                    for (int u = 0; u < 4; u++) {
+                        unsigned c = map.px[(size_t)(j * 4 + v) * (size_t)map.w + (size_t)(i * 4 + u)];
+                        r += c >> 11;
+                        g += c >> 5 & 63;
+                        b += c & 31;
+                    }
+                far[(size_t)j * (size_t)fw + (size_t)i] = 0xFF000000u | (r * 255 / 496) << 16 | (g * 255 / 1008) << 8 | (b * 255 / 496);
+            }
+        S.far = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, fw, fh);
+        if (S.far) SDL_UpdateTexture(S.far, NULL, far, fw * 4);
+        free(far);
+    }
+    S.near = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STATIC, map.w, map.h);   /* (NULL: too big) */
+    if (S.near) SDL_UpdateTexture(S.near, NULL, map.px, map.w * 2);
+    clip_free(&map);
+    if (!S.far) {
+        SDL_Log("menu transitions: the save's dive can't be shown");
+        if (S.near) SDL_DestroyTexture(S.near);
+        return 0;
+    }
+    SDL_SetTextureBlendMode(S.far, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(S.far, SDL_SCALEMODE_LINEAR);
+    if (S.near) SDL_SetTextureBlendMode(S.near, SDL_BLENDMODE_BLEND);
+    S.cloud = cloud_make();
+    if (launch_sprites_ready() && launch_spr[leader][0].rgba) {   /* the leader, standing, facing down */
+        S.spr = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, ROMART_FIELD_W, ROMART_FIELD_H);
+        if (S.spr) {
+            SDL_UpdateTexture(S.spr, NULL, launch_spr[leader][0].rgba, ROMART_FIELD_W * 4);
+            SDL_SetTextureBlendMode(S.spr, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(S.spr, SDL_SCALEMODE_NEAREST);
+        }
+    }
     int was = menu_screen, was_sel = menu_sel;
     menu_screen = MENU_SCENE;
     n_menu_hits = 0;
     scene_skip = 0;
-    float walk_s = (float)(r.n - 1) / (float)r.fps, end = LOAD_DIVE + fminf(LOAD_WALK, walk_s);
+    float end = START_DIVE + START_HOLD;
     uint64_t t0 = SDL_GetTicksNS(), passes = 0;
-    int shown = 0;
+    int shown = 0, ow, oh;
     for (;;) {
         handle_events(NULL, 0, 0);
         if (test_menu_script) menu_script_step();
         float t = (float)scene_time(t0, &passes);
         if (scene_skip || t >= end) break;
+        launcher_music_fade(1.0f - clamp01((t - (end - 0.7f)) / 0.7f));   /* the music goes as the leader lands */
         launcher_music_run();
-        int at = t <= LOAD_DIVE ? 0 : (int)((t - LOAD_DIVE) * (float)r.fps), read = 0;
-        while (r.k <= at && clip_reader_next(&r)) read = 1;
-        if (read) {
-            rgb565_to_argb(r.px, pic, (size_t)r.w * (size_t)r.h);
-            SDL_UpdateTexture(vt, NULL, pic, r.w * 4);
-        }
-        int ow, oh;
         SDL_GetRenderOutputSize(renderer, &ow, &oh);
-        float cx = (float)ow / 2.0f, cy = (float)oh / 2.0f;
-        float s0 = (float)oh / map_w;                /* screen pixels a map pixel: the planet as tall as the window ... */
-        float s1 = fmaxf((float)ow / (float)r.w, (float)oh / (float)r.h);   /* ... down to the walk filling it */
-        float u = clamp01(t / LOAD_DIVE), e = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
-        float s = expf(logf(s0) + (logf(s1) - logf(s0)) * e);
-        float a_in = clamp01(t / LOAD_IN);
-        if (a_in < 1.0f) {                           /* the launcher under it, going */
-            menu_screen = MENU_LAUNCHER;
-            menu_sel = L_LOAD;
-            launcher_paint(lt0, 0.0f);
-            menu_screen = MENU_SCENE;
-            menu_sel = was_sel;
-        } else {
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-            SDL_RenderClear(renderer);
-        }
-        float ws = map_w * s, x0 = cx - ws / 2.0f, y0 = cy - ws / 2.0f;
-        SDL_SetTextureAlphaModFloat(wt, a_in);
-        for (int j = -1; j <= 1; j++)                /* (Motavia goes round: its neighbours fill the sides) */
-            for (int i = -1; i <= 1; i++) {
-                SDL_FRect d = {x0 + (float)i * ws, y0 + (float)j * ws, ws, ws};
-                if (d.x < (float)ow && d.y < (float)oh && d.x + d.w > 0.0f && d.y + d.h > 0.0f) SDL_RenderTexture(renderer, wt, NULL, &d);
-            }
-        float na = clamp01((s - 0.30f) / 0.35f) * a_in;   /* the close map, sharper, as it nears */
-        if (na > 0.0f) {
-            SDL_FRect d = {cx - (float)near_w * s / 2.0f, cy - (float)near_h * s / 2.0f, (float)near_w * s, (float)near_h * s};
-            SDL_SetTextureScaleMode(nt, s >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-            SDL_SetTextureAlphaModFloat(nt, na);
-            SDL_RenderTexture(renderer, nt, NULL, &d);
-        }
-        float va = clamp01((t - (LOAD_DIVE - LOAD_MEET)) / LOAD_MEET);   /* the walk, over the very same view */
-        if (va > 0.0f) {
-            SDL_FRect d = {cx - (float)r.w * s / 2.0f, cy - (float)r.h * s / 2.0f, (float)r.w * s, (float)r.h * s};
-            draw_even(&even, vt, r.w, r.h, &d, va);
-        }
+        start_draw(&S, t, lt0, ow, oh, 0);
         test_shots();
         SDL_RenderPresent(renderer);
         scene_wait(t0, ++shown);
     }
-    SDL_Log("menu transitions: Load game's %s after %.1f s", scene_skip ? "skipped" : "over",
-            (double)(SDL_GetTicksNS() - t0) / 1e9);
+    SDL_Log("menu transitions: the save's dive %s after %.1f s (%s, %d,%d)", scene_skip ? "skipped" : "over",
+            (double)(SDL_GetTicksNS() - t0) / 1e9, START_CLIPS[world], sx, sy);
     menu_screen = was;
     menu_sel = was_sel;
-    scene_flash_ns = SDL_GetTicksNS();
-    launcher_sfx(LOAD_OPEN_SFX, 350);
-    if (even.big) SDL_DestroyTexture(even.big);
-    SDL_DestroyTexture(wt);
-    SDL_DestroyTexture(nt);
-    SDL_DestroyTexture(vt);
-    free(pic);
-    clip_reader_close(&r);
+    scene_hold_drop();
+    scene_flash_ns = 0;
+    scene_hold_place = place;
+    SDL_GetRenderOutputSize(renderer, &ow, &oh);     /* its last picture, held till the game shows (present) */
+    scene_hold = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh);
+    if (scene_hold) {
+        SDL_SetTextureBlendMode(scene_hold, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(scene_hold, SDL_SCALEMODE_LINEAR);
+        SDL_SetRenderTarget(renderer, scene_hold);
+        start_draw(&S, end, lt0, ow, oh, 1);
+        SDL_SetRenderTarget(renderer, NULL);
+        SDL_RenderTexture(renderer, scene_hold, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    } else scene_flash_ns = SDL_GetTicksNS();        /* (no room for it: the game out of the flash, from black) */
+    if (S.even.big) SDL_DestroyTexture(S.even.big);
+    SDL_DestroyTexture(S.far);
+    if (S.near) SDL_DestroyTexture(S.near);
+    if (S.spr) SDL_DestroyTexture(S.spr);
+    if (S.cloud) SDL_DestroyTexture(S.cloud);
+    return 1;
 }
 
 /* until Start game or Continue is chosen with a ROM in hand (Quit ends the program) */
@@ -10961,7 +11182,6 @@ static void launcher(void) {
             }
         }
         if (test_menu_script) menu_script_step();
-        if (scene_load_pending) scene_load(t0);      /* Load game chosen, with Menu transitions: its dive first */
         rumble_output();                             /* the Rumble setting's sample */
         float in = test_menu_script ? 1.0f : fminf(1.0f, (float)(SDL_GetTicks() - t0) / 450.0f);
         launcher_present(t0, 1.0f - in);             /* out of black (a test's shots: at once) */
@@ -10969,11 +11189,13 @@ static void launcher(void) {
         SDL_Delay(launcher_music ? 12 : 16);         /* (with music: a little under a tick, so none comes late) */
     }
     /* into black, then the game: a quarter of a second -- or, a save chosen in Load game, as long
-     * as its sound lasts (the sound whole, then down with the music over the last quarter second) */
+     * as its sound lasts (the sound whole, then down with the music over the last quarter second); or, with Menu
+     * transitions, the save's dive down its planet to its spot, the game out of its last picture (scene_start) */
     float out_ms = 260.0f;
     if (launcher_sfx_until > SDL_GetTicksNS())
         out_ms = fmaxf(out_ms, (float)(launcher_sfx_until - SDL_GetTicksNS()) / 1e6f + 60.0f);
-    for (uint64_t f0 = SDL_GetTicks(); !test_menu_script || out_ms > 260.0f;) {   /* (a test's script: at once, but for that sound) */
+    if (launch_continue && scene_start(t0)) out_ms = 0.0f;
+    for (uint64_t f0 = SDL_GetTicks(); out_ms > 0.0f && (!test_menu_script || out_ms > 260.0f);) {   /* (a test's script: at once, but for that sound) */
         float ms = (float)(SDL_GetTicks() - f0), k = ms / out_ms;
         if (k >= 1.0f) break;
         launcher_music_fade(fminf(1.0f, (out_ms - ms) / 260.0f));   /* the music goes with the picture */
