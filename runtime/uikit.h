@@ -50,6 +50,9 @@ float ui_text(const UiCanvas *cv, float x, float baseline, float cap, const char
 float ui_text_right(const UiCanvas *cv, float x_right, float baseline, float cap, const char *s, uint32_t rgb, int alpha);
 float ui_text_center(const UiCanvas *cv, float x_mid, float baseline, float cap, const char *s, uint32_t rgb, int alpha);
 float ui_text_width(const char *s, float cap);
+/* ... as a heading: bold capitals, spaced a little (hdtext_heading) */
+float ui_heading(const UiCanvas *cv, float x, float baseline, float cap, const char *s, uint32_t rgb, int alpha);
+float ui_heading_width(const char *s, float cap);
 /* word-wrapped into lines of at most `width`; returns the number of lines drawn */
 int   ui_text_wrap(const UiCanvas *cv, float x, float baseline, float width, float line_h, int max_lines,
                    float cap, const char *s, uint32_t rgb, int alpha);

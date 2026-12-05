@@ -93,7 +93,7 @@ def mac_app(build, app, ver):
     os.makedirs(os.path.join(resources, 'fonts'))
     shutil.copy2(os.path.join(build, 'psiv'), macos)
     os.chmod(os.path.join(macos, 'psiv'), 0o755)
-    for f in ('NotoSans-Regular.ttf', 'OFL.txt'):
+    for f in ('NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'OFL.txt'):
         shutil.copyfile(os.path.join(ROOT, 'res', 'fonts', f), os.path.join(resources, 'fonts', f))
     if os.path.isdir(os.path.join(ROOT, 'res', 'sounds')):   # the modern sounds' library (runtime/sfx.h)
         shutil.copytree(os.path.join(ROOT, 'res', 'sounds'), os.path.join(resources, 'sounds'))
@@ -140,7 +140,7 @@ def stage(kind, build, folder, sdl_license, ver=''):
     if kind != 'macos':                                  # the app keeps its fonts inside
         fonts = os.path.join(folder, 'fonts')
         os.makedirs(fonts)
-        for f in ('NotoSans-Regular.ttf', 'OFL.txt'):
+        for f in ('NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'OFL.txt'):
             shutil.copyfile(os.path.join(ROOT, 'res', 'fonts', f), os.path.join(fonts, f))
     nl = '\r\n' if kind == 'windows' else '\n'
     readme = open(os.path.join(ROOT, 'docs', 'TESTERS.md'), encoding='utf-8').read()

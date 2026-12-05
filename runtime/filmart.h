@@ -24,11 +24,15 @@ int  filmart_active(double t);                      /* any at time t */
 void filmart_draw(uint32_t *argb, int w, int h, double t);
 float filmart_caption(double t, char *out, size_t n);   /* its words at t, and how strong, 0..1 (fading at each end) */
 int   filmart_sayings(int *lines);                   /* how many times it has words, and how many lines the ROM has */
+int   filmart_saying(int i, double *t0, double *t1, int *first);   /* the i'th: from when to when, its first line (0: no such) */
 void filmart_free(void);
 /* one of the title's four cards (rune, wren, rika, chaz) on its own, from the ROM set: RGBA, *w by *h, opaque
  * (the launcher's opening slides them in); NULL if it can't be made. free() it. */
 uint8_t *filmart_card(const char *name, int *w, int *h);
 /* an enemy as it stands in battle (its first pose, its own colours; clear round it), by the game's number: the same */
 uint8_t *filmart_enemy(int id, int *w, int *h);
+/* ... one of its standing poses (0 the first; see enemyart.h), and how many it has (0: no such enemy) */
+uint8_t *filmart_enemy_pose(int id, int pose, int *w, int *h);
+int      filmart_enemy_poses(int id);
 
 #endif

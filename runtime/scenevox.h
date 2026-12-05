@@ -44,6 +44,9 @@ void scenevox_stop(void);
  * come on. scenevox_quip: one at random, never the same twice running -- who says it, the words, and its
  * sound, 16-bit stereo at SOUND_RATE (NULL if the pack has none). scenevox_say plays such a sound through
  * scenevox_mix; scenevox_gain is the level the mixer gives the voices, for a caller that plays it itself. */
+/* a narration cue's clip ("@T:24", "@P:1", ...: the index's row for it), 16-bit stereo at SOUND_RATE, for a caller
+ * that plays it itself (the opening film); NULL if the pack has none for it or the scene voices are off */
+const int16_t *scenevox_cue_clip(const char *key, int *frames);
 int  scenevox_quips(void);
 const int16_t *scenevox_quip(const char **who, const char **text, int *frames);
 void scenevox_say(const int16_t *pcm, int frames);

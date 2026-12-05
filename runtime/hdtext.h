@@ -27,7 +27,8 @@ int  hdtext_init(const char *font_path);    /* 1 if the font loaded */
 int  hdtext_init_mem(void *data, size_t size);
 /* a second font (malloc'd: the text keeps it), for the characters the first has not; NULL: none */
 int  hdtext_second_font(void *data, size_t size);
-/* the Japanese cartridge's: a Japanese font (malloc'd: the text keeps it) its letters are drawn with; NULL: none */
+/* the Japanese cartridge's: a Japanese font (malloc'd: the text keeps it) its letters are drawn with; NULL: none.
+ * A font without the kana is refused (0) */
 int  hdtext_cjk_font(void *data, size_t size);
 int  hdtext_has_cjk_font(void);
 /* a name or word of the Japanese cartridge's tables (its window font's codes, F0 / F1 voicing the next kana, ended by
@@ -35,6 +36,12 @@ int  hdtext_has_cjk_font(void);
 int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);
 void hdtext_set_enabled(int on);
 int  hdtext_enabled(void);
+/* the game's text (hdtext_draw, hdtext_translation) in the bold face -- the headings' (hdtext_heading_font); without
+ * one, the text's own letters drawn wider. The port's own menus keep the text's font */
+void hdtext_set_bold(int on);
+/* the dialogue's letters roll in as the game types them: each up from under its line and out of nothing, in place a few
+ * frames later (off: there at once, as the game's own). Timed by hdtext_captions_frame, once a game frame */
+void hdtext_set_roll(int on);
 
 /* A face of the port's own in place of the game's letters -- a font mod (*.psivfont in a mod's folder), read
  * where the modern text is off, so the game's own words keep their places and the look is the game's. A file:
@@ -74,6 +81,12 @@ int   hdtext_font_ready(void);
 float hdtext_string(uint32_t *out, int stride, int clip_x0, int clip_y0, int clip_x1, int clip_y1,
                     float x, float baseline, float cap_px, const char *text, uint32_t color);
 float hdtext_string_width(const char *text, float cap_px);
+/* ... as a heading: capitals, in the heading font (a bold face, hdtext_heading_font) and spaced a little; without one
+ * (or a letter it lacks), the text's own font made heavier */
+int   hdtext_heading_font(void *data, size_t size);   /* the data is the font's from now on; 1 if it is one */
+float hdtext_heading(uint32_t *out, int stride, int clip_x0, int clip_y0, int clip_x1, int clip_y1,
+                     float x, float baseline, float cap_px, const char *text, uint32_t color);
+float hdtext_heading_width(const char *text, float cap_px);
 /* the window charset: code -> Unicode (0 = not a character); the color's top
  * byte, when not 0, is the text's opacity */
 uint32_t hdtext_win_char(int code);

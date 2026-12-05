@@ -20,16 +20,18 @@ library of them is built; the synthesized ones of earlier versions are gone.)
 Your ROM
 --------
 
-- **Phantasy Star IV (USA)**, the Mega Drive / Genesis cartridge.
+- **Phantasy Star IV (USA)**, the Mega Drive / Genesis cartridge. The Japanese
+  cartridge, *Phantasy Star: Sennenki no Owari ni*, plays too; with both, the
+  USA / Japan switch under the launcher's logo picks one.
 - Any of these work: a raw dump (`.bin`, `.md`, `.gen`), an `.smd` copier dump,
-  or the `.zip` it came in.
+  or the `.zip` or `.7z` it came in.
 - The app opens on a launcher. The first time, **Start game** asks for the
   file. You can also put the file into the game's folder before you start,
   and it gets picked up there.
 - It's checked (SHA-256 `511f35cc11f88316...`) and kept as `rom/psiv.bin`
   next to your saves, so it's only asked for once.
-- Other releases (Japanese, Brazilian), hacks and translated ROMs are refused:
-  the port is built for that one cartridge's code. (A translation can come as
+- Other releases (the Brazilian one), hacks and translated ROMs are refused:
+  the port is built for those two cartridges' code. (A translation can come as
   a mod instead: see Mods.)
 
 
@@ -83,15 +85,19 @@ Controls
 
 The launcher has **Continue** and **Load game** once you have a save (your
 party stands under the logo; Load
-game shows every save with the party's faces, and the auto save on a tab of
-its own), **Start game**, **Bonus Modes** (the Boss Arena: the story's boss
+game shows every save with the party's faces, and the auto save on a page of
+its own), **Start game**, **Bonus** (the Boss Arena: the story's boss
 fights again with the party you had then, each on the clock; Wave Mode: five
-battles in a row), **Mods**, the switch between **Enhanced** (the port's
+battles in a row; the Jukebox), **Mods**, the switch between **Enhanced** (the port's
 additions) and **Classic** (the original game, unchanged), **Settings** and
-**Quit**. In the game, Settings are in the menu too (Esc, Select, Back or ≡), on seven pages: Game,
+**Quit**. Under the logo are two switches: **USA / Japan** (the cartridge played, with
+both installed) and Enhanced / Classic. Load game, Mods, Bonus, Settings and the Journal list their pages
+down the left, with Back in rose under them. In the game, Settings are in the menu too (Esc, Select, Back or ≡), on seven pages: Game,
 Display, Sound, Battles, Controls, Cheats, and Buttons (what each button and key does, with your
-gamepad's own names for them). Turn pages with the shoulder buttons,
-Tab, or a tap on a page's name; the line at the bottom says what the
+gamepad's own names for them, **and every one yours to change**: pick it, press the new key or
+button -- one that already does something swaps places with it -- and Reset to defaults puts them
+all back), listed down the left. Turn pages with the shoulder buttons,
+Tab, a tap on a page's name, or Up from a page's first row and then Up / Down; the line at the bottom says what the
 highlighted setting does. On the Display and Battles pages, Smoothing, Water, Trees, Depth, Fog,
 Camera, Weather and Effects show a short preview: the setting off, beside it as you have it. The
 game makes these once from your ROM, in the background, about half a minute after its first
@@ -111,6 +117,13 @@ with the optional voice pack: the game itself has no voices), and Music
 pack plays a music pack (or files of your own) in place of the game's songs.
 In the field, Start opens the game's System menu (save, message and battle
 speed, buttons) in the new look.
+
+New in 0.9: the launcher **opens** on a short montage made from your own ROM's pictures, and
+**Continue** dives down the planet to the spot where you saved (Display page > Menu transitions:
+Dramatic or Plain; the dive's maps are made in the background after the first start, not on
+Android yet). **Wide shape: 21:9** (Display page) fills an ultrawide monitor with more of the
+world, in battles too. **Text: Modern bold** (Game page) draws the game's text in a bold face,
+and with either Modern the dialogue's letters roll in as the game types them.
 
 New in battles (Battles page): a battle **opens** on a close-up of the
 enemies and the view draws back to the party; **Strike zoom**, an experiment,
@@ -134,14 +147,20 @@ lists what is there (it makes the folder the first time you open it) and
 switches each mod on or off; a change shows at once, and the game and your
 saves are not touched. Mods work in Enhanced.
 
-- **Install one:** unzip it into `mods`, so that `mods/its name/` holds its
-  files, then switch it on.
+- **Install one:** **Install mod**, at the top right of the Mods page, takes
+  its `.zip` or `.7z` and puts it in the section it belongs to, switched on.
+  (Or unzip it into `mods` yourself, so that `mods/its name/` holds its files.)
 - **Make one with sprites:** **Sprite Workshop**, a separate download with
   each release (a Windows app, and the same page for a browser on any system).
   It opens your own ROM and lets you redraw the party and the townspeople as
   they walk, the party's portraits (a still, or up to eight frames: a blink,
-  the hair), 148 enemies in battle, standing and attacking, and the sprites
-  their attacks are drawn with (the bolts, flames and bites).
+  the hair), the party as they stand in battle, the 310 story panels, 148
+  enemies in battle, standing and attacking, and the sprites their attacks
+  are drawn with (the bolts, flames and bites). A mod can carry colours of
+  its own, beyond the game's.
+- **Make one with music or voices:** the **Music Workshop** (a file of your
+  own for any of the game's songs, with its loop) and the **Voice Booth** (for
+  voice actors: each line with its scene), separate downloads too.
 - **Make one with a translation:** the **Translation Editor**, the same way.
   A translation needs Text: Modern. The settings, this launcher and the
   Journal stay in English for now.
@@ -151,8 +170,7 @@ saves are not touched. Mods work in Enhanced.
   the game's own art or script in one (a frame you moved, copied or had drafted
   for you is made of the game's pixels until you redraw it).
 
-Not redrawn yet: the party in battle, Zio and the last boss's later forms,
-the story's illustrations.
+Not redrawn yet: Zio and the last boss's later forms.
 
 Gamepads rumble -- and phones vibrate -- when blows land, on critical hits,
 when enemies are destroyed, and at the field's big moments (doors, explosions,
@@ -217,5 +235,5 @@ General Public License v3.0 (`LICENSE.txt`), with no warranty. Its source:
 https://github.com/MotaviaWorks/PSIVRecomp
 
 Built with SDL3 (zlib), ymfm (BSD-3-Clause), floooh's z80.h (zlib),
-stb_truetype (MIT / public domain) and the Noto Sans font (SIL OFL 1.1). Their
-licences are in the `LICENSES` folder.
+stb_truetype (MIT / public domain), the LZMA SDK's 7z decoder (public domain)
+and the Noto Sans font (SIL OFL 1.1). Their licences are in the `LICENSES` folder.

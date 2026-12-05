@@ -75,6 +75,7 @@
 #include "icon.h"
 #endif
 #include "launcher_logo.h"
+#include "launcher_mark.h"                           /* the MotaviaWorks mark (PsiLok's monogram and name): the opening's credit, the launcher's corner */
 #include "sfx.h"
 #include "diag.h"
 #include "frame.h"
@@ -638,7 +639,8 @@ static Setting settings[] = {
     {"enhance.battle_intro", "on", "a battle opens on a close-up of the enemies, in a flash, then the view draws back to the party (about a second; with battle depth, fog, effects or widescreen on): on / off"},
     {"enhance.battle_weather", "1", "battle weather by place: rain and storms on Motavia's grass, beaches and sea, snow on Dezolis, mist clouds on Rykros, debris in space: 0 off, 1 light, 2 heavy"},
     {"enhance.battle_weather_sound", "on", "the rain and thunder heard with the battle weather: on / off"},
-    {"enhance.text", "modern", "text: modern = redrawn with the font below at full resolution; original = the game's pixel font"},
+    {"enhance.text", "modern", "text: modern = redrawn with the font below at full resolution; bold = the same in a bold face (Segoe UI Bold on Windows, else the bundled Noto Sans Bold); original = the game's pixel font"},
+    {"enhance.text_roll", "on", "modern text: the dialogue's letters roll in as the game types them (each up from under its line, fading in): on / off"},
     {"enhance.text_font", "", "TrueType/OpenType font file for modern text; empty = Segoe UI on Windows, else the bundled Noto Sans"},
     {"enhance.sfx", "original", "sound effects: what plays the game's own: original = the chip; algol = the chip remastered: clean, in stereo, with room around them"},
     {"enhance.sfx_modern", "on", "modern sounds: on = use the modern sounds that are available, in place of the game's (your own in sfx/sfx.ini first, then the library that comes with the game); the rest play as enhance.sfx says; off = the game's own for all"},
@@ -675,7 +677,7 @@ static Setting settings[] = {
     {"enhance.auto_text", "off", "auto-advance in voiced scenes (the north button or V turns it on and off): on / off"},
     {"enhance.world_map", "off", "a map of the planet you walk (Motavia, Dezolis, Rykros): off / explored (only where you have been) / all -- a small one in the corner, the whole map on its key (keys.map, pad.map) or a tap on the small one; click a place on it and the party walks there"},
     {"enhance.journal_notes", "on", "a note in the corner when the story moves on (the menu's Journal says what to do next): on / off"},
-    {"enhance.menu_transitions", "plain", "the launcher's menus: plain, or dramatic -- it opens on a montage of the story's panels, a credit and the title's four cards coming into focus, and a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at; drawn from your ROM, the planets' maps made once from it (previews/), any button skips them"},
+    {"enhance.menu_transitions", "dramatic", "the launcher's menus: plain, or dramatic (the default) -- it opens on a montage of the story's panels and a credit, and a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at; drawn from your ROM, the planets' maps made once from it (previews/), any button skips them"},   /* (Dramatic by default: PsiLok, 2026-12-04) */
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
 };
@@ -713,9 +715,16 @@ static void write_settings(const char *path) {
     fclose(f);
 }
 
+static char *settings_def[NSETTINGS];               /* each setting as it is before psiv.ini is read */
+static const char *setting_default(const char *key) {
+    for (int i = 0; i < NSETTINGS; i++) if (!strcmp(settings[i].key, key)) return settings_def[i] ? settings_def[i] : "";
+    return "";
+}
+
 static void load_settings(void) {
     char path[1100], line[600], section[32] = "";
     int has_sfx_modern = 0;
+    for (int i = 0; i < NSETTINGS; i++) if (!settings_def[i]) settings_def[i] = SDL_strdup(settings[i].value);
     path_in_home(path, sizeof path, "psiv.ini");
     FILE *f = fopen(path, "r");
     if (!f) { write_settings(path); return; }
@@ -2253,6 +2262,8 @@ static void apply_enhancements(void) {
     sfx_set_algol(!plain && !SDL_strcasecmp(setting("enhance.sfx"), "algol"));
     load_cjk_font();                                /* (the Japanese cartridge's letters: a Japanese font) */
     hdtext_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.text"), "original") != 0);
+    hdtext_set_bold(!SDL_strcasecmp(setting("enhance.text"), "bold"));   /* (Text: Modern bold) */
+    hdtext_set_roll(SDL_strcasecmp(setting("enhance.text_roll"), "off") != 0);
     battleui_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.battle_ui"), "original") != 0);
     fieldmenu_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.field_menu"), "original") != 0);
     fieldmenu_set_group_items(SDL_strcasecmp(setting("enhance.group_items"), "off") != 0);
@@ -2365,8 +2376,9 @@ typedef struct {
 static const MenuItem GAME_ITEMS[] = {
     {"Mode", "enhance.mode", {"enhanced", "classic"}, {"Enhanced", "Classic"}, 0, 0, 0, 0,
      "Classic turns every addition off: the original game, unchanged.", apply_enhancements},
-    {"Text", "enhance.text", {"modern", "original"}, {"Modern", "Original"}, 0, 0, 0, 1,
-     "Dialogue and the game's windows in a modern font at full resolution, or the game's own pixel font.",
+    {"Text", "enhance.text", {"modern", "bold", "original"}, {"Modern", "Modern bold", "Original"}, 0, 0, 0, 1,
+     "Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own "
+     "pixel font.",
      apply_enhancements},
     {"Menu", "enhance.field_menu", {"modern", "original"}, {"Modern", "Original"}, 0, 0, 0, 1,
      "The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.",
@@ -2397,8 +2409,11 @@ static const MenuItem GAME_ITEMS[] = {
      apply_enhancements},
 };
 static const MenuItem DISPLAY_ITEMS[] = {
+#if !MOBILE   /* (a phone or a handheld is always the whole screen: PsiLok, 2026-12-05, "remove fullscreen setting from the
+               * android version. its unnecessary") */
     {"Fullscreen", "video.fullscreen", {"0", "1"}, {"Off", "On"}, 0, 0, 0, 0,
      "Fill the screen. F11 switches it too.", apply_video},
+#endif
     {"Widescreen", "video.widescreen", {"0", "1", "2"}, {"Off", "Natural", "Side panels"}, 0, 0, 0, 1,
      "Natural: more of the world on either side. Side panels: the party's cards in the margins while "
      "exploring. Battles are wide either way.", apply_enhancements},
@@ -2420,8 +2435,7 @@ static const MenuItem DISPLAY_ITEMS[] = {
      apply_enhancements},
     /* (2026-12-04, PsiLok: "make navigating the menus more dramatic") */
     {"Menu transitions", "enhance.menu_transitions", {"plain", "dramatic"}, {"Plain", "Dramatic"}, 0, 0, 0, 1,
-     "Dramatic: the launcher opens on a montage of the story's panels, a credit and the title's four cards coming "
-     "into focus, then flashes to its menu; "
+     "Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; "
      "a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was "
      "made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.",
      apply_transitions},
@@ -2544,13 +2558,18 @@ static const MenuPage PAGES[] = {
     PAGE("Battles", "The battle menus, and what's drawn over battles.", BATTLE_ITEMS),
     PAGE("Controls", "Walking, clicks and taps, rumble, and the on-screen buttons.", CONTROL_ITEMS),
     PAGE("Cheats", "Make the game easier. All off unless you turn them on.", CHEAT_ITEMS),
-    {"Buttons", "What each button and key does.", NULL, 0, draw_buttons_page},
+    {"Buttons", "What each button and key does, and yours to change.", NULL, 0, draw_buttons_page},
 };
 #define N_PAGES (int)(sizeof PAGES / sizeof PAGES[0])
-#define MAX_ROWS 8                    /* rows a page shows at the usual spacing: the panel keeps its size */
-#define TIGHT_ROWS 9                  /* a page of this many fits too, its rows a little closer (Sound) */
-#define SETTINGS_H 213.0f             /* the panel: the top, eight rows of 15, the help, the hints */
-#define SETTINGS_W_MAX 392.0f         /* ... 288 wide, or up to this where the window is wide */
+#define MAX_ROWS 9                    /* rows a page shows at the usual spacing: the panel keeps its size */
+#define TIGHT_ROWS 10                 /* a page of this many fits too, its rows a little closer */
+#define SETTINGS_H 213.0f             /* the panel: the top, nine rows of 15, the help, the hints */
+#define SETTINGS_W_MIN 330.0f         /* ... this wide at the least (the pages down its left, the rows beside them), */
+#define SETTINGS_W_MAX 400.0f         /* ... or up to this where the window is wide */
+#define SETTINGS_TOP 30.5f            /* the first row (the pages' list beside the rows: PsiLok, 2026-12-04) */
+static float set_x0 = 10.0f;          /* where a page's own drawing starts (right of the pages' list) */
+static int set_back;                  /* the keys on Back, under the pages' list (PsiLok, 2026-12-04: "Move the back button
+                                       * under the buttons in a unique color") */
 static const char *const MAIN_LABELS[] = {"Resume", "Go back 10 seconds", "Journal", "Settings", "Return to menu",
                                           "Quit game"};
 enum { M_RESUME, M_REWIND, M_JOURNAL, M_SETTINGS, M_MENU, M_QUIT, N_MAIN };
@@ -2560,7 +2579,7 @@ static int to_launcher;                   /* ... answered Yes: the launcher, bet
 static const char *const *main_labels(void) {
     static const char *labels[N_MAIN];
     for (int i = 0; i < N_MAIN; i++) labels[i] = MAIN_LABELS[i];
-    if (arena_mode) labels[M_JOURNAL] = "Bonus Modes", labels[M_REWIND] = "Go back: off in the Arena";
+    if (arena_mode) labels[M_JOURNAL] = "Bonus", labels[M_REWIND] = "Go back: off in the Arena";
     return labels;
 }
 static const char *const CLASSIC_NOTE = "Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.";
@@ -2575,22 +2594,38 @@ enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOU
        MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE };
 static int scene_skip;                /* a Menu transition's scene (MENU_SCENE): a press cuts it to its flash */
 static float scene_credit;            /* the launcher's opening: its credit's strength now, 0..1 (menu_layout draws it) */
+static float scene_wordmark_cap;      /* ... its "MotaviaWorks" drawn by the scene itself (the Rappies' gag), this tall in the
+                                       * launcher's units; 0: menu_layout draws the plain line */
 static int menu_screen, menu_sel;     /* in Settings, -1 = the page bar */
 static int in_launcher;               /* the launcher is up: the game hasn't started */
 static int launcher_go;               /* its Start game was chosen */
-static const char *const LAUNCHER_LABELS[] = {"Continue", "Load game", "Start game", "Bonus Modes", "Mods", "Mode", "Settings", "Quit"};
-enum { L_CONTINUE, L_LOAD, L_START, L_ARENA, L_MODS, L_MODE, L_SETTINGS, L_QUIT, N_LAUNCHER };
+static const char *const LAUNCHER_LABELS[] = {"Continue", "Load game", "Start game", "Bonus", "Mods", "Settings", "Quit"};
+/* the panel's rows, Continue to Quit; then the two switches under the logo (PsiLok, 2026-12-04: "a toggle switch for
+ * USA/JAPAN under the Phantasy Star IV logo, followed by Mode toggle"): the cartridge (with both), the mode */
+enum { L_CONTINUE, L_LOAD, L_START, L_ARENA, L_MODS, L_SETTINGS, L_QUIT, L_CART, L_MODE, N_LAUNCHER };
 static int film_there(void);
 static void film_press(void);
 static int film_skip;                 /* the film: 1 it said how to skip, 2 skipped */
 static uint64_t film_asked;           /* ... when (SDL_GetTicks) */
+static int film_attract;              /* ... played by itself, the launcher left idle: any press ends it, back to the launcher */
+static uint64_t input_at;             /* the last key, button, click, tap or mouse move (SDL_GetTicks): the launcher's idle */
 static SDL_FRect film_dst;            /* where its picture is in the window (its bands above and below inside) */
 static double film_now;               /* how far into it, seconds */
 static int start_film;                /* Start game's choice: 0 the original title, 1 the opening film */
 static int launch_new;                /* ... the film was chosen: a new game, its title passed unseen */
 static int launch_has_continue(void);
 static int launch_first(void) { return launch_has_continue() ? L_CONTINUE : L_START; }   /* Continue, Load game: only with a save */
-static int launch_rows(void) { return N_LAUNCHER - launch_first(); }
+static int launch_rows(void) { return L_QUIT + 1 - launch_first(); }
+static int rom_both(void);
+/* Up / Down: the rows, then the switches, round again */
+static int launch_step(int sel, int dir) {
+    int order[N_LAUNCHER], n = 0, at = 0;
+    for (int i = launch_first(); i <= L_QUIT; i++) order[n++] = i;
+    if (rom_both()) order[n++] = L_CART;
+    order[n++] = L_MODE;
+    for (int k = 0; k < n; k++) if (order[k] == sel) at = k;
+    return order[(at + dir + n) % n];
+}
 /* Load game: the saves, a page of three at a time (the cartridge's three slots; Enhanced has four
  * pages), each with what it holds -- any of them can be played on, as Continue plays on the last.
  * menu_sel is the slot in the page; Left / Right (the shoulders, Tab, the tabs) turn the page, and
@@ -3470,6 +3505,7 @@ static int mod_count;
 enum { MC_TRANSLATIONS, MC_VISUALS, MC_AUDIO, MC_MISC, MOD_CATS };
 static const char *const MOD_CAT_NAME[MOD_CATS] = {"Translations", "Visuals", "Audio", "Misc"};
 static int mods_cat;                                 /* the section open */
+static int mods_from_root;                           /* a mod being added with the Mods page's Install MOD: no section chosen */
 
 static int mod_in(const ModInfo *m, int cat) {
     if (m->type >= 0) return m->type == cat;
@@ -3719,6 +3755,42 @@ static void mods_show(int k) {
         if (mod_rows[i].kind == ROW_MOD && mod_rows[i].mod == k) menu_sel = i;
 }
 
+/* which section a mod goes in, asked: Install MOD found nothing in it that says (PsiLok, 2026-12-04: "it will auto
+ * categorize itself (if it can't, prompt the user where it should go)"). Misc if no answer */
+static int mods_ask_section(const char *name) {
+    char text[600];
+    snprintf(text, sizeof text, "Where does %s go?\n\nIt holds nothing the launcher knows the section of (a translation, "
+             "sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).", name);
+    SDL_Log("ask: %s", text);
+    if (no_dialogs || test_patch) return MC_MISC;
+    char *w = message_wrapped(text);
+    const SDL_MessageBoxButtonData buttons[MOD_CATS] = {
+        {0, MC_TRANSLATIONS, "Translations"}, {0, MC_VISUALS, "Visuals"}, {0, MC_AUDIO, "Audio"},
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, MC_MISC, "Misc"}};
+    const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION, window, "Phantasy Star IV", w ? w : text, MOD_CATS, buttons, NULL};
+    int hit = MC_MISC;
+    if (!SDL_ShowMessageBox(&box, &hit) || hit < 0 || hit >= MOD_CATS) hit = MC_MISC;
+    free(w);
+    return hit;
+}
+
+/* a mod's section, written in its mod.txt ("type = ...") */
+static void mods_set_type(const char *folder, int cat) {
+    static const char *const KEY[MOD_CATS] = {"translations", "visuals", "audio", "misc"};
+    char rel[200], path[1100];
+    snprintf(rel, sizeof rel, "mods/%s/mod.txt", folder);
+    path_in_home(path, sizeof path, rel);
+    size_t n = 0;
+    char *old = SDL_LoadFile(path, &n);
+    FILE *f = fopen(path, "a");
+    if (f) {
+        fprintf(f, "%stype = %s\n", old && n && old[n - 1] != '\n' ? "\n" : "", KEY[cat]);
+        fclose(f);
+    }
+    SDL_free(old);
+    SDL_Log("mods: %s goes in %s", folder, MOD_CAT_NAME[cat]);
+}
+
 /* A mod just put in mods/: switched on (any other translation off), shown and said so */
 static void mods_added(const char *folder, const char *what, const char *more) {
     char msg[2400], extra[400] = "";
@@ -3726,13 +3798,24 @@ static void mods_added(const char *folder, const char *what, const char *more) {
     int k = -1;
     for (int i = 0; i < mod_count; i++) if (!strcmp(mod_list[i].folder, folder)) k = i;
     if (k < 0) return;
+    {   /* nothing in it says where it goes: asked (Install MOD), else the section it was added in */
+        const ModInfo *m = &mod_list[k];
+        if (m->type < 0 && !m->lines && !m->sprites && !m->faces && !m->sounds && !m->edition) {
+            int cat = mods_from_root ? mods_ask_section(m->name) : mods_cat;
+            if (cat != MC_MISC) {
+                mods_set_type(folder, cat);
+                mods_scan();
+                for (int i = 0; i < mod_count; i++) if (!strcmp(mod_list[i].folder, folder)) k = i;
+            }
+        }
+    }
     const char *other = mods_switch_on(k);
     mods_show(k);
     size_t e = 0;
     if (other) e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\n%s is off now: one translation at a time.", other);
     if (classic_mode())
         e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\nMods are off in Classic: set Mode to Enhanced to see it.");
-    else if (mod_list[k].lines && SDL_strcasecmp(setting("enhance.text"), "modern"))
+    else if (mod_list[k].lines && !SDL_strcasecmp(setting("enhance.text"), "original"))
         e += (size_t)snprintf(extra + e, sizeof extra - e, "\n\nIt shows with Text: Modern (Settings).");
     if (mod_list[k].lines && psiv_cart != CART_USA && e < sizeof extra)
         snprintf(extra + e, sizeof extra - e, "\n\nIt's for the USA cartridge: switch Start game to USA to see it.");
@@ -3743,7 +3826,7 @@ static void mods_added(const char *folder, const char *what, const char *more) {
         snprintf(size, sizeof size, ": %d sprite file%s", mod_list[k].sprites, mod_list[k].sprites == 1 ? "" : "s");
     else if (mod_list[k].faces)
         snprintf(size, sizeof size, ": %d face%s for the game's letters", mod_list[k].faces, mod_list[k].faces == 1 ? "" : "s");
-    snprintf(msg, sizeof msg, "%s %s%s.%s%s", mod_list[k].name, what, size, more ? more : "", extra);
+    snprintf(msg, sizeof msg, "%s %s%s, in %s.%s%s", mod_list[k].name, what, size, MOD_CAT_NAME[mods_cat], more ? more : "", extra);
     SDL_Log("mods: %s %s (%s, %d lines)", folder, what, mod_list[k].language, mod_list[k].lines);
     message(SDL_MESSAGEBOX_INFORMATION, msg, window);
 }
@@ -4210,8 +4293,9 @@ static void mods_add(void) {
         static const SDL_DialogFileFilter TR[] = {{"A translation (.zip, .7z, .txt, .ips, .bps)", "zip;7z;txt;ips;bps"}, {"All files", "*"}};
         static const SDL_DialogFileFilter SND[] = {{"A music pack or the voice pack (.zip, .7z)", "zip;7z"}, {"All files", "*"}};
         static const SDL_DialogFileFilter MOD[] = {{"A mod (.zip, .7z)", "zip;7z"}, {"All files", "*"}};
-        SDL_ShowOpenFileDialog(on_pick, NULL, window, mods_cat == MC_TRANSLATIONS ? TR : mods_cat == MC_AUDIO ? SND : MOD, 2,
-                               NULL, false);
+        static const SDL_DialogFileFilter ANY[] = {{"A mod (.zip, .7z, .txt, .ips, .bps)", "zip;7z;txt;ips;bps"}, {"All files", "*"}};
+        SDL_ShowOpenFileDialog(on_pick, NULL, window, mods_from_root ? ANY : mods_cat == MC_TRANSLATIONS ? TR : mods_cat == MC_AUDIO ? SND : MOD,
+                               2, NULL, false);
 #endif
     }
     while (!dialog_done) {
@@ -4387,18 +4471,22 @@ static void mods_row_ok(int i) {
     }
 }
 
+/* the Mods page's Install MOD: any mod from a file, put where it belongs (mods_add) */
+static void mods_install(void) {
+    mods_from_root = 1;
+    mods_add();
+    mods_from_root = 0;
+}
+
 static void mods_enter(void) {
     char dir[1100];
     path_in_home(dir, sizeof dir, "mods");
     SDL_CreateDirectory(dir);                        /* (so it is there to put a mod into) */
-    mods_scan();
-    jukebox_find_files();
-    if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
-    menu_screen = MENU_MODS;
-    menu_sel = 0;
+    mods_open(mods_cat);                             /* (its sections on the rail; Install MOD at the top) */
 }
 
-/* Bonus Modes: the Boss Arena and Wave Mode, one above the other */
+/* Bonus: its pages on the rail -- the Boss Arena (Wave Mode's in a run), Wave Mode, the Jukebox */
+static void bonus_open(int k);
 static void bonus_enter(void) {
     if (!arena_faces && rom_ready) {                 /* (the faces: both lists show them) */
         if (in_launcher && !launcher_music) bus_init(rom_buf, rom_size);
@@ -4406,10 +4494,8 @@ static void bonus_enter(void) {
     }
     wave_records_load();
     if (menu_screen == MENU_CLOSED) menu_opened = SDL_GetTicks();
-    if (in_launcher) launcher_sfx(LOAD_OPEN_SFX, 350);
-    menu_sel = menu_screen == MENU_WAVE ? 1 : menu_screen == MENU_ARENA ? 0 : menu_screen == MENU_JUKEBOX ? 2
-             : wave_mode ? 1 : 0;
-    menu_screen = MENU_BONUS;
+    if (in_launcher && wave_mode) launcher_sfx(LOAD_OPEN_SFX, 350);   /* (the Boss Arena's own plays it) */
+    bonus_open(wave_mode ? 1 : 0);
 }
 
 /* the Jukebox: the list scrolled so the song under the cursor shows */
@@ -4747,6 +4833,178 @@ static int menu_live(void) {
 }
 
 static const MenuPage *page_now(void) { return &PAGES[menu_page]; }
+
+/* ------------------------------------------------------------------ the Buttons page's changes */
+/* Each key and button the player's to change (PsiLok, 2026-12-05: "make the buttons changeable/mappable to the player
+ * in the settings"): pick one, then press the new key or button; one already doing something else swaps with it. The
+ * rows that change, in the page's order -- menu_sel is one of them, or BR_RESET (Reset to defaults, the title's row) --
+ * and bind_col the column: 0 the gamepad, 1 the keyboard. Move: four keys, one after another (the gamepad's D-pad and
+ * left stick always move); Esc, the gamepad's Back and Guide, F10 to F12 keep their own jobs. */
+enum { BR_MOVE, BR_C, BR_B, BR_A, BR_START, BR_FF, BR_REWIND, BR_AUTO, BR_ENC, BR_MAP, BR_N, BR_RESET = BR_N };
+static const int BR_IN[BR_N] = {IN_UP, IN_C, IN_B, IN_A, IN_START, IN_FF, IN_REWIND, IN_AUTO, IN_ENCOUNTERS, IN_MAP};
+static const char *const BR_WHAT[BR_N] = {"Move", "Talk, check, OK", "Cancel, back", "The game's menu", "Start",
+                                          "Fast forward (hold)", "Go back 10 seconds", "Auto-advance voiced scenes",
+                                          "Random battles off / on", "World map"};
+static const char *const MOVE_WHAT[4] = {"Up", "Down", "Left", "Right"};
+#define BIND_WAIT_MS 8000u                       /* nothing pressed this long: left as it was */
+#define BIND_NOTE_MS 4500u                       /* what changed, shown this long */
+static int bind_col = 1;
+static int bind_wait;                            /* waiting for the new one: 0 not, else 1 + the step (Move: up, down,
+                                                  * left, right) */
+static int bind_row;
+static uint64_t bind_since, bind_note_at;
+static char bind_note[160];
+
+static int buttons_page(void) { return menu_screen == MENU_SETTINGS && page_now()->draw == draw_buttons_page; }
+static int br_first(void) { return MOBILE ? BR_C : BR_MOVE; }
+static int br_col(int row) { return MOBILE ? 0 : row == BR_MOVE ? 1 : bind_col; }   /* the column a row's highlight is in */
+static int bind_in(void) { return bind_row == BR_MOVE ? IN_UP + bind_wait - 1 : BR_IN[bind_row]; }
+static const char *in_what(int in) {
+    if (in <= IN_RIGHT) return MOVE_WHAT[in];
+    for (int r = 1; r < BR_N; r++) if (BR_IN[r] == in) return BR_WHAT[r];
+    return "";
+}
+static void bind_say(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(bind_note, sizeof bind_note, fmt, ap);
+    va_end(ap);
+    bind_note_at = SDL_GetTicks();
+}
+static void bind_set(const char *key, const char *v) {
+    for (int i = 0; i < NSETTINGS; i++)
+        if (!strcmp(settings[i].key, key)) snprintf(settings[i].value, sizeof settings[i].value, "%s", v);
+}
+static void bind_save(void) {
+    char path[1100];
+    path_in_home(path, sizeof path, "psiv.ini");
+    write_settings(path);
+    resolve_bindings();
+}
+static const char *key_name(SDL_Scancode sc) {
+    const char *s = sc != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(sc) : "";
+    return !*s ? "nothing" : !strcmp(s, "Return") ? "Enter" : s;
+}
+static const char *pad_label(SDL_GamepadButton b);
+static void bind_start(int row) {
+    bind_row = row;
+    bind_wait = 1;
+    bind_since = SDL_GetTicks();
+    bind_note[0] = 0;
+}
+static void bind_stop(const char *why) {
+    bind_wait = 0;
+    bind_say("%s", why);
+}
+/* the new key for `in`: one that had it gets this one's old key */
+static void bind_key(int in, SDL_Scancode sc) {
+    char k[64];
+    SDL_Scancode old = key_of[in];
+    int other = -1;
+    for (int j = 0; j < IN_COUNT; j++) if (j != in && key_of[j] == sc) other = j;
+    snprintf(k, sizeof k, "keys.%s", in_names[in]);
+    bind_set(k, SDL_GetScancodeName(sc));
+    if (other >= 0) {
+        snprintf(k, sizeof k, "keys.%s", in_names[other]);
+        bind_set(k, old != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(old) : "");
+        bind_say("%s%s: %s. %s%s has %s now.", in <= IN_RIGHT ? "Move " : "", in_what(in), key_name(sc),
+                 other <= IN_RIGHT ? "Move " : "", in_what(other), key_name(old));
+    } else bind_say("%s%s: %s", in <= IN_RIGHT ? "Move " : "", in_what(in), key_name(sc));
+}
+static void bind_button(int in, SDL_GamepadButton b) {
+    char k[64];
+    SDL_GamepadButton old = pad_of[in];
+    int other = -1;
+    for (int j = IN_A; j < IN_COUNT; j++) if (j != in && pad_of[j] == b) other = j;
+    snprintf(k, sizeof k, "pad.%s", in_names[in]);
+    bind_set(k, SDL_GetGamepadStringForButton(b));
+    char was[24];
+    snprintf(was, sizeof was, "%s", pad_label(old));
+    if (other >= 0) {
+        snprintf(k, sizeof k, "pad.%s", in_names[other]);
+        const char *o = old != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(old) : NULL;
+        bind_set(k, o ? o : "");
+        bind_say("%s: %s. %s has %s now.", in_what(in), pad_label(b), in_what(other), was);
+    } else bind_say("%s: %s", in_what(in), pad_label(b));
+}
+static void bind_reset(void) {
+    char k[64];
+    for (int i = 0; i < IN_COUNT; i++) {
+        snprintf(k, sizeof k, "keys.%s", in_names[i]);
+        bind_set(k, setting_default(k));
+        snprintf(k, sizeof k, "pad.%s", in_names[i]);
+        bind_set(k, setting_default(k));
+    }
+    bind_wait = 0;
+    bind_save();
+    bind_say("Every key and button is back as it was at first.");
+}
+/* an event while a new key or button is wanted: 1 if it was taken */
+static int bind_event(const SDL_Event *e) {
+    if (!bind_wait) return 0;
+    if (!buttons_page()) { bind_wait = 0; return 0; }
+    int keys = br_col(bind_row) == 1, in = bind_in();
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN: {
+        SDL_Scancode sc = e->key.scancode;
+        if (e->key.repeat) return 1;
+        if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_AC_BACK) { bind_stop("Left as it was."); return 1; }
+        if (!keys) return 1;                         /* (a key while a button is wanted) */
+        if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F11 || sc == SDL_SCANCODE_F12) {
+            bind_say("F10, F11 and F12 keep their own jobs: another key.");
+            return 1;
+        }
+        bind_key(in, sc);
+        if (bind_row == BR_MOVE && bind_wait < 4) { bind_wait++; bind_since = SDL_GetTicks(); }
+        else bind_wait = 0;
+        bind_save();
+        return 1;
+    }
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+        SDL_GamepadButton b = (SDL_GamepadButton)e->gbutton.button;
+        if (b == SDL_GAMEPAD_BUTTON_BACK || b == SDL_GAMEPAD_BUTTON_GUIDE) { bind_stop("Left as it was."); return 1; }
+        if (keys) return 1;                          /* (a button while a key is wanted) */
+        if (b == SDL_GAMEPAD_BUTTON_DPAD_UP || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN || b == SDL_GAMEPAD_BUTTON_DPAD_LEFT
+            || b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+            bind_say("The D-pad always moves: another button.");
+            return 1;
+        }
+        bind_button(in, b);
+        bind_wait = 0;
+        bind_save();
+        return 1;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_FINGER_DOWN:
+        bind_stop("Left as it was.");
+        return 1;
+    }
+    return 0;
+}
+/* for menu_signature: what the page shows of it (and nothing pressed for too long: left as it was) */
+static uint64_t bind_sig(void) {
+    if (menu_screen != MENU_SETTINGS) return 0;
+    uint64_t now = SDL_GetTicks();
+    if (bind_wait && now - bind_since > BIND_WAIT_MS) bind_stop("Nothing pressed: left as it was.");
+    int note = bind_note[0] && now - bind_note_at < BIND_NOTE_MS;
+    return 1 + (uint64_t)bind_wait + 8 * (uint64_t)bind_col + 16 * (uint64_t)bind_row + (note ? bind_note_at << 9 : 0);
+}
+/* the page's keys: Up / Down the rows (Reset to defaults above the first), Left / Right the column (Left from the
+ * gamepad's: the pages), Enter or C a new one */
+static void buttons_input(int up, int down, int left, int right, int ok) {
+    if (menu_sel == BR_RESET) {
+        if (ok) bind_reset();
+        else if (down) menu_sel = br_first();
+        else if (up || left) menu_sel = -1;
+        return;
+    }
+    if (up) menu_sel = menu_sel <= br_first() ? BR_RESET : menu_sel - 1;
+    else if (down) menu_sel = menu_sel >= BR_N - 1 ? br_first() : menu_sel + 1;
+    else if (left) {
+        if (!MOBILE && menu_sel != BR_MOVE && bind_col == 1) bind_col = 0;
+        else menu_sel = -1;
+    } else if (right) { if (!MOBILE) bind_col = 1; }
+    else if (ok) bind_start(menu_sel);
+}
 /* A page with more settings than the panel shows scrolls: by the wheel (or its arrows, tapped),
  * and as the keys or the pad move the highlight past an edge. The mouse resting on a row only
  * highlights it -- the list never moves under the pointer. */
@@ -4773,6 +5031,7 @@ static void settings_scroll(int d) {              /* the wheel, the arrows: the 
 /* into Settings: the page's first setting, or the page bar on a page without any */
 static void settings_enter(void) {
     menu_screen = MENU_SETTINGS;
+    set_back = 0;
     menu_sel = page_now()->n ? 0 : -1;
 }
 
@@ -4847,9 +5106,13 @@ static void journal_input(int up, int down, int left, int right, int ok) {
 static void menu_turn_page(int dir) {
     if (menu_screen == MENU_JOURNAL) { journal_turn(dir); return; }
     if (menu_screen == MENU_LOAD) { load_turn(dir); return; }
-    if (menu_screen == MENU_ARENA) { (void)dir; wave_enter(); return; }
+    if (menu_screen == MENU_ARENA || menu_screen == MENU_WAVE) {   /* Bonus' pages, round (the Jukebox: the launcher's) */
+        int n = in_launcher ? 3 : 2;
+        bonus_open(((menu_screen == MENU_WAVE) + dir + n) % n);
+        return;
+    }
+    if (menu_screen == MENU_MODS_LIST) { mods_open((mods_cat + dir + MOD_CATS) % MOD_CATS); return; }
     if (menu_screen == MENU_JUKEBOX) { jukebox_source(dir); return; }   /* (Tab, the shoulders: what plays) */
-    if (menu_screen == MENU_WAVE) { (void)dir; arena_enter(); return; }
     if (menu_screen == MENU_ARENA_PREP) { prep_slot = (prep_slot + dir + 8) % 8; prep_grab = -1; return; }
     if (menu_screen != MENU_SETTINGS) return;
     menu_page = (menu_page + dir + N_PAGES) % N_PAGES;
@@ -4898,7 +5161,8 @@ static void start_pick(int k) {
 
 /* one key or button press while the menu is open */
 static void menu_input(int up, int down, int left, int right, int ok, int back) {
-    if (menu_screen == MENU_FILM) { if (ok || back) film_press(); return; }
+    if (bind_wait) return;                           /* (a new key or button wanted: bind_event takes it) */
+    if (menu_screen == MENU_FILM) { if (ok || back || (film_attract && (up || down || left || right))) film_press(); return; }
     if (menu_screen == MENU_SCENE) { if (up || down || left || right || ok || back) scene_skip = 1; return; }
     if (back) {
         if (menu_screen == MENU_LAUNCHER) menu_sel = L_QUIT;
@@ -4914,16 +5178,16 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         else if (menu_screen == MENU_ARENA_PREP) { menu_screen = MENU_ARENA; menu_sel = prep_boss; arena_keep_visible(); }
         else if (menu_screen == MENU_WAVE_SETUP) { menu_screen = MENU_WAVE; menu_sel = wave_sel_run; }
         else if (menu_screen == MENU_WAVE_RESULT) wave_enter();
-        else if (menu_screen == MENU_WAVE) { menu_screen = MENU_BONUS; menu_sel = 1; }
-        else if (menu_screen == MENU_ARENA) { menu_screen = MENU_BONUS; menu_sel = 0; }
-        else if (menu_screen == MENU_JUKEBOX) { menu_screen = MENU_BONUS; menu_sel = 2; }
-        else if (menu_screen == MENU_BONUS && in_launcher) { menu_screen = MENU_LAUNCHER; menu_sel = L_ARENA; }
-        else if (menu_screen == MENU_MODS_LIST) { menu_screen = MENU_MODS; menu_sel = mods_cat; }
-        else if (menu_screen == MENU_MODS) { menu_screen = MENU_LAUNCHER; menu_sel = L_MODS; }
+        else if ((menu_screen == MENU_WAVE || menu_screen == MENU_ARENA || menu_screen == MENU_JUKEBOX) && in_launcher) {
+            menu_screen = MENU_LAUNCHER;                 /* (Bonus' pages are on its rail: no page of them to go to) */
+            menu_sel = L_ARENA;
+        }
+        else if (menu_screen == MENU_MODS_LIST || menu_screen == MENU_MODS) { menu_screen = MENU_LAUNCHER; menu_sel = L_MODS; }
         else if (menu_screen == MENU_START) { menu_screen = MENU_LAUNCHER; menu_sel = L_START; }
         else {                                       /* back to the main menu, on the line it came from */
             menu_sel = menu_screen == MENU_SETTINGS ? M_SETTINGS
-                     : menu_screen == MENU_JOURNAL || menu_screen == MENU_BONUS ? M_JOURNAL
+                     : menu_screen == MENU_JOURNAL || menu_screen == MENU_BONUS || menu_screen == MENU_ARENA
+                       || menu_screen == MENU_WAVE ? M_JOURNAL
                      : menu_screen == MENU_QUIT && quit_to_menu ? M_MENU : M_QUIT;
             menu_screen = MENU_MAIN;
         }
@@ -4977,28 +5241,19 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         wave_menu_input(up, down, left, right, ok);
         return;
     }
-    if (menu_screen == MENU_MODS) {                   /* the four sections */
-        if (up) menu_sel = (menu_sel + MOD_CATS - 1) % MOD_CATS;
-        if (down) menu_sel = (menu_sel + 1) % MOD_CATS;
-        if (ok) mods_open(menu_sel);
-        return;
-    }
-    if (menu_screen == MENU_MODS_LIST) {              /* a section: a mod on or off; the last row adds one */
+    if (menu_screen == MENU_MODS_LIST) {              /* a section: Install MOD above its rows; a mod on or off, the last
+                                                       * row adds one; Left / Right the next section */
         mods_rows();
-        if (up) menu_sel = (menu_sel + mod_nrows - 1) % mod_nrows;
-        if (down) menu_sel = (menu_sel + 1) % mod_nrows;
-        if (ok) mods_row_ok(menu_sel);
+        if (left || right) { mods_open((mods_cat + (right ? 1 : MOD_CATS - 1)) % MOD_CATS); return; }
+        if (up) menu_sel = menu_sel <= -1 ? mod_nrows - 1 : menu_sel - 1;
+        if (down) menu_sel = menu_sel >= mod_nrows - 1 ? -1 : menu_sel + 1;
+        if (ok && menu_sel < 0) mods_install();
+        else if (ok) mods_row_ok(menu_sel);
         return;
     }
     if (menu_screen == MENU_START) {                  /* how a new game opens */
         if (up || down) menu_sel = !menu_sel;
         if (ok) start_pick(menu_sel);
-        return;
-    }
-    if (menu_screen == MENU_BONUS) {                  /* the modes, and the Jukebox */
-        if (up) menu_sel = (menu_sel + 2) % 3;
-        if (down) menu_sel = (menu_sel + 1) % 3;
-        if (ok) bonus_open(menu_sel);
         return;
     }
     if (menu_screen == MENU_JUKEBOX) {                /* a song: play it, or stop it; the switch: what plays */
@@ -5027,10 +5282,12 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         return;
     }
     if (menu_screen == MENU_LAUNCHER) {
-        if (up) menu_sel = menu_sel <= launch_first() ? L_QUIT : menu_sel - 1;
-        if (down) menu_sel = menu_sel >= L_QUIT ? launch_first() : menu_sel + 1;
-        if ((left || right) && menu_sel == L_MODE) item_change(MODE_ITEM, right ? 1 : -1);
-        if ((left || right) && menu_sel == L_START && rom_both()) cart_switch(right ? CART_JAPAN : CART_USA);
+        if (up) menu_sel = launch_step(menu_sel, -1);
+        if (down) menu_sel = launch_step(menu_sel, 1);
+        if (menu_sel == L_CART && !rom_both()) menu_sel = L_MODE;
+        if ((left || right) && menu_sel == L_MODE) { if (right != classic_mode()) item_change(MODE_ITEM, 1); }
+        else if ((left || right) && menu_sel == L_CART) cart_switch(right ? CART_JAPAN : CART_USA);
+        else if (left) menu_sel = rom_both() ? L_CART : L_MODE;   /* (a row: over to the switches, left of it) */
         if (ok) {
             if (menu_sel == L_START && film_there() && !classic_mode()) start_enter();
             else if (menu_sel == L_START) start_pick(0);
@@ -5039,23 +5296,34 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
             else if (menu_sel == L_ARENA) bonus_enter();
             else if (menu_sel == L_MODS) mods_enter();
             else if (menu_sel == L_MODE) item_change(MODE_ITEM, 1);
+            else if (menu_sel == L_CART) cart_switch(psiv_cart == CART_JAPAN ? CART_USA : CART_JAPAN);
             else if (menu_sel == L_SETTINGS) settings_enter();
             else quit(0);
         }
         return;
     }
-    if (menu_screen == MENU_SETTINGS) {               /* the page bar sits above the first setting */
+    if (menu_screen == MENU_SETTINGS) {               /* the pages down the left (menu_sel -1), the page's rows beside them */
         int n = page_now()->n;
-        if (up) menu_sel = menu_sel < 0 ? n - 1 : menu_sel - 1;
-        if (down) menu_sel = menu_sel >= n - 1 ? -1 : menu_sel + 1;
-        if (left || right) {
-            if (menu_sel < 0) menu_turn_page(right ? 1 : -1);
-            else item_change(&page_now()->items[menu_sel], right ? 1 : -1);
+        if (menu_sel < 0 && set_back) {              /* on Back (Down from the last page): Enter leaves; Up the last page,
+                                                      * Down round to the first */
+            if (ok) { set_back = 0; menu_input(0, 0, 0, 0, 0, 1); }
+            else if (up) set_back = 0;
+            else if (down) { set_back = 0; menu_page = 0; }
+            return;
         }
-        if (ok) {
-            if (menu_sel >= 0) item_change(&page_now()->items[menu_sel], 1);
-            else if (n) menu_sel = 0;
+        if (menu_sel < 0) {                          /* on the pages: Up / Down turn them (Back after the last), Right or
+                                                      * Enter goes in */
+            if (down && menu_page == N_PAGES - 1) { set_back = 1; return; }
+            if (up || down) menu_turn_page(down ? 1 : -1);
+            if ((right || ok) && (page_now()->n || buttons_page())) menu_sel = page_now()->n ? 0 : br_first();
+            return;
         }
+        set_back = 0;
+        if (buttons_page()) { buttons_input(up, down, left, right, ok); return; }
+        if (up) menu_sel--;                          /* (from the first row: back to the pages) */
+        if (down) menu_sel = menu_sel >= n - 1 ? 0 : menu_sel + 1;
+        if (menu_sel >= 0 && (left || right)) item_change(&page_now()->items[menu_sel], right ? 1 : -1);
+        if (menu_sel >= 0 && ok) item_change(&page_now()->items[menu_sel], 1);
         return;
     }
     int n = menu_screen == MENU_MAIN ? N_MAIN : 2;
@@ -5097,7 +5365,7 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
 
 typedef struct { float x0, y0, x1, y1; int kind, index; } MenuHit;   /* render pixels */
 enum { HIT_ROW, HIT_STEP_BACK, HIT_PAGE, HIT_BACK, HIT_MODE, HIT_CART, HIT_JTAB, HIT_JHINT, HIT_JUP, HIT_JDOWN, HIT_SLIDER,
-       HIT_MUSIC, HIT_DISCORD, HIT_DELETE };
+       HIT_MUSIC, HIT_DISCORD, HIT_DELETE, HIT_RAIL, HIT_BIND };
 /* the launcher fills the window: units of 1/224 of its height (narrow windows:
  * 1/300 of the width), its content in a 224-tall column in the middle; the
  * emblem (drawn under it, launcher_backdrop) is centred this far down */
@@ -5157,6 +5425,32 @@ static void m_text(float x, float base, float cap, const char *s, uint32_t c, in
     SDL_RenderDebugText(renderer, (m_ox + x * m_S) / k, (m_oy + base * m_S) / k - 7.0f, s);
     SDL_SetRenderScale(renderer, 1, 1);
 }
+/* a heading (PsiLok, 2026-12-04: "BOLD and all Caps and trail an offset"): bold capitals, with copies of them stepping
+ * off down and right behind in `trail` (0: none), fading; align as m_text's */
+#define HEAD_STEPS 3
+#define HEAD_TRAIL 0x8A5214                  /* a gold heading's copies */
+#define HEAD_STEP  0.10f                         /* each copy this far on, in capital heights */
+static float m_head_width(const char *s, float cap) {
+    if (m_ttf) return ui_heading_width(s, cap * m_S) / m_S;
+    return m_width(s, cap);
+}
+static void m_head(float x, float base, float cap, const char *s, uint32_t c, uint32_t trail, int align) {
+    if (align) x -= m_head_width(s, cap) / (align == 1 ? 1.0f : 2.0f);
+    if (!m_ttf) {                                /* (SDL's font: capitals, as they come) */
+        char up[160];
+        size_t i = 0;
+        for (; s[i] && i + 1 < sizeof up; i++) up[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]);
+        up[i] = 0;
+        m_text(x, base, cap, up, c, 0);
+        return;
+    }
+    float d = fmaxf(HEAD_STEP * cap, 0.45f / m_S);   /* (at least about half a pixel a step) */
+    if (trail)
+        for (int k = HEAD_STEPS; k >= 1; k--)
+            ui_heading(&m_cv, (x + d * (float)k) * m_S, (base + d * (float)k) * m_S, cap * m_S, s, trail,
+                       m_alpha * (HEAD_STEPS + 1 - k) / (HEAD_STEPS + 1) + (k == 1 ? m_alpha / 6 : 0));
+    ui_heading(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, m_alpha);
+}
 /* word-wrapped to `width` from x, at most `lines` lines; centre: each line
  * centred in the width. The lines it took; c 0: only counted, not drawn */
 static int m_wrap(float x, float base, float width, float line_h, int lines, float cap, const char *s, uint32_t c,
@@ -5199,6 +5493,57 @@ static void m_hit(float x0, float y0, float x1, float y1, int kind, int index) {
     h->y1 = m_oy + y1 * m_S;
     h->kind = kind;
     h->index = index;
+}
+
+/* m_shift: from here on, x = 0 is dx units right (a whole number of pixels), for a page drawn beside the rail;
+ * m_unshift puts it back */
+typedef struct { UiCanvas cv; float ox; } MShift;
+static MShift m_shift(float dx) {
+    MShift was = {m_cv, m_ox};
+    int px = (int)floorf(dx * m_S + 0.5f);
+    if (m_ttf) { m_cv.px += px; m_cv.x0 -= px; m_cv.x1 -= px; }
+    m_ox += (float)px;
+    return was;
+}
+static void m_unshift(MShift was) { m_cv = was.cv; m_ox = was.ox; }
+
+/* The rail (PsiLok, 2026-12-04, of Settings' pages down the left and Back under them: "move Back on the other screens
+ * too, and repeat the same layout we made for settings for those menus"): a screen's pages down the left from
+ * RAIL_TOP, the one open lit (gold while the keys are on the list, navy with a gold mark otherwise), and Back under them,
+ * rose, apart from the gold and the navy. `dim`: a bit for each page not to be had here; tappable 0: the pages are only
+ * shown (a screen inside one). Its width, for the page beside it */
+#define RAIL_TOP   30.5f
+#define RAIL_EXTRA 70.0f                         /* a railed screen's panel: this much wider than the 288 it was */
+static void draw_back_pill(float x0, float x1, float b0, int focus) {
+    float b1 = b0 + 13.0f, r = 6.5f, mid = (b0 + b1) / 2.0f;
+    if (focus) m_box(x0 - 1.6f, b0 - 1.6f, x1 + 1.6f, b1 + 1.6f, r + 1.6f, C_GOLD, C_GOLD_LOW, 255);
+    m_box(x0, b0, x1, b1, r, focus ? 0xE86A7E : 0xB8485C, focus ? 0xB83A52 : 0x7E2A3E, 255);
+    if (!focus) m_frame(x0, b0, x1, b1, r, 0xF29AA8, 120);
+    float lw = m_head_width("Back", 4.0f), lx = (x0 + x1) / 2.0f - (lw + 6.0f) / 2.0f;
+    m_arrow(lx + 1.8f, mid, 3.4f, 3, 0xFFFFFF);
+    m_head(lx + 6.0f, mid + 2.0f, 4.0f, "Back", 0xFFFFFF, 0, 0);
+    m_hit(x0, b0, x1, b1, HIT_BACK, 0);
+}
+static float draw_rail(const char *const *names, int n, int open, int focus, int back_focus, int tappable, unsigned dim,
+                       float bottom) {
+    const float pad = 10.0f, cap = 4.0f;
+    float side = 48.0f;
+    for (int i = 0; i < n; i++) side = fmaxf(side, m_head_width(names[i], cap) + 16.0f);
+    float y = RAIL_TOP, h = fminf(15.0f, (bottom - RAIL_TOP - 19.0f) / (float)n - 2.0f);
+    for (int i = 0; i < n; i++, y += h + 2.0f) {
+        int on = i == open, lit = on && focus, off = (int)(dim >> i & 1u);
+        if (lit) m_box(pad, y, pad + side, y + h, h / 2, C_GOLD, C_GOLD_LOW, 255);
+        else if (on) {
+            m_box(pad, y, pad + side, y + h, h / 2, 0x3A4C8E, 0x2A3870, 255);
+            m_box(pad + 2.2f, y + 3.5f, pad + 3.6f, y + h - 3.5f, 0.7f, C_GOLD, C_GOLD_LOW, 255);   /* a mark: open */
+        }
+        m_head(pad + 8.0f, y + h / 2 + cap / 2, cap, names[i], lit ? C_INK : on ? C_TEXT : off ? C_DIM : C_SOFT, 0, 0);
+        if (tappable && !off) m_hit(pad, y, pad + side, y + h, HIT_RAIL, i);
+    }
+    draw_back_pill(pad, pad + side, y + 4.0f, back_focus);
+    float x = pad + side + 7.0f;
+    m_box(x - 3.75f, RAIL_TOP, x - 3.25f, bottom, 0, C_RULE, C_RULE, 60);   /* between */
+    return side;
 }
 
 /* the gamepad's own names for its buttons, for the hints */
@@ -5251,11 +5596,21 @@ static void menu_hint(char *out, size_t n) {
         else snprintf(out, n, "Left / Right page%s%s%sEsc back", sep, what, sep);
         return;
     }
+    if (settings_screen && buttons_page() && (menu_sel >= 0 || bind_wait)) {   /* the Buttons page: a new one */
+        int pad_in = menu_last_pad && pad;
+        if (bind_wait) snprintf(out, n, br_col(bind_row) ? "Press the new key%sEsc leaves it as it was"
+                                                         : "Press the new button%sBack leaves it as it was", sep);
+        else if (touch_visible()) snprintf(out, n, "Tap a key or button to change it%sTap outside to go back", sep);
+        else if (pad_in)
+            snprintf(out, n, "Choose%s%s change%s%s back", sep, pad_button_name(pad_of[IN_C]), sep, pad_button_name(pad_of[IN_B]));
+        else snprintf(out, n, "Arrows choose%sEnter change%sEsc back", sep, sep);
+        return;
+    }
     if (settings_screen && !page_now()->n) {             /* a page to read: only the pages to turn */
         if (touch_visible()) snprintf(out, n, "Tap a page's name%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
-            snprintf(out, n, "Left / Right or %s page%s%s back", pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
-        else snprintf(out, n, "Left / Right or Tab page%sEsc back", sep);
+            snprintf(out, n, "Up / Down or %s page%s%s back", pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
+        else snprintf(out, n, "Up / Down or Tab page%sEsc back", sep);
         return;
     }
     if (menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL) {
@@ -5274,9 +5629,9 @@ static void menu_hint(char *out, size_t n) {
     if (menu_screen == MENU_ARENA) {
         if (touch_visible()) snprintf(out, n, "Tap a boss to fight it%sTap the arrows to scroll%sTap outside to go back", sep, sep);
         else if (menu_last_pad && pad)
-            snprintf(out, n, "%s fight%sUp / Down choose%s%s Wave Mode%s%s back", pad_button_name(pad_of[IN_C]), sep, sep,
+            snprintf(out, n, "%s fight%sUp / Down choose%s%s next page%s%s back", pad_button_name(pad_of[IN_C]), sep, sep,
                      pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
-        else snprintf(out, n, "Enter fight%sUp / Down choose%sLeft / Right page%sTab Wave Mode%sEsc back", sep, sep, sep, sep);
+        else snprintf(out, n, "Enter fight%sUp / Down choose%sLeft / Right page%sTab next page%sEsc back", sep, sep, sep, sep);
         return;
     }
     if (menu_screen == MENU_JUKEBOX) {
@@ -5289,23 +5644,16 @@ static void menu_hint(char *out, size_t n) {
                       sep, sep, sep, sep);
         return;
     }
-    if (menu_screen == MENU_MODS) {
-        if (touch_visible()) snprintf(out, n, "Tap a section to open it%sTap outside to go back", sep);
-        else if (menu_last_pad && pad)
-            snprintf(out, n, "%s open%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep, sep, pad_button_name(pad_of[IN_B]));
-        else snprintf(out, n, "Enter open%sUp / Down choose%sEsc back", sep, sep);
-        return;
-    }
     if (menu_screen == MENU_MODS_LIST) {
         if (touch_visible()) snprintf(out, n, "Tap a mod to switch it%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
-            snprintf(out, n, "%s on / off%s%s delete%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep,
-                     pad_button_name(pad_of[IN_AUTO]), sep, sep, pad_button_name(pad_of[IN_B]));
-        else snprintf(out, n, "Enter on / off%sDel delete%sUp / Down choose%sEsc back", sep, sep, sep);
+            snprintf(out, n, "%s on / off%s%s delete%s%s section%s%s back", pad_button_name(pad_of[IN_C]), sep,
+                     pad_button_name(pad_of[IN_AUTO]), sep, pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
+        else snprintf(out, n, "Enter on / off%sDel delete%sLeft / Right section%sEsc back", sep, sep, sep);
         return;
     }
-    if (menu_screen == MENU_BONUS || menu_screen == MENU_START) {
-        if (touch_visible()) snprintf(out, n, "%s%sTap outside to go back", menu_screen == MENU_START ? "Tap one" : "Tap a mode", sep);
+    if (menu_screen == MENU_START) {
+        if (touch_visible()) snprintf(out, n, "Tap one%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
             snprintf(out, n, "%s open%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]), sep, sep, pad_button_name(pad_of[IN_B]));
         else snprintf(out, n, "Enter open%sUp / Down choose%sEsc back", sep, sep);
@@ -5316,7 +5664,7 @@ static void menu_hint(char *out, size_t n) {
         const char *okn = pad_in ? pad_button_name(pad_of[IN_C]) : "Enter", *bk = pad_in ? pad_button_name(pad_of[IN_B]) : "Esc";
         if (touch_visible()) snprintf(out, n, "Tap to choose%sTap outside to go back", sep);
         else if (menu_screen == MENU_WAVE)
-            snprintf(out, n, "%s choose a run%sUp / Down%s%s Boss Arena%s%s back", okn, sep, sep,
+            snprintf(out, n, "%s choose a run%sUp / Down%s%s next page%s%s back", okn, sep, sep,
                      pad_in ? pad_shoulder_names() : "Tab", sep, bk);
         else if (menu_screen == MENU_WAVE_SETUP)
             snprintf(out, n, "Arrows move%s%s pick or drop%s%s back", sep, okn, sep, bk);
@@ -5333,20 +5681,20 @@ static void menu_hint(char *out, size_t n) {
         return;
     }
     if (menu_screen == MENU_LAUNCHER) {
-        if (touch_visible()) snprintf(out, n, "Tap to choose");
-        else snprintf(out, n, "%s select%sLeft / Right switch the mode%s%s music%s",
-                      menu_last_pad && pad ? pad_button_name(pad_of[IN_C]) : "Enter", sep, sep,
-                      menu_last_pad && pad ? pad_button_name(pad_of[IN_AUTO]) : "M",
-                      menu_last_pad && pad ? "" : m_ttf ? "   \xC2\xB7   D Discord" : "   D Discord");
+        if (n) out[0] = 0;                           /* (none: the launcher names no keys) */
     } else if (touch_visible())
         snprintf(out, n, "%s%sTap outside to go back", settings_screen ? "Tap a setting to change it" : "Tap to choose", sep);
     else if (menu_last_pad && pad) {
-        if (settings_screen)
+        if (settings_screen && menu_sel < 0)
+            snprintf(out, n, "Up / Down page%sRight open%s%s back", sep, sep, pad_button_name(pad_of[IN_B]));
+        else if (settings_screen)
             snprintf(out, n, "Left / Right change%s%s page%s%s back", sep, pad_shoulder_names(), sep,
                      pad_button_name(pad_of[IN_B]));
         else
             snprintf(out, n, "%s choose%s%s back", pad_button_name(pad_of[IN_C]), sep, pad_button_name(pad_of[IN_B]));
-    } else if (settings_screen)
+    } else if (settings_screen && menu_sel < 0)
+        snprintf(out, n, "Up / Down page%sRight open%sEsc back", sep, sep);
+    else if (settings_screen)
         snprintf(out, n, "Left / Right change%sTab page%sEsc back", sep, sep);
     else
         snprintf(out, n, "Enter choose%sEsc back", sep);
@@ -5354,23 +5702,24 @@ static void menu_hint(char *out, size_t n) {
 
 /* Resume / Settings / Quit, and the quit question's answers */
 static unsigned rows_off;                        /* rows drawn dim (bit i): the pause menu's Go back, in the Boss Arena */
-static void draw_rows(float W, const char *const *labels, int n, float y0) {
-    for (int i = 0; i < n; i++) {
-        float a = y0 + 16.0f * (float)i, b = a + 14.0f;
-        if (i == menu_sel) m_box(8.0f, a, W - 8.0f, b, 7.0f, C_GOLD, C_GOLD_LOW, 255);
-        m_text(15.0f, a + 9.8f, 5.0f, labels[i], i == menu_sel ? C_INK : (rows_off >> i & 1) ? C_DIM : C_TEXT, 0);
+/* the system menu's rows (and its question's), as the launcher's: bold capitals with their trail, the highlighted one
+ * on gold; a rule before row `split` (none: -1) (PsiLok, 2026-12-05: "Lets clean up this menu") */
+#define ROW_STEP 15.0f
+#define ROW_SPLIT 6.0f                           /* the room the rule takes */
+static float draw_rows(float W, const char *const *labels, int n, float y0, int split) {
+    float a = y0;
+    for (int i = 0; i < n; i++, a += ROW_STEP) {
+        if (i == split) {
+            m_box(14.0f, a + ROW_SPLIT / 2.0f - 1.25f, W - 14.0f, a + ROW_SPLIT / 2.0f - 0.75f, 0, C_RULE, C_RULE, 90);
+            a += ROW_SPLIT;
+        }
+        float b = a + ROW_STEP - 2.0f;
+        int sel = i == menu_sel, off = rows_off >> i & 1;
+        if (sel) m_box(8.0f, a, W - 8.0f, b, 6.5f, C_GOLD, C_GOLD_LOW, 255);
+        m_head(15.0f, a + 8.9f, 4.6f, labels[i], sel ? C_INK : off ? C_DIM : C_TEXT, sel ? 0xB0640E : off ? 0 : 0x4A68D8, 0);
         m_hit(8.0f, a, W - 8.0f, b, HIT_ROW, i);
     }
-}
-
-/* Back, top right, for the mouse and for touch */
-static void draw_back_button(float W, float pad) {
-    float bx1 = W - pad, bx0 = bx1 - m_width("Back", 4.2f) - 17.0f, by0 = 7.0f, by1 = 20.0f;
-    m_box(bx0, by0, bx1, by1, 6.5f, 0x26346A, 0x18214A, 240);
-    m_frame(bx0, by0, bx1, by1, 6.5f, C_RULE, 120);
-    m_arrow(bx0 + 7.5f, (by0 + by1) / 2, 4.0f, 3, C_SOFT);
-    m_text(bx0 + 12.0f, by0 + 9.1f, 4.2f, "Back", C_VALUE, 0);
-    m_hit(bx0, by0, bx1, by1, HIT_BACK, 0);
+    return a;
 }
 
 /* A number setting (the volumes) is a slider: a bar filled to its value with a
@@ -5918,54 +6267,39 @@ static void previews_render(void) {
 static void draw_settings(float W, float H, const char *hint) {
     const float pad = 10.0f;
     const MenuPage *pg = page_now();
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Settings", C_GOLD, 0);
-    draw_back_button(W, pad);
-    /* the pages: their names smaller if they wouldn't fit across (SDL's 8x8 font) */
-    float x = pad, t0 = 26.0f, t1 = 40.0f, cap = 4.6f, room = 14.0f;
-    for (;;) {
-        float all = 3.0f * (N_PAGES - 1);
-        for (int i = 0; i < N_PAGES; i++) all += m_width(PAGES[i].name, cap) + room;
-        if (all <= W - 2 * pad || cap <= 3.0f) {
-            if (all < W - 2 * pad) x += (W - 2 * pad - all) / 2;   /* (a wide panel: centred) */
-            break;
-        }
-        cap -= 0.2f;
-        room = 10.0f;
+    m_head(pad + 2.0f, 17.0f, 6.0f, "Settings", C_GOLD, HEAD_TRAIL, 0);
+    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
+    const float rule = H - 40.5f;
+    {   /* the pages, down the left, and Back under them (draw_rail) */
+        const char *names[N_PAGES];
+        for (int i = 0; i < N_PAGES; i++) names[i] = PAGES[i].name;
+        float side = draw_rail(names, N_PAGES, menu_page, menu_sel < 0 && !set_back, set_back && menu_sel < 0, 1, 0,
+                               rule - 3.0f);
+        set_x0 = pad + side + 7.0f;
     }
-    for (int i = 0; i < N_PAGES; i++) {
-        float w = m_width(PAGES[i].name, cap) + room;
-        int on = i == menu_page, focus = on && menu_sel < 0;
-        if (focus) m_box(x, t0, x + w, t1, 7.0f, C_GOLD, C_GOLD_LOW, 255);
-        else if (on) m_box(x, t0, x + w, t1, 7.0f, 0x3A4C8E, 0x2A3870, 255);
-        m_text(x + w / 2, t0 + 9.8f, cap, PAGES[i].name, focus ? C_INK : on ? C_TEXT : C_SOFT, 2);
-        m_hit(x, t0, x + w, t1, HIT_PAGE, i);
-        x += w + 3.0f;
-    }
-    m_box(pad, 44.5f, W - pad, 45.0f, 0, C_RULE, C_RULE, 80);
     if (pg->draw) {                                  /* a page without settings draws its own */
         pg->draw(W, H);
         m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
         return;
     }
-    /* its settings: the label, the value; the highlighted one with arrows.
-     * Eight rows fit, or nine a little closer together (the Sound page),
-     * so every page shows whole; a longer one would scroll to keep the
-     * highlighted row in view, with a mark where there are more above or
-     * below */
-    const float rule = H - 40.5f;
+    /* its settings, beside the pages: the label, the value; the highlighted one with arrows.
+     * Nine rows fit, or ten a little closer together, so most pages show
+     * whole; a longer one scrolls to keep the highlighted row in view, with
+     * a mark where there are more above or below */
+    const float x0 = set_x0, top = SETTINGS_TOP;
     int rows = settings_rows(), first = 0;
     float step = pg->n == TIGHT_ROWS ? 15.0f * MAX_ROWS / TIGHT_ROWS : 15.0f;
     /* a page with previews: its list on the left, the preview on the right */
     int previews = page_has_previews(pg);
-    float xr = previews ? fminf(150.0f, W * 0.465f) : W - pad, xm = (pad + xr) / 2;
-    if (previews) draw_previews(pg, xr + 6.0f, W - pad, 47.0f, rule - 2.0f);
+    float xr = previews ? x0 + fminf(150.0f, (W - pad - x0) * 0.56f) : W - pad, xm = (x0 + xr) / 2;
+    if (previews) draw_previews(pg, xr + 6.0f, W - pad, top - 1.5f, rule - 2.0f);
     else prev_show.on = 0;
     if (pg->n > rows) {
         settings_keep_top();
         first = settings_top;
         if (first > 0) {                                                          /* more above (pointing up) */
-            m_arrow(xm, 46.8f, 3.0f, 1, C_SOFT);
-            m_hit(xm - 12.0f, 43.0f, xm + 12.0f, 48.4f, HIT_JUP, 0);
+            m_arrow(xm, top - 1.7f, 3.0f, 1, C_SOFT);
+            m_hit(xm - 12.0f, top - 5.5f, xm + 12.0f, top - 0.1f, HIT_JUP, 0);
         }
         if (first + rows < pg->n) {                                               /* more below */
             m_arrow(xm, rule - 1.9f, 3.0f, 0, C_SOFT);
@@ -5974,14 +6308,14 @@ static void draw_settings(float W, float H, const char *hint) {
     }
     for (int i = first; i < pg->n && i < first + rows; i++) {
         const MenuItem *it = &pg->items[i];
-        float a = 48.5f + step * (float)(i - first), b = a + step - 1.5f, mid = (a + b) / 2, base = mid + 2.75f;
+        float a = top + step * (float)(i - first), b = a + step - 1.5f, mid = (a + b) / 2, base = mid + 2.75f;
         int sel = i == menu_sel, off = item_disabled(it);
         char v[64];
         item_value(it, v, sizeof v);
-        if (sel) m_box(pad, a, xr, b, (b - a) / 2, off ? 0x56607E : C_GOLD, off ? 0x3E4766 : C_GOLD_LOW, 255);
+        if (sel) m_box(x0, a, xr, b, (b - a) / 2, off ? 0x56607E : C_GOLD, off ? 0x3E4766 : C_GOLD_LOW, 255);
         uint32_t lc = off ? (sel ? 0xC8D0E8 : C_DIM) : sel ? C_INK : C_TEXT;
         uint32_t vc = off ? (sel ? 0xC8D0E8 : C_DIM) : sel ? C_INK : C_VALUE;
-        m_text(pad + 8.0f, base, 4.6f, it->label, lc, 0);
+        m_text(x0 + 8.0f, base, 4.6f, it->label, lc, 0);
         float vr = xr - 13.0f, vw = m_width(v, 4.6f);
         m_text(vr, base, 4.6f, v, vc, 1);
         if (it->step) {                              /* a number: its slider, the arrows round both */
@@ -6000,7 +6334,7 @@ static void draw_settings(float W, float H, const char *hint) {
             if (!it->action)                         /* the value's left: a step back */
                 m_hit(vr - vw - 14.0f, a, vr - vw * 0.5f, b, HIT_STEP_BACK, i);
         }
-        m_hit(pad, a, xr, b, HIT_ROW, i);
+        m_hit(x0, a, xr, b, HIT_ROW, i);
     }
     /* what the highlighted one does */
     m_box(pad, rule, W - pad, rule + 0.5f, 0, C_RULE, C_RULE, 80);
@@ -6069,14 +6403,16 @@ static void key_label(int in, char *out, size_t n) {
  * then the port's own; this gamepad's names, and the keyboard (on a phone or a
  * handheld, the on-screen pad) */
 static void draw_buttons_page(float W, float H) {
-    const float pad_x = 10.0f, x_what = pad_x + 7.0f, x_pad = 150.0f, x_other = 220.0f;
+    const float pad_x = set_x0, x_what = pad_x + 7.0f, cw = W - 10.0f - pad_x;
+    const float x_pad = pad_x + fmaxf(104.0f, cw * 0.44f), x_other = x_pad + fmaxf(62.0f, cw * 0.24f);
+    const float top = SETTINGS_TOP + 3.5f;           /* the columns' names; the rows under them */
     const char *dash = m_ttf ? "\xE2\x80\x94" : "-";
     const float rule = H - 40.5f;
-    typedef struct { const char *what, *md, *gp; char other[48]; } Row;
+    typedef struct { const char *what, *md, *gp; char other[48]; int br; } Row;   /* br: its BR_ row, -1 fixed */
     Row r[14];
     int n = 0;
     memset(r, 0, sizeof r);
-    r[n] = (Row){"Move", NULL, "D-pad, left stick", ""};
+    r[n] = (Row){"Move", NULL, "D-pad, left stick", "", BR_MOVE};
     if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "On-screen pad");
     else if (key_of[IN_UP] == SDL_SCANCODE_UP && key_of[IN_DOWN] == SDL_SCANCODE_DOWN &&
              key_of[IN_LEFT] == SDL_SCANCODE_LEFT && key_of[IN_RIGHT] == SDL_SCANCODE_RIGHT)
@@ -6088,82 +6424,76 @@ static void draw_buttons_page(float W, float H) {
         snprintf(r[n].other, sizeof r[n].other, "%s %s %s %s", k[0], k[1], k[2], k[3]);
     }
     n++;
-    static const struct { const char *what, *md; int in; } GAME[] = {
-        {"Talk, check, OK", "C", IN_C}, {"Cancel, back", "B", IN_B}, {"The game's menu", "A", IN_A}, {"Start", NULL, IN_START},
-    };
-    for (int i = 0; i < 4; i++, n++) {
-        r[n] = (Row){GAME[i].what, GAME[i].md, pad_label(pad_of[GAME[i].in]), ""};
-        if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "%s", GAME[i].md ? GAME[i].md : "Start");
-        else key_label(GAME[i].in, r[n].other, sizeof r[n].other);
+    static const char *const MD[BR_N] = {NULL, "C", "B", "A"};
+    static const char *const TOUCH[BR_N] = {NULL, "C", "B", "A", "Start", NULL, "Two-finger tap (hold: menu)", NULL,
+                                            "Settings, Cheats", "Tap the small map"};
+    for (int br = BR_C; br < BR_N; br++, n++) {
+        int in = BR_IN[br];
+        r[n] = (Row){BR_WHAT[br], MD[br], pad_label(pad_of[in]), "", br};
+        if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "%s", TOUCH[br] ? TOUCH[br] : dash);
+        else key_label(in, r[n].other, sizeof r[n].other);
     }
-    r[n] = (Row){"This menu", NULL, pad_label(SDL_GAMEPAD_BUTTON_BACK), ""};
+    r[n] = (Row){"This menu", NULL, pad_label(SDL_GAMEPAD_BUTTON_BACK), "", -1};
     snprintf(r[n++].other, sizeof r[0].other, "%s", MOBILE ? "Top-left button, Back" : "Esc");
-    r[n] = (Row){"Fast forward (hold)", NULL, pad_label(pad_of[IN_FF]), ""};
-    if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "%s", dash);
-    else key_label(IN_FF, r[n].other, sizeof r[n].other);
-    n++;
-    r[n] = (Row){"Go back 10 seconds", NULL, pad_label(pad_of[IN_REWIND]), ""};
-    if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "Two-finger tap (hold: menu)");
-    else key_label(IN_REWIND, r[n].other, sizeof r[n].other);
-    n++;
-    r[n] = (Row){"Auto-advance voiced scenes", NULL, pad_label(pad_of[IN_AUTO]), ""};
-    if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "%s", dash);
-    else key_label(IN_AUTO, r[n].other, sizeof r[n].other);
-    n++;
-    r[n] = (Row){"Random battles off / on", NULL, pad_label(pad_of[IN_ENCOUNTERS]), ""};
-    if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "Settings, Cheats");
-    else key_label(IN_ENCOUNTERS, r[n].other, sizeof r[n].other);
-    n++;
-    r[n] = (Row){"World map", NULL, pad_label(pad_of[IN_MAP]), ""};
-    if (MOBILE) snprintf(r[n].other, sizeof r[n].other, "Tap the small map");
-    else key_label(IN_MAP, r[n].other, sizeof r[n].other);
-    n++;
     if (!MOBILE) {
-        r[n] = (Row){"Pause, fullscreen, screenshot", NULL, dash, ""};
+        r[n] = (Row){"Pause, fullscreen, screenshot", NULL, dash, "", -1};
         snprintf(r[n++].other, sizeof r[0].other, "F10, F11, F12");
     }
 
-    m_text(x_pad, 54.0f, 3.6f, "Gamepad", C_SOFT, 0);
-    m_text(x_other, 54.0f, 3.6f, MOBILE ? "Touch" : "Keyboard", C_SOFT, 0);
-    float step = fminf(10.5f, (rule - 2.0f - 57.5f) / (float)n);     /* as roomy as the panel allows */
+    {   /* Reset to defaults, in the title's row */
+        int sel = menu_sel == BR_RESET;
+        float lw = m_head_width("Reset to defaults", 4.2f), x1 = W - 10.0f, x0 = x1 - lw - 14.0f, a = 7.0f, b = 20.0f;
+        uint32_t ink = sel ? C_INK : C_GOLD;
+        if (sel) m_box(x0, a, x1, b, 6.5f, C_GOLD, C_GOLD_LOW, 255);
+        else { m_box(x0, a, x1, b, 6.5f, 0x2A3A7C, 0x1A2658, 240); m_frame(x0, a, x1, b, 6.5f, C_GOLD, 170); }
+        m_head(x0 + 7.0f, (a + b) / 2.0f + 2.1f, 4.2f, "Reset to defaults", ink, 0, 0);
+        m_hit(x0, a, x1, b, HIT_BIND, BR_RESET);
+    }
+    m_text(x_pad, top, 3.6f, "Gamepad", C_SOFT, 0);
+    m_text(x_other, top, 3.6f, MOBILE ? "Touch" : "Keyboard", C_SOFT, 0);
+    float step = fminf(11.0f, (rule - 4.0f - (top + 3.5f)) / (float)n);     /* as roomy as the panel allows */
     for (int i = 0; i < n; i++) {
-        float a = 57.5f + step * (float)i, base = a + step / 2 + 2.5f;
-        if (i & 1) m_box(pad_x, a, W - pad_x, a + step, 3.0f, 0x26346A, 0x22305F, 110);
-        m_text(x_what, base, 4.2f, r[i].what, C_TEXT, 0);
+        float a = top + 3.5f + step * (float)i, base = a + step / 2 + 2.5f;
+        if (i & 1) m_box(pad_x, a, W - 10.0f, a + step, 3.0f, 0x26346A, 0x22305F, 110);
+        int br = r[i].br, fixed = br < 0;
+        m_text(x_what, base, 4.2f, r[i].what, fixed ? C_SOFT : C_TEXT, 0);
         if (r[i].md) {                               /* the game's own name for it: the Mega Drive's button */
             char md[16];
             snprintf(md, sizeof md, "(%s)", r[i].md);
             m_text(x_what + m_width(r[i].what, 4.2f) + 2.5f, base, 3.6f, md, C_DIM, 0);
         }
-        m_text(x_pad, base, 4.2f, r[i].gp, C_GOLD, 0);
-        m_text(x_other, base, 4.2f, r[i].other, C_VALUE, 0);
+        /* its two cells: the gamepad's, the keyboard's -- each one to change where it can be (a click on it) */
+        for (int col = 0; col < 2; col++) {
+            const char *t = col ? r[i].other : r[i].gp;
+            float c0 = (col ? x_other : x_pad) - 3.0f, c1 = col ? W - 12.0f : x_other - 5.0f;
+            int can = !fixed && !(col == 0 && br == BR_MOVE) && !(col == 1 && MOBILE);
+            int sel = can && menu_sel == br && br_col(br) == col, wait = sel && bind_wait;
+            char want[40];
+            if (wait) {                              /* waiting for the new one */
+                if (br == BR_MOVE) snprintf(want, sizeof want, "Press %s", MOVE_WHAT[bind_wait - 1]);
+                else snprintf(want, sizeof want, "%s", col ? "Press a key" : "Press a button");
+                t = want;
+                m_box(c0, a + 0.6f, c1, a + step - 0.6f, 2.5f, C_GOLD, C_GOLD_LOW, 255);
+            } else if (sel) m_frame(c0, a + 0.6f, c1, a + step - 0.6f, 2.5f, C_GOLD, 255);
+            m_text(c0 + 3.0f, base, 4.2f, t, wait ? C_INK : fixed ? C_SOFT : col ? C_VALUE : C_GOLD, 0);
+            if (can) m_hit(c0, a, c1, a + step, HIT_BIND, br * 2 + col);
+        }
     }
-    m_box(pad_x, rule, W - pad_x, rule + 0.5f, 0, C_RULE, C_RULE, 80);
-    m_wrap(pad_x + 2.0f, rule + 8.5f, W - 2 * pad_x - 4.0f, 7.2f, 3, 3.7f,
-           MOBILE ? "Tap the field to walk there; touch the screen to bring the on-screen pad back. "
-                    "Change the buttons in psiv.ini, under [pad]. "
-                    "A, B and C can be set up in the game's own System menu: Start on the field, then Buttons."
-                  : "Mouse: click the field to walk there, or a person to talk; a right click is Cancel. "
-                    "Change the keys and buttons in psiv.ini, under [keys] and [pad]. "
-                    "A, B and C can be set up in the game's own System menu: Start on the field, then Buttons.",
+    m_box(10.0f, rule, W - 10.0f, rule + 0.5f, 0, C_RULE, C_RULE, 80);
+    if (bind_note[0] && SDL_GetTicks() - bind_note_at < BIND_NOTE_MS) {   /* what just changed */
+        m_wrap(12.0f, rule + 8.5f, W - 24.0f, 7.2f, 3, 4.0f, bind_note, C_GOLD, 0);
+        return;
+    }
+    m_wrap(12.0f, rule + 8.5f, W - 24.0f, 7.2f, 3, 3.7f,
+           MOBILE ? "Pick a gamepad button and press the new one; one already doing something else swaps with it. "
+                    "Tap the field to walk there; touch the screen to bring the on-screen pad back."
+                  : "Pick a key or button (or click it), then press the new one; one already doing something else swaps "
+                    "with it. Mouse: click the field to walk there, or a person to talk; a right click is Cancel.",
            C_VALUE, 0);
 }
 
 /* ------------------------------------------------------------------ the Journal's look */
 static const char *const J_TAB_NAMES[3] = {"Now", "Story so far", "Hunters' Guild"};
-
-static void draw_journal_tabs(float W, float pad) {
-    float x = pad, t0 = 26.0f, t1 = 40.0f, cap = 4.6f, room = 16.0f;
-    for (int i = 0; i < j_tabs(); i++) {
-        float w = m_width(J_TAB_NAMES[i], cap) + room;
-        int on = i == j_tab;
-        if (on) m_box(x, t0, x + w, t1, 7.0f, 0x3A4C8E, 0x2A3870, 255);
-        m_text(x + w / 2, t0 + 9.8f, cap, J_TAB_NAMES[i], on ? C_TEXT : C_SOFT, 2);
-        m_hit(x, t0, x + w, t1, HIT_JTAB, i);
-        x += w + 3.0f;
-    }
-    m_box(pad, 44.5f, W - pad, 45.0f, 0, C_RULE, C_RULE, 80);
-}
 
 /* Now: the part of the game, the step, what to do; the hint in a box below,
  * hidden until asked for */
@@ -6172,11 +6502,11 @@ static void draw_journal_now(float W, float pad) {
     const JournalStep *s = journal_step(cur);
     float x = pad + 4.0f, width = W - 2 * pad - 8.0f;
     if (!s) {
-        m_wrap(x, 62.0f, width, 8.6f, 3, 4.4f,
+        m_wrap(x, 45.0f, width, 8.6f, 3, 4.4f,
                "The journal fills in as the story goes on: start a new game, or continue one.", C_VALUE, 0);
         return;
     }
-    float y = 55.5f;
+    float y = 38.5f;
     if (s->arc[0]) {
         char arc[40];
         size_t i = 0;
@@ -6208,10 +6538,10 @@ static void draw_journal_now(float W, float pad) {
 /* Story so far: what happened, the newest first, scrolled an entry at a time */
 static void draw_journal_story(float W, float pad) {
     int v[256], m = j_entries(v, 256);
-    float x = pad + 4.0f, width = W - 2 * pad - 8.0f, y = 48.5f, bottom = 153.0f;
+    float x = pad + 4.0f, width = W - 2 * pad - 8.0f, y = 31.5f, bottom = 153.0f;
     j_more_below = 0;
     if (!m) {
-        m_wrap(x, 62.0f, width, 8.6f, 3, 4.4f, "Nothing yet: the story is just beginning.", C_VALUE, 0);
+        m_wrap(x, 45.0f, width, 8.6f, 3, 4.4f, "Nothing yet: the story is just beginning.", C_VALUE, 0);
         return;
     }
     if (j_scroll > m - 1) j_scroll = m - 1;
@@ -6245,10 +6575,10 @@ static void draw_journal_story(float W, float pad) {
         y += h;
     }
     j_more_below = e < m;
-    float mid = (48.5f + bottom) / 2;
+    float mid = (31.5f + bottom) / 2;
     if (j_scroll > 0) {
-        m_arrow(W - pad - 4.0f, 49.5f, 2.8f, 1, C_SOFT);                    /* more above */
-        m_hit(pad, 45.0f, W - pad, mid, HIT_JUP, 0);
+        m_arrow(W - pad - 4.0f, 32.5f, 2.8f, 1, C_SOFT);                    /* more above */
+        m_hit(pad, 28.0f, W - pad, mid, HIT_JUP, 0);
     }
     if (j_more_below) {
         m_arrow(W - pad - 4.0f, 152.0f, 2.8f, 0, C_SOFT);                   /* more below */
@@ -6266,13 +6596,13 @@ static void draw_journal_guild(float W, float pad) {
     int v[16], m = j_jobs(v);
     float x = pad + 4.0f, width = W - 2 * pad - 8.0f;
     if (!m) {
-        m_wrap(x, 62.0f, width, 8.6f, 3, 4.4f,
+        m_wrap(x, 45.0f, width, 8.6f, 3, 4.4f,
                "No jobs on the board yet. The Hunters' Guild in Aiedo posts new work as the story goes on.", C_VALUE, 0);
         return;
     }
     if (menu_sel >= m) menu_sel = m - 1;
     if (menu_sel < 0) menu_sel = 0;
-    const float r0 = 48.0f, row = 8.6f;
+    const float r0 = 31.0f, row = 8.6f;
     JournalJob jb;
     for (int i = 0; i < m; i++) {
         journal_job(v[i], &jb);
@@ -6295,16 +6625,12 @@ static void draw_journal_guild(float W, float pad) {
     m_hit(pad, rule, W - pad, 156.0f, HIT_JHINT, 0);
 }
 
-static void draw_journal(float W, float H, const char *hint) {
+static void draw_journal(float W, float H, const char *hint) {   /* (beside its pages, on the rail: menu_layout) */
     const float pad = 10.0f;
-    if (j_tab >= j_tabs()) j_tab = JT_NOW;
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Journal", C_GOLD, 0);
-    draw_back_button(W, pad);
-    draw_journal_tabs(W, pad);
+    (void)H, (void)hint;
     if (j_tab == JT_NOW) draw_journal_now(W, pad);
     else if (j_tab == JT_STORY) draw_journal_story(W, pad);
     else draw_journal_guild(W, pad);
-    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
 /* The launcher's logo: PsiLok's own artwork (launcher_logo.h, a PNG's bytes;
@@ -6321,11 +6647,33 @@ static float logo_glow_x, logo_glow_y;           /* how far the backlight reache
 
 #define LAUNCH_PANEL_W 158.0f
 /* The party of the save Continue takes (the auto save, as a rule), walking in place under the logo while
- * Continue or Load game is lit (PsiLok's idea, 2026-11-20): their field sprites, from the ROM
+ * the launcher is up (PsiLok's idea, 2026-11-20; then only while Continue or Load game was lit, always since 12-05): their field sprites, from the ROM
  * (romart_field_sprite), facing down. Only beside the choices (a wide window), with the font. */
 #define LAUNCH_PARTY_H 40.0f                     /* units the row takes under the logo's line */
-static UiImage launch_spr[11][3];                /* standing, a step, the other step */
+#define LAUNCH_SWITCH_H 16.0f                    /* ... and the switches (the cartridge, the mode), over the party */
+static UiImage launch_spr[11][5];                /* standing, a step, the other step; facing left, facing right */
 static int launch_spr_tried;
+static int launch_party_shown;                   /* the row was drawn last time (for menu_signature) */
+/* the row's moment (PsiLok, 2026-12-05: "make the sprites in the title menu animate"): walking in place always, as the
+ * game walks (standing, a step, standing, the other step, a sixth of a second each); every LAUNCH_GLANCE_EVERY ms one
+ * of them, in turn, stops and turns to the one beside them for LAUNCH_GLANCE_FOR */
+#define LAUNCH_STEP_MS      167u
+#define LAUNCH_GLANCE_EVERY 4200u
+#define LAUNCH_GLANCE_FOR   1500u
+static int launch_glancer(int n, uint64_t now, int *look_right) {
+    uint64_t k = now / LAUNCH_GLANCE_EVERY;
+    if (n < 2 || now % LAUNCH_GLANCE_EVERY >= LAUNCH_GLANCE_FOR) return -1;
+    static const int ORDER[5] = {0, 3, 1, 4, 2};     /* (round the row, not along it) */
+    int who = ORDER[k % 5] % n;
+    *look_right = who == 0 ? 1 : who == n - 1 ? 0 : (int)((k / 5) & 1);
+    return who;
+}
+static uint64_t launch_party_sig(void) {
+    if (menu_screen != MENU_LAUNCHER || !launch_party_shown) return 0;
+    uint64_t now = SDL_GetTicks();
+    int right = 0, who = launch_glancer(5, now, &right);
+    return 1 + now / LAUNCH_STEP_MS % 4 + 4 * (uint64_t)(who + 1) + 32 * (uint64_t)right;
+}
 static int launch_party(int ids[5]) {
     if (!cont.ok || !rom_ready) return 0;
     const uint8_t *d = cont.page == AUTO_PAGE ? &auto_page[0x100] : &save_pages[cont.page][0x100 + cont.slot * 0xA00];
@@ -6339,9 +6687,9 @@ static int launch_sprites_ready(void) {
         launch_spr_tried = 1;
         if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
         for (int c = 0; c < 11; c++)
-            for (int f = 0; f < 3; f++) {
+            for (int f = 0; f < 5; f++) {
                 uint8_t *px = malloc(ROMART_FIELD_W * ROMART_FIELD_H * 4);
-                if (px && romart_field_sprite(c, f, 0, px)) {
+                if (px && romart_field_sprite(c, f < 3 ? f : 3, f == 4, px)) {
                     launch_spr[c][f].w = ROMART_FIELD_W;
                     launch_spr[c][f].h = ROMART_FIELD_H;
                     launch_spr[c][f].rgba = px;
@@ -6354,6 +6702,7 @@ typedef struct {
     int side;                                    /* the logo beside the choices */
     float logo_cx, logo_cy, logo_w, logo_h;      /* units; logo_w 0: the star */
     float title_y, menu_cx, menu_y0;
+    float switch_y;                              /* the switches' middle */
 } LaunchLayout;
 
 static LaunchLayout launch_layout(float W, float H) {
@@ -6365,10 +6714,12 @@ static LaunchLayout launch_layout(float W, float H) {
         L.logo_h = L.logo_w / aspect;
         float gap = (W - LAUNCH_PANEL_W - L.logo_w) / 3.0f;     /* the same at both edges and between */
         int ids[5];
-        float block = L.logo_h + 13.0f + (launch_party(ids) ? LAUNCH_PARTY_H : 0.0f);   /* the logo, its line, the party */
+        float block = L.logo_h + 13.0f + LAUNCH_SWITCH_H + (launch_party(ids) ? LAUNCH_PARTY_H : 0.0f);   /* the logo, its line,
+                                                                                                    * the switches, the party */
         L.logo_cx = gap + L.logo_w / 2.0f;
         L.logo_cy = (H - block) / 2.0f + L.logo_h / 2.0f;
         L.title_y = L.logo_cy + L.logo_h / 2.0f + 11.0f;
+        L.switch_y = L.title_y + 11.0f;
         L.menu_cx = W - gap - LAUNCH_PANEL_W / 2.0f;
         /* the panel level with the logo's lettering (its stars rise above it) */
         L.menu_y0 = L.logo_cy + 0.10f * L.logo_h - (6.0f + 16.0f * (float)launch_rows()) / 2.0f;
@@ -6378,38 +6729,66 @@ static LaunchLayout launch_layout(float W, float H) {
         L.logo_cx = L.menu_cx = W / 2.0f;
         L.logo_cy = logo_sw ? oy + 88.0f - L.logo_h / 2.0f : oy + LAUNCH_EMBLEM_Y;   /* the logo: down to just over its line */
         L.title_y = logo_sw ? oy + 100.0f : oy + 98.0f;
-        L.menu_y0 = oy + 116.0f;
+        L.switch_y = L.title_y + 11.0f;
+        L.menu_y0 = L.switch_y + 11.0f;
     }
     return L;
 }
 
 /* the Start game row's words while an edition plays */
-static const char *edition_about(int both) {
+static const char *edition_about(void) {
     static char about[300];
     int e = edition_index(psiv_cart);
-    snprintf(about, sizeof about, "%s's %s, on in Mods: their whole game, with its own saves.%s",
-             e >= 0 ? EDITIONS[e].by : "Its translators", e >= 0 ? EDITIONS[e].name : cart_name(psiv_cart),
-             both ? " Left / Right: the Japanese original." : "");
+    snprintf(about, sizeof about, "%s's %s, on in Mods: their whole game, with its own saves.",
+             e >= 0 ? EDITIONS[e].by : "Its translators", e >= 0 ? EDITIONS[e].name : cart_name(psiv_cart));
     return about;
 }
 
-/* the launcher: a line under the logo, the choices, what the highlighted
- * one means; the version and the hints in the corners */
+/* A two-way switch under the logo: a dark pill, the side in force lit gold; ringed in gold while the keys are on it.
+ * Its width (draw 0: only measured) */
+#define SWITCH_CAP 3.5f
+static float launch_switch(float x0, float cy, const char *const lab[2], int on, int focus, int hit, int draw) {
+    float sw[2], h = 11.0f, y0 = cy - h / 2.0f, y1 = cy + h / 2.0f, r = h / 2.0f;
+    for (int k = 0; k < 2; k++) sw[k] = m_head_width(lab[k], SWITCH_CAP) + 12.0f;
+    float x1 = x0 + sw[0] + sw[1];
+    if (!draw) return x1 - x0;
+    if (focus) m_box(x0 - 1.6f, y0 - 1.6f, x1 + 1.6f, y1 + 1.6f, r + 1.6f, C_GOLD, C_GOLD_LOW, 255);
+    m_box(x0, y0, x1, y1, r, 0x0E1638, 0x070C24, 245);
+    if (!focus) m_frame(x0, y0, x1, y1, r, C_RULE, 110);
+    for (int k = 0; k < 2; k++) {
+        float s0 = k ? x0 + sw[0] : x0, s1 = s0 + sw[k];
+        if (k == on) m_box(s0 + 1.0f, y0 + 1.0f, s1 - 1.0f, y1 - 1.0f, r - 1.0f, C_GOLD, C_GOLD_LOW, 255);
+        m_head((s0 + s1) / 2.0f, cy + SWITCH_CAP / 2.0f, SWITCH_CAP, lab[k], k == on ? C_INK : C_SOFT, 0, 2);
+        m_hit(s0, y0 - 2.0f, s1, y1 + 2.0f, hit, k);
+    }
+    return x1 - x0;
+}
+
+/* PsiLok's mark in the launcher's corner (launcher_mark.h; launcher_backdrop draws it) */
+#define LAUNCH_MARK_H 14.0f                      /* units tall */
+#define LAUNCH_MARK_EDGE 6.0f                    /* ... this far in from the right and the bottom */
+
+/* the launcher: the logo, a line under it, the two switches, the party; the choices, what the highlighted one means;
+ * the version in a corner (PsiLok's mark in the other: launcher_backdrop). No keys named: the overhaul of 2026-12-04 */
 static void draw_launcher(float W, float H, const char *hint) {
+    (void)hint;
     LaunchLayout L = launch_layout(W, H);
     float cx = L.menu_cx;
     if (L.logo_w > 0.0f) {                           /* the logo is the title: one line under it */
         m_text(L.logo_cx, L.title_y, 4.2f, "A native port of Phantasy Star IV", C_SOFT, 2);
         int ids[5], n = L.side && m_ttf ? launch_party(ids) : 0;
+        launch_party_shown = 0;
         if (n && launch_sprites_ready()) {
-            /* whole screen pixels to a game pixel, so the art stays even; a step every sixth of a second,
-             * as the game walks (standing, a step, standing, the other step) */
+            /* whole screen pixels to a game pixel, so the art stays even; walking in place, one now and then
+             * turning to the one beside them (launch_glancer) */
+            launch_party_shown = 1;
             float k = fmaxf(1.0f, floorf(m_S + 0.25f)) / m_S, sw = 16.0f * k, sh = 32.0f * k, gap = 22.0f;
-            int walking = menu_sel == L_CONTINUE || menu_sel == L_LOAD;
             static const int STEP[4] = {0, 1, 0, 2};
-            int f = walking ? STEP[(SDL_GetTicks() / 167) % 4] : 0;
-            float feet = L.title_y + 8.0f + sh, x = L.logo_cx - gap * (float)(n - 1) / 2.0f;
+            uint64_t now = SDL_GetTicks();
+            int step = STEP[now / LAUNCH_STEP_MS % 4], right = 0, who = launch_glancer(n, now, &right);
+            float feet = L.switch_y + 13.0f + sh, x = L.logo_cx - gap * (float)(n - 1) / 2.0f;
             for (int i = 0; i < n; i++, x += gap) {
+                int f = i == who ? 3 + right : step;
                 const UiImage *im = launch_spr[ids[i]][f].rgba ? &launch_spr[ids[i]][f] : &launch_spr[ids[i]][0];
                 m_box(x - 6.5f, feet - 2.2f, x + 6.5f, feet + 1.4f, 1.8f, 0x000000, 0x000000, 70);   /* a shadow */
                 ui_sprite(&m_cv, im, (x - sw / 2.0f) * m_S, (feet - sh) * m_S, sw * m_S, sh * m_S, 255);
@@ -6419,73 +6798,44 @@ static void draw_launcher(float W, float H, const char *hint) {
         m_text(L.logo_cx, L.title_y, 12.5f, "PSIV Recomp", C_GOLD, 2);
         m_text(L.logo_cx, L.title_y + 10.5f, 4.2f, "A native port of Phantasy Star IV", C_SOFT, 2);
     }
+    int classic = classic_mode();
+    {   /* the switches, side by side under the line: the cartridge (both installed), then the mode */
+        static const char *const CARTS[2] = {"USA", "Japan"}, *const MODES[2] = {"Enhanced", "Classic"};
+        int both = rom_both();
+        float gap = 7.0f, w = launch_switch(0, 0, MODES, 0, 0, 0, 0) + (both ? launch_switch(0, 0, CARTS, 0, 0, 0, 0) + gap : 0.0f);
+        float x = L.logo_cx - w / 2.0f, y = L.logo_w > 0.0f ? L.switch_y : L.title_y + 21.0f;
+        if (both)   /* (an edition: in the USA one's place) */
+            x += launch_switch(x, y, CARTS, psiv_cart == CART_JAPAN, menu_sel == L_CART, HIT_CART, 1) + gap;
+        launch_switch(x, y, MODES, classic, menu_sel == L_MODE, HIT_MODE, 1);
+    }
 
     float pw = LAUNCH_PANEL_W, x0 = cx - pw / 2.0f, x1 = cx + pw / 2.0f, y0 = L.menu_y0;
     float row = !L.side && launch_rows() > 6 ? 14.0f : 16.0f;   /* (seven rows under the logo: a little closer) */
     float rows = (float)launch_rows();
     m_box(x0, y0, x1, y0 + 6.0f + row * rows, 7.0f, C_PANEL_TOP, C_PANEL_LOW, 236);
     m_frame(x0, y0, x1, y0 + 6.0f + row * rows, 7.0f, C_RULE, 150);
-    int classic = classic_mode();
-    for (int i = launch_first(); i < N_LAUNCHER; i++) {
+    for (int i = launch_first(); i <= L_QUIT; i++) {
         float a = y0 + 3.0f + row * (float)(i - launch_first()), b = a + row - 2.0f;
         int sel = i == menu_sel;
         if (sel) m_box(x0 + 3.0f, a, x1 - 3.0f, b, 7.0f, C_GOLD, C_GOLD_LOW, 255);
-        m_text(x0 + 11.0f, a + 9.6f, 5.2f, LAUNCHER_LABELS[i], sel ? C_INK : C_TEXT, 0);
-        if (i == L_MODE) {                           /* a two-way switch, the mode in force lit */
-            static const char *const MODES[2] = {"Enhanced", "Classic"};
-            float sw[2], sx1 = x1 - 8.0f, sh0 = a + 1.8f, sh1 = b - 1.8f;
-            for (int k = 0; k < 2; k++) sw[k] = m_width(MODES[k], 4.1f) + 10.0f;
-            float sx0 = sx1 - sw[0] - sw[1];
-            m_box(sx0, sh0, sx1, sh1, (sh1 - sh0) / 2, sel ? 0x6A4A12 : 0x101830, sel ? 0x5A3C0C : 0x0A1024, 200);
-            for (int k = 0; k < 2; k++) {
-                float s0 = k ? sx0 + sw[0] : sx0, s1 = s0 + sw[k];
-                int on = k == classic;
-                if (on) m_box(s0 + 0.6f, sh0 + 0.6f, s1 - 0.6f, sh1 - 0.6f, (sh1 - sh0) / 2 - 0.6f,
-                              sel ? 0xFFFFFF : C_GOLD, sel ? 0xF4F0E6 : C_GOLD_LOW, 255);
-                m_text((s0 + s1) / 2, a + 9.1f, 4.1f, MODES[k], on ? C_INK : sel ? 0xF2D8A0 : C_SOFT, 2);
-                m_hit(s0, a, s1, b, HIT_MODE, k);    /* before the row's: a tap here picks that mode */
-            }
-        }
-        if (i == L_START && rom_both()) {            /* both cartridges installed: the one played, lit */
-            static const char *const CARTS[2] = {"USA", "Japan"};
-            float sw[2], sx1 = x1 - 8.0f, sh0 = a + 1.8f, sh1 = b - 1.8f;
-            for (int k = 0; k < 2; k++) sw[k] = m_width(CARTS[k], 4.1f) + 10.0f;
-            float sx0 = sx1 - sw[0] - sw[1];
-            m_box(sx0, sh0, sx1, sh1, (sh1 - sh0) / 2, sel ? 0x6A4A12 : 0x101830, sel ? 0x5A3C0C : 0x0A1024, 200);
-            for (int k = 0; k < 2; k++) {
-                float s0 = k ? sx0 + sw[0] : sx0, s1 = s0 + sw[k];
-                int on = k == (psiv_cart == CART_JAPAN);   /* (an edition: in the USA one's place) */
-                if (on) m_box(s0 + 0.6f, sh0 + 0.6f, s1 - 0.6f, sh1 - 0.6f, (sh1 - sh0) / 2 - 0.6f,
-                              sel ? 0xFFFFFF : C_GOLD, sel ? 0xF4F0E6 : C_GOLD_LOW, 255);
-                m_text((s0 + s1) / 2, a + 9.1f, 4.1f, CARTS[k], on ? C_INK : sel ? 0xF2D8A0 : C_SOFT, 2);
-                m_hit(s0, a, s1, b, HIT_CART, k);    /* a tap here plays that cartridge */
-            }
-        }
+        m_head(x0 + 11.0f, a + 9.4f, 5.0f, LAUNCHER_LABELS[i], sel ? C_INK : C_TEXT, sel ? 0xB0640E : 0x4A68D8, 0);
         m_hit(x0 + 3.0f, a, x1 - 3.0f, b, HIT_ROW, i);
     }
 
-    char going[120];
-    if (cont.page == AUTO_PAGE)
-        snprintf(going, sizeof going, "Your auto save: Chaz at level %d, %u meseta. Straight in, past the title.",
-                 cont.level, (unsigned)cont.meseta);
-    else
-        snprintf(going, sizeof going, "Save %d of %d: Chaz at level %d, %u meseta. Straight in, past the title.",
-                 cont.page * 3 + cont.slot + 1, classic ? 3 : SAVEPAGES_MAX * 3, cont.level, (unsigned)cont.meseta);
+    /* what the highlighted one means (Continue: nothing -- PsiLok, "No need for a description for continue") */
     const char *about =
-        menu_sel == L_CONTINUE ? going
+        menu_sel == L_CONTINUE ? ""
         : menu_sel == L_LOAD ? "Choose which of your saves to play on."
         : menu_sel == L_MODS ? "Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only."
         : menu_sel == L_ARENA ? "The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched."
-        : menu_sel == L_START && psiv_cart == CART_RT && rom_ready ? edition_about(rom_both())
-        : menu_sel == L_START ? (rom_both() ? (psiv_cart == CART_JAPAN
-                                   ? (rom_other_installed() ? "The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves. Left / Right: the USA cartridge."
-                                                            : "The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves. Left / Right: the USA cartridge, if you have it.")
-                                   : rom_other_installed() ? "Your Phantasy Star IV (USA). Left / Right: the Japanese original, with its own saves."
-                                   : "Your Phantasy Star IV (USA). Left / Right: the Japanese original, Phantasy Star: Sennenki no Owari ni, if you have it.")
-                               : rom_ready ? (psiv_cart == CART_JAPAN ? "Your Phantasy Star: Sennenki no Owari ni (Japan), checked and ready."
+        : menu_sel == L_START && psiv_cart == CART_RT && rom_ready ? edition_about()
+        : menu_sel == L_START ? (rom_ready ? (psiv_cart == CART_JAPAN ? "The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves."
                                                                        : "Your Phantasy Star IV (USA), checked and ready.")
                                : rom_problem[0] ? "The ROM that's installed can't be used: Start game says why, then asks for another."
                                : "Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.")
+        : menu_sel == L_CART ? (rom_other_installed() || psiv_cart == CART_JAPAN
+                                    ? "The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Each has its own saves."
+                                    : "The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Japan asks for its ROM the first time.")
         : menu_sel == L_MODE ? (classic ? "Classic: the original game, unchanged. Every addition is off."
                                 : "Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.")
         : menu_sel == L_SETTINGS ? "The display, sound, battles and controls, and what each button does."
@@ -6523,7 +6873,6 @@ static void draw_launcher(float W, float H, const char *hint) {
     }
 
     m_text(6.0f, H - 5.0f, 3.2f, APP_NAME " " PSIV_VERSION, C_DIM, 0);
-    m_text(W - 6.0f, H - 5.0f, 3.4f, hint, C_HINT, 1);
 }
 
 /* Load game: the page's three slots as cards -- the slot's number among them all, the party's faces
@@ -6532,25 +6881,9 @@ static void draw_launcher(float W, float H, const char *hint) {
 static void draw_load(float W, float H, const char *hint) {
     static const char *const WORLDS[6] = {"Motavia", "Dezolis", "Rykros", "Zelan", "Kuran", "The Air Castle"};
     const float pad = 10.0f;
-    int pages = load_tabs(), on_auto = load_on_auto();
+    int on_auto = load_on_auto();
     const uint8_t *cart = load_cartridge();
     char t[64];
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Load game", C_GOLD, 0);
-    draw_back_button(W, pad);
-    if (pages > 1) {                                 /* the pages: which slots each holds; then the auto save */
-        float x = pad + 2.0f + m_width("Load game", 6.4f) + 12.0f;
-        for (int i = 0; i < pages; i++) {
-            if (i == load_pages()) snprintf(t, sizeof t, "Auto");
-            else snprintf(t, sizeof t, "%d-%d", i * 3 + 1, i * 3 + 3);
-            float w = m_width(t, 4.4f) + 12.0f;
-            int on = i == load_page;
-            if (on) m_box(x, 8.0f, x + w, 21.0f, 6.5f, 0x3A4C8E, 0x2A3870, 255);
-            m_text(x + w / 2, 17.2f, 4.4f, t, on ? C_TEXT : C_SOFT, 2);
-            m_hit(x, 8.0f, x + w, 21.0f, HIT_PAGE, i);
-            x += w + 2.0f;
-        }
-    }
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     float top = 30.0f, gap = 3.0f, ch = (H - 16.0f - top - 2.0f * gap) / 3.0f;
     if (on_auto)                                     /* its one card, and what it is */
         m_wrap(pad + 4.0f, top + ch + gap + 14.0f, W - 2.0f * pad - 8.0f, 9.0f, 4, 4.3f,
@@ -6833,47 +7166,6 @@ static uint64_t arena_anim_sig(void) {
 
 /* Mods: each mod a card -- its name, who made it, what it holds and changes -- and whether it is on */
 /* Mods: its four sections, each a card -- what is in it, and what is on */
-static void draw_mods(float W, float H, const char *hint) {
-    const float pad = 10.0f;
-    char t[160];
-    int classic = classic_mode();
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Mods", C_GOLD, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
-    static const char *const ABOUT[MOD_CATS] = {
-        "The game's words in another language, or told anew. Add one from a file you downloaded.",
-        "New sprites for the party and the townspeople, made in the Sprite Workshop.",
-        "Music packs and the voice pack: add them here, and switch them on or off.",
-        "Anything else in the mods folder."};
-    const float y = 31.0f, h = 31.0f;
-    for (int c = 0; c < MOD_CATS; c++) {
-        int sel = menu_sel == c, n = 0, on = 0, first_on = -1;
-        for (int k = 0; k < mod_count; k++)
-            if (mod_in(&mod_list[k], c)) {
-                n++;
-                if (mod_list[k].on) { on++; if (first_on < 0) first_on = k; }
-            }
-        if (c == MC_AUDIO) {
-            int voices = scenevox_pages() > 0 || battlevox_count() > 0;
-            snprintf(t, sizeof t, "Music pack: %s   Voices: %s",
-                     !jukebox_files ? "none" : SDL_strcasecmp(setting("enhance.custom_music"), "off") ? "on" : "off",
-                     !voices ? "none" : SDL_strcasecmp(setting("enhance.voices"), "off") ||
-                     SDL_strcasecmp(setting("enhance.scene_voices"), "off") ? "on" : "off");
-        } else if (!n) snprintf(t, sizeof t, "None yet");
-        else if (c == MC_TRANSLATIONS && first_on >= 0) snprintf(t, sizeof t, "%s is on", mod_list[first_on].name);
-        else snprintf(t, sizeof t, "%d mod%s, %d on", n, n == 1 ? "" : "s", on);
-        float a = y + (h + 4.0f) * (float)c, b = a + h;
-        if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
-        else m_box(pad, a, W - pad, b, 8.0f, 0x243470, 0x1A2658, 255);
-        m_text(pad + 10.0f, a + 12.5f, 6.0f, MOD_CAT_NAME[c], sel ? C_INK : classic ? C_DIM : C_GOLD, 0);
-        m_text(W - pad - 10.0f, a + 12.0f, 3.8f, t, sel ? C_INK_SOFT : C_SOFT, 1);
-        m_wrap(pad + 10.0f, a + 21.0f, W - 2.0f * pad - 20.0f, 5.4f, 2, 3.6f, ABOUT[c], sel ? C_INK_SOFT : C_VALUE, 0);
-        m_hit(pad, a, W - pad, b, HIT_ROW, c);
-    }
-    if (classic) m_text(pad + 2.0f, H - 15.0f, 3.6f, "Mods are off in Classic. Set Mode to Enhanced to use them.", C_SOFT, 0);
-    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
-}
-
 /* A section of Mods: its rows -- Audio's switches, the mods, and the row that adds one */
 static void draw_mods_list(float W, float H, const char *hint) {
     const float pad = 10.0f;
@@ -6881,10 +7173,18 @@ static void draw_mods_list(float W, float H, const char *hint) {
     int classic = classic_mode(), here = 0;
     mods_rows();
     for (int i = 0; i < mod_nrows; i++) here += mod_rows[i].kind == ROW_MOD;
-    snprintf(t, sizeof t, "Mods: %s", MOD_CAT_NAME[mods_cat]);
-    m_text(pad + 2.0f, 17.0f, 6.4f, t, C_GOLD, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
+    {   /* Install MOD, in the title's row: a mod from a file, into its own section (asked, if nothing in it says) */
+        int sel = menu_sel < 0;
+        float lw = m_head_width("Install mod", 4.2f), x1 = W - pad, x0 = x1 - lw - 21.0f, a = 7.0f, b = 20.0f;
+        float my = (a + b) / 2.0f, lx = x0 + 8.0f;
+        uint32_t ink = sel ? C_INK : C_GOLD;
+        if (sel) m_box(x0, a, x1, b, 6.5f, C_GOLD, C_GOLD_LOW, 255);
+        else { m_box(x0, a, x1, b, 6.5f, 0x2A3A7C, 0x1A2658, 240); m_frame(x0, a, x1, b, 6.5f, C_GOLD, 170); }
+        m_box(lx, my - 0.65f, lx + 5.0f, my + 0.65f, 0.4f, ink, ink, 255);          /* a plus */
+        m_box(lx + 1.85f, my - 2.5f, lx + 3.15f, my + 2.5f, 0.4f, ink, ink, 255);
+        m_head(lx + 8.0f, my + 2.1f, 4.2f, "Install mod", ink, 0, 0);
+        m_hit(x0, a, x1, b, HIT_MODE, 0);
+    }
     float y = 31.0f;
     if (!here && mods_cat != MC_AUDIO) {             /* none yet: what goes here */
         static const char *const NONE[MOD_CATS] = {
@@ -6942,7 +7242,7 @@ static void draw_mods_list(float W, float H, const char *hint) {
             if (m->lines)
                 n += snprintf(t + n, sizeof t - (size_t)n, "%sa translation: %d line%s%s", n ? "   " : "", m->lines,
                               m->lines == 1 ? "" : "s",
-                              SDL_strcasecmp(setting("enhance.text"), "modern") ? "   (needs Text: Modern)" : "");
+                              !SDL_strcasecmp(setting("enhance.text"), "original") ? "   (needs Text: Modern)" : "");
             if (m->edition && n < (int)sizeof t)
                 n += snprintf(t + n, sizeof t - (size_t)n, "%stheir whole game, with its own saves", n ? "   " : "");
             if (m->sounds && n < (int)sizeof t)
@@ -7002,8 +7302,7 @@ static void draw_start(float W, float H, const char *hint) {
     static const char *const ABOUT[2] = {
         "The game as it starts by itself: the title screen, its story and its own menu.",
         "The story told as a film. A new game begins as it ends."};
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Start game", C_GOLD, 0);
-    draw_back_button(W, pad);
+    m_head(pad + 2.0f, 17.0f, 6.0f, "Start game", C_GOLD, HEAD_TRAIL, 0);
     m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     for (int k = 0; k < 2; k++) {
         int sel = menu_sel == k;
@@ -7014,45 +7313,7 @@ static void draw_start(float W, float H, const char *hint) {
         m_wrap(pad + 10.0f, a + 24.0f, W - 2.0f * pad - 20.0f, 6.6f, 2, 3.8f, ABOUT[k], sel ? C_INK_SOFT : C_VALUE, 0);
         m_hit(pad, a, W - pad, b, HIT_ROW, k);
     }
-    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
-}
-
-/* Bonus Modes: each mode a card -- what it is, and how far you've got */
-static void draw_bonus(float W, float H, const char *hint) {
-    const float pad = 10.0f;
-    char t[160];
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Bonus Modes", C_GOLD, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
-    static const char *const NAME[3] = {"Boss Arena", "Wave Mode", "Jukebox"};
-    static const char *const ABOUT[3] = {
-        "The game's boss fights again, with the party the story has there: set their macros, "
-        "beat your quickest time.",
-        "Five battles in a row against the clock, on the game's own maps. Pick a party, set its macros "
-        "and keep them for the run; between fights the party gets some HP and TP back.",
-        "Every song in the game, played by its own sound chips from your ROM, or your own file for it "
-        "from the music folder."};
-    int beaten = 0, cleared = 0, runs = wave_count();
-    for (int i = 0; i < arena_count(); i++) beaten += arena_best(i) > 0;
-    for (int r = 0; r < runs && r < WAVE_RUNS_MAX; r++) cleared += wave_best[r] != 0;
-    float y = 31.0f, h = 42.0f;
-    for (int k = 0; k < 3; k++) {
-        int sel = menu_sel == k, off = k == 2 && !in_launcher;   /* (the Jukebox: the launcher's) */
-        float a = y + (h + 5.0f) * (float)k, b = a + h;
-        if (sel) m_box(pad, a, W - pad, b, 8.0f, C_GOLD, C_GOLD_LOW, 255);
-        else m_box(pad, a, W - pad, b, 8.0f, 0x243470, 0x1A2658, 255);
-        m_text(pad + 10.0f, a + 14.0f, 6.4f, NAME[k], sel ? C_INK : off ? C_DIM : C_GOLD, 0);
-        if (k == 0) snprintf(t, sizeof t, "%d of %d beaten", beaten, arena_count());
-        else if (k == 1) snprintf(t, sizeof t, "%d of %d runs cleared", cleared, runs);
-        else if (off) snprintf(t, sizeof t, "From the launcher");
-        else if (jukebox_song) snprintf(t, sizeof t, "Playing: %s", JUKEBOX_TITLES[jukebox_song - JUKEBOX_FIRST]);
-        else snprintf(t, sizeof t, "%d songs", JUKEBOX_N);
-        int lit = k == 0 ? beaten : k == 1 ? cleared : jukebox_song && !off;
-        m_text(W - pad - 10.0f, a + 13.5f, 4.0f, t, sel ? C_INK_SOFT : off ? C_DIM : lit ? 0xA8F0B4 : C_SOFT, 1);
-        m_wrap(pad + 10.0f, a + 24.0f, W - 2.0f * pad - 20.0f, 6.6f, 3, 3.8f, ABOUT[k],
-               sel ? C_INK_SOFT : off ? C_DIM : C_VALUE, 0);
-        m_hit(pad, a, W - pad, b, HIT_ROW, k);
-    }
+    draw_back_pill(pad, pad + 62.0f, 34.0f + 45.0f * 2.0f, 0);    /* Back, under them (as the rail's) */
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
@@ -7096,10 +7357,6 @@ static void draw_jukebox(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[160];
     static const char *const SRC[JB_N] = {"Chip", "Algol", "Proto Algol", "Music pack"};
-    m_text(pad + 2.0f, 17.0f, 6.4f, "Jukebox", C_GOLD, 0);
-    m_text(pad + 6.0f + m_width("Jukebox", 6.4f), 16.6f, 4.3f, "The game's songs", C_SOFT, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     {   /* the switch */
         float y0 = 29.5f, y1 = 43.5f, x = pad, mid = (y0 + y1) / 2.0f;
         float sx0 = x;
@@ -7175,19 +7432,6 @@ static void draw_jukebox(float W, float H, const char *hint) {
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
-/* the Boss Arena's two lists, as tabs in the title: the bosses, and Wave Mode's runs */
-static float draw_mode_tabs(float pad, int which) {
-    static const char *const T[2] = {"Boss Arena", "Wave Mode"};
-    float x = pad + 2.0f;
-    for (int k = 0; k < 2; k++) {
-        float sz = k == which ? 6.4f : 5.0f, w = m_width(T[k], sz);
-        m_text(x, 17.0f, sz, T[k], k == which ? C_GOLD : C_SOFT, 0);
-        m_hit(x - 2.0f, 6.0f, x + w + 2.0f, 23.0f, HIT_PAGE, k);
-        x += w + 9.0f;
-    }
-    return x - 9.0f;
-}
-
 /* Boss Arena: the bosses down the left (a mark by those beaten), the one under the cursor on the
  * right -- its music, the story's party with their faces and levels, the quickest win */
 static void draw_arena(float W, float H, const char *hint) {
@@ -7195,17 +7439,14 @@ static void draw_arena(float W, float H, const char *hint) {
     const char *dot = m_ttf ? "   \xC2\xB7   " : "  -  ";
     char t[128];
     int n = arena_count();
-    float tabs_end = draw_mode_tabs(pad, 0);
-    draw_back_button(W, pad);
     if (arena_result >= 0 && arena_boss(arena_result_boss)) {   /* how the last fight went */
         const char *who = arena_boss(arena_result_boss)->name;
         if (arena_result == ARENA_WON)
             snprintf(t, sizeof t, "Won: %s in %d:%02d", who, arena_result_secs / 60, arena_result_secs % 60);
         else snprintf(t, sizeof t, "Defeated by %s", who);
-        m_text(tabs_end + 8.0f, 16.6f, 4.3f, t,
+        m_text(pad + 2.0f, 16.6f, 4.3f, t,
                arena_result == ARENA_WON ? 0xA8F0B4 : 0xF4A0A0, 0);
     }
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     float top = 30.0f, row = 15.0f, lx0 = pad, lx1 = 126.0f, bottom = top + row * ARENA_ROWS - 2.0f;
     if (arena_scroll > n - ARENA_ROWS) arena_scroll = n > ARENA_ROWS ? n - ARENA_ROWS : 0;
     if (arena_scroll < 0) arena_scroll = 0;
@@ -7300,8 +7541,6 @@ static void draw_arena_prep(float W, float H, const char *hint) {
     while (sz > 4.4f && m_width(t, sz) > W - 120.0f) sz -= 0.2f;
     m_text(pad + 2.0f, 17.0f, sz, t, C_GOLD, 0);
     m_text(pad + 4.0f + m_width(t, sz) + 4.0f, 16.6f, 4.3f, "Macros", C_SOFT, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     /* the macro bar */
     float bx = pad, by0 = 30.0f, by1 = 42.0f, tw = 15.0f;
     for (int s = 0; s < 8; s++) {
@@ -7423,8 +7662,6 @@ static void draw_arena_tpl(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[160];
     m_text(pad + 2.0f, 17.0f, 6.0f, "Macro templates", C_GOLD, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     float ry = 30.0f, rh = 16.0f;
     for (int k = 0; k < TEMPLATES; k++) {
         float a = ry + rh * (float)k, b2 = a + rh - 2.0f, mid = (a + b2) / 2.0f;
@@ -7485,9 +7722,6 @@ static void draw_wave(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[200];
     int n = wave_count();
-    draw_mode_tabs(pad, 1);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     float top = 30.0f, row = 15.0f, lx0 = pad, lx1 = 126.0f, bottom = top + row * ARENA_ROWS - 2.0f;
     for (int i = 0; i < n; i++) {
         const WaveRun *w = wave_run(i);
@@ -7550,8 +7784,6 @@ static void draw_wave_setup(float W, float H, const char *hint) {
     if (!w) return;
     m_text(pad + 2.0f, 17.0f, 6.0f, w->name, C_GOLD, 0);
     m_text(pad + 6.0f + m_width(w->name, 6.0f), 16.6f, 4.3f, "Party", C_SOFT, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     float cw = (W - 2.0f * pad) / 5.0f, ch = 40.0f, gy = 30.0f;
     for (int k = 0; k < w->nroster; k++) {
         const ArenaMember *m = &w->roster[k];
@@ -7626,8 +7858,6 @@ static void draw_wave_result(float W, float H, const char *hint) {
     int won = wave_result == WAVE_CLEARED;
     m_text(pad + 2.0f, 17.0f, 6.4f, won ? "Run cleared" : "Run over", won ? 0xA8F0B4 : 0xF4A0A0, 0);
     m_text(pad + 6.0f + m_width(won ? "Run cleared" : "Run over", 6.4f), 16.6f, 4.3f, w->name, C_SOFT, 0);
-    draw_back_button(W, pad);
-    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
     wave_time_text(wave_result_frames, tm, sizeof tm);
     m_text(W / 2.0f, 50.0f, 11.0f, tm, C_GOLD, 2);
     if (won) {
@@ -7766,6 +7996,38 @@ static uint64_t film_sig(void) {
     return h;
 }
 
+/* a screen with a rail: its name over the pages, the rule, the pages and Back down the left (draw_rail), its page
+ * beside them -- drawn as across a panel that wide (m_shift) -- and the hint along the foot */
+typedef void (*MenuBody)(float W, float H, const char *hint);
+static void draw_railed(float W, float H, const char *title, const char *const *names, int n, int open, int tappable,
+                        unsigned dim, MenuBody body, const char *hint) {
+    const float pad = 10.0f;
+    m_head(pad + 2.0f, 17.0f, 6.0f, title, C_GOLD, HEAD_TRAIL, 0);
+    m_box(pad, 25.5f, W - pad, 26.0f, 0, C_RULE, C_RULE, 80);
+    float tx = draw_rail(names, n, open, 0, 0, tappable, dim, H - 18.0f) + 7.0f;
+    MShift was = m_shift(tx);
+    body(W - tx, H, "");
+    m_unshift(was);
+    m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
+}
+
+/* Bonus: the page a screen is in (the Boss Arena, Wave Mode, the Jukebox), for its rail */
+static int bonus_page(void) {
+    if (menu_screen == MENU_JUKEBOX) return 2;
+    if (menu_screen == MENU_WAVE || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT) return 1;
+    if ((menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL) && prep_boss == PREP_WAVE) return 1;
+    return 0;
+}
+
+/* a page on a rail, tapped */
+static void rail_pick(int i) {
+    if (menu_screen == MENU_SETTINGS) { menu_page = i; menu_sel = page_now()->n ? 0 : -1; set_back = 0; }
+    else if (menu_screen == MENU_JOURNAL) { j_tab = i; j_scroll = 0; menu_sel = 0; }
+    else if (menu_screen == MENU_LOAD) load_page = i;
+    else if (menu_screen == MENU_MODS_LIST) { if (i != mods_cat) mods_open(i); }
+    else if (i != bonus_page()) bonus_open(i);
+}
+
 static void menu_layout(float W, float H) {
     char hint[200];
     menu_hint(hint, sizeof hint);
@@ -7777,9 +8039,10 @@ static void menu_layout(float W, float H) {
         if (scene_credit > 0.0f) {
             int was = m_alpha;
             m_alpha = (int)(scene_credit * 255.0f);
-            m_text(W / 2.0f, H / 2.0f - 11.0f, 5.0f, "a fan project by", C_SOFT, 2);
-            m_text(W / 2.0f, H / 2.0f + 5.5f, 10.0f, "MotaviaWorks", C_GOLD, 2);
-            m_text(W / 2.0f, H / 2.0f + 17.5f, 5.0f, "and fans", C_SOFT, 2);   /* (PsiLok, 12-04: a nod) */
+            float cap = scene_wordmark_cap;          /* round the scene's own wordmark, or round the plain line */
+            m_text(W / 2.0f, H / 2.0f - (cap > 0.0f ? cap * 0.5f + 6.0f : 11.0f), 5.0f, "a fan project by", C_SOFT, 2);
+            if (cap <= 0.0f) m_text(W / 2.0f, H / 2.0f + 5.5f, 10.0f, "MotaviaWorks", C_GOLD, 2);
+            m_text(W / 2.0f, H / 2.0f + (cap > 0.0f ? cap * 0.5f + 13.0f : 17.5f), 5.0f, "and fans", C_SOFT, 2);   /* (PsiLok, 12-04: a nod) */
             m_text(W / 2.0f, H - 8.0f, 3.4f, "Not affiliated with or endorsed by SEGA.", C_HINT, 2);   /* the small print */
             m_alpha = was;
         }
@@ -7795,50 +8058,54 @@ static void menu_layout(float W, float H) {
     }
     m_box(0, 0, W, H, 7.0f, C_PANEL_TOP, C_PANEL_LOW, 244);
     m_frame(0, 0, W, H, 7.0f, C_RULE, 150);
-    if (menu_screen == MENU_ARENA_PREP) {
-        draw_arena_prep(W, H, hint);
-    } else if (menu_screen == MENU_ARENA_TPL) {
-        draw_arena_tpl(W, H, hint);
-    } else if (menu_screen == MENU_ARENA) {
-        draw_arena(W, H, hint);
-    } else if (menu_screen == MENU_MODS) {
-        draw_mods(W, H, hint);
-    } else if (menu_screen == MENU_MODS_LIST) {
-        draw_mods_list(W, H, hint);
-    } else if (menu_screen == MENU_BONUS) {
-        draw_bonus(W, H, hint);
+    static const char *const BONUS_PAGES[3] = {"Boss Arena", "Wave Mode", "Jukebox"};
+    MenuBody bonus = menu_screen == MENU_ARENA_PREP ? draw_arena_prep : menu_screen == MENU_ARENA_TPL ? draw_arena_tpl
+                   : menu_screen == MENU_ARENA ? draw_arena : menu_screen == MENU_WAVE ? draw_wave
+                   : menu_screen == MENU_WAVE_SETUP ? draw_wave_setup : menu_screen == MENU_WAVE_RESULT ? draw_wave_result
+                   : menu_screen == MENU_JUKEBOX ? draw_jukebox : NULL;
+    if (bonus) {                                     /* Bonus: its three pages (the Jukebox: the launcher's); a screen
+                                                      * inside one shows them, not to be tapped */
+        int top = menu_screen == MENU_ARENA || menu_screen == MENU_WAVE || menu_screen == MENU_JUKEBOX;
+        draw_railed(W, H, "Bonus", BONUS_PAGES, 3, bonus_page(), top, in_launcher ? 0u : 4u, bonus, hint);
+    } else if (menu_screen == MENU_MODS_LIST) {      /* Mods: its sections */
+        draw_railed(W, H, "Mods", MOD_CAT_NAME, MOD_CATS, mods_cat, 1, 0u, draw_mods_list, hint);
     } else if (menu_screen == MENU_START) {
         draw_start(W, H, hint);
-    } else if (menu_screen == MENU_JUKEBOX) {
-        draw_jukebox(W, H, hint);
-    } else if (menu_screen == MENU_WAVE) {
-        draw_wave(W, H, hint);
-    } else if (menu_screen == MENU_WAVE_SETUP) {
-        draw_wave_setup(W, H, hint);
-    } else if (menu_screen == MENU_WAVE_RESULT) {
-        draw_wave_result(W, H, hint);
-    } else if (menu_screen == MENU_LOAD) {
-        draw_load(W, H, hint);
+    } else if (menu_screen == MENU_LOAD) {           /* Load game: its pages of saves, then the auto save */
+        static char lbl[16][20];
+        const char *names[16];
+        int n = load_tabs() < 16 ? load_tabs() : 16;
+        for (int i = 0; i < n; i++) {
+            if (i == load_pages()) snprintf(lbl[i], sizeof lbl[i], "Auto save");
+            else snprintf(lbl[i], sizeof lbl[i], "Saves %d-%d", i * 3 + 1, i * 3 + 3);
+            names[i] = lbl[i];
+        }
+        draw_railed(W, H, "Load game", names, n, load_page, 1, 0u, draw_load, hint);
     } else if (menu_screen == MENU_SETTINGS) {
         draw_settings(W, H, hint);
-    } else if (menu_screen == MENU_JOURNAL) {
-        draw_journal(W, H, hint);
+    } else if (menu_screen == MENU_JOURNAL) {        /* the Journal: Now, Story so far, the Hunters' Guild */
+        if (j_tab >= j_tabs()) j_tab = JT_NOW;
+        draw_railed(W, H, "Journal", J_TAB_NAMES, j_tabs(), j_tab, 1, 0u, draw_journal, hint);
     } else if (menu_screen == MENU_REWIND) {
         draw_rewind(W, H, hint);
     } else if (menu_screen == MENU_MAIN) {
-        m_text(12.0f, 17.0f, 6.4f, menu_live() ? "Menu" : "Paused", C_GOLD, 0);   /* (the game goes on under it, or not) */
+        /* the title (the game goes on under it, or not); the rows, leaving the game's two after a rule; no keys named
+         * (as the launcher); the version, small, for bug reports */
+        (void)hint;
+        m_head(12.0f, 17.0f, 6.0f, menu_live() ? "Menu" : "Paused", C_GOLD, HEAD_TRAIL, 0);
+        m_box(10.0f, 25.5f, W - 10.0f, 26.0f, 0, C_RULE, C_RULE, 80);
         rows_off = arena_mode ? 1u << M_REWIND : 0;
-        draw_rows(W, main_labels(), N_MAIN, 26.0f);
+        draw_rows(W, main_labels(), N_MAIN, 30.0f, M_MENU);
         rows_off = 0;
-        m_text(12.0f, H - 15.0f, 3.4f, hint, C_HINT, 0);
-        m_text(12.0f, H - 6.5f, 3.1f, APP_NAME " " PSIV_VERSION, C_DIM, 0);   /* for bug reports */
+        m_text(12.0f, H - 5.5f, 2.8f, APP_NAME " " PSIV_VERSION, C_DIM, 0);
     } else {
         static const char *const ANSWERS[2] = {"Yes, quit", "No, keep playing"};
         static const char *const TO_MENU[2] = {"Yes, to the menu", "No, keep playing"};
-        m_text(12.0f, 17.0f, 6.4f, quit_to_menu ? "Return to the menu?" : "Quit the game?", C_GOLD, 0);
-        draw_rows(W, quit_to_menu ? TO_MENU : ANSWERS, 2, 26.0f);
-        m_wrap(12.0f, 67.5f, W - 24.0f, 7.5f, 2, 3.8f, "Anything since you last saved in the game is lost.", C_VALUE, 0);
-        m_text(12.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
+        (void)hint;
+        m_head(12.0f, 17.0f, 6.0f, quit_to_menu ? "Return to the menu?" : "Quit the game?", C_GOLD, HEAD_TRAIL, 0);
+        m_box(10.0f, 25.5f, W - 10.0f, 26.0f, 0, C_RULE, C_RULE, 80);
+        float y = draw_rows(W, quit_to_menu ? TO_MENU : ANSWERS, 2, 30.0f, -1);
+        m_wrap(12.0f, y + 6.0f, W - 24.0f, 7.0f, 2, 3.8f, "Anything since you last saved in the game is lost.", C_VALUE, 0);
     }
 }
 
@@ -7869,7 +8136,8 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)(prep_grab + 2), (uint64_t)tpl_btn, prep_sig(), wave_menu_sig(),
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
                         (uint64_t)jukebox_files, (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
-                        (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig()};
+                        (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
+                        launch_party_sig(), bind_sig()};
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) h = (h ^ parts[i]) * 1099511628211ull;
     for (int i = 0; i < NSETTINGS; i++)
@@ -7911,14 +8179,20 @@ static void menu_draw(void) {
         int big = settings || load || menu_screen == MENU_JOURNAL || menu_screen == MENU_REWIND;
         W = big ? 288.0f : menu_screen == MENU_QUIT ? 176.0f : 168.0f;
         H = settings ? SETTINGS_H : load ? LOAD_H : menu_screen == MENU_REWIND ? rewind_menu_h(W) : big ? 168.0f
-          : menu_screen == MENU_QUIT ? 86.0f : 26.0f + 16.0f * N_MAIN + 26.0f;
+          : menu_screen == MENU_QUIT ? 80.0f : 30.0f + ROW_STEP * N_MAIN + ROW_SPLIT + 10.0f;
         /* about the game's own scale, small enough that Settings (the
          * tallest) always fits; the other menus keep the same scale */
         m_S = fminf(fminf((float)ow / 320.0f, (float)oh / 224.0f),
                     fminf((float)ow * 0.95f / 288.0f, (float)oh * 0.94f / SETTINGS_H));
         if (settings) {                              /* Settings: wider where the window is (its previews bigger) */
             float room = (float)ow * 0.95f / m_S;
-            W = room > SETTINGS_W_MAX ? SETTINGS_W_MAX : room < 288.0f ? 288.0f : floorf(room);
+            if (room < SETTINGS_W_MIN) { m_S = (float)ow * 0.95f / SETTINGS_W_MIN; room = SETTINGS_W_MIN; }   /* (narrow: smaller) */
+            W = room > SETTINGS_W_MAX ? SETTINGS_W_MAX : floorf(room);
+        }
+        if ((load && menu_screen != MENU_START) || menu_screen == MENU_JOURNAL) {   /* the rail's: its page as wide as before */
+            W = 288.0f + RAIL_EXTRA;
+            float room = (float)ow * 0.95f / m_S;
+            if (room < W) m_S = (float)ow * 0.95f / W;
         }
         tw = (int)ceilf(W * m_S);
         th = (int)ceilf(H * m_S);
@@ -8014,6 +8288,8 @@ static void menu_tap(float rx, float ry) {
         if (rx < h->x0 || ry < h->y0 || rx >= h->x1 || ry >= h->y1) continue;
         if (h->kind == HIT_BACK) {
             menu_input(0, 0, 0, 0, 0, 1);
+        } else if (h->kind == HIT_RAIL) {           /* a page on the rail */
+            rail_pick(h->index);
         } else if (h->kind == HIT_DELETE) {         /* Mods: the Delete button on a row */
             menu_sel = h->index;
             mods_delete(menu_sel);
@@ -8044,18 +8320,12 @@ static void menu_tap(float rx, float ry) {
         } else if (menu_screen == MENU_WAVE || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT
                    || (menu_screen == MENU_ARENA && h->kind == HIT_PAGE)) {
             wave_menu_tap(h->kind, h->index);
-        } else if (menu_screen == MENU_MODS) {      /* a section: open it */
-            menu_sel = h->index;
-            mods_open(menu_sel);
-        } else if (menu_screen == MENU_MODS_LIST) { /* a mod on or off; the last row adds one */
-            menu_sel = h->index;
-            mods_row_ok(menu_sel);
+        } else if (menu_screen == MENU_MODS_LIST) { /* Install MOD; a mod on or off; the last row adds one */
+            if (h->kind == HIT_MODE) { menu_sel = -1; mods_install(); }
+            else { menu_sel = h->index; mods_row_ok(menu_sel); }
         } else if (menu_screen == MENU_START) {     /* the title, or the film */
             menu_sel = h->index;
             start_pick(menu_sel);
-        } else if (menu_screen == MENU_BONUS) {     /* a mode: open it */
-            menu_sel = h->index;
-            bonus_open(menu_sel);
         } else if (menu_screen == MENU_JUKEBOX && h->kind == HIT_MODE) {   /* the button: the highlighted song, the launcher's */
             jukebox_set_launcher(menu_sel);
         } else if (menu_screen == MENU_JUKEBOX) {   /* a song: play it, or stop it; the arrows scroll */
@@ -8070,8 +8340,11 @@ static void menu_tap(float rx, float ry) {
         } else if (menu_screen == MENU_LOAD) {      /* a page's tab, or a save: play on from it */
             if (h->kind == HIT_PAGE) load_page = h->index;
             else if (h->kind == HIT_ROW) { menu_sel = h->index; load_pick(); }
-        } else if (h->kind == HIT_CART) {           /* the Start game row's switch: that cartridge */
-            menu_sel = L_START;
+        } else if (h->kind == HIT_BIND) {           /* the Buttons page: Reset to defaults, or a key or button to change */
+            if (h->index == BR_RESET) { menu_sel = BR_RESET; bind_reset(); }
+            else { menu_sel = h->index / 2; bind_col = h->index % 2; bind_start(menu_sel); }
+        } else if (h->kind == HIT_CART) {           /* the cartridge's switch: that cartridge */
+            menu_sel = L_CART;
             cart_switch(h->index);
         } else if (h->kind == HIT_MODE) {           /* the launcher's switch: that mode */
             menu_sel = L_MODE;
@@ -9090,6 +9363,18 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
     int ow = 0, oh = 0;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
     while (SDL_PollEvent(&e)) {
+        switch (e.type) {                                /* someone there (the launcher's idle film waits on it) */
+        case SDL_EVENT_KEY_DOWN: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_WHEEL:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_TEXT_INPUT:
+            input_at = SDL_GetTicks();
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (e.gaxis.value > 8000 || e.gaxis.value < -8000) input_at = SDL_GetTicks();
+            break;
+        default:
+            break;
+        }
+        if (bind_event(&e)) continue;                    /* a new key or button for the Buttons page */
         if (map_open && !menu_is_open() && map_event(&e, ow, oh)) continue;   /* the world map takes them */
         if (touch_editing()) {                           /* the on-screen buttons being arranged: the mouse drags too */
             float rx, ry;
@@ -9139,7 +9424,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                     if (!e.key.repeat) jukebox_set_launcher(menu_sel);
                     break;
                 }
-                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_D && menu_sel != L_MODE) {   /* (on Mode: Right) */
+                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_D && menu_sel != L_MODE && menu_sel != L_CART) {   /* (on a switch: Right) */
                     if (!e.key.repeat) open_discord();
                     break;
                 }
@@ -9783,6 +10068,49 @@ static void load_font(void) {
     SDL_Log("modern text: no font found; text stays original");
 }
 
+/* The launcher's headings (its choices, the screens' names): a bold face to go with the text's -- Segoe UI Bold on
+ * Windows; else the Noto Sans Bold shipped beside the program (fonts/, OFL); else a common system one. None: the
+ * text's own font, made heavier (hdtext_heading) */
+static void load_heading_font(void) {
+    char bundled[1100];
+    snprintf(bundled, sizeof bundled, "%sfonts/NotoSans-Bold.ttf", base_dir);
+#ifdef _WIN32
+    char winfont[300];
+    snprintf(winfont, sizeof winfont, "%s/Fonts/segoeuib.ttf", SDL_getenv("WINDIR") ? SDL_getenv("WINDIR") : "C:/Windows");
+#endif
+    const char *candidates[] = {
+#ifdef _WIN32
+        winfont,
+#endif
+        bundled,
+#if defined(SDL_PLATFORM_ANDROID)
+        "/system/fonts/Roboto-Bold.ttf",
+#elif defined(SDL_PLATFORM_APPLE)
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+#else
+        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+#endif
+    };
+    for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
+        size_t n = 0;
+        void *d = SDL_LoadFile(candidates[i], &n);
+        if (!d) continue;
+        void *m = malloc(n);
+        if (m) memcpy(m, d, n);
+        SDL_free(d);
+        if (m && hdtext_heading_font(m, n)) {            /* (the data is the font's now, or freed) */
+            SDL_Log("headings: %s", candidates[i]);
+            return;
+        }
+    }
+    SDL_Log("headings: no bold font found; the text's own, made heavier");
+}
+
 /* The Japanese cartridge's letters: a Japanese font the system has (the port ships none) -- or one of the player's own,
  * a .ttf / .otf / .ttc in the fonts folder of the port's home. Loaded only on that cartridge (on the other, a translation's
  * font keeps the say over its Chinese or Japanese letters). */
@@ -10095,6 +10423,62 @@ static void draw_lit(SDL_Texture *t, const SDL_FRect *d, float k) {
     SDL_RenderTexture(renderer, t, NULL, d);
 }
 
+/* PsiLok's mark (launcher_mark.h) at the launcher's corner (PsiLok, 2026-12-04: "Place the MotaviaWorks logo at a
+ * proper corner"): its pixels, read once, made w pixels wide when the window's size changes (averaged, colours weighed
+ * by their alpha) */
+static uint8_t *corner_px;                       /* the PNG's, RGBA */
+static int corner_sw, corner_sh, corner_tw, corner_tried;
+static SDL_Texture *corner_tex;
+static void corner_make(int w) {
+    if (!corner_tried) {
+        corner_tried = 1;
+        SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(LAUNCHER_MARK_PNG, sizeof LAUNCHER_MARK_PNG), true);
+        SDL_Surface *c = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
+        if (png) SDL_DestroySurface(png);
+        if (c && c->w > 0 && c->h > 0 && (corner_px = malloc((size_t)c->w * (size_t)c->h * 4)) != NULL) {
+            for (int y = 0; y < c->h; y++)
+                memcpy(corner_px + (size_t)y * (size_t)c->w * 4, (const uint8_t *)c->pixels + (size_t)y * (size_t)c->pitch, (size_t)c->w * 4);
+            corner_sw = c->w, corner_sh = c->h;
+        }
+        if (c) SDL_DestroySurface(c);
+    }
+    if (!corner_px) return;
+    if (w > corner_sw) w = corner_sw;
+    if (w < 8) w = 8;
+    if (corner_tex && w == corner_tw) return;
+    if (corner_tex) SDL_DestroyTexture(corner_tex);
+    corner_tex = NULL;
+    corner_tw = w;
+    int h = (int)((int64_t)w * corner_sh / corner_sw);
+    if (h < 1) h = 1;
+    uint8_t *px = malloc((size_t)w * (size_t)h * 4);
+    if (!px) return;
+    for (int y = 0; y < h; y++) {
+        int y0 = (int)((int64_t)y * corner_sh / h), y1 = (int)((int64_t)(y + 1) * corner_sh / h);
+        if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < w; x++) {
+            int x0 = (int)((int64_t)x * corner_sw / w), x1 = (int)((int64_t)(x + 1) * corner_sw / w);
+            if (x1 <= x0) x1 = x0 + 1;
+            uint64_t r = 0, g = 0, b = 0, a = 0;
+            for (int v = y0; v < y1; v++)
+                for (int u = x0; u < x1; u++) {
+                    const uint8_t *p = corner_px + ((size_t)v * (size_t)corner_sw + (size_t)u) * 4;
+                    r += (uint64_t)p[0] * p[3]; g += (uint64_t)p[1] * p[3]; b += (uint64_t)p[2] * p[3]; a += p[3];
+                }
+            uint8_t *d = px + ((size_t)y * (size_t)w + (size_t)x) * 4;
+            uint64_t n = (uint64_t)(y1 - y0) * (uint64_t)(x1 - x0);
+            d[0] = (uint8_t)(a ? r / a : 0); d[1] = (uint8_t)(a ? g / a : 0); d[2] = (uint8_t)(a ? b / a : 0);
+            d[3] = (uint8_t)(a / n);
+        }
+    }
+    if ((corner_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h)) != NULL) {
+        SDL_UpdateTexture(corner_tex, NULL, px, w * 4);
+        SDL_SetTextureBlendMode(corner_tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(corner_tex, SDL_SCALEMODE_LINEAR);
+    }
+    free(px);
+}
+
 /* deep space, the stars, the logo where the layout has it (or the star emblem);
  * S render pixels per unit, t seconds; hide: another screen is over it (the
  * stars alone behind Settings: the logo would only show round its edges) */
@@ -10125,6 +10509,17 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
     }
     SDL_RenderGeometry(renderer, NULL, v, nv, ix, ni);
     if (hide) return;
+    {   /* PsiLok's mark, bottom right */
+        float mh = LAUNCH_MARK_H * S;
+        corner_make((int)ceilf(mh * 1100.0f / 368.0f));
+        if (corner_tex) {
+            float tw, th;
+            SDL_GetTextureSize(corner_tex, &tw, &th);
+            float mw = mh * tw / th, e = LAUNCH_MARK_EDGE * S;
+            SDL_FRect d = {(float)ow - e - mw, (float)oh - e - mh, mw, mh};
+            SDL_RenderTexture(renderer, corner_tex, NULL, &d);
+        }
+    }
     if (L->logo_w > 0.0f) {
         float lw = L->logo_w * S, lh = L->logo_h * S, k = 1.0f;
         logo_make((int)ceilf(lw));
@@ -10344,6 +10739,7 @@ static int film_there(void) {
 
 static void film_press(void) {
     uint64_t now = SDL_GetTicks();
+    if (film_attract) { film_skip = 2; return; }       /* (nobody asked for it: one press and it goes) */
     if (now < film_asked) return;                      /* (the press that started it, still held) */
     film_skip = film_skip == 1 && now - film_asked < 4000 ? 2 : film_skip == 2 ? 2 : 1;
     film_asked = now;
@@ -10377,6 +10773,30 @@ static void film_play(void) {
     SDL_free(wav);
     float vol = (float)setting_int("audio.volume") / 100.0f;
     if (snd) { SDL_SetAudioStreamGain(snd, vol); SDL_ResumeAudioStreamDevice(snd); }
+    /* Its words spoken (PsiLok, 2026-12-04: "with the voice pack turned on, have it speak the opening cinematic"): the
+     * pack's narrator (dist/narrate.py) has the title's story and the prologue as passages cued by the game's counter;
+     * here each starts as the film's words come to the passage's first line (the ROM's lines, as filmart lists them --
+     * every passage begins where a saying does), in a stream of its own, the film's music down a little under it. */
+    static const struct { int first; const char *cue; } FILM_VOICE[] = {
+        {0, "@T:24"}, {2, "@T:72"}, {4, "@T:120"}, {6, "@T:168"}, {8, "@P:1"}, {10, "@P:4"}, {16, "@P:11"},
+        {21, "@P:16"}, {26, "@P:22"}, {31, "@P:28"}, {32, "@P:30"}, {35, "@P:33"}, {39, "@P:38"}};
+    SDL_AudioStream *voice = NULL;
+    int said = 0, voiced = 0;                          /* the sayings passed; passages spoken */
+    float duck = 1.0f;
+    {
+        double a, b;
+        int first, any = 0;
+        for (int i = 0; filmart_saying(i, &a, &b, &first) && !any; i++)
+            for (size_t k = 0; k < sizeof FILM_VOICE / sizeof FILM_VOICE[0]; k++) {
+                int n;
+                if (FILM_VOICE[k].first == first && scenevox_cue_clip(FILM_VOICE[k].cue, &n)) any = 1;
+            }
+        const SDL_AudioSpec vs = {SDL_AUDIO_S16, 2, SOUND_RATE};
+        if (any && (voice = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &vs, NULL, NULL)) != NULL) {
+            SDL_SetAudioStreamGain(voice, vol * scenevox_gain());
+            SDL_ResumeAudioStreamDevice(voice);
+        }
+    }
     menu_screen = MENU_FILM;
     menu_sel = 0;
     n_menu_hits = 0;                                   /* (a tap anywhere is a press) */
@@ -10409,7 +10829,27 @@ static void film_play(void) {
             SDL_UpdateTexture(tex, NULL, pic, r.w * 4);
             over = art;
         }
-        if (snd) SDL_SetAudioStreamGain(snd, vol * (1.0f - out));
+        if (voice) {                                   /* a passage's first line come: its voice */
+            double a, b;
+            int first;
+            while (filmart_saying(said, &a, &b, &first) && now >= a) {
+                said++;
+                for (size_t k = 0; k < sizeof FILM_VOICE / sizeof FILM_VOICE[0]; k++) {
+                    int n = 0;
+                    const int16_t *pcm = FILM_VOICE[k].first == first ? scenevox_cue_clip(FILM_VOICE[k].cue, &n) : NULL;
+                    if (pcm && !leaving && now < b) {
+                        SDL_ClearAudioStream(voice);   /* (one before it, still going: this one now) */
+                        SDL_PutAudioStreamData(voice, pcm, n * 4);
+                        SDL_Log("opening film: the narrator, %s at %.1f s", FILM_VOICE[k].cue, now);
+                        voiced++;
+                    }
+                }
+            }
+            float to = SDL_GetAudioStreamQueued(voice) > 0 ? 0.7f : 1.0f;   /* the music under the voice */
+            duck += (to - duck) * 0.06f;
+            SDL_SetAudioStreamGain(voice, vol * scenevox_gain() * (1.0f - out));
+        }
+        if (snd) SDL_SetAudioStreamGain(snd, vol * duck * (1.0f - out));
         /* enlarged whole steps first, so that its pixels stay even at any size of window */
         int ow, oh;
         SDL_GetRenderOutputSize(renderer, &ow, &oh);
@@ -10444,8 +10884,11 @@ static void film_play(void) {
         SDL_RenderPresent(renderer);
         SDL_Delay(4);
     }
-    SDL_Log("opening film: %s after %.1f s", leaving ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9);
+    SDL_Log("opening film: %s after %.1f s%s", leaving ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9,
+            voice ? "" : " (no voice)");
+    if (voice) SDL_Log("opening film: %d passages spoken by the voice pack's narrator", voiced);
     if (snd) SDL_DestroyAudioStream(snd);
+    if (voice) SDL_DestroyAudioStream(voice);
     if (big) SDL_DestroyTexture(big);
     SDL_DestroyTexture(tex);
     free(pic);
@@ -10460,9 +10903,9 @@ static void film_play(void) {
  * An option (Settings > Display > Menu transitions: Dramatic; PsiLok's idea, 2026-12-04: "make navigating the menus
  * more dramatic"). The launcher opens on a montage of the game's own story panels and monsters shrinking away into
  * the black, out of which comes "a fan project by MotaviaWorks and fans" (and the small print, "Not affiliated with
- * or endorsed by SEGA."), fading in and out, then the
- * title's four cards coming into focus one by one (scene_open; PsiLok, 12-04, in place of a first opening on a battle), the
- * launcher's own song from its first note; then the flash and the menu.
+ * or endorsed by SEGA."), fading in and out (scene_open; PsiLok, 12-04, in place of a first opening on a battle; the
+ * title's four cards that came after it went 12-05, the opening film having them), the launcher's own song from its
+ * first note; then the flash and the menu.
  * A save started -- Continue, or one picked in Load game (PsiLok, 12-04: "I'd like to do that [as] a game continues or
  * loads from a save"; before that, Load game itself dived down Motavia to the party walking Uzo's sand spit) -- dives
  * down the map of the planet it was made on, from the planet whole to the spot it was made at, the party's leader
@@ -10481,8 +10924,10 @@ static void film_play(void) {
                                             * dive's last picture (one on the world map: a flash, the view the same) */
 static int scene_open_done;                /* the opening: once a run */
 
+/* (Android too, since 12-04 -- PsiLok: "The odin dosent play the dramatic intro": the opening is drawn from the ROM
+ * there as anywhere; the planets' maps can't be made there (no second program), so a save starts as it always did) */
 static int transitions_on(void) {
-    return !MOBILE && !classic_mode() && !SDL_strcasecmp(setting("enhance.menu_transitions"), "dramatic");
+    return !classic_mode() && !SDL_strcasecmp(setting("enhance.menu_transitions"), "dramatic");
 }
 static void apply_transitions(void) { previews_start(); }
 
@@ -10535,30 +10980,44 @@ static void scene_wait(uint64_t t0, int shown) {
  *   its monsters, drawn from the ROM, each blown up and out of focus somewhere on the screen, then shrinking away into
  *   the black as it comes sharp, ever more of them ever quicker; a new pick each time. Only the story's start (panels
  *   0x00-0x28: Motavia, up to Zio; PsiLok chose "early story only") and common monsters of that stretch;
- * - out of it, the credit (scene_credit, drawn by menu_layout);
- * - then the title's cards as the game's own title brings them on -- Rune at the top, Wren on the right, Rika below,
- *   Chaz on the left, each where the game puts it on its 320 x 224 screen -- each coming up in its place out of a blur
- *   into focus ("blur (focus) instead of swiping"); the newest lit as it comes sharp, the ones before it dimming, as
- *   the game's do. */
+ * - out of it, the credit (scene_credit, drawn by menu_layout); then the flash. */
 #define OPEN_BITS       19                         /* the montage: how many go by */
 #define OPEN_BIT_FIRST  0.15f                      /* s: the first comes */
 #define OPEN_BIT_GAP    0.34f                      /* ... the next this much later, each gap 0.87 of the last ... */
 #define OPEN_BIT_GAP_MIN 0.075f                    /* ... down to this */
 #define OPEN_BIT_LIFE   1.15f                      /* ... each there this long, from blown up to gone */
 #define OPEN_CREDIT_IN  0.60f                      /* the credit: fades in over this, from the last bit's coming + 0.7 */
-#define OPEN_CREDIT_HOLD 1.10f                     /* ... then is there this long */
+#define OPEN_CREDIT_HOLD 0.90f                     /* ... then is there this long */
+/* The credit's wordmark, with a gag (PsiLok, 12-04: "something creative with the MotaviaWorks logo ... a pair of rappis
+ * to each side ... Idea came from Earthworm Jim's Sega intro"): "MotaviaWorks" drops in and lands with a bounce; two
+ * Rappies (the game's bird, from the ROM) waddle in from the edges, peck it in turn so it rocks, then both hop up onto
+ * its ends: it sags under them like a springboard and flings them off the top of the screen. With PsiLok's mark (12-04,
+ * gold: "have the MW fade and scale in then the letters fan out") it comes in so in place of the drop, and a gleam
+ * crosses the gold as the letters land and again under the credit's lines. The credit's lines come
+ * round it once they are gone. Without a font or the bird it is the plain fading line as before. */
+#define OPEN_LOGO_CAP    26.0f                     /* the wordmark's cap height, in the launcher's units (1/224 of the height) */
+#define OPEN_MW_IN       0.55f                     /* s: the monogram (M over W) fades in, shrinking to its size */
+#define OPEN_FAN_AFTER   0.35f                     /* the letters, from this far into it: fanning out from behind it ... */
+#define OPEN_FAN_GAP     0.06f                     /* ... one after the other, left to right ... */
+#define OPEN_FAN_MOVE    0.42f                     /* ... each out to its place over this, a little past and back */
+#define OPEN_GLEAM       0.75f                     /* the gold's gleam: a light across it as the letters land, and again
+                                                    * as the credit's lines are up */
+#define OPEN_LOGO_WALK   0.70f                     /* the two Rappies come in over this */
+#define OPEN_LOGO_PECKS  3                         /* each pecks it in turn ... */
+#define OPEN_LOGO_PECK   0.26f                     /* ... this far apart */
+#define OPEN_LOGO_JUMP   0.45f                     /* then both jump up onto it */
+#define OPEN_LOGO_SPRING 0.70f                     /* it sags (0.18 s) and springs them off the top of the screen */
+#define OPEN_MARK_H      58.0f                     /* the mark (launcher_mark.h, PsiLok's gold M-W monogram and the name):
+                                                    * this tall in the launcher's units; the typed name (OPEN_LOGO_CAP) without it */
+#define OPEN_RAPPY       0x93                      /* the game's number of the bird */
+#define OPEN_RAPPY_K     0.95f                     /* its size: game pixels at the launcher's scale, times this */
+#define OPEN_PI          3.14159265f
 #define OPEN_CREDIT_OUTS 0.60f                     /* ... and fades out over this */
-#define OPEN_CARDS_AFTER 0.20f                     /* the first card, this long after the credit is gone */
-#define OPEN_CARD_GAP   0.50f                      /* ... the next, this much later */
-#define OPEN_FOCUS      0.62f                      /* ... each comes into focus over this */
-#define OPEN_HOLD       1.05f                      /* all four, this long after the last is sharp; then the flash */
-#define OPEN_BLURS      4                          /* a card's blur, in steps each twice the last (OPEN_SIGMA0 card pixels first) */
-#define OPEN_SIGMA0     1.5f
+#define OPEN_AFTER       0.25f                     /* the flash, this long after the credit is gone (the title's four
+                                                    * cards were here: gone, PsiLok 2026-12-05, "they appear in the
+                                                    * cinematic opening") */
 #define OPEN_PAD        36                         /* room round a blurred picture for its edge to spread into */
 #define BIT_BLURS       3                          /* a montage bit's blur: 2, 4, 8 of its pixels */
-static const struct { const char *name; int x, y; } OPEN_CARDS[4] = {
-    {"rune", 0, 8}, {"wren", 176, 0}, {"rika", 0, 112}, {"chaz", 32, 0},
-};
 static const int OPEN_FOES[] = {0x0C, 0x0E, 0x0F, 0x10, 0x1E, 0x21, 0x22, 0x36, 0x38};   /* Igglanova, Locusta, Fanbite,
                                                     * Grasshound, Crawler, Blob, Zol Slug, Whistle, Sand Newt */
 #define OPEN_PANEL_LAST 0x28                       /* the story's panels the montage may show: 0 to this, but ... */
@@ -10709,42 +11168,177 @@ static int open_bits_make(OpenBit *bits, float *last) {
     return n;
 }
 
+/* the credit's wordmark as a picture of its own (the launcher's font, gold), cap pixels tall; NULL without the font */
+static SDL_Texture *open_wordmark(const char *s, float cap, int *w, int *h) {
+    if (!ui_ready() || cap < 4.0f) return NULL;
+    int W = (int)ceilf(ui_text_width(s, cap) + cap * 0.6f), H = (int)ceilf(cap * 1.7f);
+    uint32_t *px = calloc((size_t)W * (size_t)H, 4);
+    if (!px) return NULL;
+    UiCanvas cv = {px, W, 0, 0, W, H};
+    ui_set_straight_alpha(1);
+    ui_text_center(&cv, (float)W / 2.0f, cap * 1.3f, cap, s, C_GOLD, 255);
+    ui_set_straight_alpha(0);
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H);
+    if (t) {
+        SDL_UpdateTexture(t, NULL, px, W * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+    }
+    free(px);
+    if (w) *w = W;
+    if (h) *h = H;
+    return t;
+}
+
+/* a piece of a picture (RGBA, w wide): x0..x1, y0..y1 of it, as a texture */
+static SDL_Texture *open_piece(const uint8_t *px, int w, int x0, int y0, int x1, int y1) {
+    int pw = x1 - x0, ph = y1 - y0;
+    if (pw < 1 || ph < 1) return NULL;
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, pw, ph);
+    if (!t) return NULL;
+    SDL_UpdateTexture(t, NULL, px + ((size_t)y0 * (size_t)w + (size_t)x0) * 4, w * 4);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+    return t;
+}
+
+/* the gold's gleam: a band of light across the mark (base, w x h, RGBA) at pos (0 its top left, 1 its bottom right,
+ * slanting), drawn into tmp and on to the texture t; pos outside -0.2..1.2: the mark as it is */
+static void open_gleam(SDL_Texture *t, const uint8_t *base, uint8_t *tmp, int w, int h, float pos) {
+    if (pos < -0.2f || pos > 1.2f) { SDL_UpdateTexture(t, NULL, base, w * 4); return; }
+    float span = (float)w + 0.45f * (float)h;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            size_t i = ((size_t)y * (size_t)w + (size_t)x) * 4;
+            const uint8_t *c = base + i;
+            uint8_t *o = tmp + i;
+            o[3] = c[3];
+            if (!c[3]) { o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; continue; }
+            float d = ((float)x + 0.45f * (float)y) / span - pos;
+            float b = 0.85f * expf(-d * d / (0.045f * 0.045f)) + 0.25f * expf(-d * d / (0.16f * 0.16f));
+            static const float TO[3] = {255.0f, 248.0f, 222.0f};   /* (toward a pale gold, not white) */
+            for (int q = 0; q < 3; q++) {
+                float v = (float)c[q] + (TO[q] - (float)c[q]) * (b > 1.0f ? 1.0f : b);
+                o[q] = (uint8_t)(v + 0.5f);
+            }
+        }
+    SDL_UpdateTexture(t, NULL, tmp, w * 4);
+}
+
 /* the opening, before the launcher's menu: once a run. 1 if it played (the menu then comes up out of its flash) */
 static int scene_open(void) {
     if (scene_open_done || !transitions_on() || !rom_ready) return 0;
     scene_open_done = 1;
     if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
-    SDL_Texture *tex[4] = {0}, *blur[4][OPEN_BLURS] = {{0}};
-    int cw[4] = {0}, ch[4] = {0}, ok = 1;
     uint64_t made = SDL_GetTicksNS();
-    for (int i = 0; i < 4 && ok; i++) {
-        uint8_t *px = filmart_card(OPEN_CARDS[i].name, &cw[i], &ch[i]);
-        if (px && (tex[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, cw[i], ch[i])) != NULL) {
-            SDL_UpdateTexture(tex[i], NULL, px, cw[i] * 4);
-            SDL_SetTextureScaleMode(tex[i], SDL_SCALEMODE_NEAREST);
-            for (int b = 0; b < OPEN_BLURS && ok; b++)
-                ok = (blur[i][b] = open_blur(px, cw[i], ch[i], OPEN_SIGMA0 * (float)(1 << b), OPEN_PAD, 0, 1)) != NULL;
-        } else ok = 0;
-        free(px);
-    }
-    if (!ok) {
-        SDL_Log("menu transitions: the title's cards can't be made from this ROM");
-        for (int i = 0; i < 4; i++) {
-            if (tex[i]) SDL_DestroyTexture(tex[i]);
-            for (int b = 0; b < OPEN_BLURS; b++) if (blur[i][b]) SDL_DestroyTexture(blur[i][b]);
-        }
-        return 0;
-    }
     OpenBit bits[OPEN_BITS];
     float last = 0.0f;
     int nbits = open_bits_make(bits, &last);
-    /* the credit out of the montage's end, the cards after it */
-    float cred0 = nbits ? last + 0.70f : 0.0f, cred1 = cred0 + OPEN_CREDIT_IN, cred2 = cred1 + OPEN_CREDIT_HOLD,
-          cred3 = cred2 + OPEN_CREDIT_OUTS, card0 = cred3 + OPEN_CARDS_AFTER;
-    const float end = card0 + 3.0f * OPEN_CARD_GAP + OPEN_FOCUS + OPEN_HOLD;
-    SDL_Log("menu transitions: the opening's %d montage pictures and four cards made in %.2f s", nbits,
+    /* the wordmark and the two Rappies (the gag; see OPEN_LOGO_*) */
+    int ow0, oh0;
+    SDL_GetRenderOutputSize(renderer, &ow0, &oh0);
+    float S0 = launch_scale(ow0, oh0);
+    int mw = 0, mh = 0, rw = 0, rh = 0, nrap = 0, npiece = 0, order[16] = {0};
+    float mark_wu = 0.0f, mark_hu = 0.0f;            /* the mark as drawn, in the launcher's units */
+    SDL_Texture *mark = NULL, *rap[8] = {0}, *piece[16] = {0};
+    SDL_FRect pr[16];                                /* the pieces: the monogram first, then the letters (mark pixels) */
+    uint8_t *mark_px = NULL, *mark_tmp = NULL;       /* the mark's pixels, and room for its gleam */
+    {   /* PsiLok's mark, brought down to about the size it is drawn at (colours weighted by alpha); and in pieces: the
+         * monogram, and each row's letters (launcher_mark.h) */
+        SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(LAUNCHER_MARK_PNG, sizeof LAUNCHER_MARK_PNG), true);
+        SDL_Surface *c = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
+        if (png) SDL_DestroySurface(png);
+        if (c && c->w > 0 && c->h > 0) {
+            float want = OPEN_MARK_H * S0 * (float)c->w / (float)c->h;   /* pixels wide on this screen */
+            int k = (int)floorf((float)c->w / fmaxf(want, 1.0f));
+            if (k < 1) k = 1;
+            int w = c->w / k, h = c->h / k;
+            uint8_t *px = w > 0 && h > 0 ? malloc((size_t)w * (size_t)h * 4) : NULL, *tmp = px ? malloc((size_t)w * (size_t)h * 4) : NULL;
+            if (px && tmp) {
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        unsigned r = 0, g = 0, b = 0, a = 0;
+                        for (int v = 0; v < k; v++)
+                            for (int u = 0; u < k; u++) {
+                                const uint8_t *s = (const uint8_t *)c->pixels + (size_t)(y * k + v) * (size_t)c->pitch + (size_t)(x * k + u) * 4;
+                                r += s[0] * s[3]; g += s[1] * s[3]; b += s[2] * s[3]; a += s[3];
+                            }
+                        uint8_t *d = &px[((size_t)y * w + x) * 4];
+                        d[0] = (uint8_t)(a ? r / a : 0); d[1] = (uint8_t)(a ? g / a : 0); d[2] = (uint8_t)(a ? b / a : 0);
+                        d[3] = (uint8_t)(a / (unsigned)(k * k));
+                    }
+                if ((mark = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h)) != NULL) {
+                    SDL_UpdateTexture(mark, NULL, px, w * 4);
+                    SDL_SetTextureBlendMode(mark, SDL_BLENDMODE_BLEND);
+                    SDL_SetTextureScaleMode(mark, SDL_SCALEMODE_LINEAR);
+                    mw = w, mh = h;
+                    mark_hu = OPEN_MARK_H;
+                    mark_wu = OPEN_MARK_H * (float)c->w / (float)c->h;
+                    mark_px = px, mark_tmp = tmp;
+                    px = tmp = NULL;
+                    /* the pieces, in the mark's pixels here (the table is in the PNG's) */
+                    int xm = (int)((int64_t)LAUNCHER_MARK_MW * w / c->w), yr = (int)((int64_t)LAUNCHER_MARK_ROW * h / c->h);
+                    if ((piece[0] = open_piece(mark_px, w, 0, 0, xm, h)) != NULL) {
+                        pr[0] = (SDL_FRect){0.0f, 0.0f, (float)xm, (float)h};
+                        npiece = 1;
+                    }
+                    for (int r = 0; r < 2 && npiece; r++)
+                        for (int q = 0; q < 7 && LAUNCHER_MARK_CUTS[r][q + 1] >= 0 && npiece < 16; q++) {
+                            int x0 = (int)((int64_t)LAUNCHER_MARK_CUTS[r][q] * w / c->w);
+                            int x1 = (int)((int64_t)LAUNCHER_MARK_CUTS[r][q + 1] * w / c->w);
+                            int y0 = r ? yr : 0, y1 = r ? h : yr;
+                            if (x1 > w) x1 = w;
+                            if ((piece[npiece] = open_piece(mark_px, w, x0, y0, x1, y1)) != NULL)
+                                pr[npiece++] = (SDL_FRect){(float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0)};
+                        }
+                    for (int i = 1; i < npiece; i++) order[i - 1] = i;   /* the letters out left to right, both rows */
+                    for (int i = 1; i < npiece - 1; i++)
+                        for (int j = i; j > 0 && pr[order[j]].x < pr[order[j - 1]].x; j--) {
+                            int x = order[j]; order[j] = order[j - 1]; order[j - 1] = x;
+                        }
+                }
+            }
+            free(px); free(tmp);
+        }
+        if (c) SDL_DestroySurface(c);
+        if (!mark) {                                 /* (the PNG did not load: the name in the launcher's font) */
+            SDL_Log("menu transitions: the mark did not load (%s): the name typed instead", SDL_GetError());
+            mark = open_wordmark("MotaviaWorks", OPEN_LOGO_CAP * S0, &mw, &mh);
+            mark_wu = (float)mw / S0;
+            mark_hu = (float)mh / S0;
+        }
+    }
+    for (int p = 0, np = filmart_enemy_poses(OPEN_RAPPY); p < np && p < 8; p++) {
+        int w = 0, h = 0;
+        uint8_t *px = filmart_enemy_pose(OPEN_RAPPY, p, &w, &h);
+        if (!px) break;
+        SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+        if (t) {
+            SDL_UpdateTexture(t, NULL, px, w * 4);
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+            rap[nrap++] = t;
+            rw = w, rh = h;
+        }
+        free(px);
+    }
+    int gag = mark && nrap > 0;
+    /* the gag out of the montage's end; the credit's lines once the birds are gone (or, plain, out of the montage); then
+     * the flash */
+    int nfan = npiece > 1 ? npiece - 1 : 0;          /* the letters (none: the mark comes in whole) */
+    float g0 = nbits ? last + 0.70f : 0.0f, gf0 = g0 + OPEN_FAN_AFTER,
+          gd = nfan ? gf0 + (float)(nfan - 1) * OPEN_FAN_GAP + OPEN_FAN_MOVE : g0 + OPEN_MW_IN,   /* all in place */
+          gw0 = gd, gp0 = gw0 + OPEN_LOGO_WALK,
+          gj0 = gp0 + (float)OPEN_LOGO_PECKS * OPEN_LOGO_PECK, gs0 = gj0 + OPEN_LOGO_JUMP, ge0 = gs0 + OPEN_LOGO_SPRING;
+    float cred0 = gag ? ge0 : g0, cred1 = cred0 + OPEN_CREDIT_IN, cred2 = cred1 + OPEN_CREDIT_HOLD,
+          cred3 = cred2 + OPEN_CREDIT_OUTS;
+    scene_wordmark_cap = gag ? (mark_px ? OPEN_MARK_H : OPEN_LOGO_CAP) : 0.0f;   /* (the credit's lines clear it) */
+    int gleaming = 0;                                /* the mark's texture shows a gleam just now */
+    unsigned sfx_done = 0;                           /* the gag's sounds, each once */
+#define GAG_SFX(bit, id) do { if (!(sfx_done & (1u << (bit)))) { sfx_done |= 1u << (bit); launcher_sfx((id), 300); } } while (0)
+    const float end = cred3 + OPEN_AFTER;
+    SDL_Log("menu transitions: the opening's %d montage pictures made in %.2f s", nbits,
             (double)(SDL_GetTicksNS() - made) / 1e9);
-    Even even[4] = {{0}};
     int was = menu_screen;
     menu_screen = MENU_SCENE;
     n_menu_hits = 0;                                 /* (a tap anywhere is a press) */
@@ -10780,31 +11374,116 @@ static int scene_open(void) {
             SDL_SetTextureScaleMode(b->sharp, sc >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
             open_focus_draw(b->sharp, NULL, b->w, b->h, b->blur, BIT_BLURS, &d, (float)OPEN_PAD * sc, at, A);
         }
-        /* the cards, on the game's screen as large as the window holds */
-        float s = fminf((float)ow / 320.0f, (float)oh / 224.0f);
-        SDL_FRect fr = {floorf(((float)ow - 320.0f * s) / 2), floorf(((float)oh - 224.0f * s) / 2), 320.0f * s, 224.0f * s};
-        SDL_SetRenderClipRect(renderer, &(SDL_Rect){(int)fr.x, (int)fr.y, (int)ceilf(fr.w), (int)ceilf(fr.h)});
-        for (int i = 0; i < 4; i++) {
-            float go = card0 + (float)i * OPEN_CARD_GAP, u = clamp01((t - go) / OPEN_FOCUS);
-            if (t < go) break;
-            SDL_FRect d = {fr.x + (float)OPEN_CARDS[i].x * s, fr.y + (float)OPEN_CARDS[i].y * s, (float)cw[i] * s, (float)ch[i] * s};
-            /* how far out of focus: the most at first, pulled in evenly (eased at both ends); up out of the dark */
-            float e = u * u * (3.0f - 2.0f * u), in = clamp01(u / 0.25f);
-            open_focus_draw(tex[i], &even[i], cw[i], ch[i], blur[i], OPEN_BLURS, &d, (float)OPEN_PAD * s,
-                            (1.0f - e) * (float)OPEN_BLURS, in * in * (3.0f - 2.0f * in));
-            float dim = 1.0f;                        /* the later ones coming: this one a little darker each */
-            for (int k = i + 1; k < 4; k++) dim *= 1.0f - 0.28f * clamp01((t - (card0 + (float)k * OPEN_CARD_GAP)) / OPEN_FOCUS);
-            float lit = u < 1.0f ? 0.0f : 0.26f * (1.0f - clamp01((t - go - OPEN_FOCUS) / 0.40f));   /* lit as it comes sharp */
-            if (dim < 1.0f) {
-                SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)((1.0f - dim) * 255.0f));
-                SDL_RenderFillRect(renderer, &d);
+        /* the gag: the wordmark (in the launcher's units, S pixels each) and the two Rappies */
+        if (gag && t >= g0 && t < cred3) {
+            float S = launch_scale(ow, oh), Wu = (float)ow / S, Hu = (float)oh / S;
+            float ww = mark_wu, wh = mark_hu;        /* the mark, in units */
+            float cx = Wu / 2.0f, cy = Hu / 2.0f;    /* where it comes to rest (its middle) */
+            float mx = cx, my = cy, ang = 0.0f, sx = 1.0f, sy = 1.0f, A = 1.0f;
+            int whole = t >= gd || !nfan;            /* the mark in one piece (its letters all in place) */
+            if (!nfan && t < gd) {                   /* (no pieces: the whole of it fades in, shrinking) */
+                float u = clamp01((t - g0) / OPEN_MW_IN), e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+                sx = sy = 1.9f - 0.9f * e;
+                A = u;
             }
-            if (lit > 0.0f) {
-                SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(lit * 255.0f));
-                SDL_RenderFillRect(renderer, &d);
+            for (int k = 0; k < OPEN_LOGO_PECKS; k++) {   /* each peck: shoved a little, rocking back */
+                float dt = t - (gp0 + (float)k * OPEN_LOGO_PECK) - 0.06f;
+                if (dt < 0.0f) continue;
+                float push = k % 2 ? -1.0f : 1.0f, w = expf(-7.0f * dt) * cosf(20.0f * dt);
+                ang += -push * 5.0f * w;
+                mx += push * ww * 0.025f * w;
+            }
+            if (t >= gs0) {                          /* under the birds: sagging, then springing back */
+                float dt = t - gs0;
+                if (dt < 0.18f) {
+                    float v = sinf(OPEN_PI * dt / 0.18f);
+                    sy = 1.0f - 0.30f * v;
+                    sx = 1.0f + 0.12f * v;
+                } else {
+                    float v = dt - 0.18f, w = expf(-5.0f * v) * sinf(16.0f * v);
+                    sy = 1.0f + 0.22f * w;
+                    sx = 1.0f - 0.08f * w;
+                    GAG_SFX(5, 0xDE);
+                }
+                my = cy + wh / 2.0f * (1.0f - sy);   /* (its floor stays put) */
+            }
+            if (t >= cred2) A = scene_credit;        /* going with the credit's lines */
+            SDL_FRect md = {(mx - ww * sx / 2.0f) * S, (my - wh * sy / 2.0f) * S, ww * sx * S, wh * sy * S};
+            if (whole) {
+                if (mark_px) {                       /* its gleams: as the letters land, and as the credit's lines are up */
+                    float u1 = (t - gd) / OPEN_GLEAM, u2 = (t - cred1) / OPEN_GLEAM;
+                    float pos = u1 >= 0.0f && u1 < 1.0f ? -0.15f + 1.3f * u1 : u2 >= 0.0f && u2 < 1.0f ? -0.15f + 1.3f * u2 : -9.0f;
+                    if (pos > -9.0f || gleaming) {
+                        open_gleam(mark, mark_px, mark_tmp, mw, mh, pos);
+                        gleaming = pos > -9.0f;
+                    }
+                }
+                SDL_SetTextureAlphaModFloat(mark, A);
+                SDL_RenderTextureRotated(renderer, mark, NULL, &md, ang, NULL, SDL_FLIP_NONE);
+            } else {                                 /* the monogram coming, its letters fanning out from behind it */
+                float fx = md.w / (float)mw, fy = md.h / (float)mh;
+                float mcx = md.x + (pr[0].x + pr[0].w / 2.0f) * fx;   /* the monogram's middle, where they come from */
+                for (int j = 0; j < nfan; j++) {
+                    int i = order[j];
+                    float st = gf0 + (float)j * OPEN_FAN_GAP, u = clamp01((t - st) / OPEN_FAN_MOVE);
+                    if (t < st) continue;
+                    GAG_SFX(8 + j, 0xF2);
+                    float v = u - 1.0f, e = 1.0f + 2.70f * v * v * v + 1.70f * v * v;   /* (out a little past, and back) */
+                    float fcx = md.x + (pr[i].x + pr[i].w / 2.0f) * fx, fcy = md.y + (pr[i].y + pr[i].h / 2.0f) * fy;
+                    float pcx = mcx + (fcx - mcx) * e, k = 0.55f + 0.45f * e;
+                    float pw = pr[i].w * fx * k, ph = pr[i].h * fy * k;
+                    SDL_FRect d = {pcx - pw / 2.0f, fcy - ph / 2.0f, pw, ph};
+                    SDL_SetTextureAlphaModFloat(piece[i], clamp01(u / 0.30f) * A);
+                    SDL_RenderTextureRotated(renderer, piece[i], NULL, &d, -24.0f * (1.0f - e), NULL, SDL_FLIP_NONE);
+                }
+                float u = clamp01((t - g0) / OPEN_MW_IN), e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+                float k = 1.9f - 0.9f * e, pw = pr[0].w * fx * k, ph = pr[0].h * fy * k;
+                SDL_FRect d = {mcx - pw / 2.0f, md.y + md.h / 2.0f - ph / 2.0f, pw, ph};
+                SDL_SetTextureAlphaModFloat(piece[0], u * u * A);
+                SDL_RenderTexture(renderer, piece[0], NULL, &d);
+            }
+            float rwu = (float)rw * OPEN_RAPPY_K, rhu = (float)rh * OPEN_RAPPY_K;   /* a bird, in units */
+            int cycle = nrap > 1 ? 2 * nrap - 2 : 1, pose = (int)(t * 6.0f) % cycle;
+            if (pose >= nrap) pose = cycle - pose;   /* its standing poses, to and fro */
+            for (int i = 0; i < 2 && t >= gw0 && t < ge0; i++) {   /* the left one, the right one */
+                float dir = i ? -1.0f : 1.0f;        /* toward the middle */
+                float stand = cx - dir * (ww / 2.0f + rwu * 0.55f), floor_y = cy + wh / 2.0f;
+                float x = stand, yb = floor_y, ra = 0.0f;
+                if (t < gp0) {                       /* waddling in from the edge */
+                    float u = clamp01((t - gw0) / OPEN_LOGO_WALK), e = u * (2.0f - u);
+                    float from = i ? Wu + rwu : -rwu;
+                    x = from + (stand - from) * e;
+                    yb -= rhu * 0.10f * fabsf(sinf(u * OPEN_PI * 5.0f)) * (1.0f - 0.5f * u);
+                } else if (t < gj0) {                /* its pecks: a lunge each, leaning in */
+                    for (int k = i; k < OPEN_LOGO_PECKS; k += 2) {
+                        float dt = t - (gp0 + (float)k * OPEN_LOGO_PECK);
+                        if (dt < 0.0f || dt > 0.16f) continue;
+                        float l = sinf(OPEN_PI * dt / 0.16f);
+                        x += dir * rwu * 0.28f * l;
+                        ra = dir * 12.0f * l;
+                        if (dt >= 0.06f) GAG_SFX(1 + k, 0xE8);
+                    }
+                } else if (t < gs0) {                /* the jump, up onto its end */
+                    float u = clamp01((t - gj0) / OPEN_LOGO_JUMP), to = cx - dir * ww * 0.36f, top = cy - wh / 2.0f;
+                    x = stand + (to - stand) * u;
+                    yb = floor_y + (top - floor_y) * u - rhu * 0.9f * 4.0f * u * (1.0f - u);
+                    ra = dir * 8.0f * sinf(u * OPEN_PI);
+                } else {                             /* riding the sag; flung up and out, spinning */
+                    float dt = t - gs0;
+                    x = cx - dir * ww * 0.36f;
+                    if (dt < 0.18f) yb = my - wh * sy / 2.0f;
+                    else {
+                        float v = dt - 0.18f;
+                        yb = (cy - wh / 2.0f) - rhu * 10.0f * v + rhu * 4.0f * v * v;
+                        x -= dir * rwu * 1.2f * v;
+                        ra = -dir * 540.0f * v;
+                    }
+                }
+                SDL_FRect rd = {(x - rwu / 2.0f) * S, (yb - rhu) * S, rwu * S, rhu * S};
+                SDL_SetTextureAlphaModFloat(rap[pose], 1.0f);
+                SDL_RenderTextureRotated(renderer, rap[pose], NULL, &rd, ra, NULL, i ? SDL_FLIP_NONE : SDL_FLIP_HORIZONTAL);
             }
         }
-        SDL_SetRenderClipRect(renderer, NULL);
         menu_draw();                                 /* the credit */
         test_shots();
         SDL_RenderPresent(renderer);
@@ -10813,13 +11492,15 @@ static int scene_open(void) {
     SDL_Log("menu transitions: the opening %s after %.1f s (%d pictures)", scene_skip ? "skipped" : "over",
             (double)(SDL_GetTicksNS() - t0) / 1e9, shown);
     scene_credit = 0.0f;
+    scene_wordmark_cap = 0.0f;
     scene_flash_ns = SDL_GetTicksNS();
     menu_screen = was;
-    for (int i = 0; i < 4; i++) {
-        if (even[i].big) SDL_DestroyTexture(even[i].big);
-        SDL_DestroyTexture(tex[i]);
-        for (int b = 0; b < OPEN_BLURS; b++) SDL_DestroyTexture(blur[i][b]);
-    }
+#undef GAG_SFX
+    if (mark) SDL_DestroyTexture(mark);
+    for (int i = 0; i < npiece; i++) if (piece[i]) SDL_DestroyTexture(piece[i]);
+    free(mark_px);
+    free(mark_tmp);
+    for (int i = 0; i < nrap; i++) SDL_DestroyTexture(rap[i]);
     for (int i = 0; i < nbits; i++) {
         SDL_DestroyTexture(bits[i].sharp);
         for (int q = 0; q < BIT_BLURS; q++) SDL_DestroyTexture(bits[i].blur[q]);
@@ -11165,6 +11846,31 @@ static int scene_start(uint64_t lt0) {
     return 1;
 }
 
+/* The launcher left alone on its title (PsiLok, 2026-12-04: "make the opening cinematic automatically play at the
+ * title screen after 30 seconds idle"): with the opening film in the opening folder, after LAUNCH_IDLE_MS with no key,
+ * button, click, tap or mouse move -- the window in front, Enhanced, no Jukebox song chosen -- the picture and the
+ * music go into black and the film plays; any press ends it, and the launcher comes back out of black where it was */
+#define LAUNCH_IDLE_MS 30000
+static void launcher_idle_film(uint64_t t0) {
+    SDL_Log("launcher: idle %.0f s, the opening film", (double)(SDL_GetTicks() - input_at) / 1000.0);
+    for (uint64_t f0 = SDL_GetTicks();;) {           /* into black, the music with it */
+        float k = (float)(SDL_GetTicks() - f0) / 600.0f;
+        if (k >= 1.0f) break;
+        launcher_music_fade(1.0f - k);
+        launcher_music_run();
+        launcher_present(t0, k);
+        SDL_Delay(launcher_music ? 12 : 16);
+    }
+    launcher_music_stop();
+    int sel = menu_sel;
+    film_attract = 1;
+    film_play();
+    film_attract = 0;
+    menu_screen = MENU_LAUNCHER;
+    menu_sel = sel;
+    input_at = SDL_GetTicks();
+}
+
 /* until Start game or Continue is chosen with a ROM in hand (Quit ends the program) */
 static void launcher(void) {
     in_launcher = 1;
@@ -11183,6 +11889,8 @@ static void launcher(void) {
     uint64_t t0 = SDL_GetTicks();
     if (scene_open()) t0 = SDL_GetTicks() - 1000;    /* Menu transitions: the opening first, the menu out of its flash
                                                       * (not out of black) */
+    uint64_t back_at = 0;                            /* the idle film over: the launcher out of black from then */
+    input_at = SDL_GetTicks();
     for (;;) {
         handle_events(NULL, 0, 0);
         if (classic_mode() != for_classic) {         /* the mode switched: Classic has the first page only */
@@ -11203,8 +11911,17 @@ static void launcher(void) {
             }
         }
         if (test_menu_script) menu_script_step();
+        if (menu_screen != MENU_LAUNCHER || jukebox_song
+            || (!test_menu_script && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)))
+            input_at = SDL_GetTicks();               /* (idle only on the title itself, in front, no song chosen) */
+        else if (SDL_GetTicks() - input_at >= LAUNCH_IDLE_MS && film_there() && rom_ready && !classic_mode()) {
+            launcher_idle_film(t0);
+            back_at = SDL_GetTicks();
+            continue;
+        }
         rumble_output();                             /* the Rumble setting's sample */
         float in = test_menu_script ? 1.0f : fminf(1.0f, (float)(SDL_GetTicks() - t0) / 450.0f);
+        if (back_at) in = fminf(in, (float)(SDL_GetTicks() - back_at) / 450.0f);
         launcher_present(t0, 1.0f - in);             /* out of black (a test's shots: at once) */
         launcher_music_run();                        /* (after the picture: the first one takes a while to make) */
         SDL_Delay(launcher_music ? 12 : 16);         /* (with music: a little under a tick, so none comes late) */
@@ -11398,6 +12115,7 @@ int main(int argc, char **argv) {
     }
     load_voices();
     load_font();
+    load_heading_font();
     {   /* PSIV_WEATHER=rain (storm, snow...): this weather in every battle, for testing (as headless --weather) */
         const char *wx = getenv("PSIV_WEATHER");
         if (wx && *wx && weather_kind_by_name(wx) >= 0) weather_force(weather_kind_by_name(wx));

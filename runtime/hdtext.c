@@ -50,6 +50,14 @@ static float cap2_units;
 static stbtt_fontinfo font3;            /* the Japanese cartridge's: a Japanese font the system has */
 static unsigned char *font3_data;
 static float cap3_units;
+/* Text: Modern bold (hdtext_set_bold; PsiLok, 2026-12-05): while the game's text is drawn (bold_begin .. bold_end) the
+ * headings' bold face stands in for the text's own -- bold_now, the text's kept in font_reg for the letters the bold
+ * one lacks; with no bold face, the text's own letters are drawn wider (bold_fake) */
+static int bold_want, bold_now, bold_fake, bold_depth;
+static stbtt_fontinfo font_reg;
+static float cap_reg;
+static void bold_begin(void);
+static void bold_end(void);
 
 static uint32_t win_char[128];          /* general/tables/wincharset.asm, plus the status labels */
 static uint32_t dlg_char[128];          /* script/charset.asm */
@@ -107,6 +115,7 @@ static int wide(uint32_t c);
 /* the font a character is drawn with, and how tall a capital of it is: a Japanese letter from the Japanese font, if one
  * is loaded (all in one hand); else the first font, else a translation's */
 static const stbtt_fontinfo *font_of(uint32_t cp, float *cap) {
+    if (bold_now && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font_reg, (int)cp)) { *cap = cap_reg; return &font_reg; }
     if (font3_data && wide(cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
     if (font2_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font2, (int)cp)) { *cap = cap2_units; return &font2; }
     if (font3_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
@@ -133,6 +142,9 @@ int hdtext_second_font(void *data, size_t size) {
 int hdtext_cjk_font(void *data, size_t size) {
     stbtt_fontinfo f;
     int offset = data && size >= 12 ? stbtt_GetFontOffsetForIndex(data, 0) : -1, ok = offset >= 0 && stbtt_InitFont(&f, data, offset);
+    /* (a Japanese font is one with the kana: the fonts folder beside the program, where a player's own goes, also holds
+     * the port's Noto Sans in the packages, which has none and was taken for one -- the Japanese text came out as boxes) */
+    ok = ok && stbtt_FindGlyphIndex(&f, 0x3042) && stbtt_FindGlyphIndex(&f, 0x30A2);
     glyphs_forget();
     free(font3_data);
     font3_data = NULL;
@@ -506,7 +518,9 @@ static int caption_char(int t, uint32_t *ch) {
 static int put_utf8(char *o, uint32_t c);
 static uint16_t cell_entry(int r, int c) { return vdp_plane_entry(0, (c & 63) * 8, (r & 31) * 8); }
 
+static uint32_t text_clock;
 void hdtext_captions_frame(void) {
+    text_clock++;                        /* (the dialogue's letters roll in by it) */
     static const uint8_t nothing[64];
     int wc, hc, hidden = 0;
     ncaptions = 0;
@@ -646,7 +660,7 @@ static void glyphs_forget(void) {
 }
 
 static const Glyph *glyph(uint32_t cp, float scale) {
-    int key = (int)lrintf(scale * 1000000.0f);
+    int key = (int)lrintf(scale * 1000000.0f) ^ (bold_now ? 0x20000000 : bold_fake ? 0x10000000 : 0);
     unsigned slot = (cp * 2654435761u ^ (unsigned)key) % GLYPHS;
     for (int i = 0; i < GLYPHS; i++, slot = (slot + 1) % GLYPHS) {
         Glyph *g = &glyphs[slot];
@@ -660,6 +674,23 @@ static const Glyph *glyph(uint32_t cp, float scale) {
             const stbtt_fontinfo *f = font_of(cp, &cap);
             float sc = scale * cap_units / cap;              /* (as tall as the first font's) */
             g->bmp = stbtt_GetCodepointBitmap(f, sc, sc, (int)cp, &g->w, &g->h, &g->xoff, &g->yoff);
+            if (g->bmp && bold_fake && g->w > 0 && g->h > 0) {    /* no bold face: each row spread to the right */
+                int d = (int)lrintf(scale * cap_units * 0.07f);
+                if (d < 1) d = 1;
+                unsigned char *wide = (unsigned char *)malloc((size_t)(g->w + d) * (size_t)g->h);
+                if (wide) {
+                    for (int y = 0; y < g->h; y++)
+                        for (int x = 0; x < g->w + d; x++) {
+                            unsigned char m = 0;
+                            for (int k = 0; k <= d; k++)
+                                if (x - k >= 0 && x - k < g->w && g->bmp[y * g->w + x - k] > m) m = g->bmp[y * g->w + x - k];
+                            wide[y * (g->w + d) + x] = m;
+                        }
+                    stbtt_FreeBitmap(g->bmp, NULL);
+                    g->bmp = wide;
+                    g->w += d;
+                }
+            }
             if (!g->bmp) g->bmp = (unsigned char *)calloc(1, 1);  /* blank (space) */
             g->cp = cp; g->key = key;
             nglyphs++;
@@ -738,6 +769,29 @@ static void draw_cells(const VdpLine *lines, int h, uint32_t *out, int stride, i
     }
 }
 
+/* The dialogue's letters rolling in (hdtext_set_roll; PsiLok, 2026-12-05: "could the text possibly animate better and
+ * the game text rolls in the dialogue box?"): a letter the game has just typed comes up from under its line and out
+ * of nothing, in place ROLL_FRAMES frames later. By cell, as the game's own typing fills them: when each took the
+ * letter it holds (a cell not drawn the frame before starts again). The clock: a tick a game frame
+ * (hdtext_captions_frame). */
+#define ROLL_FRAMES 9u
+#define ROLL_RISE   0.60f               /* how far it comes up: this much of a capital's height */
+#define ROLL_COLS   96
+#define ROLL_ROWS   40
+static int roll_on;
+static struct { uint32_t ch, born, last; } roll_cell[ROLL_ROWS][ROLL_COLS];
+void hdtext_set_roll(int on) { roll_on = on; }
+/* how far in a dialogue cell's letter is: just typed, a little over 0; 1 in place */
+static float roll_of(const Cell *c) {
+    unsigned cx = (unsigned)c->x / 8u, cy = (unsigned)c->y / 8u;
+    if (!roll_on || c->x < 0 || c->y < 0 || cx >= ROLL_COLS || cy >= ROLL_ROWS) return 1.0f;
+    uint32_t *ch = &roll_cell[cy][cx].ch, *born = &roll_cell[cy][cx].born, *last = &roll_cell[cy][cx].last;
+    if (*ch != c->ch || text_clock - *last > 1u) { *ch = c->ch; *born = text_clock; }
+    *last = text_clock;
+    uint32_t age = text_clock - *born + 1u;
+    return age >= ROLL_FRAMES ? 1.0f : (float)age / (float)ROLL_FRAMES;
+}
+
 /* cells a..b-1 as text flowing from the first one, never wider than the cells */
 static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, int S, int a, int b, float sc,
                        float base_y, uint32_t fg, int ry0, int clip_y1) {
@@ -759,7 +813,12 @@ static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, i
         stbtt_GetCodepointHMetrics(&font, (int)cells[k].ch, &adv, &lsb);
         if (cells[k].ch != ' ') {
             const Glyph *g = glyph(cells[k].ch, sc);
-            if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, x1 + S, clip_y1);
+            float u = cells[k].h == 16 ? roll_of(&cells[k]) : 1.0f;       /* (the dialogue's: rolling in) */
+            if (g && u < 1.0f) {
+                float e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u), al = u * 1.5f;
+                uint32_t dim = (fg & 0xFFFFFFu) | (uint32_t)(al >= 1.0f ? 255 : 1 + (int)(al * 254.0f)) << 24;
+                blit(lines, h, out, stride, S, g, pen, base_y + (1.0f - e) * ROLL_RISE * sc * cap_units, dim, x0, ry0, x1 + S, clip_y1);
+            } else if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, x1 + S, clip_y1);
         }
         float step = (float)adv * sc;
         if (k + 1 < b) step += (float)stbtt_GetCodepointKernAdvance(&font, (int)cells[k].ch, (int)cells[k + 1].ch) * sc;
@@ -840,8 +899,16 @@ static int tr_lines(const char *t, float room, float sc, TLine *l) {
     return n;
 }
 
+static void translation_words(const VdpLine *lines, int h, uint32_t *out, int stride, int S, float x0, float y0, float x1, float y1,
+                              float cap_px, float base1, float pitch, uint32_t fg);
 void hdtext_translation(const VdpLine *lines, int h, uint32_t *out, int stride, int S, float x0, float y0, float x1, float y1,
                         float cap_px, float base1, float pitch, uint32_t fg) {
+    bold_begin();
+    translation_words(lines, h, out, stride, S, x0, y0, x1, y1, cap_px, base1, pitch, fg);
+    bold_end();
+}
+static void translation_words(const VdpLine *lines, int h, uint32_t *out, int stride, int S, float x0, float y0, float x1, float y1,
+                              float cap_px, float base1, float pitch, uint32_t fg) {
     const char *t = translate_text();
     TLine l[TL_MAX];
     float room = x1 - x0, cap = cap_px;
@@ -978,7 +1045,13 @@ static int draw_row(const VdpLine *lines, int h, uint32_t *out, int stride, int 
     return 1;
 }
 
+static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int scale);
 void hdtext_draw(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int scale) {
+    bold_begin();
+    frame_text(lines, w, h, out, stride, scale);
+    bold_end();
+}
+static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int stride, int scale) {
     if (!enabled) {
         if (hdtext_face_on()) draw_letters(lines, w, h, out, stride, scale);
         return;
@@ -1158,4 +1231,135 @@ float hdtext_string(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy
         prev = c;
     }
     return pen - x;
+}
+
+/* ------------------------------------------------------------------ headings: a bold face, in capitals */
+#define HEAD_TRACK 0.07f                /* the space between capitals, in capital heights */
+#define HEAD_HEAVY 0.075f               /* without the bold face: the letters drawn this much wider, in capital heights */
+static stbtt_fontinfo hfont;
+static unsigned char *hfont_data;
+static float hcap_units;
+#define HGLYPHS 512
+static Glyph hglyphs[HGLYPHS];
+static int nhglyphs;
+
+static void hglyphs_forget(void) {
+    for (int k = 0; k < HGLYPHS; k++) { stbtt_FreeBitmap(hglyphs[k].bmp, NULL); hglyphs[k].bmp = NULL; }
+    nhglyphs = 0;
+}
+
+int hdtext_heading_font(void *data, size_t size) {
+    stbtt_fontinfo f;
+    int offset = data && size >= 12 ? stbtt_GetFontOffsetForIndex(data, 0) : -1, ok = offset >= 0 && stbtt_InitFont(&f, data, offset);
+    hglyphs_forget();
+    free(hfont_data);
+    hfont_data = NULL;
+    if (!ok) { free(data); return 0; }
+    hfont = f;
+    hfont_data = data;
+    int x0, y0, x1, y1;
+    hcap_units = stbtt_GetCodepointBox(&hfont, 'H', &x0, &y0, &x1, &y1) && y1 > y0 ? (float)(y1 - y0) : 700.0f;
+    return 1;
+}
+
+void hdtext_set_bold(int on) { bold_want = on; }
+static void bold_begin(void) {
+    if (bold_depth++ || !bold_want || !loaded) return;
+    if (hfont_data) {
+        font_reg = font;
+        cap_reg = cap_units;
+        font = hfont;
+        cap_units = hcap_units;
+        bold_now = 1;
+    } else bold_fake = 1;
+}
+static void bold_end(void) {
+    if (--bold_depth) return;
+    if (bold_now) { font = font_reg; cap_units = cap_reg; bold_now = 0; }
+    bold_fake = 0;
+}
+
+static const Glyph *hglyph(uint32_t cp, float sc) {      /* sc: the heading font's own */
+    int key = (int)lrintf(sc * 1000000.0f);
+    unsigned slot = (cp * 2654435761u ^ (unsigned)key) % HGLYPHS;
+    for (int i = 0; i < HGLYPHS; i++, slot = (slot + 1) % HGLYPHS) {
+        Glyph *g = &hglyphs[slot];
+        if (g->bmp && g->cp == cp && g->key == key) return g;
+        if (!g->bmp) {
+            if (nhglyphs > HGLYPHS * 3 / 4) { hglyphs_forget(); return hglyph(cp, sc); }
+            g->bmp = stbtt_GetCodepointBitmap(&hfont, sc, sc, (int)cp, &g->w, &g->h, &g->xoff, &g->yoff);
+            if (!g->bmp) g->bmp = (unsigned char *)calloc(1, 1);
+            g->cp = cp; g->key = key;
+            nhglyphs++;
+            return g;
+        }
+    }
+    return NULL;
+}
+
+/* a letter's capital (Latin, Greek, Cyrillic; others as they are) */
+static uint32_t capital(uint32_t c) {
+    if (c >= 'a' && c <= 'z') return c - 32;
+    if ((c >= 0xE0 && c <= 0xFE && c != 0xF7) || (c >= 0x3B1 && c <= 0x3C9 && c != 0x3C2) || (c >= 0x430 && c <= 0x44F)) return c - 32;
+    if (c == 0xFF) return 0x178;
+    if (c >= 0x450 && c <= 0x45F) return c - 80;
+    if (c >= 0x100 && c <= 0x17F && (c & 1) && c != 0x131 && c != 0x138 && c != 0x149 && c != 0x17F) return c - 1;
+    return c;
+}
+
+/* all its letters in the heading font */
+static int heading_whole(const char *text) {
+    if (!hfont_data) return 0;
+    for (const char *p = text; *p;) {
+        uint32_t c = capital(next_codepoint(&p));
+        if (c != ' ' && !stbtt_FindGlyphIndex(&hfont, (int)c)) return 0;
+    }
+    return 1;
+}
+
+static float heading_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
+                         float cap_px, const char *text, uint32_t color) {
+    if (!loaded) return 0;
+    text = translated(text, &cap_px);
+    float pen = x, track = HEAD_TRACK * cap_px;
+    uint32_t prev = 0;
+    if (heading_whole(text)) {
+        float sc = cap_px / hcap_units;
+        for (const char *p = text; *p;) {
+            uint32_t c = capital(next_codepoint(&p));
+            if (prev) pen += (float)stbtt_GetCodepointKernAdvance(&hfont, (int)prev, (int)c) * sc + track;
+            if (c != ' ' && out) {
+                const Glyph *g = hglyph(c, sc);
+                if (g) blit(NULL, 0, out, stride, 1, g, pen, baseline, color, cx0, cy0, cx1, cy1);
+            }
+            int adv, lsb;
+            stbtt_GetCodepointHMetrics(&hfont, (int)c, &adv, &lsb);
+            pen += (float)adv * sc;
+            prev = c;
+        }
+        return pen - x;
+    }
+    float sc = cap_px / cap_units, heavy = HEAD_HEAVY * cap_px;   /* the text's font, each letter drawn a little apart */
+    int steps = heavy < 1.0f ? 2 : (int)ceilf(heavy * 2.0f) + 1;
+    for (const char *p = text; *p;) {
+        uint32_t c = capital(next_codepoint(&p));
+        if (prev) pen += string_advance(prev, c, sc) + track;
+        if (c != ' ' && out) {
+            const Glyph *g = glyph(c, sc);
+            for (int k = 0; g && k < steps; k++)
+                blit(NULL, 0, out, stride, 1, g, pen + heavy * (float)k / (float)(steps - 1), baseline, color, cx0, cy0, cx1, cy1);
+        }
+        pen += advance(c, sc) + (c != ' ' ? heavy : 0.0f);
+        prev = c;
+    }
+    return pen - x;
+}
+
+float hdtext_heading(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
+                     float cap_px, const char *text, uint32_t color) {
+    return heading_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color);
+}
+
+float hdtext_heading_width(const char *text, float cap_px) {
+    return heading_run(NULL, 0, 0, 0, 0, 0, 0.0f, 0.0f, cap_px, text, 0);
 }

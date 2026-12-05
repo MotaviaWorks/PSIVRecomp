@@ -246,16 +246,23 @@ static int enemy_make(Art *a, const char *name) {
     return 1;
 }
 
-uint8_t *filmart_enemy(int id, int *w, int *h) {
-    char name[24];
+uint8_t *filmart_enemy_pose(int id, int pose, int *w, int *h) {
+    char name[32];
     Art a;
-    if (!m68k_rom || id < 0 || id >= ENEMYART_IDS) return NULL;
-    snprintf(name, sizeof name, "enemy:%x", (unsigned)id);
+    if (!m68k_rom || id < 0 || id >= ENEMYART_IDS || pose < 0) return NULL;
+    snprintf(name, sizeof name, "enemy:%x:%u", (unsigned)id, (unsigned)pose);
     memset(&a, 0, sizeof a);
     if (!enemy_make(&a, name)) { free(a.px); return NULL; }
     if (w) *w = a.w;
     if (h) *h = a.h;
     return a.px;
+}
+
+uint8_t *filmart_enemy(int id, int *w, int *h) { return filmart_enemy_pose(id, 0, w, h); }
+
+int filmart_enemy_poses(int id) {
+    const EnemyArt *e = m68k_rom && id >= 0 && id < ENEMYART_IDS ? enemyart(id) : NULL;
+    return e && e->map && e->art ? e->idle : 0;
 }
 
 /* the opening's words, as the game lists them: 0 the first line of the title's story, on through the prologue */
@@ -288,6 +295,12 @@ int filmart_sayings(int *lines) {
     if (nwords < 0) words_read();
     if (lines) *lines = nwords;
     return nsays;
+}
+
+int filmart_saying(int i, double *t0, double *t1, int *first) {
+    if (i < 0 || i >= nsays) return 0;
+    *t0 = says[i].t0; *t1 = says[i].t1; *first = says[i].first;
+    return 1;
 }
 
 /* (the words come and go over 0.7 s each way) */

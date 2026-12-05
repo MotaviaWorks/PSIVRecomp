@@ -369,6 +369,16 @@ void scenevox_stop(void) { play_p = next_p = NULL; current = last_page = -1; moo
 
 int scenevox_pages(void) { return npages; }
 
+const int16_t *scenevox_cue_clip(const char *key, int *frames) {
+    if (!enabled) return NULL;
+    for (int i = 0; i < npages; i++)
+        if (pages[i].key[0] == '@' && !strcmp(pages[i].key, key) && pages[i].clip >= 0 && clip_pcm[pages[i].clip]) {
+            *frames = clip_frames[pages[i].clip];
+            return clip_pcm[pages[i].clip];
+        }
+    return NULL;
+}
+
 void scenevox_unload(void) {
     scenevox_stop();
     quips_unload();

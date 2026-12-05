@@ -43,7 +43,8 @@ build\native-Release\psiv.exe                          # play (run from the proj
 The PSG is implemented in `runtime/sound.c`. Android and the portable Linux
 build also need the SDL3 3.4.20 source (`SDL3-3.4.20.tar.gz`, same releases
 page), kept outside the repo. The modern text's font, Noto Sans (SIL OFL 1.1),
-is committed in `res/fonts/` with its licence.
+is committed in `res/fonts/` with its licence, and its Bold for the launcher's
+headings.
 
 ### Platforms and packages
 
@@ -129,8 +130,23 @@ is committed in `res/fonts/` with its licence.
 | A / B / C | Z / X / C | West / South / East |
 | Start | Enter | Start |
 
-The app opens on the launcher: Start game, Enhanced or Classic, Settings,
-Quit (arrows or the stick, Enter or C; Left / Right flips the mode).
+Every one of these, and the port's own (fast forward, go back 10 seconds,
+auto-advance, random battles, the world map), can be changed in Settings >
+Buttons: pick the key or the gamepad button (or click it), then press the
+new one -- one already doing something else swaps with it, and Move takes
+four keys in turn (up, down, left, right). Esc or the pad's Back leaves it
+as it was; Reset to defaults, at the top right, puts them all back. The
+D-pad and left stick always move, the arrow keys always work the menus, and
+Esc, Back and F10-F12 keep their jobs. They're saved in `psiv.ini`, under
+`[keys]` and `[pad]`.
+
+The app opens on the launcher: Continue and Load game (with a save), Start
+game, Bonus, Mods, Settings, Quit, in bold capitals with an offset trail
+behind them; under the logo two switches, USA / Japan (the cartridge played,
+when the build has both) and Enhanced / Classic, reached with Up / Down past
+Quit (or Left from the list) and flipped with Left / Right; PsiLok's
+MotaviaWorks mark in the bottom right corner (arrows or the stick, Enter or C;
+the launcher names no keys).
 Hold Tab to fast-forward, F10 pause, F11 fullscreen, F12 screenshot
 (`screenshots/`). **Esc** (or the pad's Back/Select) opens the system menu:
 resume, go back 10 seconds, the journal, settings, return to menu (the
@@ -141,9 +157,18 @@ page (Settings > Game > This menu: Pauses the game, for the old way; F10
 always pauses; the Boss Arena and Wave Mode always stop under it, their
 fights being timed). Settings are on
 seven pages -- Game, Display, Sound, Battles, Controls, Cheats, Buttons --
-turned with Tab / Page Up / Page Down, the shoulder
-buttons, or a click or tap on the page's name; the line under the list says
-what the highlighted setting does. Battery saves go to `saves/psiv.srm`;
+listed down the left, the page's settings beside them (up to nine rows, or
+ten a little closer, before a page scrolls). Up from a page's first row goes
+to the list (Up / Down turn the pages there, Right or Enter goes back in;
+Back, in rose under the list, is Down from the last page, or Esc anywhere);
+Tab / Page Up / Page Down, the shoulder buttons, or a click or tap on a
+page's name turn them anywhere; the line under the list says what the
+highlighted setting does. Load game (its pages of saves, then the auto
+save), Mods (its sections), Bonus (the Boss Arena, Wave Mode, the Jukebox)
+and the Journal (Now, Story so far, the Hunters' Guild) are laid out the same
+way: their pages down the left, Back in rose under them (a click or a tap;
+Esc anywhere), the page beside; their old keys still turn the pages, and on
+Mods Left / Right do. Start game's Back is under its two cards. Battery saves go to `saves/psiv.srm`;
 `psiv --save FILE` plays another, an emulator's `.srm` too (BizHawk, Gens,
 Kega Fusion), written back in its own layout.
 
@@ -234,17 +259,21 @@ deflated). The battle is the Boss Arena's tenth party on Uzo's grass,
 Motavia, fighting a random battle; the field is Uzo's coast. Not on Android
 yet (it can't start a second program).
 
-**Menu transitions** (Display; off unless chosen: Plain / Dramatic). The
+**Menu transitions** (Display: Dramatic, the default, or Plain). The
 launcher opens on a montage, a nod to the comics before a superhero film:
 the game's own story panels and a few of its monsters, drawn from your
 ROM, each blown up and out of focus somewhere on the screen and shrinking
 away into the black as it comes sharp, ever quicker -- a new pick each
 time, and only from the start of the story (Motavia, up to Zio). Out of
-it comes "a fan project by MotaviaWorks and fans", with "Not affiliated
-with or endorsed by SEGA." in small print at the bottom; then the title's
-four cards -- Rune, Wren, Rika and Chaz -- come into focus one by one
-where the game's own title puts them, the newest lit as it comes sharp and
-the others dimming, and it flashes white into its menu (about 9 seconds). The launcher's own song plays from its first note (the one
+it comes the MotaviaWorks mark, in gold: its M-over-W monogram fades in,
+shrinking to its size, the letters fan out from behind it one by one, and a
+gleam crosses the gold as they land. Two Rappies waddle in from the edges
+to peck at it until it rocks, then hop up onto its ends: it
+sags under them like a springboard and flings them off the top of the
+screen (a nod to Earthworm Jim's Sega screen). "a fan project by ... and
+fans" comes round it, with "Not affiliated with or endorsed by SEGA." in
+small print at the bottom; then it flashes white into its menu (about 10
+seconds). The launcher's own song plays from its first note (the one
 chosen for the launcher, if its music is on). A save started -- Continue, or one picked in Load game -- dives down the
 map of the planet it was made on, from the planet whole to the spot it was
 made at, through clouds on the way down, the party's leader standing there
@@ -255,9 +284,10 @@ made like the previews, only once the option is on (three clips, about
 3.5 MB, in a few seconds): `--preview-scene walk --walk-world N --map-pic 0:whole`
 (the walk set down on planet N, and the whole of its world map recorded in
 place of the walk). The scenes: `scene_open` and `scene_start` in
-`runtime/main_sdl.c` (the cards: `filmart_card`; the save's spot:
-`save_place`); until the maps are made, and for a save made in space, a
-save starts as it always did.
+`runtime/main_sdl.c` (the save's spot: `save_place`); until the maps are made, and for a save made in space, a
+save starts as it always did. On Android the opening plays, but the maps
+can't be made there yet (it can't start a second program), so a save starts
+as it always did.
 
 The additions:
 
@@ -557,9 +587,14 @@ The additions:
   editor (`tools/translate`) make them, from the player's own ROM; a file
   holds only the pixels its author changed, or the words they wrote, and a
   pixel left as the game has it is shown from the player's ROM.
-  The page is in four sections -- Translations, Visuals, Audio, Misc -- and a
-  mod shows in each one it has something for (a `type =` line in its
-  `mod.txt` puts it in one). Each section's last row adds one from a file:
+  The page is in four sections, down its left -- Translations, Visuals, Audio,
+  Misc -- and a mod shows in each one it has something for (a `type =` line in
+  its `mod.txt` puts it in one). **Install mod**, at the top right (Up from a
+  section's first row), adds one from a
+file and puts it where it belongs; one that shows nothing the launcher knows
+(no pack, sprites, face or sounds, no `type =`) asks which section it goes in
+and writes that in its `mod.txt`. Each section's last row adds one too (an
+unknown one goes in that section):
   a mod's `.zip` (its folder, as in `mods/`), a translation pack (`.txt`), a
   fan translation's patch (`.ips`, `.bps`), the music pack, the voice pack or
   a voice actor's takes (each unpacked where it is read from: `music/`,
@@ -673,9 +708,16 @@ The additions:
   they wrote whole (`vdp_sprite_x` in `runtime/vdp.h`); at 16:9 and below
   everything reads exactly as before.
 
-- **Text** (modern / original): dialogue, menus and battle windows redrawn
-  with a TrueType font (`enhance.text_font`, Segoe UI by default) at full
-  resolution, in the game's own positions, colours and timing. Text is
+- **Text** (Modern / Modern bold / Original): dialogue, menus and battle
+  windows redrawn with a TrueType font (`enhance.text_font`, Segoe UI by
+  default) at full resolution, in the game's own positions, colours and
+  timing. Modern bold draws the game's text in a bold face instead (Segoe
+  UI Bold on Windows, else the bundled Noto Sans Bold -- the launcher's
+  headings' own; the port's menus keep the regular one). In the dialogue box
+  the letters roll in as the game types them -- each comes up from under its
+  line, fading in, and is in place a few frames later; the game's own typing
+  speed and line breaks are untouched (`enhance.text_roll = off` in
+  `psiv.ini` for letters that are there at once). Text is
   recognised from what the game draws (its 8x8 window font and the 8x16
   dialogue font, read from the ROM), so the game itself is untouched.
   Needs `third_party/stb/stb_truetype.h` (public domain).
@@ -989,7 +1031,7 @@ Windows (`asl` on Linux) and fails unless the result is byte-identical.
 | `tools/translate/` | For translators: an editor that opens in a browser (`index.html`) and its command-line twin, and a Windows app around it (`app/`), which read the game's text out of your ROM and write a pack of your translation alone to share; a pack in a mod's folder shows in the game (Text: Modern); see its `README.md` |
 | `runtime/` | CPU (`m68k.*`), bus, VDP + renderer (`vdp.*`), frame loop, SDL3 and headless front ends; touch controls, rumble, zip reader, glibc compatibility |
 | `third_party/` | SDL3 for Windows builds, ymfm, z80.h, stb, the LZMA SDK's 7z decoder (fetched, never committed) |
-| `res/` | The app's icon: an original four-point star in the game's window colours, drawn by `tools/make_icon.py` (which also writes `runtime/icon.h` and Android's launcher icons); `fonts/`: Noto Sans (OFL); no game art |
+| `res/` | The app's icon: an original four-point star in the game's window colours, drawn by `tools/make_icon.py` (which also writes `runtime/icon.h` and Android's launcher icons); `fonts/`: Noto Sans and Noto Sans Bold (OFL); no game art |
 | `android/` | Android manifest, resources and activity (`tools/build_android.sh`) |
 | `analysis/` | Generated analysis: `functions.json` (every function entry and why), `indirect_targets.{json,md}` (addresses and labels only) |
 | `docs/` | Plan, ideas, and the testers' README (`TESTERS.md`) |

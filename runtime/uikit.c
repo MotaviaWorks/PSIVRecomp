@@ -731,6 +731,14 @@ float ui_text(const UiCanvas *cv, float x, float base, float cap, const char *s,
     return hdtext_string(cv->px, cv->stride, cv->x0, cv->y0, cv->x1, cv->y1, x, base, cap, s, (c & 0xFFFFFF) | a << 24);
 }
 
+float ui_heading(const UiCanvas *cv, float x, float base, float cap, const char *s, uint32_t c, int alpha) {
+    if (alpha <= 0) return ui_heading_width(s, cap);
+    uint32_t a = (uint32_t)(alpha > 255 ? 255 : alpha);
+    return hdtext_heading(cv->px, cv->stride, cv->x0, cv->y0, cv->x1, cv->y1, x, base, cap, s, (c & 0xFFFFFF) | a << 24);
+}
+
+float ui_heading_width(const char *s, float cap) { return hdtext_heading_width(s, cap); }
+
 float ui_text_right(const UiCanvas *cv, float x_right, float base, float cap, const char *s, uint32_t c, int alpha) {
     return ui_text(cv, x_right - ui_text_width(s, cap), base, cap, s, c, alpha);
 }
