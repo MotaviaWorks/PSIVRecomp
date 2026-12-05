@@ -170,7 +170,7 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #palette button.wheel canvas { width: 24px; height: 24px; }
 #palette button.wheel[aria-expanded=true] { background: var(--cyan); transform: translateY(-4px); }
 #palrow, #viewrow, #zoomrow, #resrow, #multrow, #facerow, #framecount, #playrow, .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-#palrow button, #viewrow button, #zoomrow button { padding: 4px 9px; font-size: 13px; }
+#palrow button, #viewrow button, #resrow button, #zoomrow button { padding: 4px 9px; font-size: 13px; }
 .rowlabel { color: var(--soft); font-size: 13px; }
 #viewbox { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
 
@@ -197,7 +197,6 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 .stage .tag { position: absolute; left: 3px; top: 3px; background: var(--ink); padding: 1px 9px 3px; font-size: 12px; font-weight: 700; color: var(--soft); pointer-events: none; }
 .stage.mine .tag { color: var(--mint); }
 #playrow { margin-top: 10px; }
-#resnote { display: none; }
 /* Your mod: an i at the top opens a panel -- what the launcher's Mods page shows of the mod, and where it goes. A chip
  * of its own with a pixel tail to the i; a gold mark on the i while there is work and no name for it yet */
 #modinfo { position: relative; display: grid; place-items: center; width: 36px; height: 32px; padding: 0; flex: none; }
@@ -315,8 +314,8 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
   #palette button { width: 27px; height: 27px; }
   #stages { --pair: 256px; }
   #timing select { width: 108px; } #timing label { font-size: 13px; } #stillframes { gap: 6px 12px; } #filmtop { gap: 6px 12px; }
-  #resrow button { padding: 4px 8px; font-size: 13px; } #palette { gap: 4px; } #palette button { width: 25px; height: 25px; }
-  #palrow button, #viewrow button, #zoomrow button { padding: 3px 7px; }
+  #palette { gap: 4px; } #palette button { width: 25px; height: 25px; }
+  #palrow button, #viewrow button, #resrow button, #zoomrow button { padding: 3px 7px; }
 }
 @media (max-height: 860px) {
   header { height: 66px; }
@@ -470,7 +469,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <ul>
             <li>A walker has four facings and four steps to each. <b>Pictures a frame</b> (2 or 4) adds pictures between the game&rsquo;s steps: the walk looks smoother and takes as long as before. <b>Draft the in-betweens</b> makes a rough start on them for you; <b>Copy frame before</b> starts one by hand.</li>
             <li><b>Mirror the other side</b> draws Right from Left, or Left from Right.</li>
-            <li><b>Pixels for each of the game&rsquo;s pixels</b> (2 or 4) gives finer detail. The game shows it where it enlarges the picture for your screen.</li>
+            <li><b>Pixels a game pixel</b>, under the canvas, gives finer detail: at 2 or 4, each of the game&rsquo;s pixels is a block of 2 x 2 or 4 x 4 of yours. The game shows it where it enlarges the picture for your screen.</li>
             <li>A portrait can have up to eight frames: a blink, the eyes, the hair. For a blink, let the first frame rest a few seconds and the others pass quickly.</li>
             <li>Under <b>In battle</b> is each of the party as the battle screen shows them, from behind: one picture, which may be 2 or 4 pixels to each of the game&rsquo;s. Yours shows while they stand; as a member acts, the game&rsquo;s own does.</li>
             <li>Under <b>Story panels</b> are the manga illustrations the cutscenes are told in. A panel is drawn in two layers, so it has up to thirty colours: <b>1 to 15 are drawn in front</b>, <b>17 to 31 behind</b>. Nothing shows whatever is behind the panel. Panels take finer pixels too, which is where the detail goes.</li>
@@ -550,6 +549,8 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
         <div id="viewbox">
           <div id="viewrow" class="framesonly" role="group" aria-label="Onion skin"><span class="rowlabel">Onion skin</span>
             <button data-onion="0">Off</button><button data-onion="1">Before</button><button data-onion="2">Both</button></div>
+          <div id="resrow" class="detailonly" role="group" aria-label="Pixels for each of the game's pixels"><span class="rowlabel">Pixels a game pixel</span>
+            <button data-res="1">1</button><button data-res="2">2</button><button data-res="4">4</button></div>
           <div id="palrow" role="group" aria-label="Which colours"><button id="palown" aria-pressed="true"></button><button id="palall" aria-pressed="false"></button></div>
           <div id="layerrow" class="hidden" role="group" aria-label="Which layer of the attack"></div>
         </div>
@@ -568,9 +569,6 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
       </div>
       <div id="playrow" class="framesonly"><button id="play" aria-pressed="true">Playing</button><label for="speed" class="rowlabel">Speed</label>
         <select id="speed"><option value="1">the game's</option><option value="0.5">half</option><option value="0.25">a quarter</option></select></div>
-      <h3 class="detailonly">Pixels for each of the game's pixels</h3>
-      <div id="resrow" class="detailonly" role="group"><button data-res="1"></button><button data-res="2"></button><button data-res="4"></button></div>
-      <p id="resnote"></p>
     </section></div>
     <section id="film" class="chip">
       <div id="filmtop">
@@ -2317,7 +2315,7 @@ function drawAll() {
   if (sub >= m.mult) sub = m.mult - 1;
   /* a still has no walk; and with one frame, nothing that is about frames */
   for (const el of document.querySelectorAll('.walkonly')) el.classList.toggle('hidden', still);
-  for (const el of document.querySelectorAll('.stillonly')) el.classList.toggle('hidden', !still || m.fixed);
+  for (const el of document.querySelectorAll('.stillonly')) el.classList.toggle('hidden', !still || !!m.fixed);   /* (a flag, not undefined: toggle would flip it each draw) */
   for (const el of document.querySelectorAll('.detailonly')) el.classList.toggle('hidden', !!m.noFine);
   for (const el of document.querySelectorAll('.framesonly')) el.classList.toggle('hidden', still && m.holds < 2);
   $('filmtop').classList.toggle('hidden', !!m.fixed && m.holds < 2);   /* one picture, and not for the artist to add more */
@@ -2367,7 +2365,7 @@ function drawAll() {
     : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel'
     : still ? 'Reset this portrait' : 'Reset this character';
   $('resetchar').title = 'Everything here back to the game\u2019s own pictures';
-  $('resnote').textContent = 'BS'.includes(K(who)[0])
+  $('resrow').title = 'BS'.includes(K(who)[0])
     ? 'The port draws the finer detail over the picture it has enlarged for the screen, so how much of it shows depends on how large the game is drawn.'
     : still ? 'The port shows the finer picture wherever it draws the face larger than the game\'s own pixels.'
     : 'The port draws the finer detail where it enlarges the game\'s picture for your screen, so how much of it shows depends on the screen: ' +
@@ -2433,7 +2431,7 @@ function drawAll() {
   for (const b of $('resrow').querySelectorAll('button')) {
     const r = +b.dataset.res;
     b.setAttribute('aria-pressed', r === m.res);
-    b.textContent = r + ': ' + (r === 1 ? 'the game\'s own, ' : '') + m.w * r + ' x ' + m.h * r;
+    b.title = m.w * r + ' x ' + m.h * r + (r === 1 ? ': the game\u2019s own' : ': each of the game\u2019s pixels a block of ' + r + ' x ' + r);
   }
   for (const b of $('facerow').querySelectorAll('[data-face]')) b.setAttribute('aria-pressed', +b.dataset.face === face);
   $('mirror').textContent = 'Mirror the other side';

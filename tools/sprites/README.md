@@ -81,7 +81,7 @@ shows where each of the game's frames begins.
 
 ## More pixels
 
-**Pixels for each of the game's pixels** gives the canvas two or four times the pixels along each side:
+**Pixels a game pixel**, under the canvas, gives it two or four times the pixels along each side:
 32 x 64 or 64 x 128 in place of the game's 16 x 32. Going finer keeps what you drew, each pixel becoming a
 block; going coarser makes each block the colour most of it has, and asks first.
 
@@ -144,7 +144,7 @@ Alys's wounded portrait and the story's illustrations are not in the editor.
 ## In battle
 
 Under **In battle** is each of the party as the battle screen shows them, from behind: one picture, 48 x 48,
-and one frame — the game sets that. **Pixels for each of the game's pixels** works here as it does for a
+and one frame — the game sets that. **Pixels a game pixel** works here as it does for a
 walker: draw at 2 or 4 pixels to each of the game's (96 x 96, 192 x 192) and the port draws that detail over
 the picture it has enlarged for the screen. With the modern battle view the party stands in view the whole
 fight; with the game's own view you see them when the camera comes to them.
