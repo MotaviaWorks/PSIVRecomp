@@ -107,6 +107,11 @@ header input[type=text] { border: var(--line) solid var(--rule); background: var
 .face.small.none { font-size: 10px; }
 .boxes > .box + .box { margin-top: 10px; }
 .cutmark { color: var(--soft); font-size: 13px; margin: 6px 0 2px 2px; }
+/* the drawn picture the game puts up over a scene, read from the player's ROM (panelUrl) */
+.panel { margin: 10px 0 8px; max-width: 30em; }
+.panel img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 5px;
+             border: 2px solid var(--bevel-hi); outline: 2px solid var(--bevel-lo); background: #000; }
+.boxes.dim .panel { opacity: .72; }
 /* the other cues of the line, around the one in the booth: smaller and dimmer */
 .dim .box { opacity: .62; font-size: 13px; min-height: 0; width: 26em; padding: 6px 10px; }
 .dim .who { margin: 6px 0 2px; }
@@ -156,11 +161,21 @@ header input[type=text] { border: var(--line) solid var(--rule); background: var
 #booth { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 #boothhead { display: flex; gap: 12px; align-items: flex-start; padding: 14px 20px 4px; }
 #boothwords { min-width: 0; }
-#page { position: relative; overflow: auto; padding: 6px 20px 18px; }
+#page { position: relative; overflow: auto; padding: 6px 20px max(18px, 30vh); }   /* room below, so the line being read can come to the top */
 #deck { border-top: var(--line) solid var(--rule); background: var(--panel); padding: 10px 20px 12px; }
 #booth h2 { font-size: 15px; margin: 0; font-weight: 650; }
 #booth .meta { color: var(--soft); margin: 2px 0 6px; }
 #tip { margin: 0 0 6px; color: var(--soft); max-width: 40em; }
+/* the scene's song: its name, and your own file of it if you have one */
+#cuemusic { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 6px; color: var(--soft); }
+#musicname { font-size: 13px; }
+#cuemusic button.small { font-size: 12px; padding: 2px 9px; }
+#cuemusic button.ghost { background: none; border: var(--line) solid var(--rule); color: var(--soft); }
+#musicalso { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+#musicalso button.on { color: var(--ink); border-color: var(--edge); }
+#musicpick { font-size: 12px; padding: 2px 4px; max-width: 170px; }
+#musicvol { width: 6em; accent-color: var(--main); }
+#musicnote { font-size: 12px; color: var(--soft); }
 #rec { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; margin: 0 0 8px; padding: 10px 14px;
        border: var(--line) solid var(--rule); border-radius: 10px; background: var(--field); max-width: 44em; }
 button.rec { grid-row: 1 / 3; width: 88px; height: 88px; border-radius: 50%; border: 3px solid var(--rule); background: var(--panel);
@@ -264,6 +279,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
     <input id="zipfile" type="file" accept=".zip,application/zip" class="hidden">
     <input id="romfile" type="file" accept=".bin,.md,.gen,.smd" class="hidden">
     <input id="audiofile" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.webm,.opus" class="hidden">
+    <input id="musicfiles" type="file" multiple accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.opus,.ini" class="hidden">
   </header>
 
   <main id="start">
@@ -304,6 +320,15 @@ record a take for each.</div>
           <h2 id="cuetitle"></h2>
           <div class="meta" id="cuemeta"></div>
           <p id="tip" class="hidden"></p>
+          <div id="cuemusic" class="hidden">
+            <span id="musicname"></span>
+            <button id="musicplay" type="button" class="small">▶ Hear it</button>
+            <button id="musicopen" type="button" class="small ghost">Your music files…</button>
+            <input id="musicvol" type="range" min="0" max="100" step="5" value="55" aria-label="How loud the music is" title="How loud the music is">
+            <span id="musicnote"></span>
+            <span id="musicalso" class="hidden"></span>
+            <select id="musicpick" class="small" title="Any other song of the game's"></select>
+          </div>
         </div>
       </div>
       <div id="page">
@@ -338,6 +363,8 @@ record a take for each.</div>
         <dl>
           <dt>Record</dt><dd>Press it (or Space), say the line, press it again. The take is kept here, and the newest one is the one that goes out: press Use on another to pick it instead.</dd>
           <dt>The boxes</dt><dd>The game shows a line in boxes, one after another; your take covers all of this speaker's boxes, so read them through. The other speakers' boxes are shown smaller, so you know what came before.</dd>
+          <dt>The picture</dt><dd>Where the game puts one of its drawn panels up over a scene, it is shown here too, read from your own ROM, at the box it appears over. It is there to tell you what the scene looks like as you read.</dd>
+          <dt>The music</dt><dd>Under the name of the line is the song playing there: the one the scene itself starts, or else what is heard in that place — and where a place has more than one song (a town, its shops, the cave beside it), the others are offered beside it. Most of the story's music the game starts from the scene itself rather than from its words, so where the line does not say, any song of the game's can be played under it. In the Windows app, Hear it plays it <b>out of your own ROM</b> — the game itself plays the song with no game around it, and the booth keeps what it makes. In a browser, press Your music files… and pick your own files, named as the game's music folder names them (8F.wav and the like, or a music.ini). Either way it stops the moment you press Record, so it never lands in a take.</dd>
           <dt>In battle</dt><dd>Short sounds, not sentences: a shout, a grunt, a breath, a groan, a laugh. Keep several takes of each, the game picks one at random.</dd>
           <dt>Trim and level</dt><dd>When your takes go out, the silence at their ends is cut and their loudness evened to the pack's. Untick to send them as they are.</dd>
           <dt>Export</dt><dd>A .zip of your takes. In the game's launcher, Mods, Audio, Add a music or voice pack, and pick it: your takes play over the voice pack's placeholders. The same .zip is the one to send in.</dd>
@@ -551,6 +578,149 @@ function portraitPixels(rom, id) {
   return cellsPicture(rom, nemesis(rom, at), FACE_LAYOUT, 6, 6, FACE_FIRST);
 }
 
+/* ---- the story panels: the drawn pictures the game puts up over its cutscenes, read from the player's own ROM.
+ * Panel_GetData: PanelPtrs, a table for every 64 panels, each a record of $1E bytes -- the tile its Nemesis art
+ * loads at and the art, its size in cells, then two layers (the first in front), each a base name-table word,
+ * sixteen colours and an Enigma map of cells. (The port reads them the same way: runtime/romart.c.) */
+const PANEL_PTRS = 0x6B2B6, PANEL_TABLES = 7, PANELS = PANEL_TABLES * 64;
+function rom32(rom, a) { return ((rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0); }
+
+/* Sega's Enigma compression: the name-table words of a map, at most max of them */
+function enigma(rom, at, base, max) {
+  const out = [];
+  if (at + 7 > rom.length) return out;
+  const inlineBits = rom[at], flags = rom[at + 1];
+  let incr = ((rom[at + 2] << 8 | rom[at + 3]) + base) & 0xFFFF;
+  const common = ((rom[at + 4] << 8 | rom[at + 5]) + base) & 0xFFFF;
+  let bit = (at + 6) * 8;
+  const end = rom.length * 8, MASK = [0x8000, 0x4000, 0x2000, 0x1000, 0x0800];
+  const bits = k => { let v = 0; for (let i = 0; i < k; i++) { if (bit >= end) return null; v = v << 1 | (rom[bit >> 3] >> (7 - (bit & 7)) & 1); bit++; } return v; };
+  const word = () => {                       /* one written out: the flags it keeps, then its number */
+    let f = 0;
+    for (let i = 0; i < 5; i++) if (flags & (0x10 >> i)) { const t = bits(1); if (t === null) return null; if (t) f |= MASK[i]; }
+    const t = bits(inlineBits);
+    return t === null ? null : ((f | t) + base) & 0xFFFF;
+  };
+  for (;;) {
+    const first = bits(1);
+    if (first === null) break;
+    if (first) {
+      const mode = bits(2), count = bits(4);
+      if (mode === null || count === null) break;
+      if (mode === 3) {
+        if (count === 0xF) break;
+        for (let i = 0; i <= count; i++) { const v = word(); if (v === null) return out; if (out.length < max) out.push(v); }
+      } else {
+        let v = word();
+        if (v === null) return out;
+        for (let i = 0; i <= count; i++) { if (out.length < max) out.push(v); v = (v + (mode === 1 ? 1 : mode === 2 ? 0xFFFF : 0)) & 0xFFFF; }
+      }
+    } else {
+      const mode = bits(1), count = bits(4);
+      if (mode === null || count === null) break;
+      for (let i = 0; i <= count; i++) {
+        if (out.length >= max) continue;
+        if (mode) out.push(common);
+        else { out.push(incr); incr = (incr + 1) & 0xFFFF; }
+      }
+    }
+  }
+  return out;
+}
+
+/* a panel's picture: {w, h, rgba}, the front layer drawn first and nothing drawn left black; null where there is none */
+function panelPixels(rom, id) {
+  if (!(id >= 0 && id < PANELS)) return null;
+  const table = rom32(rom, PANEL_PTRS + (id >> 6) * 4), rec = table + (id & 63) * 0x1E;
+  if (!table || rec + 0x1E > rom.length) return null;
+  const dest = rom[rec] << 8 | rom[rec + 1], art = rom32(rom, rec + 2), cols = rom[rec + 6], rows = rom[rec + 7];
+  if (dest === 0xFFFF || dest >= 0x800 || !art || art >= rom.length || cols < 1 || rows < 1 || cols > 40 || rows > 28) return null;
+  const tiles = nemesis(rom, art, 1400);
+  if (!tiles) return null;
+  const w = cols * 8, h = rows * 8, rgba = new Uint8ClampedArray(w * h * 4);
+  let any = false;
+  for (let k = 0; k < 2; k++) {
+    const at = rec + 10 + k * 10, base = rom[at] << 8 | rom[at + 1], palAt = rom32(rom, at + 2), mapAt = rom32(rom, at + 6);
+    if (base === 0xFFFF || !palAt || palAt + 32 > rom.length || !mapAt || mapAt >= rom.length) continue;
+    const pal = paletteAt(rom, palAt), cells = enigma(rom, mapAt, base, cols * rows);
+    for (let i = 0; i < cells.length; i++) {
+      const e = cells[i], t = (e & 0x7FF) - dest, cx = i % cols, cy = (i / cols) | 0;
+      if (t < 0 || (t + 1) * 32 > tiles.length) continue;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const sx = e & 0x800 ? 7 - x : x, sy = e & 0x1000 ? 7 - y : y;
+        const b = tiles[t * 32 + sy * 4 + (sx >> 1)], v = sx & 1 ? b & 15 : b >> 4;
+        const o = ((cy * 8 + y) * w + cx * 8 + x) * 4;
+        if (!v || rgba[o + 3]) continue;
+        rgba[o] = pal[v][0]; rgba[o + 1] = pal[v][1]; rgba[o + 2] = pal[v][2]; rgba[o + 3] = 255;
+        any = true;
+      }
+    }
+  }
+  if (!any) return null;
+  for (let i = 0; i < w * h; i++) rgba[i * 4 + 3] = 255;
+  return {w, h, rgba};
+}
+
+/* ---- the music. The songs by the number the game knows them (the port's own list, runtime/music.c), and where
+ * each is heard: a field map's header holds its music (MapTrans_ChangeMusic reads byte 1 of it), and the map's
+ * data names the bank of dialogue spoken there (Map_DialogueTreesToRAM), so a bank's place has its songs. */
+const SONG_FIRST = 0x81;
+const SONGS = ['Tonoe de Pon', 'Inn', 'Motavia Village', 'Motavia Town', 'Organic Beat', 'Dezolis Town 1', 'Now on Sale',
+  'Behind the Circuit', 'Machine Center', 'In the Cave', 'Winners', 'Field Motavia', 'Land Master', 'Requiem for Lutz',
+  'Meet Them Head-On', 'Ryucross Field', 'Dungeon Arrange 1', 'Fal', 'Temple Ngangbius', 'Thray', 'Defeat at a Blow',
+  'Cybernetic Carnival', 'Terrible Sight', 'Edge of Darkness', 'Dezolis Field 1', 'Tower', 'Take Off Landeel',
+  'Dezolis Town 2', 'Dezolis Field 2', 'A Happy Settlement', 'Suspicion', 'The King of Terrors', 'The Age of Fables',
+  'Abyss', 'Enemy Appearance', 'Her Last Breath', 'Pain', 'Jijy no Rag', 'Dungeon Arrange 2 (cont.)', 'The Black Blood',
+  'Red Alert', 'Laughter', 'Mystery', 'The End of the Millennium', 'Explosion', 'Staff Roll', 'The Promising Future 1',
+  'Pao Pao', 'Dungeon Arrange 2', 'The Promising Future 2', 'Dezolis de Don', 'Ooze'];
+function songName(id) { return SONGS[id - SONG_FIRST] || null; }
+function isSong(id) { return id >= SONG_FIRST && id < SONG_FIRST + SONGS.length; }
+/* What plays where a bank is spoken.  A bank covers several places at once -- a town, its shops, the dungeon
+ * beside it -- so there is no one answer: these are the songs the game's own field maps hold for the places
+ * each bank is loaded in (check.js reads them out of the ROM and checks every one), with the place most of
+ * that bank's talking happens in first.  The booth plays that one and offers the rest. */
+const PLACE_SONGS = {
+  1: [0x84, 0x82, 0x87], 2: [0x84], 3: [0x83, 0x8A, 0x87, 0x82], 4: [0x97, 0x83, 0x87, 0x82],
+  5: [0x83, 0x87, 0x82], 7: [0x81, 0x8A, 0x8C, 0x97, 0x82], 8: [0x84, 0x88, 0x82, 0x87],
+  9: [0x84, 0xA6, 0x8A, 0x82, 0x87], 10: [0x84, 0x8A, 0x87], 11: [0x84], 12: [0x83, 0x8A, 0x82, 0x87],
+  13: [0x83, 0x85, 0x88, 0x87, 0x82], 14: [0x86, 0x9C, 0x8A, 0x87, 0x82], 15: [0x9C, 0x87, 0x82], 16: [0xA6],
+  17: [0x9C, 0x8A, 0x88, 0x87, 0x82], 18: [0x86, 0x87, 0x82], 19: [0x86, 0x97, 0x87, 0x82], 20: [0x8E, 0x8A],
+  21: [0x8E], 22: [0xA7, 0x85], 23: [0x9C, 0x87, 0x82], 24: [0x83, 0x87], 25: [0x83, 0x8A, 0x87], 26: [0x87],
+  33: [0x84, 0x8A], 34: [0x91, 0xA7, 0x89], 35: [0x88, 0x9B, 0x89], 36: [0x88], 37: [0x93], 38: [0x93],
+  39: [0x89], 40: [0x9A], 41: [0x9A], 42: [0x98, 0x8A, 0x8C, 0x8E], 43: [0x8C, 0x88, 0x99, 0x90, 0x97]
+};
+const MAP_PTRS = 0x100000, MAP_END = 0x100684;    /* FieldMapPtrs, long each, up to the first map's own bytes */
+
+/* the songs heard where a bank is spoken, the place most of its talking happens in first */
+function placeSongs(bank) { return PLACE_SONGS[bank] || []; }
+
+/* the same, read out of the ROM instead of taken from the table above: every field map holds the song of its
+ * place, and the dialogue bank it loads, so the songs of a bank's places can be read back (check.js) */
+function placeMusic(rom) {
+  const at = new Map(BANKS.map((a, k) => [a, k + 1])), maps = [];
+  for (let p = MAP_PTRS; p < MAP_END; p += 4) {
+    const m = rom32(rom, p);
+    if (m >= MAP_END && m + 2 < rom.length) maps.push(m);
+  }
+  const ends = [...new Set(maps)].sort((a, b) => a - b), count = new Map();
+  for (const m of maps) {
+    const music = rom[m + 1];
+    if (!isSong(music)) continue;
+    const next = ends.find(e => e > m);
+    const stop = Math.min(next === undefined ? rom.length : next, m + 0x4000);
+    for (let a = m + 2; a + 4 <= stop; a += 2) {
+      const bank = at.get(rom32(rom, a));
+      if (bank === undefined) continue;
+      if (!count.has(bank)) count.set(bank, new Map());
+      const c = count.get(bank);
+      c.set(music, (c.get(music) || 0) + 1);
+    }
+  }
+  const out = new Map();
+  for (const [bank, c] of count) out.set(bank, [...c.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]));
+  return out;
+}
+
 /* a bank's bytes -> its lines, each a list of tokens: {t: text} or {c: code, a: [bytes]} */
 function splitLines(bankNo, raw) {
   const lines = [];
@@ -584,10 +754,10 @@ function slugOf(s) { return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(
  * pages before the first portrait are given the first one that speaks (the voice pack's own rule). */
 function pagesOf(tokens) {
   const pages = [];
-  let who = null, text = '', cut = false;
+  let who = null, text = '', cut = false, panels = [], music = 0;
   const flush = () => {
     const key = keyOf(text);
-    if (key) { pages.push({who, text: text.replace(/\{..\}/g, '').replace(/^\n+|\n+$/g, ''), key, cut}); cut = false; }
+    if (key) { pages.push({who, text: text.replace(/\{..\}/g, '').replace(/^\n+|\n+$/g, ''), key, cut, panels: panels.slice(), music}); cut = false; }
     text = '';
   };
   for (const t of tokens) {
@@ -596,6 +766,14 @@ function pagesOf(tokens) {
     else if (t.c === 0xFD) flush();
     else if (t.c === 0xF7) { flush(); cut = true; }
     else if (t.c === 0xF4) { flush(); who = t.a.length ? t.a[0] : 0; }
+    /* what the scene does as it is read (TextCtrlCode_Actions): a panel up, panels taken down, a song put on */
+    else if (t.c === 0xF2 && t.a.length) {
+      const act = t.a[0];
+      if (act === 0 && t.a.length >= 3) panels.push(t.a[1] << 8 | t.a[2]);
+      else if (act === 1) panels.pop();
+      else if (act === 2) panels = [];
+      else if ((act === 3 || act === 4) && t.a.length >= 2 && isSong(t.a[1])) music = t.a[1];
+    }
   }
   flush();
   const f = pages.find(p => p.who);
@@ -634,9 +812,10 @@ function cuesOf(line) {
   });
   return out.map(c => {
     const role = roleOf(c.portrait, line.id), idslug = line.id.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const up = c.pages[0].panels;                              /* the pictures up as it begins (the front one last) */
     return {id: line.id + '/' + (c.first + 1), kind: 'scene', role, portrait: c.portrait, who: roleName(role, c.portrait), line,
             pages: c.pages, bank: line.bank, where: line.where, file: 'scenes/' + idslug + '_' + (c.first + 1) + '_' + role + '.wav',
-            boxes: pages.length};
+            boxes: pages.length, panel: up.length ? up[up.length - 1] : -1, music: c.pages[0].music || 0};
   });
 }
 
@@ -819,7 +998,8 @@ async function zipRead(bytes, entry) {
 if (typeof module !== 'undefined')
   module.exports = {plainRom, kosinski, splitLines, pagesOf, cuesOf, gameLines, openingLines, allCues, keyOf, slugOf, roleOf, roleName,
                     nemesis, cellsPicture, paletteAt, portraitPixels, wavEncode, wavDecode, trimmed, levelled, resampledLinear, crc32,
-                    zipStore, zipEntries, PARTY, MOMENTS, NARRATION, PANORAMA, WHERE, PORTRAITS, FACES, FACE_PALETTE, FACE_SIZE};
+                    zipStore, zipEntries, enigma, panelPixels, placeMusic, placeSongs, songName, isSong,
+                    PARTY, MOMENTS, NARRATION, PANORAMA, WHERE, PORTRAITS, FACES, FACE_PALETTE, FACE_SIZE, PANELS, SONGS, SONG_FIRST};
 </script>
 
 <script>
@@ -978,6 +1158,7 @@ async function fillMics() {
 }
 async function startRecording() {
   recError('');
+  stopMusic();                                       /* the music is for knowing the scene, not for the take */
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
     recError('This browser cannot record here. Record with another program and drop the file in, or use the Windows app.');
     return;
@@ -1104,6 +1285,173 @@ function faceEl(id, who, cls) {
   return s;
 }
 
+/* ---------------------------------------------------------------- the scene's own pictures and its song, for
+ * knowing what is going on: the drawn panel the game puts up over the words (panelPixels), and the name of the
+ * music -- the one the scene itself starts, or else what plays in the place it is spoken (PLACE_SONGS) */
+const panelPics = new Map();
+function panelPic(id) {                              /* {url, w, h}, or null where the game has no such picture */
+  if (panelPics.has(id)) return panelPics.get(id);
+  let out = null;
+  const p = romBytes && id >= 0 ? panelPixels(romBytes, id) : null;
+  if (p) {
+    const c = document.createElement('canvas');
+    c.width = p.w; c.height = p.h;
+    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h);
+    im.data.set(p.rgba);
+    g.putImageData(im, 0, 0);
+    try { out = {url: c.toDataURL(), w: p.w, h: p.h}; } catch (e) { out = null; }
+  }
+  panelPics.set(id, out);
+  return out;
+}
+function panelEl(id) {
+  const p = panelPic(id);
+  if (!p) return null;
+  const f = document.createElement('figure');
+  f.className = 'panel';
+  const im = document.createElement('img');
+  im.src = p.url;
+  const k = p.h * 2 <= 150 ? 2 : 1;                  /* its own pixels, doubled while that leaves room to read */
+  im.width = p.w * k;
+  im.height = p.h * k;
+  im.alt = 'The picture the game puts up here';
+  f.append(im);
+  return f;
+}
+function songsFor(cue) {
+  if (!cue || cue.kind === 'battle') return {set: 0, place: []};
+  return {set: cue.music || 0, place: placeSongs(cue.bank)};
+}
+function musicOf(cue) { const s = songsFor(cue); return s.set || s.place[0] || 0; }
+
+/* The song itself is yours to bring: the booth plays audio files you point it at, named as the game's own music
+ * folder names them (8F.wav, or a music.ini saying which file is which song). Nothing of the game's is here. */
+let musicFiles = new Map();                          /* song -> {name, url} */
+let musicEl = null, musicNow = 0, musicTry = 0;      /* musicTry: a fresh ask of the app, after it finds the game */
+function musicVol() { return (+$('musicvol').value || 0) / 100; }
+function musicNote(words) { $('musicnote').textContent = words || ''; }
+function musicAudio() {
+  if (!musicEl) {
+    musicEl = new Audio();
+    musicEl.loop = true;
+    musicEl.onerror = () => {
+      if (!musicNow) return;
+      const id = musicNow;
+      musicNow = 0;
+      drawMusic(cur);
+      if (fromRom() && !musicFiles.has(id)) noGame(id); else musicNote('That file would not play.');
+    };
+  }
+  musicEl.volume = musicVol();
+  return musicEl;
+}
+/* in the Windows app the song comes out of the player's own ROM: PSIV Recomp plays it with no game around it
+   (psiv --headless --song) and the app keeps what it renders. In a browser it is the actor's own files. */
+function fromRom() { return !!host; }
+function songSrc(id) {
+  const f = musicFiles.get(id);
+  if (f) return f.url;
+  return host && id ? '/music/' + hex2(id) + '.wav' + (musicTry ? '?' + musicTry : '') : null;
+}
+function stopMusic() {
+  if (musicEl) { musicEl.pause(); try { musicEl.currentTime = 0; } catch (e) { /* not started */ } }
+  musicNow = 0;
+  musicChosen = 0;
+  drawMusic(cur);
+}
+function playMusic(id) {
+  const src = songSrc(id);
+  if (!src) { musicNote(fromRom() ? '' : 'You have no file for that one.'); return; }
+  const a = musicAudio();
+  musicNote(musicFiles.has(id) ? '' : fromRom() ? 'Out of your ROM, the first time…' : '');
+  a.src = src;
+  musicNow = id;
+  $('musicplay').textContent = '…';
+  a.play().then(() => { musicNote(''); drawMusic(cur); })
+   .catch(() => {
+     musicNow = 0;
+     drawMusic(cur);
+     if (fromRom() && !musicFiles.has(id)) noGame(id); else musicNote('That would not play.');
+   });
+}
+/* the game itself renders the song, so the app has to find it: beside the booth, or where the actor says it is.
+   Asked for once, and the song plays as soon as it is found. */
+let askedGame = 0, wantSong = 0, musicChosen = 0;    /* musicChosen: this one was picked, so it plays on */
+function noGame(id) {
+  if (askedGame) { musicNote('The game could not play it: is psiv.exe in the folder you pointed at?'); return; }
+  wantSong = id;
+  if ($('ask').open) return;
+  musicNote('');
+  ask('Where is PSIV Recomp?',
+      'The booth has the game itself play the song, out of your own ROM. Point it at the folder PSIV Recomp is in, '
+    + 'the one with psiv.exe, and it plays from then on. (Or bring your own music files instead.)',
+      [['Choose the folder', true, () => { askedGame = 1; tell({what: 'pickgame'}); }], ['Not now', false]]);
+}
+async function takeMusic(files) {
+  const list = [...files].filter(f => f && f.name);
+  const byName = new Map(list.map(f => [f.name.replace(/^.*[\\/]/, '').toLowerCase(), f]));
+  const add = (id, file) => { if (isSong(id) && file) musicFiles.set(id, {name: file.name.replace(/^.*[\\/]/, ''), url: URL.createObjectURL(file)}); };
+  const ini = list.find(f => f.name.replace(/^.*[\\/]/, '').toLowerCase() === 'music.ini');
+  if (ini) {                                         /* "8F = Meet Them Head-On (my remix).wav" */
+    let text = '';
+    try { text = await ini.text(); } catch (e) { text = ''; }
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^\s*([0-9A-Fa-f]{1,3})\s*=\s*(.+?)\s*$/.exec(line.replace(/[#;].*$/, ''));
+      if (m) add(parseInt(m[1], 16), byName.get(m[2].replace(/^.*[\\/]/, '').toLowerCase()));
+    }
+  }
+  for (const f of list) {                            /* else by its name: 8F.wav, 8f-meet-them-head-on.mp3 */
+    const base = f.name.replace(/^.*[\\/]/, '');
+    const m = /^([0-9A-Fa-f]{2})\s*[-_. ]?/.exec(base);
+    if (m && /\.(wav|mp3|ogg|flac|m4a|opus)$/i.test(base)) { const id = parseInt(m[1], 16); if (!musicFiles.has(id)) add(id, f); }
+  }
+  drawMusic(cur);
+}
+function fillPicker() {                               /* every song the game has, for a line whose own is not known */
+  const sel = $('musicpick');
+  if (sel.options.length) return;
+  sel.append(new Option('another song…', ''));
+  for (let i = 0; i < SONGS.length; i++) sel.append(new Option(SONGS[i], String(SONG_FIRST + i)));
+}
+function drawMusic(c) {
+  const row = $('cuemusic');
+  if (!c || c.kind === 'battle') { row.classList.add('hidden'); return; }
+  const s = songsFor(c), id = s.set || s.place[0] || 0;
+  row.classList.remove('hidden');
+  fillPicker();
+  $('musicpick').value = musicNow && musicNow !== id && !s.place.includes(musicNow) ? String(musicNow) : '';
+  /* the game starts most of its story music from the scene's own events, not from the words it shows, so a
+     line often does not say what plays under it: then the whole soundtrack is there to be tried */
+  $('musicname').textContent = id ? '♪ ' + songName(id) + (s.set ? ' — the scene puts it on' : ' — heard where this is spoken')
+                                  : '♪ the line itself does not say what plays here';
+  /* the other songs of that place: a bank is spoken in a town, its shops and the dungeon beside it, and the
+     booth cannot tell which of them a line belongs to, so the rest are here to be played too */
+  const others = s.set ? [] : s.place.filter(x => x !== id);
+  const also = $('musicalso');
+  also.textContent = '';
+  also.classList.toggle('hidden', !others.length);
+  if (others.length) {
+    also.append(document.createTextNode('or:'));
+    for (const o of others) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'small ghost' + (musicNow === o ? ' on' : '');
+      b.textContent = (musicNow === o ? '■ ' : '') + songName(o);
+      b.title = musicFiles.has(o) ? musicFiles.get(o).name : 'Heard in that place too';
+      b.disabled = !songSrc(o);
+      b.onclick = () => { if (musicNow === o) stopMusic(); else { musicChosen = 1; playMusic(o); } };
+      also.append(b);
+    }
+  }
+  const mine = musicFiles.has(id), play = $('musicplay');
+  play.classList.toggle('hidden', !id);
+  play.disabled = !songSrc(id);
+  play.textContent = musicNow === id ? '■ Stop' : '▶ Hear it';
+  play.title = mine ? musicFiles.get(id).name : fromRom() ? 'Played out of your own ROM by the game itself' : 'Open your own file of this song to hear it';
+  $('musicopen').textContent = musicFiles.size ? musicFiles.size + ' song' + (musicFiles.size === 1 ? '' : 's') + ' of yours' : 'Your music files…';
+  $('musicvol').classList.toggle('hidden', !songSrc(id) && !musicNow);
+}
+
 /* ---------------------------------------------------------------- the ROM, and the roles */
 async function openRom(file) {
   $('romerror').textContent = '';
@@ -1115,6 +1463,7 @@ async function openRom(file) {
   }
   romBytes = rom;
   faces.clear();
+  panelPics.clear();
   const all = allCues(rom);
   lines = all.lines; cues = all.cues;
   byId = new Map(cues.map(c => [c.id, c]));
@@ -1245,20 +1594,29 @@ function rowOf(c) {
 function rowRefresh(c) { const row = $('row-' + c.id); if (row) row.replaceWith(rowOf(c)); }
 
 /* ---------------------------------------------------------------- the booth */
-function boxesOf(el, cue, dim) {
+function boxesOf(el, cue, dim, shownPanel) {
   if (cue.pages[0].cut) { const d = document.createElement('div'); d.className = 'cutmark'; d.textContent = 'the scene goes on, then:'; el.append(d); }
+  let up = shownPanel === undefined ? -1 : shownPanel;         /* the picture already on the screen above */
   for (const p of cue.pages) {
+    const top = p.panels.length ? p.panels[p.panels.length - 1] : -1;
+    if (top !== up) {                                          /* the game puts a new picture up here */
+      const fig = top >= 0 ? panelEl(top) : null;
+      if (fig) el.append(fig);
+      up = top;
+    }
     const box = document.createElement('div');
     box.className = 'box';
     box.textContent = p.text;
     el.append(box);
   }
+  return up;
 }
 function pick(id, focus) {
   const c = byId.get(id);
   if (!c) return;
   if (recording()) stopRecording();
   stopPlaying();
+  if (musicNow && !musicChosen && musicNow !== musicOf(c)) stopMusic();   /* another scene, another song */
   const old = cur && $('row-' + cur.id);
   cur = c;
   if (old) old.setAttribute('aria-current', false);
@@ -1278,17 +1636,20 @@ function pick(id, focus) {
     const all = cuesOf(c.line), k = all.findIndex(x => x.id === c.id);
     let who = '';
     const label = (el, x) => { if (x.who !== who) { who = x.who; const d = document.createElement('div'); d.className = 'who'; d.append(faceEl(x.portrait, x.who, 'small'), x.who); el.append(d); } };
-    all.slice(0, k).forEach(x => { label(before, x); boxesOf(before, x, true); });
-    label(script, c); boxesOf(script, c, false);
-    all.slice(k + 1).forEach(x => { label(after, x); boxesOf(after, x, true); });
+    let up = -1;
+    all.slice(0, k).forEach(x => { label(before, x); up = boxesOf(before, x, true, up); });
+    label(script, c);
+    up = boxesOf(script, c, false, -1);              /* the picture that is up as this one is read, always shown */
+    all.slice(k + 1).forEach(x => { label(after, x); up = boxesOf(after, x, true, up); });
   } else if (c.kind === 'narration') {
     const box = document.createElement('div'); box.className = 'box'; box.textContent = c.pages[0].text; script.append(box);
   }
   $('playref').classList.toggle('hidden', !refOf(c));
+  drawMusic(c);
   drawTakes(c);
   /* the cue's boxes at the top of the script, a little of what came before showing above them */
   const page = $('page');
-  page.scrollTop = Math.max(0, script.offsetTop - page.offsetTop - 44);
+  page.scrollTop += script.getBoundingClientRect().top - page.getBoundingClientRect().top - 44;
 }
 function drawTakes(c) {
   const box = $('takes'), list = byCue.get(c.id) || [];
@@ -1503,6 +1864,10 @@ if (host) {
   host.addEventListener('message', async e => {
     const m = JSON.parse(e.data);
     if (m.what === 'say') toast(m.words);
+    if (m.what === 'music') {                        /* the folder was picked: play what was asked for */
+      if (m.ok) { askedGame = 0; musicTry++; if (wantSong) playMusic(wantSong); }
+      else musicNote('There is no psiv.exe in that folder.');
+    }
     if (m.what === 'rom') {
       const r = await fetch('/rom');
       if (r.ok) { const b = await r.arrayBuffer(); openRom({name: 'That file', arrayBuffer: async () => b}); }
@@ -1523,6 +1888,12 @@ $('pickaudio').onclick = () => $('audiofile').click();
 $('audiofile').onchange = e => { if (e.target.files[0]) takeFile(e.target.files[0]); e.target.value = ''; };
 $('playref').onclick = playRef;
 $('next').onclick = nextTodo;
+$('musicplay').onclick = () => { const id = musicOf(cur); if (musicNow === id) stopMusic(); else playMusic(id); };   /* the line's own song: it changes with the scene */
+$('musicopen').onclick = () => $('musicfiles').click();
+$('musicfiles').onchange = e => { if (e.target.files.length) takeMusic(e.target.files); e.target.value = ''; };
+$('musicpick').onchange = e => { const id = +e.target.value; if (id) { musicChosen = 1; playMusic(id); } else stopMusic(); };
+$('musicvol').oninput = () => { if (musicEl) musicEl.volume = musicVol(); try { localStorage.setItem(STORE + '-musicvol', $('musicvol').value); } catch (e) { /* this visit only */ } };
+try { const v = localStorage.getItem(STORE + '-musicvol'); if (v !== null && +v >= 0 && +v <= 100) $('musicvol').value = v; } catch (e) { /* none kept */ }
 $('mic').onfocus = fillMics;
 $('search').oninput = drawList;
 $('show').onchange = drawList;

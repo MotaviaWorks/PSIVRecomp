@@ -45,8 +45,9 @@ class Booth : Form {
     // in a folder of its own inside the game's: that game is the one meant, until another folder is picked
     void FindGame() {
         if (Directory.Exists(gamePath)) return;
-        var up = Directory.GetParent(Path.GetDirectoryName(Application.ExecutablePath));
-        if (up != null && (File.Exists(Path.Combine(up.FullName, "psiv.exe")) || File.Exists(Path.Combine(up.FullName, "psiv.ini")))) gamePath = up.FullName;
+        var at = new DirectoryInfo(Path.GetDirectoryName(Application.ExecutablePath));
+        for (int up = 0; at != null && up < 2; at = at.Parent, up++)
+            if (File.Exists(Path.Combine(at.FullName, "psiv.exe")) || File.Exists(Path.Combine(at.FullName, "psiv.ini"))) { gamePath = at.FullName; return; }
     }
 
     Booth() {
@@ -54,6 +55,15 @@ class Booth : Form {
         Directory.CreateDirectory(dir);
         LoadIni();
         FindGame();
+        // PSIV_BOOTH_TEST_SONG=8F: render that song out of the ROM and say where it went, without opening a window
+        // (checking the music the way PSIV_BOOTH_HOME checks the rest)
+        string test = Environment.GetEnvironmentVariable("PSIV_BOOTH_TEST_SONG");
+        if (!string.IsNullOrEmpty(test)) {
+            string got = Song(test.Trim().ToUpperInvariant());
+            File.WriteAllText(Path.Combine(dir, "test-song.txt"),
+                (got ?? "no song") + "\r\npsiv: " + (PsivExe() ?? "not found") + "\r\nrom: " + romPath + "\r\ngame: " + gamePath + "\r\n");
+            Environment.Exit(got != null ? 0 : 1);
+        }
         Text = "PSIV Recomp Voice Booth";
         BackColor = Color.FromArgb(11, 19, 56);
         ClientSize = new Size(1400, 880);
@@ -133,9 +143,74 @@ class Booth : Form {
             string slug = Query(uri, "slug"), scenes = Query(uri, "scenes"), battle = Query(uri, "battle");
             BeginInvoke((Action)delegate { ToGame(slug, zip, scenes, battle); });
             body = new MemoryStream(Encoding.UTF8.GetBytes("{\"words\":\"\"}")); type = "application/json; charset=utf-8";
+        } else if (path != null && Regex.IsMatch(path, @"^/music/[0-9A-Fa-f]{2}\.wav$")) {
+            // the scene's song, out of the player's own ROM; the first time it is asked for takes about a second
+            string song = Song(path.Substring(7, 2).ToUpperInvariant());
+            if (song != null) { try { body = new MemoryStream(File.ReadAllBytes(song)); type = "audio/wav"; } catch (Exception) { body = null; } }
         } else if (path == null && (a.Request.Uri.StartsWith("data:") || a.Request.Uri.StartsWith("blob:"))) return;
         a.Response = body != null ? c.Environment.CreateWebResourceResponse(body, 200, "OK", "Content-Type: " + type)
                                   : c.Environment.CreateWebResourceResponse(null, 404, "Not here", "");
+    }
+
+    // ---- the game's own music, out of the player's own ROM: PSIV Recomp can play a song with no game around it
+    // (psiv --headless --song ID --wav), so the booth has it render the one the scene wants and keeps it.
+    const int MusicTicks = 2700;                                 // 45 s of it (the driver ticks 60 times a second)
+    string MusicDir { get { return Path.Combine(dir, "music"); } }
+    string PsivExe() {
+        var tries = new List<string>();
+        if (Directory.Exists(gamePath)) {
+            tries.Add(Path.Combine(gamePath, "psiv.exe"));
+            tries.Add(Path.Combine(gamePath, "build\\native-Release\\psiv.exe"));   // (a build of one's own)
+        }
+        var at = new DirectoryInfo(Path.GetDirectoryName(Application.ExecutablePath));
+        for (int up = 0; at != null && up < 5; at = at.Parent, up++) {     // beside the booth, or anywhere above it
+            tries.Add(Path.Combine(at.FullName, "psiv.exe"));
+            tries.Add(Path.Combine(at.FullName, "build\\native-Release\\psiv.exe"));
+        }
+        foreach (var p in tries) if (File.Exists(p)) return p;
+        return null;
+    }
+    // the song's file, rendered if this is the first time it is asked for; null if it cannot be
+    string Song(string id) {
+        int n;
+        if (!int.TryParse(id, System.Globalization.NumberStyles.HexNumber, null, out n) || n < 0x81 || n > 0xB4) return null;   // the game's songs, and nothing else
+        string file = Path.Combine(MusicDir, id + ".wav"), tmp = file + ".new";
+        if (File.Exists(file) && new FileInfo(file).Length > 1024) return file;
+        string exe = PsivExe();
+        if (exe == null || !File.Exists(romPath)) return null;
+        try {
+            Directory.CreateDirectory(MusicDir);
+            var psi = new System.Diagnostics.ProcessStartInfo(exe,
+                "--headless --rom \"" + romPath + "\" --song " + id + " --frames " + MusicTicks + " --wav \"" + tmp + "\"");
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.WorkingDirectory = MusicDir;                     // never the game's folder: its own settings and saves stay untouched
+            using (var p = System.Diagnostics.Process.Start(psi)) {
+                p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
+                if (!p.WaitForExit(25000)) { try { p.Kill(); } catch (Exception) { } return null; }   // (it takes about a second)
+            }
+            if (File.Exists(tmp) && new FileInfo(tmp).Length > 1024) {
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(tmp, file);
+                Keep(12);                                    // a song is 9 MB of sound: the last dozen heard is plenty
+                return file;
+            }
+        } catch (Exception) { }
+        try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+        return null;
+    }
+
+    // the songs rendered so far, newest kept: the booth is not a music folder
+    void Keep(int many) {
+        try {
+            var files = new List<FileInfo>();
+            foreach (var f in Directory.GetFiles(MusicDir, "*.wav")) files.Add(new FileInfo(f));
+            files.Sort(delegate(FileInfo a, FileInfo b) { return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc); });
+            for (int i = many; i < files.Count; i++) try { files[i].Delete(); } catch (Exception) { }
+        } catch (Exception) { }
     }
 
     void Tell(object o) { view.CoreWebView2.PostWebMessageAsString(json.Serialize(o)); }
@@ -151,6 +226,10 @@ class Booth : Form {
                     if (d.ShowDialog(this) == DialogResult.OK) { romPath = d.FileName; SaveIni(); Tell(new { what = "rom" }); }
                 break;
             case "folder": gamePath = ""; SaveIni(); PickGame(); break;
+            case "pickgame":                                 // Hear it, with no game found to play the song
+                if (PsivExe() == null) PickGame();
+                Tell(new { what = "music", ok = PsivExe() != null });
+                break;
         }
     }
 

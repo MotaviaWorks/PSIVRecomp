@@ -32,6 +32,22 @@ Things worth knowing:
   draws the portrait the game puts up for them, read from your ROM as it runs (the 39 the game has; the roles it
   draws no face for -- the narrator, the townspeople, Seed, Le Roof, Daughter and the tower guardians -- get their
   initial instead). None of that art is in the page.
+- **The picture the scene puts up.** Where the game draws one of its story panels over a scene, the booth shows it
+  too, at the box it comes up over, read from your own ROM as the faces are. Three hundred of them, so most of the
+  story's big moments have one. (An actor in the Discord asked for the scene's own context: this and the music below.)
+- **The music.** Under the name of the line is the song that plays there: the one the scene itself puts on (the
+  game's scripts change the music mid-scene in 135 places), or else what is heard where the line is spoken, which
+  comes from the game's own field maps. A line's place is often several places at once -- a town, its shops, the
+  cave beside it -- so the others are offered beside it, to play instead. And because the game starts most of its
+  story music from the scene's own events rather than from the words it shows, a line often says nothing about
+  what plays under it: then **any song of the game's** can be picked and played under it. **In the Windows app, Hear it plays it out of your own ROM**: PSIV
+  Recomp can play a song with no game around it (`psiv --headless --song`), so the booth has it render the song the
+  scene wants, keeps it, and plays it. Nothing of the game's is shipped; it is made from your cartridge on your own
+  machine, the way the booth reads the script and the pictures. (It finds PSIV Recomp beside itself, or
+  in a folder above it; else it asks where it is, once.) In a browser, press **Your music files…** and pick your own audio files, named as the game's
+  music folder names them (`8F.wav` and the like, or a `music.ini` saying which file is which song) — or render them
+  yourself: `psiv --headless --rom YOUR.bin --song 8F --frames 2700 --wav 8F.wav` (add `--algol` for the port's own
+  clean instruments). Either way the music stops the moment you press Record, so it never lands in a take.
 - **The party, everyone else, the narrator, the townspeople.** Roles are the game's portraits: the eleven of the
   party, then everyone with a portrait of their own (Zio, Holt, Saya, the principal ...), the narrator (the title's
   story, the prologue, the panorama, the ending) and the lines with no portrait, by place. A few speakers without a

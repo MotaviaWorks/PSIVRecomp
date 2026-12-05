@@ -58,6 +58,38 @@ for (const c of cues) if (c.portrait && !roleFaces.has(c.role)) roleFaces.set(c.
 const noFace = [...new Set(cues.map(c => c.role))].filter(r => !roleFaces.has(r));
 console.log(`roles with a face: ${roleFaces.size}; without: ${noFace.join(', ')}`);
 
+/* the scene's own context: the drawn panels, and the song each cue is read against */
+let panelOk = 0, panelPx = 0;
+for (let id = 0; id < B.PANELS; id++) {
+  const p = B.panelPixels(rom, id);
+  if (!p) continue;
+  if (p.w < 8 || p.h < 8 || p.w > 320 || p.h > 224 || p.rgba.length !== p.w * p.h * 4) throw new Error('panel ' + id.toString(16) + ' is ' + p.w + 'x' + p.h);
+  panelOk++; panelPx += p.w * p.h;
+}
+console.log(`panels read ${panelOk} of ${B.PANELS} (${Math.round(panelPx / panelOk)} pixels each on average)`);
+const place = B.placeMusic(rom);
+const scene = cues.filter(c => c.kind === 'scene');
+const withPanel = scene.filter(c => c.panel >= 0), setsSong = scene.filter(c => c.music);
+const noSong = scene.filter(c => !c.music && !place.has(c.bank));
+console.log(`the place's music: ${place.size} banks of ${B.WHERE.length}; cues with a picture up: ${withPanel.length}, `
+          + `with a song of their own: ${setsSong.length}, with neither: ${noSong.length} (of ${scene.length})`);
+for (const c of withPanel) if (!B.panelPixels(rom, c.panel)) throw new Error(c.id + ' wants panel ' + c.panel.toString(16) + ', which does not read');
+for (const c of setsSong) if (!B.songName(c.music)) throw new Error(c.id + ' wants song ' + c.music.toString(16) + ', which has no name');
+const piata = (place.get(1) || [])[0];
+console.log('Piata is spoken over', B.songName(piata) || '(nothing)', '-- expect Motavia Town');
+if (B.songName(piata) !== 'Motavia Town') throw new Error("the place's music is not lining up with its bank");
+/* the booth's own table of them: every song in it must be one the ROM says is heard where that bank is spoken,
+   and no bank with a place of its own may be missing from it */
+for (let b = 1; b <= B.WHERE.length; b++) {
+  const table = B.placeSongs(b), read = place.get(b) || [];
+  for (const s of table) if (!read.includes(s)) throw new Error('bank ' + b + ' has ' + B.songName(s) + ' in the table, which the ROM does not put there');
+  for (const s of read) if (!table.includes(s)) throw new Error('bank ' + b + ' misses ' + B.songName(s) + ', which the ROM says is heard there');
+  if (read.length && !table.length) throw new Error('bank ' + b + ' is not in the table');
+}
+const chosen = [...Array(B.WHERE.length).keys()].map(i => B.placeSongs(i + 1)[0]).filter(Boolean);
+console.log('the table: ' + chosen.length + ' banks have a place, ' + chosen.filter((s, i) => s !== (place.get(i + 1) || [])[0]).length
+          + ' of them read against another song than the most mapped one');
+
 /* sound helpers */
 const rate = 48000, n = rate, data = new Float32Array(n);
 for (let i = 0; i < n; i++) data[i] = i < rate * 0.2 || i > rate * 0.8 ? 0 : Math.sin(i / 20) * 0.5;
