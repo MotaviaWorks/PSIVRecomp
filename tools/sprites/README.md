@@ -59,6 +59,12 @@ shows where each of the game's frames begins.
 
 - **Pencil, Fill, Pick colour** work with the chosen colour; **Game's own** paints the game's pixels back. A right
   click takes the colour under it, whatever the tool.
+- The **Pencil** and **Game's own** each have a brush under the tools: a size, 1 to 64 pixels across ([ and ]), and
+  a shape. **Hard** is round and **Square** square, both crisp. **Soft** fades out toward its edge, through the
+  in-between colours you have and an even dither between them. **Spray** speckles the colour, thicker in the middle.
+  **Dither** lays it in an even pattern that lines up from stroke to stroke (at half, a checkerboard). With Shift,
+  [ and ] set the strength of the last three: how much colour Soft puts down at its middle, how thick Spray is, how
+  much of Dither's pattern is the colour. None of them brings in a colour of its own.
 - **Smudge, Blur and Sharpen** (S, B, H) are after Photoshop's, made for pictures of a few colours. Smudge pushes
   colours along as you drag, like a finger through wet paint, and pushes the see-through about too. Blur softens the
   edges you drag over with the in-between colours you have; Sharpen goes the other way, a pixel between a light and

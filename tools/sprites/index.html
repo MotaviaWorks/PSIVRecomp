@@ -112,22 +112,29 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 
 /* the bench: tools at the left, the picture, what to look at it with */
 #draw { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; padding: 12px 18px 14px 14px; }
-#railbox { display: flex; flex-direction: column; gap: 9px; align-items: center; }
+#railbox { display: flex; flex-direction: column; gap: 9px; align-items: center; min-height: 0; }   /* (no taller than the chip: the enemy's list scrolls) */
 #tools { display: grid; grid-template-columns: repeat(2, auto); gap: 8px; }
 .tool { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; }
 .tool canvas { width: 36px; height: 36px; }
 #editrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 9px; border-top: 3px solid var(--ink); }
 #editrow button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
 #editrow canvas { width: 24px; height: 24px; }
-/* the brush (Smudge, Blur, Sharpen): its size and strength, under the tools while one of them is in hand */
+/* the brush (the Pencil, Game's own, Smudge, Blur, Sharpen): its shape, size and strength, under the tools while one of
+ * them is in hand. A row that is not for the tool in hand keeps its room, hidden, at the end: the rail stays the
+ * same height, so the canvas is not fitted again */
 #brushbox { display: grid; gap: 4px; justify-items: center; padding-top: 9px; border-top: 3px solid var(--ink); }
-#brushbox.off { visibility: hidden; }
+#brushbox.off, #brushbox .unused { visibility: hidden; }
+#brushbox .unused { order: 9; }
+#shapes { justify-self: stretch; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+#shapes button { height: 24px; padding: 0; display: grid; place-items: center; }
+#shapes canvas { width: 12px; height: 12px; }
 #brushbox .steps { display: grid; grid-template-columns: 26px 46px 26px; align-items: center; }
 #brushbox .steps button { width: 26px; height: 26px; padding: 0; font-size: 15px; line-height: 1; }
 #brushbox .steps button:disabled { opacity: .45; }
 #brushbox output { text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #kin { display: flex; flex-direction: column; gap: 5px; align-items: stretch; width: 88px; max-height: 42vh; overflow-y: auto;
        padding-top: 9px; border-top: 3px solid var(--ink); }
+#kin:empty { display: none; }                        /* (only an enemy and its attacks have one: elsewhere it takes no room) */
 #kin .kinlab { margin: 0 0 1px; font-size: 11px; font-weight: 700; line-height: 1.15; color: var(--soft); text-align: center; }
 #kin button { position: relative; display: grid; justify-items: center; gap: 3px; padding: 4px 2px 3px; font-size: 11px; font-weight: 600; line-height: 1.1;
               background: var(--body-lo); box-shadow: inset 0 0 0 2px var(--body); }
@@ -322,6 +329,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
   #chipface { width: 80px; height: 80px; margin: -6px 0 -8px; }
   #tools { grid-template-columns: 1fr 1fr; gap: 6px; }
   .tool { width: 38px; height: 38px; } .tool canvas { width: 24px; height: 24px; }
+  #railbox { gap: 7px; } #editrow, #brushbox { padding-top: 6px; } #brushbox { gap: 3px; }
   #draw { padding-top: 9px; padding-bottom: 9px; } #bench { gap: 7px; }
   #film { padding-top: 7px; padding-bottom: 8px; }
   #frameacts2 { gap: 5px; } #frameacts2 button { padding: 3px 9px; font-size: 13px; }
@@ -351,7 +359,8 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
   #kin { flex-direction: row; flex-wrap: wrap; width: auto; max-height: none; padding-top: 0; border-top: 0; }
   #kin .kinlab { width: 100%; text-align: left; }
   #tools { grid-template-columns: repeat(4, auto); } #editrow { grid-template-columns: repeat(5, auto); border: 0; padding: 0; } #moverow { margin: 0; }
-  #brushbox { grid-auto-flow: column; gap: 4px 12px; border: 0; padding: 0; }
+  #brushbox { grid-template-columns: auto auto; gap: 6px 12px; border: 0; padding: 0; }
+  #shapes { grid-column: 1 / -1; gap: 4px; } #shapes button { height: 34px; } #shapes canvas { width: 24px; height: 24px; }
   .tool { width: 44px; height: 44px; } #editrow button { width: 40px; height: 40px; }
   #bench { grid-template-rows: auto auto auto auto; } #screen { height: min(62vh, 680px); min-height: 300px; }
   #palette button { width: 34px; height: 34px; }
@@ -449,10 +458,11 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
             <dt data-icon="fill">Fill <kbd>F</kbd></dt><dd>Floods an area of one colour with yours.</dd>
             <dt data-icon="pick">Pick colour <kbd>I</kbd></dt><dd>Takes a colour from the picture. A right click does it with any tool.</dd>
             <dt data-icon="back">Game&rsquo;s own <kbd>G</kbd></dt><dd>Paints the game&rsquo;s pixels back where you drew.</dd>
+            <dt>Shapes</dt><dd>Under the tools, for the Pencil and Game&rsquo;s own: <b>Hard</b> (round), <b>Square</b>, <b>Soft</b> (it fades out toward its edge, through the in-between colours you have and an even dither between them), <b>Spray</b> (speckles, thicker in the middle) and <b>Dither</b> (an even pattern that lines up from stroke to stroke; at half, a checkerboard). None of them brings in a colour of its own.</dd>
             <dt data-icon="smudge">Smudge <kbd>S</kbd></dt><dd>Drag to push colours along, like a finger through wet paint. It pushes the see-through about too.</dd>
             <dt data-icon="blur">Blur <kbd>B</kbd></dt><dd>Softens the edges you drag over with the in-between colours you have. Each stroke softens once: go over it again for more.</dd>
             <dt data-icon="sharpen">Sharpen <kbd>H</kbd></dt><dd>The other way: a pixel between a light and a dark takes the nearer of the two, so soft edges come crisp. It starts at half strength, which leaves the game&rsquo;s shading be; turn it up to crisp that too.</dd>
-            <dt>Size, Strength</dt><dd>Under the tools while one of those three is in hand (<kbd>[</kbd> and <kbd>]</kbd>, and with <kbd>Shift</kbd> for the strength). The three put down only the colours under the picture and those it already has. Blur and Sharpen keep its shape: what is see-through stays so.</dd>
+            <dt>Size, Strength</dt><dd>Under the tools, for the tool in hand (<kbd>[</kbd> and <kbd>]</kbd>, and with <kbd>Shift</kbd> for the strength). The Pencil goes up to 64 pixels across; its strength is for Soft (how much colour goes down at the middle), Spray (how thick) and Dither (how much of the pattern). Smudge, Blur and Sharpen put down only the colours under the picture and those it already has. Blur and Sharpen keep its shape: what is see-through stays so.</dd>
             <dt data-icon="undo">Undo, Redo</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd> and <kbd>Ctrl</kbd> + <kbd>Y</kbd>, for the picture you are on.</dd>
             <dt data-icon="copypic">Copy, Paste, Flip</dt><dd>Carry a whole picture to another frame or another character (<kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd>), or turn it left to right.</dd>
             <dt>The cross</dt><dd>Moves the picture a pixel (or <kbd>Shift</kbd> + an arrow key). What leaves one edge comes in at the other.</dd>
@@ -528,8 +538,15 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <button id="flippic" title="This picture turned left to right">Flip</button>
         </div>
         <div id="brushbox" class="off" role="group" aria-label="The brush">
-          <div class="steps"><button id="sizedown" aria-label="Smaller brush" title="Smaller brush ([)">&minus;</button><output id="sizeval" title="The brush across, in the picture's pixels"></output><button id="sizeup" aria-label="Bigger brush" title="Bigger brush (])">+</button></div>
-          <div class="steps"><button id="strdown" aria-label="Weaker" title="Weaker (Shift + [)">&minus;</button><output id="strval" title="Strength: how far each stroke goes"></output><button id="strup" aria-label="Stronger" title="Stronger (Shift + ])">+</button></div>
+          <div id="shapes" role="group" aria-label="The brush's shape">
+            <button data-shape="hard" aria-pressed="true" aria-label="Hard" title="Hard: round, with a crisp edge"></button>
+            <button data-shape="square" aria-pressed="false" aria-label="Square" title="Square: every pixel of the square, for blocks and straight edges"></button>
+            <button data-shape="soft" aria-pressed="false" aria-label="Soft" title="Soft: fades out toward its edge, through the in-between colours you have"></button>
+            <button data-shape="spray" aria-pressed="false" aria-label="Spray" title="Spray: speckles of the colour, thicker toward the middle"></button>
+            <button data-shape="dither" aria-pressed="false" aria-label="Dither" title="Dither: the colour in an even pattern (a checkerboard at half)"></button>
+          </div>
+          <div class="steps" id="sizerow"><button id="sizedown" aria-label="Smaller brush" title="Smaller brush ([)">&minus;</button><output id="sizeval" title="The brush across, in the picture's pixels"></output><button id="sizeup" aria-label="Bigger brush" title="Bigger brush (])">+</button></div>
+          <div class="steps" id="strrow"><button id="strdown" aria-label="Weaker" title="Weaker (Shift + [)">&minus;</button><output id="strval" title="Strength: how far each stroke goes"></output><button id="strup" aria-label="Stronger" title="Stronger (Shift + ])">+</button></div>
         </div>
         <div id="kin" role="group" aria-label="The same creature's other pictures"></div>
         <div id="moverow" role="group" aria-label="Move the picture" title="Move the picture a pixel (Shift + an arrow key)">
@@ -2062,15 +2079,31 @@ function drawPalette() {
  * 4; `strength` (10-100) is how far of the way each goes (Sharpen: how near; Smudge: how much of what it carries it
  * puts down at each step, and so how far it carries it). */
 const RETOUCH = ['smudge', 'blur', 'sharpen'];
-const brushOf = {smudge: {size: 3, strength: 70}, blur: {size: 3, strength: 100}, sharpen: {size: 3, strength: 50}};
+const PEN = ['pen', 'back'];                         /* (the Pencil and Game's own: a brush of a shape) */
+const SHAPES = ['hard', 'square', 'soft', 'spray', 'dither'];
+const TONES = [12, 25, 38, 50, 62, 75, 88];          /* Dither's strengths: eighths, each an even pattern */
+const SIZES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 24, 28, 32, 40, 48, 56, 64];
+const sizeMost = t => PEN.includes(t) ? 64 : 16;    /* (the Pencil's goes on past 16, in bigger steps, for the finer pictures) */
+const brushOf = {smudge: {size: 3, strength: 70}, blur: {size: 3, strength: 100}, sharpen: {size: 3, strength: 50},
+                 pen: {size: 1, shape: 'hard', soft: 100, spray: 30, dither: 50}, back: {size: 1, shape: 'hard', soft: 100, spray: 30, dither: 50}};
 try {
   const kept = JSON.parse(localStorage.getItem(STORE + '-brush') || '{}') || {};
-  for (const t of RETOUCH) {
-    const k = kept[t] || {};
-    if (Number.isFinite(k.size)) brushOf[t].size = Math.max(1, Math.min(16, Math.round(k.size)));
-    if (Number.isFinite(k.strength)) brushOf[t].strength = Math.max(10, Math.min(100, Math.round(k.strength / 10) * 10));
+  const tens = v => Math.max(10, Math.min(100, Math.round(v / 10) * 10));
+  for (const t of RETOUCH.concat(PEN)) {
+    const k = kept[t] || {}, b = brushOf[t];
+    if (Number.isFinite(k.size)) b.size = Math.max(1, Math.min(sizeMost(t), Math.round(k.size)));
+    if (!PEN.includes(t)) { if (Number.isFinite(k.strength)) b.strength = tens(k.strength); continue; }
+    if (SHAPES.includes(k.shape)) b.shape = k.shape;
+    if (Number.isFinite(k.soft)) b.soft = tens(k.soft);
+    if (Number.isFinite(k.spray)) b.spray = tens(k.spray);
+    if (TONES.includes(k.dither)) b.dither = k.dither;
   }
 } catch (e) { /* (the brushes as they come) */ }
+const keepBrush = () => { try { localStorage.setItem(STORE + '-brush', JSON.stringify(brushOf)); } catch (e) { /* (for this visit only) */ } };
+function strengthOf(t) {                             /* the strength of a tool's brush: the Pencil's is its shape's (Hard and Square have none: 0) */
+  const b = brushOf[t];
+  return !b ? 0 : PEN.includes(t) ? b[b.shape] || 0 : b.strength;
+}
 let touch = null, ringEvent = null;                  /* the stroke in hand, of one of the three; where the pointer is over the picture */
 function brushFeet(d) {                              /* the brush's pixels, about the one pointed at */
   const out = [], r = d / 2, o = (d - 1) >> 1;
@@ -2149,7 +2182,7 @@ function retouchAt(x, y, first) {
     if (tool === 'smudge') { touch.carry = touch.feet.map(([dx, dy]) => smudgeTake(x + dx, y + dy)); return; }
   }
   const t = touch;
-  if (!t) return;
+  if (!t || t.pen) return;
   if (t.tool === 'smudge') { smudgeStep(x, y); return; }
   const v = t.v;
   for (const [dx, dy] of t.feet) {
@@ -2233,41 +2266,163 @@ function smudgeStep(x, y) {
     retouchPut(X, Y, towards(t.cs, uv, was, hv, h, Math.max(0, Math.min(1, along(was, h, mix)[0]))));
   });
 }
-/* the brush's outline about the pixel under the pointer, while one of the three is in hand */
+/* ---- the Pencil's brush (and Game's own's): `size` of the picture's pixels across, in one of five shapes. Hard is
+ * round from 4 across and Square square; both put the colour down whole, as the Pencil always has. Soft fades out
+ * toward its edge: a pixel there takes the colour part of the way, as the in-between colours there are (found as Blur
+ * finds them) and an even dither between the nearest two, so it brings in no colour of its own. Spray speckles the
+ * colour, thicker toward the middle. Dither lays it in an even pattern lined up across the picture, so strokes meet
+ * without a seam (at half, a checkerboard). Soft and Spray work each pixel from the picture as the stroke began, as
+ * far as the nearest the brush has come to it: go over it again for more. Their strength is how much of the colour
+ * goes down at the middle (Soft) and how thick (Spray); Dither's is how much of the pattern is the colour. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];   /* (sixteenths of a 4 x 4, in an even order) */
+const bayerAt = (X, Y) => BAYER[(Y & 3) * 4 + (X & 3)];
+const SOFT_OFF = 0.12;                               /* (Soft takes a colour as between only this near the way: what it has no colour for it dithers, so one off to the side would only bring in a hue) */
+function penFeet(d, shape) {                         /* the brush's pixels about the one pointed at: [dx, dy, how near its middle: 1 there, toward 0 at the edge] */
+  const out = [], o = (d - 1) >> 1, c = (d - 1) / 2 - o, r = d / 2, in0 = d & 1 ? 0 : Math.SQRT1_2;   /* (its middle; the nearest a pixel's middle comes to it) */
+  for (let j = 0; j < d; j++) for (let i = 0; i < d; i++) {
+    if (shape !== 'square' && (i + 0.5 - r) ** 2 + (j + 0.5 - r) ** 2 > r * r + 0.01) continue;
+    const t = Math.min(1, Math.max(0, (Math.hypot(i - o - c, j - o - c) - in0) / Math.max(0.5, r - in0)));
+    out.push([i - o, j - o, 1 - t * t * (3 - 2 * t)]);
+  }
+  return out;
+}
+function penAt(x, y, first) {
+  if (first) {
+    const b = brushOf[tool], v = retouchView();
+    touch = {tool, pen: true, v, shape: b.shape, s: strengthOf(tool) / 100, feet: penFeet(b.size, b.shape), from: v.px.slice(),
+             near: new Float32Array(v.w * v.h), roll: null, cs: b.shape === 'soft' ? retouchColours(v) : null, ways: new Map()};
+  }
+  const t = touch;
+  if (!t || !t.pen) return;
+  const v = t.v, back = t.tool === 'back', put = back ? OWN : colour, whole = t.shape === 'hard' || t.shape === 'square' || t.shape === 'dither';
+  for (const [dx, dy, w] of t.feet) {
+    const X = x + dx, Y = y + dy, i = Y * v.w + X;
+    if (X < 0 || Y < 0 || X >= v.w || Y >= v.h) continue;
+    if (whole) {                                     /* (each pixel once a stroke) */
+      if (t.near[i]) continue;
+      t.near[i] = 1;
+      if (t.shape !== 'dither' || bayerAt(X, Y) < Math.round(t.s * 16)) penPut(X, Y, put);
+      continue;
+    }
+    if (w <= t.near[i]) continue;                    /* (no nearer than the brush has come before) */
+    t.near[i] = w;
+    if (t.shape === 'spray') {
+      if (!t.roll) t.roll = new Float32Array(v.w * v.h).fill(2);
+      if (t.roll[i] > 1) t.roll[i] = Math.random();
+      if (t.roll[i] < t.s * w) penPut(X, Y, put);
+      continue;
+    }
+    const ov = t.from[i];                            /* Soft */
+    if (ov < 0) continue;
+    const tv = back ? (v.base ? v.base[i] : OWN) : colour, n = penMix(ov, tv, t.s * w, X, Y);
+    if (n === tv) penPut(X, Y, put);
+    else if (n !== ov) penPut(X, Y, v.base && v.base[i] === n ? OWN : n);
+  }
+}
+function penPut(X, Y, n) {                           /* a pixel of a stroke: a colour, or OWN (on the film, only where the layer has a piece) */
+  const v = touch.v, i = Y * v.w + X;
+  if (v.px[i] < 0 || (v.lock && v.lock[i])) return;
+  v.put(X, Y, n);
+}
+/* the colours a Soft stroke may put down on the way from ov to tv, in order along it: [[how far, value], ...] */
+function penWay(ov, tv) {
+  const t = touch, k = ov * 256 + tv;
+  let way = t.ways.get(k);
+  if (way) return way;
+  way = [[0, ov]];
+  const a = colourOfV(t.cs, ov), b = colourOfV(t.cs, tv);
+  if (a && b) {
+    for (const i of t.cs.list) {
+      if (i === ov || i === tv) continue;
+      const [u, off] = along(a, b, t.cs.pal[i]);
+      if (u > 0 && u < 1 && off <= SOFT_OFF) way.push([u, i]);
+    }
+    way.sort((p, q) => p[0] - q[0]);
+  }
+  way.push([1, tv]);
+  t.ways.set(k, way);
+  return way;
+}
+function penMix(ov, tv, at, X, Y) {                  /* `at` of the way from ov to tv (0 to 1), at a pixel: the colour on the way just short of it or just past it, in an even dither */
+  if (at <= 0 || ov === tv) return ov;
+  if (at >= 1) return tv;
+  const way = penWay(ov, tv);
+  let k = 0;
+  while (k < way.length - 2 && way[k + 1][0] <= at) k++;
+  const [u0, v0] = way[k], [u1, v1] = way[k + 1];
+  return (at - u0) / (u1 - u0) * 16 > bayerAt(X, Y) + 0.5 ? v1 : v0;
+}
+/* the shapes' marks, 12 x 12, our own: light on a key, ink on the one pressed */
+function shapeMark(shape, x, y) {
+  const e = Math.hypot(x - 5.5, y - 5.5);
+  if (shape === 'square') return x >= 2 && x <= 9 && y >= 2 && y <= 9;
+  if (shape === 'hard') return e <= 5;
+  if (shape === 'dither') return e <= 5 && !((x + y) & 1);
+  if (shape === 'soft') return e <= 2.3 || (e <= 3.9 && !((x + y) & 1)) || (e <= 5.4 && bayerAt(x, y) < 3);
+  return e <= 5.5 && ((x * 73 + y * 151 + x * y * 37) % 97) / 97 < 0.62 - e * 0.1;   /* spray: speckles, thicker toward the middle */
+}
+function drawShape(button, on) {
+  let c = button.querySelector('canvas');
+  if (!c) { c = document.createElement('canvas'); c.width = c.height = 12; button.append(c); }
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 12, 12);
+  g.fillStyle = on ? '#16142e' : '#f1f3ff';
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if (shapeMark(button.dataset.shape, x, y)) g.fillRect(x, y, 1, 1);
+}
+/* the brush's outline about the pixel under the pointer, while a brush is in hand (the Pencil's from two across) */
 function ringAt(at) {
-  const ring = $('brushring');
-  if (!at || !rom || !RETOUCH.includes(tool)) { ring.hidden = true; return; }
+  const ring = $('brushring'), b = brushOf[tool];
+  if (!at || !rom || !b || (PEN.includes(tool) && b.size < 2)) { ring.hidden = true; return; }
   const [x, y] = cell(at), m = mine(who), w = filmView ? filmView.W : pw(m), h = filmView ? filmView.H : ph(m);
-  const d = brushOf[tool].size, o = (d - 1) >> 1;
+  const d = b.size, o = (d - 1) >> 1;
   ring.hidden = false;
-  ring.classList.toggle('round', d >= 4);
+  ring.classList.toggle('round', d >= 4 && b.shape !== 'square');
   Object.assign(ring.style, {left: (x - o) / w * 100 + '%', top: (y - o) / h * 100 + '%', width: d / w * 100 + '%', height: d / h * 100 + '%'});
 }
-function showBrush() {                               /* the size and strength under the tools, of the one in hand */
-  const on = RETOUCH.includes(tool);
-  $('brushbox').classList.toggle('off', !on);
-  if (on) {
-    const b = brushOf[tool];
+const PEN_STRENGTH = {soft: 'Strength: how much of the colour goes down at the middle', spray: 'Strength: how thick the speckles are',
+                      dither: 'Strength: how much of the pattern is your colour (half: a checkerboard)'};
+function showBrush() {                               /* the shape, size and strength under the tools, of the one in hand */
+  const b = brushOf[tool], pen = PEN.includes(tool);
+  $('brushbox').classList.toggle('off', !b);
+  if (b) {
+    const s = strengthOf(tool), tones = pen && b.shape === 'dither';
+    $('shapes').classList.toggle('unused', !pen);
+    $('strrow').classList.toggle('unused', !s);
     $('sizeval').textContent = b.size + ' px';
-    $('strval').textContent = b.strength + '%';
-    $('sizedown').disabled = b.size <= 1; $('sizeup').disabled = b.size >= 16;
-    $('strdown').disabled = b.strength <= 10; $('strup').disabled = b.strength >= 100;
+    $('strval').textContent = s ? s + '%' : '';
+    $('strval').title = pen ? PEN_STRENGTH[b.shape] || '' : 'Strength: how far each stroke goes';
+    $('sizedown').disabled = b.size <= 1; $('sizeup').disabled = b.size >= sizeMost(tool);
+    $('strdown').disabled = !s || s <= (tones ? TONES[0] : 10); $('strup').disabled = !s || s >= (tones ? TONES[TONES.length - 1] : 100);
+    for (const k of $('shapes').querySelectorAll('[data-shape]')) { const on = pen && k.dataset.shape === b.shape; k.setAttribute('aria-pressed', on); drawShape(k, on); }
   }
   ringAt(ringEvent);
 }
 function brushStep(strength, by) {                   /* [ and ]: the size; with Shift, the strength */
-  if (!RETOUCH.includes(tool)) return;
   const b = brushOf[tool];
-  if (strength) b.strength = Math.max(10, Math.min(100, b.strength + 10 * by));
-  else b.size = Math.max(1, Math.min(16, b.size + by));
-  try { localStorage.setItem(STORE + '-brush', JSON.stringify(brushOf)); } catch (e) { /* (for this visit only) */ }
+  if (!b) return;
+  if (!strength) {
+    const to = by > 0 ? SIZES.find(d => d > b.size) : SIZES.filter(d => d < b.size).pop();
+    if (!to || to > sizeMost(tool)) return;
+    b.size = to;
+  } else if (!PEN.includes(tool)) b.strength = Math.max(10, Math.min(100, b.strength + 10 * by));
+  else if (b.shape === 'dither') b.dither = TONES[Math.max(0, Math.min(TONES.length - 1, TONES.indexOf(b.dither) + by))];
+  else if (b.shape === 'soft' || b.shape === 'spray') b[b.shape] = Math.max(10, Math.min(100, b[b.shape] + 10 * by));
+  else return;
+  keepBrush();
   showBrush();
 }
+for (const k of $('shapes').querySelectorAll('[data-shape]')) k.onclick = () => {
+  if (!PEN.includes(tool)) return;
+  brushOf[tool].shape = k.dataset.shape;
+  keepBrush();
+  showBrush();
+};
 $('sizedown').onclick = () => brushStep(false, -1);
 $('sizeup').onclick = () => brushStep(false, 1);
 $('strdown').onclick = () => brushStep(true, -1);
 $('strup').onclick = () => brushStep(true, 1);
 let setTool = function (t) { tool = t; for (const b of $('tools').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t); showBrush(); };
+showBrush();                                         /* (the Pencil's, from the start) */
 
 /* An enemy and the sheets of sprites its attacks are drawn with are one creature: whichever is being drawn,
  * the rail lists the others, so they can be worked on as its animations. */
@@ -2501,6 +2656,7 @@ function afterEdit() {
 }
 function apply(x, y, first) {
   if (RETOUCH.includes(tool)) return retouchAt(x, y, first);
+  if (PEN.includes(tool)) return penAt(x, y, first);
   if (filmView) return applyFilm(x, y, first);
   const m = mine(who), w = pw(m), h = ph(m), now = shown(who, face, hold, sub).px;
   if (x < 0 || y < 0 || x >= w || y >= h) return;
@@ -3349,7 +3505,7 @@ function drawChip(t) {                               /* (he hops when he speaks:
 requestAnimationFrame(drawChip);
 /* what the host says: the messages, and a tip for the tool in hand when there is nothing else to say */
 const TIPS = {
-  pen: 'Pencil: click or drag to draw.', fill: 'Fill: one click floods an area with your colour.',
+  pen: 'Pencil: click or drag to draw. Its shape and size are under the tools.', fill: 'Fill: one click floods an area with your colour.',
   pick: 'Pick: click a pixel to take its colour.', back: 'Game’s own: paint the original pixels back.',
   smudge: 'Smudge: drag to push colours along, like a finger through wet paint.',
   blur: 'Blur: drag over hard edges to soften them with the in-between colours you have.',
