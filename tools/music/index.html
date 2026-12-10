@@ -669,8 +669,10 @@ async function addFile(file, id) {
   for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c));
   const l = loudness(channels, buf.sampleRate);
   const old = songs.get(id);
-  const s = {
-    id, name: file.name, bytes, buf, channels, peak: l.peak, rms: l.rms,
+  const s = { 
+    /* The source bytes are already persisted in IndexedDB by keepFile(); retaining
+     another reference here needlessly keeps every original file in RAM. */
+    id, name: file.name, buf, channels, peak: l.peak, rms: l.rms,
     loopStart: old && old.name === file.name ? old.loopStart : 0,
     loopEnd: old && old.name === file.name ? old.loopEnd : buf.duration,
     start: old && old.name === file.name ? old.start : 0,
@@ -1063,21 +1065,256 @@ function readme(name, es) {
   return lines.join("\r\n") + "\r\n";
 }
 
+/* ---- browser export: write ZIP entries straight to disk, in bounded chunks.
++ * This avoids holding every generated WAV plus a second, complete ZIP buffer in RAM.
++ * The ZIP layout remains STORE/no-compression and uses ordinary local/central headers,
++ * so it stays compatible with the existing pack reader. */
+const ZIP_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function zipCrcUpdate(crc, bytes) {
+  for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ ZIP_CRC_TABLE[(crc ^ bytes[i]) & 255];
+  return crc >>> 0;
+}
+function zipU16(v) { return [v & 255, (v >>> 8) & 255]; }
+function zipU32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+function zipLocalHeader(nameLength, crc, size) {
+  return new Uint8Array([
+    0x50, 0x4B, 3, 4, ...zipU16(20), ...zipU16(0x800), ...zipU16(0),
+    ...zipU16(0), ...zipU16(0x21), ...zipU32(crc), ...zipU32(size), ...zipU32(size),
+    ...zipU16(nameLength), ...zipU16(0)
+  ]);
+}
+
+function zipCentralHeader(nameLength, crc, size, offset) {
+  return new Uint8Array([
+    0x50, 0x4B, 1, 2, ...zipU16(20), ...zipU16(20), ...zipU16(0x800), ...zipU16(0),
+    ...zipU16(0), ...zipU16(0x21), ...zipU32(crc), ...zipU32(size), ...zipU32(size),
+    ...zipU16(nameLength), ...zipU16(0), ...zipU16(0), ...zipU16(0), ...zipU16(0),
+    ...zipU32(0), ...zipU32(offset)
+  ]);
+}
+
+function makeWavHeader(channels, rate, loop) {
+  const ch = Math.min(2, Math.max(1, channels.length));
+  const frames = channels[0].length;
+  const smpl = loop && loop.end > loop.start ? 68 : 0;
+  const pcmBytes = frames * ch * 2;
+  const out = new Uint8Array(44 + smpl);
+  const v = new DataView(out.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+  str(0, "RIFF"); v.setUint32(4, 36 + smpl + pcmBytes, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true);
+  v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  let at = 36;
+  if (smpl) {
+    str(at, "smpl"); v.setUint32(at + 4, 60, true);
+    for (let i = 0; i < 60; i += 4) v.setUint32(at + 8 + i, 0, true);
+    v.setUint32(at + 8 + 8, Math.round(1e9 / rate), true);
+    v.setUint32(at + 8 + 12, 60, true);
+    v.setUint32(at + 8 + 28, 1, true);
+    v.setUint32(at + 8 + 36 + 4, 0, true);
+    v.setUint32(at + 8 + 36 + 8, loop.start, true);
+    v.setUint32(at + 8 + 36 + 12, Math.max(loop.start, loop.end - 1), true);
+    at += 68;
+  }
+  str(at, "data"); v.setUint32(at + 4, pcmBytes, true);
+  return out;
+}
+
+function* wavPcmChunks(channels) {
+  const ch = Math.min(2, Math.max(1, channels.length));
+  const frames = channels[0].length;
+  const framesPerChunk = Math.max(1, Math.floor((1024 * 1024) / (ch * 2)));
+  for (let from = 0; from < frames; from += framesPerChunk) {
+    const count = Math.min(framesPerChunk, frames - from);
+    const chunk = new Uint8Array(count * ch * 2);
+    const view = new DataView(chunk.buffer);
+    let o = 0;
+    for (let i = from; i < from + count; i++) {
+      for (let c = 0; c < ch; c++) {
+        const sample = Math.max(-1, Math.min(1, channels[c][i]));
+        view.setInt16(o, sample < 0 ? sample * 32768 : sample * 32767, true);
+        o += 2;
+      }
+    }
+    yield chunk;
+  }
+}
+
+async function wavZipInfo(channels, rate, loop, label) {
+  const header = makeWavHeader(channels, rate, loop);
+  let crc = zipCrcUpdate(0xFFFFFFFF, header);
+  let size = header.length, sinceYield = 0;
+  for (const chunk of wavPcmChunks(channels)) {
+    crc = zipCrcUpdate(crc, chunk);
+    size += chunk.length;
+    sinceYield += chunk.length;
+    // Yield periodically so the browser can repaint and the page does not look frozen.
+    if (sinceYield >= 8 * 1024 * 1024) {
+      say(`Checking audio data: ${label}`, "soft");
+      await new Promise(resolve => setTimeout(resolve, 0));
+      sinceYield = 0;
+    }
+  }
+  return {header, crc: (crc ^ 0xFFFFFFFF) >>> 0, size};
+}
+
+async function writeZipStream(writable, items) {
+  const enc = new TextEncoder();
+  let offset = 0;
+  const central = [];
+  const write = async bytes => { await writable.write(bytes); offset += bytes.length; };
+
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    const name = enc.encode(item.name);
+    let header, crc, size, wav = !!item.channels;
+    if (wav) {
+      const info = await wavZipInfo(item.channels, item.rate, item.loop, item.name);
+      header = info.header; crc = info.crc; size = info.size;
+    } else {
+      header = item.bytes;
+      crc = crc32(item.bytes);
+      size = item.bytes.length;
+    }
+    if (size > 0xFFFFFFFF || offset > 0xFFFFFFFF || offset + 30 + name.length + size > 0xFFFFFFFF)
+      throw new Error("This pack exceeds the ZIP32 4 GB limit.");
+
+    const localOffset = offset;
+    await write(zipLocalHeader(name.length, crc, size));
+    await write(name);
+    if (wav) {
+      await write(header);
+      for (const chunk of wavPcmChunks(item.channels)) await write(chunk);
+    } else {
+      await write(header);
+    }
+    central.push({name, crc, size, offset: localOffset});
+    say(`Writing ${index + 1} of ${items.length}: ${item.name}`, "soft");
+  }
+
+  const centralOffset = offset;
+  for (const entry of central) {
+    await write(zipCentralHeader(entry.name.length, entry.crc, entry.size, entry.offset));
+    await write(entry.name);
+  }
+  const centralSize = offset - centralOffset;
+  await write(new Uint8Array([
+    0x50, 0x4B, 5, 6, ...zipU16(0), ...zipU16(0), ...zipU16(central.length),
+    ...zipU16(central.length), ...zipU32(centralSize), ...zipU32(centralOffset), ...zipU16(0)
+  ]));
+}
+
+function browserPackItems(es, name) {
+  const top = "music-" + (slug(name) || "pack") + "/";
+  const items = [];
+  for (const e of es) {
+    const s = songs.get(e.id);
+    const rate = s.buf.sampleRate;
+    const loop = e.loopEnd > e.loopStart
+      ? {start: Math.round(e.loopStart * rate), end: Math.round(e.loopEnd * rate)} : null;
+    items.push({name: top + e.file, channels: s.channels, rate, loop});
+  }
+  items.push({name: top + "music.ini", bytes: new TextEncoder().encode(iniText(es, name))});
+  items.push({name: top + "READ ME.txt", bytes: new TextEncoder().encode(readme(name, es))});
+  return items;
+}
+
+
 async function exportPack() {
-  const b = buildPack();
-  if (!b) { ask("Nothing to pack yet", "Give a song a file first.", [["OK", true]]); return; }
+  if (!songs.size) {
+    ask("Nothing to pack yet", "Give a song a file first.", [["OK", true]]);
+    return;
+  }
+
+  const es = entries();
+  const name = packName.trim() || "my music";
+  const filename = "music-pack-" + (slug(name) || "pack") + ".zip";
+
   if (host) {
-    const r = await fetch("/export?name=" + encodeURIComponent(b.name), {method: "POST", body: b.zip})
-      .then(x => x.json()).catch(e => ({words: "That did not save: " + e}));
+    const b = buildPack();
+    const r = await fetch("/export?name=" + encodeURIComponent(b.name), {
+      method: "POST",
+      body: b.zip
+    })
+      .then(x => x.json())
+      .catch(e => ({words: "That did not save: " + e}));
+
     if (r.words) toast(r.words);
     return;
   }
+
+  // Chrome and Edge: save incrementally, without building a huge ZIP Blob/ArrayBuffer in RAM.
+  if (typeof window.showSaveFilePicker === "function") {
+    let writable = null;
+
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{
+          description: "ZIP archive",
+          accept: {"application/zip": [".zip"]}
+        }]
+      });
+
+      writable = await handle.createWritable();
+
+      await writeZipStream(writable, browserPackItems(es, name));
+
+      await writable.close();
+      writable = null;
+
+      say("Pack exported successfully.", "good");
+      toast(`${filename}: ${es.length} song${es.length === 1 ? "" : "s"}`);
+
+    } catch (e) {
+      if (writable) {
+        try {
+          await writable.abort();
+        } catch (_) {}
+      }
+
+      if (e && e.name === "AbortError") return;
+
+      say(
+        "Export failed: " + (e && e.message ? e.message : e),
+        "bad"
+      );
+    }
+
+    return;
+  }
+
+  // Fallback for browsers without the File System Access API.
+  // This retains the old in-memory export path, which can require
+  // substantially more RAM for large packs.
+  const b = buildPack();
+
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([b.zip], {type: "application/zip"}));
+  a.href = URL.createObjectURL(
+    new Blob([b.zip], {type: "application/zip"})
+  );
   a.download = b.name;
-  document.body.append(a); a.click(); a.remove();
+
+  document.body.append(a);
+  a.click();
+  a.remove();
+
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast(`${b.name}: ${b.songs} song${b.songs === 1 ? "" : "s"}, ${(b.zip.length / 1048576).toFixed(1)} MB`);
+
+  toast(
+    `${b.name}: ${b.songs} song${b.songs === 1 ? "" : "s"}, ` +
+    `${(b.zip.length / 1048576).toFixed(1)} MB`
+  );
 }
 
 async function saveToGame() {
