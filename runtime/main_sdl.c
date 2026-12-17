@@ -92,6 +92,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+#include "crt_gdv_mini_shader.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -130,6 +133,15 @@ static int rom_cart;                       /* CART_USA / CART_JAPAN: the one rea
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+static SDL_GPUDevice *crt_gpu_device;
+static SDL_GPUShader *crt_gpu_shader;
+static SDL_GPURenderState *crt_gpu_state;
+static int crt_gdv_mini_init(void);
+static void crt_gdv_mini_quit(void);
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force);
+static void crt_gdv_mini_end(void);
+#endif
 static SDL_Texture *texture;
 static int tex_w, tex_h;
 static SDL_Gamepad *pad;
@@ -1067,6 +1079,9 @@ static void explored_store(void) {
 static void quit(int code) {
     sram_flush();
     explored_store();
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    crt_gdv_mini_quit();
+#endif
     SDL_Quit();
     exit(code);
 }
@@ -1601,6 +1616,154 @@ static int picture_look(void) {
 static SDL_ScaleMode scale_mode(void) {
     return picture_look() == LOOK_SHARP ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR;
 }
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+/* The HLSL cbuffer: three float4 sizes, followed by sixteen scalar parameters. */
+typedef struct {
+    float source_size[4];
+    float original_size[4];
+    float output_size[4];
+    float dest_rect[4];
+    float brightboost;
+    float sat;
+    float scanline;
+    float beam_min;
+    float beam_max;
+    float h_sharp;
+    float shadowMask;
+    float masksize;
+    float mcut;
+    float maskDark;
+    float maskLight;
+    float CGWG;
+    float warpX;
+    float warpY;
+    float gamma_out;
+    float vignette;
+} CRTGdvMiniUniforms;
+
+static int crt_gdv_mini_init(void) {
+    SDL_GPUShaderCreateInfo shader_info;
+    SDL_GPURenderStateCreateInfo state_info;
+    SDL_GPUShaderFormat format;
+
+    crt_gpu_device = SDL_GetGPURendererDevice(renderer);
+    if (!crt_gpu_device) {
+        SDL_Log("CRT-GDV-Mini: GPU renderer unavailable (%s)", SDL_GetError());
+        return 0;
+    }
+#ifdef PSIV_CRT_GDV_MINI_DXIL
+    format = SDL_GPU_SHADERFORMAT_DXIL;
+#else
+    format = SDL_GPU_SHADERFORMAT_DXBC;
+#endif
+    if (!(SDL_GetGPUShaderFormats(crt_gpu_device) & format)) {
+        SDL_Log("CRT-GDV-Mini: renderer does not support the compiled shader format");
+        return 0;
+    }
+
+    SDL_zero(shader_info);
+    shader_info.entrypoint = "main";
+    shader_info.code = crt_gdv_mini_shader;
+    shader_info.code_size = sizeof(crt_gdv_mini_shader);
+    shader_info.format = format;
+    shader_info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    shader_info.num_samplers = 1;
+    shader_info.num_uniform_buffers = 1;
+    crt_gpu_shader = SDL_CreateGPUShader(crt_gpu_device, &shader_info);
+    if (!crt_gpu_shader) {
+        SDL_Log("CRT-GDV-Mini: could not create shader (%s)", SDL_GetError());
+        return 0;
+    }
+
+    SDL_zero(state_info);
+    state_info.fragment_shader = crt_gpu_shader;
+    crt_gpu_state = SDL_CreateGPURenderState(renderer, &state_info);
+    if (!crt_gpu_state) {
+        SDL_Log("CRT-GDV-Mini: could not create render state (%s)", SDL_GetError());
+        SDL_ReleaseGPUShader(crt_gpu_device, crt_gpu_shader);
+        crt_gpu_shader = NULL;
+        return 0;
+    }
+    SDL_Log("CRT-GDV-Mini: ready (%s)",
+#ifdef PSIV_CRT_GDV_MINI_DXIL
+            "DXIL"
+#else
+            "DXBC"
+#endif
+    );
+    return 1;
+}
+
+static void crt_gdv_mini_quit(void) {
+    if (crt_gpu_state) {
+        SDL_SetGPURenderState(renderer, NULL);
+        SDL_DestroyGPURenderState(crt_gpu_state);
+    }
+    if (crt_gpu_shader && crt_gpu_device) SDL_ReleaseGPUShader(crt_gpu_device, crt_gpu_shader);
+    crt_gpu_state = NULL;
+    crt_gpu_shader = NULL;
+    crt_gpu_device = NULL;
+}
+
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force) {
+    static int warned;
+    CRTGdvMiniUniforms uniforms = {0};
+    float sw = (float)source_w, sh = (float)source_h;
+
+    if (!crt_gpu_state || (!force && SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini"))) return 0;
+    if (sw <= 0.0f || sh <= 0.0f || dst->w <= 0.0f || dst->h <= 0.0f) return 0;
+
+    uniforms.source_size[0] = sw;
+    uniforms.source_size[1] = sh;
+    uniforms.source_size[2] = 1.0f / sw;
+    uniforms.source_size[3] = 1.0f / sh;
+    uniforms.original_size[0] = (float)original_w;
+    uniforms.original_size[1] = (float)original_h;
+    uniforms.original_size[2] = original_w > 0 ? 1.0f / (float)original_w : 0.0f;
+    uniforms.original_size[3] = original_h > 0 ? 1.0f / (float)original_h : 0.0f;
+    uniforms.output_size[0] = dst->w;
+    uniforms.output_size[1] = dst->h;
+    uniforms.output_size[2] = 1.0f / dst->w;
+    uniforms.output_size[3] = 1.0f / dst->h;
+    uniforms.dest_rect[0] = dst->x;
+    uniforms.dest_rect[1] = dst->y;
+    uniforms.dest_rect[2] = dst->w;
+    uniforms.dest_rect[3] = dst->h;
+
+    /* CRT-GDV-Mini's published defaults. Curvature and vignette start off. */
+    uniforms.brightboost = 1.0f;
+    uniforms.sat = 1.0f;
+    uniforms.scanline = 8.0f;
+    uniforms.beam_min = 1.35f;
+    uniforms.beam_max = 1.05f;
+    uniforms.h_sharp = 2.0f;
+    uniforms.shadowMask = 0.0f;
+    uniforms.masksize = 1.0f;
+    uniforms.mcut = 0.2f;
+    uniforms.maskDark = 0.5f;
+    uniforms.maskLight = 1.5f;
+    uniforms.CGWG = 0.3f;
+    uniforms.warpX = 0.0f;
+    uniforms.warpY = 0.0f;
+    uniforms.gamma_out = 0.5f;
+    uniforms.vignette = 0.0f;
+
+    if (!SDL_SetGPURenderStateFragmentUniforms(crt_gpu_state, 0, &uniforms, (Uint32)sizeof(uniforms)) ||
+        !SDL_SetGPURenderState(renderer, crt_gpu_state)) {
+        if (!warned) {
+            SDL_Log("CRT-GDV-Mini: could not activate shader (%s)", SDL_GetError());
+            warned = 1;
+        }
+        return 0;
+    }
+    return 1;
+}
+
+static void crt_gdv_mini_end(void) {
+    if (!SDL_SetGPURenderState(renderer, NULL))
+        SDL_Log("CRT-GDV-Mini: could not clear render state (%s)", SDL_GetError());
+}
+#endif
 
 /* the game's own frame at `ds` times its size at out, for the port to draw into and over: as
  * plain blocks, or through Scale2x / Scale3x (scalex.h) */
@@ -2123,7 +2286,13 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     /* (the composed picture, drawn at a scale that is not whole: linear, for even pixels -- see `blend`) */
     SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
                                    ? SDL_SCALEMODE_LINEAR : scale_mode());
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : w, depth_shown ? depth_tex_h : h, w, h, &dst, 0);
+#endif
     SDL_RenderTexture(renderer, shown, NULL, &dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    if (crt_active) crt_gdv_mini_end();
+#endif
     draw_walk_marker(&dst, fw, pm, w, h);
     map_draw_mini();                                     /* the world map, small, in the corner */
     if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
@@ -2408,7 +2577,7 @@ static const MenuItem GAME_ITEMS[] = {
      "R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.",
      apply_enhancements},
 };
-static const MenuItem DISPLAY_ITEMS[] = {
+static MenuItem DISPLAY_ITEMS[] = {
 #if !MOBILE   /* (a phone or a handheld is always the whole screen: PsiLok, 2026-12-05, "remove fullscreen setting from the
                * android version. its unnecessary") */
     {"Fullscreen", "video.fullscreen", {"0", "1"}, {"Off", "On"}, 0, 0, 0, 0,
@@ -2561,6 +2730,20 @@ static const MenuPage PAGES[] = {
     {"Buttons", "What each button and key does, and yours to change.", NULL, 0, draw_buttons_page},
 };
 #define N_PAGES (int)(sizeof PAGES / sizeof PAGES[0])
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+/* The CRT option is added only after shader and render-state creation succeeds. */
+static void display_items_enable_crt_gdv_mini(void) {
+    for (int i = 0; i < (int)(sizeof DISPLAY_ITEMS / sizeof DISPLAY_ITEMS[0]); i++) {
+        if (!strcmp(DISPLAY_ITEMS[i].key, "video.filter")) {
+            DISPLAY_ITEMS[i].values[3] = "crt-gdv-mini";
+            DISPLAY_ITEMS[i].names[3] = "CRT-GDV-Mini";
+            DISPLAY_ITEMS[i].help =
+                "CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.";
+            return;
+        }
+    }
+}
+#endif
 #define MAX_ROWS 9                    /* rows a page shows at the usual spacing: the panel keeps its size */
 #define TIGHT_ROWS 10                 /* a page of this many fits too, its rows a little closer */
 #define SETTINGS_H 213.0f             /* the panel: the top, nine rows of 15, the help, the hints */
@@ -5830,10 +6013,10 @@ static const PreviewSpec PREVIEWS[] = {
  * as set) into a picture of their own: PK_TEAR the view panning, torn where V-Sync is off; PK_SCREEN a monitor,
  * the game in a window or filling it. */
 enum { PK_CLIP, PK_FIT, PK_TEAR, PK_SCREEN };
-typedef struct { const char *key; const char *clip[3]; int off, on, smooth; float cx, cy, cw; int kind; } PreviewOf;
+typedef struct { const char *key; const char *clip[4]; int off, on, smooth; float cx, cy, cw; int kind; } PreviewOf;
 /* (cx, cy, cw: a close-up, its centre and width as parts of the clip's; cw 0 = the whole clip) */
 static const PreviewOf PREVIEW_OF[] = {
-    {"video.filter", {"field", "field", "field"}, 0, 1, 1},
+    {"video.filter", {"field", "field", "field", "field"}, 0, 1, 1},
     {"enhance.water", {"field", "nowater"}, 1, 0, 0},
     {"enhance.trees", {"field", "notrees"}, 1, 0, 0, 0.6625f, 0.57f, 0.4f},   /* close on the trees (PsiLok, 2026-11-19) */
     {"enhance.battle_depth", {"depth0", "battle", "depth2"}, 0, 1, 0},
@@ -6139,7 +6322,9 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         prev_show.w = w;
         prev_show.h = h;
         prev_show.kind = kind;
-        prev_show.smooth = !po->smooth ? 0 : !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
+        prev_show.smooth = !po->smooth ? 0 :
+                           !SDL_strcasecmp(it->values[right], "crt-gdv-mini") ? 3 :
+                           !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
         prev_show.cx = po->cx;
         prev_show.cy = po->cy;
         prev_show.cw = po->cw;
@@ -6200,18 +6385,19 @@ static void previews_render(void) {
         }
         const uint16_t *frame = c[j]->px + (size_t)k * (size_t)c[j]->w * (size_t)c[j]->h;
         SDL_Texture *tex = prev_tex[j];
+        int preview_crt = j && prev_show.smooth == 3;
         float up = 1.0f;                                 /* the texture's size, in the clip's pixels */
         if (j && prev_show.smooth == 2 && (tex = preview_scalex(frame, c[j]->w, c[j]->h)) != NULL) {
             up = 3.0f;
         } else {
             tex = prev_tex[j];
             SDL_UpdateTexture(tex, NULL, frame, c[j]->w * 2);
-            SDL_SetTextureScaleMode(tex, prev_show.smooth && j ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+            SDL_SetTextureScaleMode(tex, prev_show.smooth && j && !preview_crt ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         }
         SDL_FRect dst = {m_ox + prev_show.px[j] * m_S, m_oy + prev_show.py[j] * m_S, prev_show.pw[j] * m_S,
                          prev_show.ph[j] * m_S};
         SDL_FRect src = {0, 0, (float)c[j]->w, (float)c[j]->h};
-        if (up == 1.0f && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
+        if (up == 1.0f && !preview_crt && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
             SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
         if (prev_show.kind == PK_TEAR) {                 /* V-Sync: the view panning; off, torn */
             src.w = (float)c[j]->w * 0.64f;
@@ -6260,7 +6446,14 @@ static void previews_render(void) {
             src.h = sh;
         }
         src.x *= up; src.y *= up; src.w *= up; src.h *= up;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        int crt_active = preview_crt &&
+                         crt_gdv_mini_begin(c[j]->w, c[j]->h, c[j]->w, c[j]->h, &dst, 1);
+#endif
         SDL_RenderTexture(renderer, tex, &src, &dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        if (crt_active) crt_gdv_mini_end();
+#endif
     }
 }
 
@@ -12158,10 +12351,61 @@ int main(int argc, char **argv) {
 #if MOBILE
     wflags |= SDL_WINDOW_FULLSCREEN;                      /* the whole screen, system bars hidden */
 #endif
-    if (!SDL_CreateWindowAndRenderer("Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+    bool renderer_created = false;
+
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    /* The compiled shader uses DXIL, so request its Direct3D 12 backend. */
+    if (SDL_SetHint(SDL_HINT_GPU_DRIVER, "direct3d12") &&
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu")) {
+        renderer_created = SDL_CreateWindowAndRenderer(
+            "Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+            wflags, &window, &renderer);
+    }
+    SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+    SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+#endif
+
+    /* Keep the original renderer as a fallback. */
+    if (!renderer_created &&
+        !SDL_CreateWindowAndRenderer("Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
                                      wflags, &window, &renderer)) {
         message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
         return 1;
+    }
+
+    int crt_gdv_mini_available = 0;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int renderer_is_gpu = SDL_GetGPURendererDevice(renderer) != NULL;
+    crt_gdv_mini_available = crt_gdv_mini_init();
+    if (renderer_is_gpu && !crt_gdv_mini_available) {
+        SDL_Log("CRT-GDV-Mini: initialization failed; falling back to the original renderer");
+        crt_gdv_mini_quit();
+        SDL_HideWindow(window);
+        SDL_DestroyRenderer(renderer);
+        renderer = SDL_CreateRenderer(window, NULL);
+        if (!renderer) {
+            message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
+            SDL_DestroyWindow(window);
+            return 1;
+        }
+        SDL_ShowWindow(window);
+    }
+    if (crt_gdv_mini_available) display_items_enable_crt_gdv_mini();
+#endif
+
+    SDL_Log("render driver: %s", SDL_GetRendererName(renderer));
+    SDL_GPUDevice *gpu = SDL_GetGPURendererDevice(renderer);
+    SDL_Log("GPU device: %s", gpu ? "available" : "unavailable");
+    if (gpu) {
+        SDL_Log("Shader formats: 0x%x", SDL_GetGPUShaderFormats(gpu));
+        SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(gpu));
+    }
+    /* Accept a saved CRT filter only after the GPU renderer, shader format,
+     * shader and render state have all proved usable. Otherwise restore the
+     * game's actual default rather than duplicating its current value here. */
+    if (!crt_gdv_mini_available && !SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini")) {
+        save_setting_str("video.filter", setting_default("video.filter"));
+        ui_set_image_look(picture_look());
     }
     touch_init(MOBILE && !SDL_HasGamepad());             /* a phone starts with the on-screen pad, a handheld without */
     apply_touch();
