@@ -200,9 +200,11 @@ if(SDL3_FOUND)
   if(WIN32 AND NOT ANDROID)
     option(PSIV_CRT_GDV_MINI "Build the CRT-GDV-Mini display filter" ON)
     if(PSIV_CRT_GDV_MINI)
-      find_package(Python3 COMPONENTS Interpreter QUIET)
-      find_program(PSIV_SHADERCROSS_EXECUTABLE NAMES shadercross
-        HINTS "${CMAKE_SOURCE_DIR}/../SDL3_shadercross-3.0.0-windows-VC-x64/bin")
+      find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+      find_program(PSIV_SHADERCROSS_EXECUTABLE
+        NAMES shadercross
+        HINTS "${CMAKE_SOURCE_DIR}/third_party/SDL3_shadercross-3.0.0-windows-VC-x64/bin"
+        DOC "Path to the SDL_shadercross executable")
 
       if(Python3_Interpreter_FOUND AND PSIV_SHADERCROSS_EXECUTABLE)
         set(PSIV_CRT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/crt-gdv-mini")

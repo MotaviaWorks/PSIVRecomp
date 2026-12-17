@@ -28,14 +28,13 @@ def main() -> int:
         lines.append("    " + ", ".join(f"0x{byte:02X}" for byte in chunk) + ",")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
+    output_text = (
         "/* Generated from the compiled CRT-GDV-Mini shader. Do not edit. */\n"
         f"static const unsigned char {args.symbol}[] = {{\n"
         + "\n".join(lines)
-        + "\n};\n",
-        encoding="ascii",
-        newline="\n",
+        + "\n};\n"
     )
+    args.output.write_bytes(output_text.encode("ascii"))
     return 0
 
 

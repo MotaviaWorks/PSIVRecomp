@@ -12353,14 +12353,17 @@ int main(int argc, char **argv) {
 #endif
     bool renderer_created = false;
 
-    /* Prefer the GPU renderer for custom CRT shaders. */
-    if (SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu")) {
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    /* The compiled shader uses DXIL, so request its Direct3D 12 backend. */
+    if (SDL_SetHint(SDL_HINT_GPU_DRIVER, "direct3d12") &&
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu")) {
         renderer_created = SDL_CreateWindowAndRenderer(
             "Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
             wflags, &window, &renderer);
-
-        SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
     }
+    SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+    SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+#endif
 
     /* Keep the original renderer as a fallback. */
     if (!renderer_created &&
@@ -12370,25 +12373,33 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    int crt_gdv_mini_available = 0;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int renderer_is_gpu = SDL_GetGPURendererDevice(renderer) != NULL;
+    crt_gdv_mini_available = crt_gdv_mini_init();
+    if (renderer_is_gpu && !crt_gdv_mini_available) {
+        SDL_Log("CRT-GDV-Mini: initialization failed; falling back to the original renderer");
+        crt_gdv_mini_quit();
+        SDL_HideWindow(window);
+        SDL_DestroyRenderer(renderer);
+        renderer = SDL_CreateRenderer(window, NULL);
+        if (!renderer) {
+            message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
+            SDL_DestroyWindow(window);
+            return 1;
+        }
+        SDL_ShowWindow(window);
+    }
+    if (crt_gdv_mini_available) display_items_enable_crt_gdv_mini();
+#endif
+
     SDL_Log("render driver: %s", SDL_GetRendererName(renderer));
-
     SDL_GPUDevice *gpu = SDL_GetGPURendererDevice(renderer);
-
     SDL_Log("GPU device: %s", gpu ? "available" : "unavailable");
-
     if (gpu) {
         SDL_Log("Shader formats: 0x%x", SDL_GetGPUShaderFormats(gpu));
         SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(gpu));
     }
-
-
-
-
-    int crt_gdv_mini_available = 0;
-#ifdef PSIV_HAVE_CRT_GDV_MINI
-    crt_gdv_mini_available = crt_gdv_mini_init();
-    if (crt_gdv_mini_available) display_items_enable_crt_gdv_mini();
-#endif
     /* Accept a saved CRT filter only after the GPU renderer, shader format,
      * shader and render state have all proved usable. Otherwise restore the
      * game's actual default rather than duplicating its current value here. */
