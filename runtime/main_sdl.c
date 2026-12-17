@@ -137,9 +137,9 @@ static SDL_Renderer *renderer;
 static SDL_GPUDevice *crt_gpu_device;
 static SDL_GPUShader *crt_gpu_shader;
 static SDL_GPURenderState *crt_gpu_state;
-static void crt_gdv_mini_init(void);
+static int crt_gdv_mini_init(void);
 static void crt_gdv_mini_quit(void);
-static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst);
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force);
 static void crt_gdv_mini_end(void);
 #endif
 static SDL_Texture *texture;
@@ -1641,7 +1641,7 @@ typedef struct {
     float vignette;
 } CRTGdvMiniUniforms;
 
-static void crt_gdv_mini_init(void) {
+static int crt_gdv_mini_init(void) {
     SDL_GPUShaderCreateInfo shader_info;
     SDL_GPURenderStateCreateInfo state_info;
     SDL_GPUShaderFormat format;
@@ -1649,7 +1649,7 @@ static void crt_gdv_mini_init(void) {
     crt_gpu_device = SDL_GetGPURendererDevice(renderer);
     if (!crt_gpu_device) {
         SDL_Log("CRT-GDV-Mini: GPU renderer unavailable (%s)", SDL_GetError());
-        return;
+        return 0;
     }
 #ifdef PSIV_CRT_GDV_MINI_DXIL
     format = SDL_GPU_SHADERFORMAT_DXIL;
@@ -1658,7 +1658,7 @@ static void crt_gdv_mini_init(void) {
 #endif
     if (!(SDL_GetGPUShaderFormats(crt_gpu_device) & format)) {
         SDL_Log("CRT-GDV-Mini: renderer does not support the compiled shader format");
-        return;
+        return 0;
     }
 
     SDL_zero(shader_info);
@@ -1672,7 +1672,7 @@ static void crt_gdv_mini_init(void) {
     crt_gpu_shader = SDL_CreateGPUShader(crt_gpu_device, &shader_info);
     if (!crt_gpu_shader) {
         SDL_Log("CRT-GDV-Mini: could not create shader (%s)", SDL_GetError());
-        return;
+        return 0;
     }
 
     SDL_zero(state_info);
@@ -1682,7 +1682,7 @@ static void crt_gdv_mini_init(void) {
         SDL_Log("CRT-GDV-Mini: could not create render state (%s)", SDL_GetError());
         SDL_ReleaseGPUShader(crt_gpu_device, crt_gpu_shader);
         crt_gpu_shader = NULL;
-        return;
+        return 0;
     }
     SDL_Log("CRT-GDV-Mini: ready (%s)",
 #ifdef PSIV_CRT_GDV_MINI_DXIL
@@ -1691,6 +1691,7 @@ static void crt_gdv_mini_init(void) {
             "DXBC"
 #endif
     );
+    return 1;
 }
 
 static void crt_gdv_mini_quit(void) {
@@ -1704,12 +1705,12 @@ static void crt_gdv_mini_quit(void) {
     crt_gpu_device = NULL;
 }
 
-static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst) {
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force) {
     static int warned;
     CRTGdvMiniUniforms uniforms = {0};
     float sw = (float)source_w, sh = (float)source_h;
 
-    if (!crt_gpu_state || SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini")) return 0;
+    if (!crt_gpu_state || (!force && SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini"))) return 0;
     if (sw <= 0.0f || sh <= 0.0f || dst->w <= 0.0f || dst->h <= 0.0f) return 0;
 
     uniforms.source_size[0] = sw;
@@ -2286,7 +2287,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
                                    ? SDL_SCALEMODE_LINEAR : scale_mode());
 #ifdef PSIV_HAVE_CRT_GDV_MINI
-    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : w, depth_shown ? depth_tex_h : h, w, h, &dst);
+    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : w, depth_shown ? depth_tex_h : h, w, h, &dst, 0);
 #endif
     SDL_RenderTexture(renderer, shown, NULL, &dst);
 #ifdef PSIV_HAVE_CRT_GDV_MINI
@@ -2576,7 +2577,7 @@ static const MenuItem GAME_ITEMS[] = {
      "R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.",
      apply_enhancements},
 };
-static const MenuItem DISPLAY_ITEMS[] = {
+static MenuItem DISPLAY_ITEMS[] = {
 #if !MOBILE   /* (a phone or a handheld is always the whole screen: PsiLok, 2026-12-05, "remove fullscreen setting from the
                * android version. its unnecessary") */
     {"Fullscreen", "video.fullscreen", {"0", "1"}, {"Off", "On"}, 0, 0, 0, 0,
@@ -2590,16 +2591,9 @@ static const MenuItem DISPLAY_ITEMS[] = {
      "and wider battles.", apply_enhancements},
     {"Pixel shape", "video.aspect", {"square", "4:3"}, {"Square", "4:3 TV"}, 0, 0, 0, 0,
      "4:3 TV: the slightly narrow pixels the console showed on a television.", apply_enhancements},
-#ifdef PSIV_HAVE_CRT_GDV_MINI
-    {"Smoothing", "video.filter", {"nearest", "linear", "scale2x", "crt-gdv-mini"},
-     {"Off", "Soft", "Scale2x", "CRT-GDV-Mini"}, 0, 0, 0, 0,
-     "CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.",
-     apply_video},
-#else
     {"Smoothing", "video.filter", {"nearest", "linear", "scale2x"}, {"Off", "Soft", "Scale2x"}, 0, 0, 0, 0,
      "Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the "
      "whole picture, its edges, curves and outlines, and stays crisp, with no blur.", apply_video},
-#endif
     {"V-Sync", "video.vsync", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,
      "On: each picture waits for the display, so it never tears. Off: the game keeps its own time.", NULL},
     {"Water", "enhance.water", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
@@ -2736,6 +2730,20 @@ static const MenuPage PAGES[] = {
     {"Buttons", "What each button and key does, and yours to change.", NULL, 0, draw_buttons_page},
 };
 #define N_PAGES (int)(sizeof PAGES / sizeof PAGES[0])
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+/* The CRT option is added only after shader and render-state creation succeeds. */
+static void display_items_enable_crt_gdv_mini(void) {
+    for (int i = 0; i < (int)(sizeof DISPLAY_ITEMS / sizeof DISPLAY_ITEMS[0]); i++) {
+        if (!strcmp(DISPLAY_ITEMS[i].key, "video.filter")) {
+            DISPLAY_ITEMS[i].values[3] = "crt-gdv-mini";
+            DISPLAY_ITEMS[i].names[3] = "CRT-GDV-Mini";
+            DISPLAY_ITEMS[i].help =
+                "CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.";
+            return;
+        }
+    }
+}
+#endif
 #define MAX_ROWS 9                    /* rows a page shows at the usual spacing: the panel keeps its size */
 #define TIGHT_ROWS 10                 /* a page of this many fits too, its rows a little closer */
 #define SETTINGS_H 213.0f             /* the panel: the top, nine rows of 15, the help, the hints */
@@ -6314,7 +6322,9 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         prev_show.w = w;
         prev_show.h = h;
         prev_show.kind = kind;
-        prev_show.smooth = !po->smooth ? 0 : !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
+        prev_show.smooth = !po->smooth ? 0 :
+                           !SDL_strcasecmp(it->values[right], "crt-gdv-mini") ? 3 :
+                           !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
         prev_show.cx = po->cx;
         prev_show.cy = po->cy;
         prev_show.cw = po->cw;
@@ -6375,18 +6385,19 @@ static void previews_render(void) {
         }
         const uint16_t *frame = c[j]->px + (size_t)k * (size_t)c[j]->w * (size_t)c[j]->h;
         SDL_Texture *tex = prev_tex[j];
+        int preview_crt = j && prev_show.smooth == 3;
         float up = 1.0f;                                 /* the texture's size, in the clip's pixels */
         if (j && prev_show.smooth == 2 && (tex = preview_scalex(frame, c[j]->w, c[j]->h)) != NULL) {
             up = 3.0f;
         } else {
             tex = prev_tex[j];
             SDL_UpdateTexture(tex, NULL, frame, c[j]->w * 2);
-            SDL_SetTextureScaleMode(tex, prev_show.smooth && j ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+            SDL_SetTextureScaleMode(tex, prev_show.smooth && j && !preview_crt ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         }
         SDL_FRect dst = {m_ox + prev_show.px[j] * m_S, m_oy + prev_show.py[j] * m_S, prev_show.pw[j] * m_S,
                          prev_show.ph[j] * m_S};
         SDL_FRect src = {0, 0, (float)c[j]->w, (float)c[j]->h};
-        if (up == 1.0f && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
+        if (up == 1.0f && !preview_crt && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
             SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
         if (prev_show.kind == PK_TEAR) {                 /* V-Sync: the view panning; off, torn */
             src.w = (float)c[j]->w * 0.64f;
@@ -6435,7 +6446,14 @@ static void previews_render(void) {
             src.h = sh;
         }
         src.x *= up; src.y *= up; src.w *= up; src.h *= up;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        int crt_active = preview_crt &&
+                         crt_gdv_mini_begin(c[j]->w, c[j]->h, c[j]->w, c[j]->h, &dst, 1);
+#endif
         SDL_RenderTexture(renderer, tex, &src, &dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        if (crt_active) crt_gdv_mini_end();
+#endif
     }
 }
 
@@ -12366,9 +12384,18 @@ int main(int argc, char **argv) {
 
 
 
+    int crt_gdv_mini_available = 0;
 #ifdef PSIV_HAVE_CRT_GDV_MINI
-    crt_gdv_mini_init();
+    crt_gdv_mini_available = crt_gdv_mini_init();
+    if (crt_gdv_mini_available) display_items_enable_crt_gdv_mini();
 #endif
+    /* Accept a saved CRT filter only after the GPU renderer, shader format,
+     * shader and render state have all proved usable. Otherwise restore the
+     * game's actual default rather than duplicating its current value here. */
+    if (!crt_gdv_mini_available && !SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini")) {
+        save_setting_str("video.filter", setting_default("video.filter"));
+        ui_set_image_look(picture_look());
+    }
     touch_init(MOBILE && !SDL_HasGamepad());             /* a phone starts with the on-screen pad, a handheld without */
     apply_touch();
     SDL_SetRenderVSync(renderer, 0);                    /* paced to 59.92 Hz ourselves */
