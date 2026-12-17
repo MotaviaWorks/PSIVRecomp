@@ -2670,9 +2670,12 @@ static int jukebox_top;                    /* the list's first row shown */
  * the Mega Drive had them, Algol (the chip remastered), Proto Algol (the first), or your music pack -- the music folder's
  * files, the chip under any song without one */
 enum { JB_CHIP, JB_ALGOL, JB_PROTO, JB_PACK, JB_N };
+static const char *const JUKEBOX_SOURCES[JB_N] = {"Chip", "Algol", "Proto Algol", "Music pack"};
 static int jukebox_src = -1;               /* -1: not chosen yet (from Settings, the first time) */
 static uint8_t jukebox_file[64];           /* the song has a file in the music folder */
 static int jukebox_files;                  /* how many */
+static char jukebox_pack_name[256], jukebox_pack_author[256];  /* music.ini's pack metadata */
+static uint64_t jukebox_marquee_started;          /* the current Music pack label's animation */
 static int jukebox_applied = -1;           /* the source the sound is set to now (-1: Settings) */
 static void load_enter(void) {
     if (rom_ready) {                                 /* the party's faces, from the ROM: it has to be in the
@@ -4527,12 +4530,34 @@ static void jukebox_pick(int i) {                    /* a song: it plays; the on
     if (i < 0 || i >= JUKEBOX_N) return;
     jukebox_song = jukebox_song == JUKEBOX_FIRST + i ? 0 : JUKEBOX_FIRST + i;
 }
+/* Read a text property from music.ini, trimming surrounding whitespace. */
+static int jukebox_ini_value(char *line, const char *key, char *value, size_t value_n) {
+    char *p = line, *eq, *end;
+    size_t key_n = strlen(key), len;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '#' || *p == ';' || !(eq = strchr(p, '='))) return 0;
+    end = eq;
+    while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--;
+    if ((size_t)(end - p) != key_n || SDL_strncasecmp(p, key, key_n)) return 0;
+    p = eq + 1;
+    while (*p == ' ' || *p == '\t') p++;
+    len = strlen(p);
+    while (len && (p[len - 1] == '\n' || p[len - 1] == '\r' || p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+    if (value_n) {
+        size_t copy = len < value_n - 1 ? len : value_n - 1;
+        memcpy(value, p, copy);
+        value[copy] = 0;
+    }
+    return 1;
+}
+
 /* the songs your music folder has a file for: music.ini's "8F = file" lines, or 8F.wav (as music.c finds them) */
 static void jukebox_find_files(void) {
     char dir[1100], path[1400], line[700];
     path_in_home(dir, sizeof dir, "music");
     char named[64][300];
     memset(named, 0, sizeof named);
+    jukebox_pack_name[0] = jukebox_pack_author[0] = 0;
     snprintf(path, sizeof path, "%s/music.ini", dir);
     FILE *f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
@@ -4540,7 +4565,10 @@ static void jukebox_find_files(void) {
         unsigned h;
         int used;
         while (*p == ' ' || *p == '\t') p++;
-        if (*p == '#' || *p == ';' || sscanf(p, "%x%n", &h, &used) != 1 || h < JUKEBOX_FIRST || h >= JUKEBOX_FIRST + JUKEBOX_N) continue;
+        if (*p == '#' || *p == ';') continue;
+        if (jukebox_ini_value(p, "name", jukebox_pack_name, sizeof jukebox_pack_name) ||
+            jukebox_ini_value(p, "author", jukebox_pack_author, sizeof jukebox_pack_author)) continue;
+        if (sscanf(p, "%x%n", &h, &used) != 1 || h < JUKEBOX_FIRST || h >= JUKEBOX_FIRST + JUKEBOX_N) continue;
         p += used;
         while (*p == ' ' || *p == '\t') p++;
         if (*p != '=') continue;
@@ -4564,14 +4592,31 @@ static void jukebox_find_files(void) {
         jukebox_files += jukebox_file[i];
     }
 }
+static int jukebox_pack_active(void) {
+    return jukebox_files > 0 && music_enabled();
+}
+/* The author is optional; a name is required to identify a pack in the UI. */
+static int jukebox_pack_label(char *out, size_t out_n) {
+    if (!out_n) return 0;
+    out[0] = 0;
+    if (!jukebox_pack_name[0]) return 0;
+    if (jukebox_pack_author[0])
+        snprintf(out, out_n, "%s's %s", jukebox_pack_author, jukebox_pack_name);
+    else
+        snprintf(out, out_n, "%s", jukebox_pack_name);
+    return out[0] != 0;
+}
 static void jukebox_source(int dir) {                /* the switch: the next source (the pack: if there are files) */
+    int previous = jukebox_src;
     for (int k = 0; k < JB_N; k++) {
         jukebox_src = (jukebox_src + dir + JB_N) % JB_N;
         if (jukebox_src != JB_PACK || jukebox_files) break;
     }
+    if (jukebox_src != previous) jukebox_marquee_started = SDL_GetTicks();
 }
 static void jukebox_enter(void) {
     jukebox_find_files();
+    jukebox_marquee_started = SDL_GetTicks();
     if (jukebox_src < 0)                             /* the first time: as Settings have it */
         jukebox_src = jukebox_files && SDL_strcasecmp(setting("enhance.custom_music"), "off") ? JB_PACK
                     : !SDL_strcasecmp(setting("enhance.music"), "proto") ? JB_PROTO
@@ -6872,7 +6917,19 @@ static void draw_launcher(float W, float H, const char *hint) {
         m_hit(bx - r - 1.5f, by - r - 1.5f, bx + r + 1.5f, by + r + 1.5f, HIT_DISCORD, 0);
     }
 
-    m_text(6.0f, H - 5.0f, 3.2f, APP_NAME " " PSIV_VERSION, C_DIM, 0);
+    {
+        char footer[720];
+        snprintf(footer, sizeof footer, "%s %s", APP_NAME, PSIV_VERSION);
+        if (jukebox_pack_active()) {
+            size_t used = strlen(footer);
+            char pack_label[520];
+            if (jukebox_pack_label(pack_label, sizeof pack_label))
+                snprintf(footer + used, sizeof footer - used, " -- Active music pack: %s", pack_label);
+            else
+                snprintf(footer + used, sizeof footer - used, " -- Custom music pack active");
+        }
+        m_text(6.0f, H - 5.0f, 3.2f, footer, C_DIM, 0);
+    }
 }
 
 /* Load game: the page's three slots as cards -- the slot's number among them all, the party's faces
@@ -7169,7 +7226,7 @@ static uint64_t arena_anim_sig(void) {
 /* A section of Mods: its rows -- Audio's switches, the mods, and the row that adds one */
 static void draw_mods_list(float W, float H, const char *hint) {
     const float pad = 10.0f;
-    char t[260];
+    char t[640];
     int classic = classic_mode(), here = 0;
     mods_rows();
     for (int i = 0; i < mod_nrows; i++) here += mod_rows[i].kind == ROW_MOD;
@@ -7252,7 +7309,14 @@ static void draw_mods_list(float W, float H, const char *hint) {
             name = "Music pack";
             has = jukebox_files > 0;
             on = SDL_strcasecmp(setting("enhance.custom_music"), "off") != 0;
-            if (has) snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
+            if (has && jukebox_pack_active()) {
+                char pack_label[520];
+                if (jukebox_pack_label(pack_label, sizeof pack_label))
+                    snprintf(t, sizeof t, "Active: %s -- %d of the game's songs from the music folder",
+                             pack_label, jukebox_files);
+                else
+                    snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
+            } else if (has) snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
             else snprintf(t, sizeof t, "None in the music folder: add a pack with the last row");
             about = "A music pack, or files of your own, playing in place of the game's songs.";
         } else if (r->kind == ROW_BVOX) {
@@ -7351,23 +7415,95 @@ static void jb_icon(int kind, float cx, float cy, float s, uint32_t c, uint32_t 
     }
 }
 
+/* The pack label sits below the source tabs, using the empty space to their right. */
+static void jukebox_pack_label_bounds(float *x0, float *x1) {
+    float x = 10.0f;
+    for (int k = 0; k < JB_PACK; k++) x += 18.0f + m_width(JUKEBOX_SOURCES[k], 4.2f) + 12.0f;
+    float w = 18.0f + m_width(JUKEBOX_SOURCES[JB_PACK], 4.2f) + 8.0f;
+    *x0 = x + 2.0f;
+    *x1 = x + w - 2.0f;
+}
+
+static float jukebox_pack_marquee_offset(float overflow) {
+    const uint64_t pause_ms = 1000;
+    const float speed = 14.0f;                    /* menu units per second */
+    uint64_t travel_ms = (uint64_t)ceilf(overflow * 1000.0f / speed);
+    uint64_t cycle = pause_ms * 2 + travel_ms;
+    uint64_t phase = (SDL_GetTicks() - jukebox_marquee_started) % cycle;
+    if (phase <= pause_ms) return 0.0f;
+    if (phase >= pause_ms + travel_ms) return overflow;
+    return overflow * (float)(phase - pause_ms) / (float)travel_ms;
+}
+
+/* Included in menu_signature so only the small, clipped label is redrawn while it moves. */
+static uint64_t jukebox_pack_marquee_signature(void) {
+    char label[520];
+    float x0, x1;
+    if (menu_screen != MENU_JUKEBOX || jukebox_src != JB_PACK || !jukebox_files ||
+        !jukebox_pack_label(label, sizeof label)) return 0;
+    jukebox_pack_label_bounds(&x0, &x1);
+    float overflow = m_width(label, 2.6f) - (x1 - x0);
+    if (overflow <= 0.0f) return 0;
+    return 1u + (uint64_t)floorf(jukebox_pack_marquee_offset(overflow) * m_S);
+}
+
+static void jukebox_draw_pack_label(void) {
+    char label[520];
+    float x0, x1;
+    const float cap = 2.6f, baseline = 47.2f;
+    if (jukebox_src != JB_PACK || !jukebox_files || !jukebox_pack_label(label, sizeof label)) return;
+    jukebox_pack_label_bounds(&x0, &x1);
+    float view_w = x1 - x0, text_w = m_width(label, cap);
+    if (view_w <= 0.0f) return;
+    if (text_w <= view_w) {
+        m_text((x0 + x1) * 0.5f, baseline, cap, label, C_SOFT, 2);
+        return;
+    }
+    if (!m_ttf) {                                  /* the 8x8 fallback has no clipped text canvas */
+        char short_label[520];
+        size_t len = strlen(label);
+        const char *dots = "...";
+        float dots_w = m_width(dots, cap);
+        while (len) {
+            do { len--; } while (len && ((unsigned char)label[len] & 0xC0) == 0x80);
+            memcpy(short_label, label, len);
+            short_label[len] = 0;
+            if (m_width(short_label, cap) + dots_w <= view_w) break;
+        }
+        if (len) {
+            snprintf(short_label + len, sizeof short_label - len, "%s", dots);
+            m_text((x0 + x1) * 0.5f, baseline, cap, short_label, C_SOFT, 2);
+        }
+        return;
+    }
+
+    UiCanvas clip = m_cv;
+    int cx0 = (int)floorf(x0 * m_S), cx1 = (int)ceilf(x1 * m_S);
+    int cy0 = (int)floorf(44.0f * m_S), cy1 = (int)ceilf(47.8f * m_S);
+    if (clip.x0 < cx0) clip.x0 = cx0;
+    if (clip.x1 > cx1) clip.x1 = cx1;
+    if (clip.y0 < cy0) clip.y0 = cy0;
+    if (clip.y1 > cy1) clip.y1 = cy1;
+    float offset = jukebox_pack_marquee_offset(text_w - view_w);
+    ui_text(&clip, (x0 - offset) * m_S, baseline * m_S, cap * m_S, label, C_SOFT, m_alpha);
+}
+
 /* the Jukebox: what plays (a switch of three), the songs down the list -- the one playing, and a plug
  * by each your music pack has -- and what plays at the foot */
 static void draw_jukebox(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[160];
-    static const char *const SRC[JB_N] = {"Chip", "Algol", "Proto Algol", "Music pack"};
     {   /* the switch */
         float y0 = 29.5f, y1 = 43.5f, x = pad, mid = (y0 + y1) / 2.0f;
         float sx0 = x;
         for (int k = 0; k < JB_N; k++) {
-            float w = 18.0f + m_width(SRC[k], 4.2f) + 8.0f;
+            float w = 18.0f + m_width(JUKEBOX_SOURCES[k], 4.2f) + 8.0f;
             int on = jukebox_src == k, off = k == JB_PACK && !jukebox_files;
             uint32_t top = on ? C_GOLD : 0x26346A, low = on ? C_GOLD_LOW : 0x18214A;
             m_box(x, y0, x + w, y1, 6.0f, top, low, 255);
             uint32_t ink = on ? C_INK : off ? C_DIM : C_TEXT;
             jb_icon(k, x + 10.0f, mid, 0.95f, ink, on ? C_GOLD_LOW : 0x1E2A5C);
-            m_text(x + 18.0f, mid + 1.6f, 4.2f, SRC[k], ink, 0);
+            m_text(x + 18.0f, mid + 1.6f, 4.2f, JUKEBOX_SOURCES[k], ink, 0);
             m_hit(x, y0, x + w, y1, HIT_PAGE, k);
             x += w + 4.0f;
         }
@@ -7377,6 +7513,7 @@ static void draw_jukebox(float W, float H, const char *hint) {
             m_text(W - pad - 2.0f, mid + 1.5f, 3.6f, t, C_SOFT, 1);
             jb_icon(JB_PACK, W - pad - 8.0f - m_width(t, 3.6f), mid, 0.62f, C_SOFT, 0x1A2658);
         }
+        jukebox_draw_pack_label();
     }
     float top = 48.0f, row = 14.0f, x0 = pad, x1 = W - pad - 14.0f, bottom = top + row * JUKEBOX_ROWS - 2.0f;
     for (int r = 0; r < JUKEBOX_ROWS && jukebox_top + r < JUKEBOX_N; r++) {
@@ -8135,7 +8272,8 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)(prep_boss + 2), (uint64_t)prep_slot, (uint64_t)(prep_row + 2), (uint64_t)prep_btn,
                         (uint64_t)(prep_grab + 2), (uint64_t)tpl_btn, prep_sig(), wave_menu_sig(),
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
-                        (uint64_t)jukebox_files, (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
+                        (uint64_t)jukebox_files, jukebox_pack_marquee_signature(),
+                        (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
                         launch_party_sig(), bind_sig()};
     uint64_t h = 1469598103934665603ull;
@@ -12102,6 +12240,7 @@ int main(int argc, char **argv) {
     open_log();
     SDL_Log("%s %s on %s", APP_NAME, PSIV_VERSION, SDL_GetPlatform());
     load_settings();
+    jukebox_find_files();                       /* the music pack's name and author: also shown on the title screen */
     {
         /* the modern sounds: the library beside the program (or in the APK's assets), else a development
          * build's res/sounds; and yours (sfx/sfx.ini in the home folder), which come first */

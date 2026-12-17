@@ -49,8 +49,13 @@ const entries = [
   {id: M.WAVE_ID, file: 'wave medley.wav', seconds: 300, loopStart: 6.4, loopEnd: 220, gain: 0, start: 0,
    cues: [-1, 32, 64.5, 96, -1]}];
 entries[0].bpm = 142.5;                          /* the workshop's own note, which the port passes over */
-const text = M.iniText(entries, 'the check');
+const text = M.iniText(entries, 'the check', 'the author');
+const metadata = M.iniMetadata(text);
 const back = M.iniParse(text);
+ok('the pack name and author are written to music.ini',
+   /^name = the check\r?$/m.test(text) && /^author = the author\r?$/m.test(text));
+ok('pack metadata can be read back', metadata.name === 'the check' && metadata.author === 'the author');
+ok('older packs without metadata remain readable', M.iniMetadata('8F = a.wav\n').name === '' && M.iniMetadata('8F = a.wav\n').author === '');
 ok('every song came back', back.size === entries.length);
 const b8f = back.get(0x8F);
 ok('its file, loop, gain and start came back',

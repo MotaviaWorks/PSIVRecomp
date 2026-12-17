@@ -89,6 +89,7 @@ input[type=number] { width: 7.5em; }
 }
 #top .grow { flex: 1 1 auto; }
 #packname { width: 16em; }
+#packauthor { width: 12em; }
 
 /* ---- the two columns */
 #work { flex: 1 1 auto; display: flex; min-height: 0; }
@@ -164,7 +165,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 
 <div id="top">
   <h1>PSIV Recomp music workshop</h1>
-  <label class="f">Pack <input id="packname" type="text" placeholder="as it should be credited" autocomplete="off"></label>
+  <label class="f">Pack name <input id="packname" type="text" placeholder="Name as it should appear" autocomplete="off"></label>
+  <label class="f">Author <input id="packauthor" type="text" placeholder="Person or group to credit" autocomplete="off"></label>
   <label class="f">Theme
     <select id="theme">
       <option value="">Same as my system</option>
@@ -355,9 +357,11 @@ function packFile(id, name) {
 }
 
 /* ---- music.ini, as runtime/music.c reads it back */
-function iniText(entries, who) {
+function iniText(entries, name, author) {
   const out = [];
-  out.push("; A music pack for PSIV Recomp" + (who ? ": " + who : ""));
+  out.push("; A music pack for PSIV Recomp" + (name ? ": " + name : ""));
+  if (name) out.push(`name = ${name}`);
+  if (author) out.push(`author = ${author}`);
   out.push("; Each line is a song's number, then its file, where it loops (seconds), its gain (dB) and where it begins.");
   out.push("; The port reads this as runtime/music.h describes it.");
   for (const e of entries) {
@@ -373,6 +377,16 @@ function iniText(entries, who) {
     if (e.id === WAVE_ID && e.cues) e.cues.forEach((t, k) => { if (t >= 0) out.push(`wave cue ${k + 1} ${round3(t)}`); });
   }
   return out.join("\r\n") + "\r\n";
+}
+
+/* Read optional pack metadata without changing the song-entry parser. */
+function iniMetadata(text) {
+  const metadata = {name: "", author: ""};
+  for (const raw of String(text).split(/\r?\n/)) {
+    const m = /^\s*(name|author)\s*=\s*(.*?)\s*$/i.exec(raw);
+    if (m) metadata[m[1].toLowerCase()] = m[2];
+  }
+  return metadata;
 }
 
 /* and back again: the same reading as music.c's ini_lookup, for check.js and for a pack opened here */
@@ -580,7 +594,7 @@ function songOf(name) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  SONGS, SONG_FIRST, WAVE_ID, LEVEL_PEAK, HEARD, songName, isSong, songHex, packFile, iniText, iniParse,
+  SONGS, SONG_FIRST, WAVE_ID, LEVEL_PEAK, HEARD, songName, isSong, songHex, packFile, iniText, iniMetadata, iniParse,
   wavWrite, wavRead, loudness, gainFor, crc32, zipStore, zipEntries, zipRead, songOf, fmtTime, db, round3};
 </script>
 
@@ -595,6 +609,7 @@ const STORE = "psiv-music-1";
 let songs = new Map();            /* id -> {id, name, bytes, buf, peak, rms, loopStart, loopEnd, start, gain, cues} */
 let cur = SONG_FIRST;             /* the song chosen */
 let packName = "";
+let packAuthor = "";
 let ac = null;                    /* the audio context, made on the first sound */
 
 function audio() {
@@ -645,7 +660,7 @@ async function keptFiles() {
   } catch (e) { return []; }
 }
 function keepLines() {
-  const out = {name: packName, songs: {}};
+  const out = {name: packName, author: packAuthor, songs: {}};
   for (const [id, s] of songs)
     out.songs[id] = {loopStart: s.loopStart, loopEnd: s.loopEnd, start: s.start, gain: s.gain, bpm: s.bpm, cues: s.cues};
   try { localStorage.setItem(STORE + "-pack", JSON.stringify(out)); } catch (e) { /* this visit only */ }
@@ -1039,7 +1054,8 @@ function buildPack() {
       ? {start: Math.round(e.loopStart * rate), end: Math.round(e.loopEnd * rate)} : null;
     files.push({name: top + e.file, bytes: wavWrite(s.channels, rate, loop)});
   }
-  files.push({name: top + "music.ini", bytes: new TextEncoder().encode(iniText(es, name))});
+  /* Keep the ZIP's fallback name, but leave the INI metadata empty when the user did. */
+  files.push({name: top + "music.ini", bytes: new TextEncoder().encode(iniText(es, packName.trim(), packAuthor.trim()))});
   files.push({name: top + "READ ME.txt", bytes: new TextEncoder().encode(readme(name, es))});
   return {zip: zipStore(files), name: "music-pack-" + (slug(name) || "pack") + ".zip", songs: es.length};
 }
@@ -1094,7 +1110,13 @@ async function openPack(file) {
   const es = zipEntries(bytes);
   if (!es) { say("That is not a .zip.", "bad"); return; }
   const ini = es.find(e => /(^|\/)music\.ini$/i.test(e.name));
-  const lines = ini ? iniParse(new TextDecoder().decode(zipRead(bytes, ini) || new Uint8Array())) : new Map();
+  const iniSource = ini ? new TextDecoder().decode(zipRead(bytes, ini) || new Uint8Array()) : "";
+  const metadata = iniMetadata(iniSource);
+  const lines = iniParse(iniSource);
+  packName = metadata.name;
+  packAuthor = metadata.author;
+  $("packname").value = packName;
+  $("packauthor").value = packAuthor;
   let n = 0;
   for (const e of es) {
     if (!/\.wav$/i.test(e.name)) continue;
@@ -1152,6 +1174,7 @@ $("theme").onchange = e => {
   drawWave();
 };
 $("packname").oninput = () => { packName = $("packname").value; keepLines(); };
+$("packauthor").oninput = () => { packAuthor = $("packauthor").value; keepLines(); };
 $("search").oninput = drawList;
 $("filter").onchange = drawList;
 $("helpbtn").onclick = () => $("help").showModal();
@@ -1343,7 +1366,9 @@ if (host) {
   try { $("snap").checked = !!localStorage.getItem(STORE + "-snap"); } catch (e) { /* this visit only */ }
   const kept = readLines();
   packName = kept.name || "";
+  packAuthor = kept.author || "";
   $("packname").value = packName;
+  $("packauthor").value = packAuthor;
   for (const f of await keptFiles()) {
     const s = await addFile(new File([f.bytes], f.name), f.id);
     const l = kept.songs && kept.songs[f.id];
