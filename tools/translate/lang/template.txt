@@ -1,0 +1,3997 @@
+# PSIV Recomp translation pack: the menus in (the language), for the launcher's flag.
+# Each entry: the English in the note above it (a line that begins with #), the words under it. %d, %s ...
+# stay as they are, in the same order. An entry left empty stays English.
+format = 1
+language = (the language)
+
+# ---- Field menu and shops
+
+[P8BA9331D]
+# Attack
+
+
+[PFCBB60F3]
+# Defense
+
+
+[PA87EB75B]
+# Magic def
+
+
+[PDA4D03D0]
+# Strength
+
+
+[P9763A898]
+# Mental
+
+
+[P1878A5D8]
+# Agility
+
+
+[P43A80F2F]
+# Dexterity
+
+
+[PEC626DC8]
+# Weapon, one hand
+
+
+[P4F23606B]
+# Weapon, one hand, wide
+
+
+[P96C33718]
+# Weapon, both hands
+
+
+[PB2A2629B]
+# Weapon, both hands, wide
+
+
+[P798A26D0]
+# Shield
+
+
+[PED90E9C4]
+# Headgear
+
+
+[P84B84174]
+# Armor
+
+
+[P29539674]
+# . In battle: %s
+
+
+[P0F7E1B30]
+# For
+
+
+[PA4995035]
+# Down
+
+
+[PC85B0F08]
+# Par
+
+
+[PE19FB9BB]
+# Paralyzed
+
+
+[PD47DB42E]
+# Psn
+
+
+[P45133928]
+# Poisoned
+
+
+[P36C2FDCE]
+# Slp
+
+
+[P2972214F]
+# Asleep
+
+
+[PD87CA2C0]
+# Seal
+
+
+[P0FEB83C1]
+# Sealed
+
+
+[P70EB52E5]
+# HP
+
+
+[P28F56EE9]
+# TP
+
+
+[P7AE26847]
+# LV
+
+
+[P1436F39F]
+# MST
+
+
+[PB75D3688]
+# EXP
+
+
+[P549C27B9]
+# ATK
+
+
+[P2F0C9694]
+# DFS
+
+
+[P9CE88735]
+# POW
+
+
+[P4A398738]
+# MTL
+
+
+[P85E4B82F]
+# OK
+
+
+[P108524AC]
+# Drop
+
+
+[PE036382F]
+# Items
+
+
+[PAB77E26E]
+# Techniques
+
+
+[PAB6A56BF]
+# Skills
+
+
+[PFBA7F597]
+# Equipment
+
+
+[P005EF20F]
+# Status
+
+
+[P96D3996F]
+# Talk
+
+
+[P91333700]
+# Macros
+
+
+[PEC508967]
+# Mumble
+
+
+[P7C5F00F4]
+# Vehicles
+
+
+[PCF80443F]
+# mst
+
+
+[PBA1C5C94]
+# Use
+
+
+[P69960BB6]
+# Look
+
+
+[P1E706C21]
+# Discard
+
+
+[PD953AEBA]
+# Use the %s on whom?
+
+
+[PA1D7DA9F]
+# Look the %s over.
+
+
+[P271110E4]
+# Throw the %s away.
+
+
+[PCA15D036]
+# skill
+
+
+[P9C73CF49]
+# technique
+
+
+[P5B7A8AE1]
+# TP %d/%u
+
+
+[P1B2945BB]
+# No skill to use here
+
+
+[P9AB1A3F8]
+# No technique to use here
+
+
+[P204417A0]
+# %d TP
+
+
+[P1FA54467]
+# Whose %ss?
+
+
+[P9C0F77A4]
+# Those that can be used outside battle.
+
+
+[PBAEFDB69]
+# Use %s on whom?
+
+
+[P18E78237]
+# Order
+
+
+[PB90ADEB3]
+# The order the party stands in.
+
+
+[PEAEFF00F]
+# Each member's profile, techniques and skills.
+
+
+[PCFAF0169]
+# Level %u
+
+
+[PEC91B562]
+# Age %u
+
+
+[PBC1ED0B1]
+# Age ?
+
+
+[PACE39749]
+# Experience
+
+
+[P3B536F9F]
+# To next level
+
+
+[PB2972AE3]
+# Head
+
+
+[P21164B06]
+# R hand
+
+
+[P305EACAC]
+# L hand
+
+
+[P428A1095]
+# Body
+
+
+[P1709CAA1]
+# (both hands)
+
+
+[PF037C20C]
+# Whose status?
+
+
+[P085E6F39]
+# %s: the profile, page 1 of 3.
+
+
+[P08770D23]
+# Choose again for the techniques.
+
+
+[P326E1CB6]
+# No skills yet
+
+
+[PCE6E932F]
+# No techniques yet
+
+
+[P95414953]
+# %s: the skills and the uses left, page 3 of 3.
+
+
+[PE854C185]
+# Choose again to pick another member.
+
+
+[PB8C547C6]
+# %s: the techniques and what each costs, page 2 of 3.
+
+
+[P6857410C]
+# Choose again for the skills.
+
+
+[PCADA780B]
+# Buy
+
+
+[PDE897825]
+# Sell
+
+
+[PE50B9F5E]
+# %d x %s: %d meseta in all.
+
+
+[P8D007269]
+# Is that OK?
+
+
+[P6EA71022]
+# The pack is empty
+
+
+[P9A583AF4]
+# Nothing for sale
+
+
+[PBE45E90A]
+# Sells for %d mst
+
+
+[PDCF47B7B]
+# Cannot be sold
+
+
+[PE71225A0]
+# In the pack: %d   Buying %d
+
+
+[PD8E4AD6D]
+# In the pack: %d
+
+
+[P32B29937]
+# Party
+
+
+[PA7C0EBD8]
+# HP %u/%u
+
+
+[P3794C319]
+# cannot use
+
+
+[PCE42F3DB]
+# wearing it
+
+
+[P24254D91]
+# Tech
+
+
+[P6AC350E9]
+# Technique
+
+
+[PD82E6888]
+# Skill: %s
+
+
+[P595DD1F8]
+# Item: %s
+
+
+[P3D4856E1]
+# Defend
+
+
+[P4881D841]
+# first
+
+
+[PABF8D4DD]
+# second
+
+
+[P69F9493E]
+# third
+
+
+[P4B3E1071]
+# fourth
+
+
+[PAC93D31E]
+# fifth
+
+
+[P1DBB4005]
+# Macro %c
+
+
+[PD7958FC6]
+# Not set
+
+
+[P6FD141D6]
+# Skill
+
+
+[P1F648006]
+# Item
+
+
+[P024E587C]
+# Acts %s
+
+
+[PD2958CD1]
+# Macro %c: 1 turn. Choose it to set it up anew.
+
+
+[P13479BDA]
+# Macro %c: %d turns. Choose it to set it up anew.
+
+
+[P5F77DCE9]
+# Macro %c is not set. Choose it to set it up.
+
+
+[PB08318C7]
+# In battle a macro plays its turns in this order.
+
+
+[P1AEE6A81]
+# Who acts %s?
+
+
+[P797DB4C6]
+# What does %s do?
+
+
+[PEB010571]
+# this one
+
+
+[P8ABD2C4D]
+# Which technique?
+
+
+[P26F85EA0]
+# Which skill?
+
+
+[P5A7915EE]
+# Which item?
+
+
+[PBB02E857]
+# Nothing to put on
+
+
+[P74EC0BF9]
+# Atk
+
+
+[P2A5E7F2C]
+# Def
+
+
+[P47082FD4]
+# Whose equipment?
+
+
+[PA6D470A6]
+# %s has nothing else to put on.
+
+
+[P2BF5E98E]
+# Left: take something off.
+
+
+[PAB32603A]
+# The pack is full: nothing can be taken off.
+
+
+[PD484CAFC]
+# Which hand?
+
+
+[PA7006E9A]
+# Nothing here.
+
+
+[P780CC8CC]
+# Choose it to take it off. Right: the list.
+
+
+[P100E9C04]
+# Right: the list.
+
+
+[P4D2D5D68]
+# Save
+
+
+[P16203207]
+# Message speed
+
+
+[P4333FCB0]
+# Battle speed
+
+
+[P014251C6]
+# Buttons
+
+
+[P4EE1BEAD]
+# Save the game in one of these slots.
+
+
+[P5B79CD9B]
+# How fast the words appear when someone speaks.
+
+
+[P08445B7D]
+# How fast a battle's messages go by.
+
+
+[P60F6DF63]
+# What the A, B and C buttons do.
+
+
+[PA67AA5FE]
+# Motavia
+
+
+[PE02B66EF]
+# Dezolis
+
+
+[P96FD54BF]
+# Rykros
+
+
+[P73CDCAEB]
+# Zelan
+
+
+[P5DBCA69E]
+# Kuran
+
+
+[P9B263934]
+# The Air Castle
+
+
+[P8F3184BC]
+# System
+
+
+[PB5B99330]
+# %d to %d of %d
+
+
+[PD1571F8E]
+# Empty
+
+
+[P0483A22F]
+# LV %u
+
+
+[P853AB7CF]
+# Fast
+
+
+[PEDC18ED8]
+# Slow
+
+
+[PA0314A68]
+# %s: %d of 5
+
+
+[P61C4D853]
+# Camp menu
+
+
+[P35AFCA3B]
+# Cancel
+
+
+[P28B19AF7]
+# now
+
+
+[P3661C397]
+# Save in which slot?
+
+
+[P3C3D2698]
+# Saved in slot %d.
+
+
+[PD52EBAAF]
+# Left and Right change it; it is set as you go.
+
+
+[PB2740F0C]
+# Choose what A, B and C do.
+
+
+[P714CE57B]
+# Left and Right: the other slots.
+
+
+[PB3A43630]
+# Yes
+
+
+[P61E6BE1A]
+# No
+
+
+[P1A1148CB]
+# Starting %s
+
+
+# ---- Battle menus
+
+[P360BA433]
+# Strike an enemy with your weapon.
+
+
+[P785BBBFD]
+# Use a technique. Costs TP.
+
+
+[P7FAD3983]
+# Use a skill. Its uses come back with rest.
+
+
+[P909472E9]
+# Use something from the pack, or what you wear.
+
+
+[P1EFF2909]
+# Brace, and take less damage this turn.
+
+
+[PC67C8F52]
+# Command
+
+
+[P089E4D73]
+# Macro
+
+
+[P8D57E66A]
+# Run
+
+
+[P0FE27C62]
+# Choose what each member does.
+
+
+[P330BC192]
+# Play back a plan you have saved.
+
+
+[PB5046167]
+# Try to get away.
+
+
+[P26691DA4]
+# TP %u/%u
+
+
+[PC86BA556]
+# uses left
+
+
+[PC87BBF5A]
+# Equipped.
+
+
+[P8ACAF570]
+# column %d/%d
+
+
+[PDC07C1E0]
+# Land Rover
+
+
+[P3D43DE4E]
+# Ice Digger
+
+
+[PC9481D47]
+# Hydrofoil
+
+
+[PF06BB5ED]
+# Cluster
+
+
+[PB15AEBB7]
+# Graviton
+
+
+[P2DF49E97]
+# Thunder Grid
+
+
+[PC9AE279C]
+# X-Burst
+
+
+[P7CCC78C0]
+# Napalm
+
+
+[PF4D1ACE9]
+# N-Sphere
+
+
+[P4F63BD71]
+# Physical damage to all enemies.
+
+
+[PDB6A4466]
+# Gravity damage to all enemies.
+
+
+[P1B8C05DF]
+# Electric damage to all enemies.
+
+
+[P68D58656]
+# Energy damage to all enemies.
+
+
+[P59507522]
+# Fire damage to all enemies.
+
+
+[P2D1276DB]
+# May destroy all enemies outright.
+
+
+[P56D7D556]
+# Weapons
+
+
+[P26514F15]
+# Fire the main gun.
+
+
+[PD64BE424]
+# Use one of the vehicle's special weapons.
+
+
+[P67029C76]
+# SP
+
+
+[P5A8F5C46]
+# None left.
+
+
+[P38DBEB04]
+# On whom?  %s
+
+
+[PF483D9A0]
+# On whom?
+
+
+[P59049079]
+# Choose a technique.
+
+
+[P7A4F8DD4]
+# Choose a skill.
+
+
+[P2A9CD318]
+# Choose an item.
+
+
+# ---- What techniques, skills and items do
+
+[P17C2417B]
+# Fire damage to one enemy.
+
+
+[PEE8B31D2]
+# Strong fire damage to one enemy.
+
+
+[P165CDF24]
+# Very strong fire damage to one enemy.
+
+
+[PD1BE9F8C]
+# Ice damage to one enemy.
+
+
+[PC282FC7F]
+# Strong ice damage to one enemy.
+
+
+[PF70326D9]
+# Very strong ice damage to one enemy.
+
+
+[P610D5476]
+# Light-element damage to one enemy.
+
+
+[PA8053905]
+# Strong light-element damage to one enemy.
+
+
+[P89DB0713]
+# Very strong light-element damage to one enemy.
+
+
+[PE2902698]
+# Wind damage to all enemies (physical).
+
+
+[P683F4B9B]
+# Strong wind damage to all enemies (physical).
+
+
+[PC6E3C6F5]
+# Very strong wind damage to all enemies (physical).
+
+
+[PC5E9201D]
+# Strong gravity damage to all enemies.
+
+
+[PA142791B]
+# Very strong gravity damage to all enemies.
+
+
+[P19822375]
+# Massive light-element damage to all enemies.
+
+
+[P5543BEC7]
+# May instantly destroy all enemies; works best on machines.
+
+
+[P0F8C24C0]
+# May instantly defeat one enemy (bio).
+
+
+[P194BA6FD]
+# May instantly defeat all enemies (bio).
+
+
+[P5694CF6B]
+# May lower all enemies' attack power (bio).
+
+
+[PB1EB15C7]
+# May lower all enemies' agility (bio).
+
+
+[PB3A8628C]
+# May seal all enemies' techniques (psychic).
+
+
+[P723261AA]
+# May put all enemies to sleep (psychic).
+
+
+[P92DAEA03]
+# Restores some HP to one ally (not androids).
+
+
+[P95ECAEC0]
+# Restores a good amount of HP to one ally (not androids).
+
+
+[PBE14E964]
+# Restores a large amount of HP to one ally (not androids).
+
+
+[P9BE1830E]
+# Restores some HP to all allies (not androids).
+
+
+[PB31C155D]
+# Restores a good amount of HP to all allies (not androids).
+
+
+[PB0B9F331]
+# Restores a large amount of HP to all allies (not androids).
+
+
+[P60925059]
+# Raises one ally's attack power (not androids).
+
+
+[P6015580D]
+# Raises the whole party's agility.
+
+
+[P9DEC5EB8]
+# Raises the whole party's defense.
+
+
+[P87745511]
+# Makes the whole party resistant to psychic effects.
+
+
+[PA5873D88]
+# Cures one ally of poison.
+
+
+[PEFACF64E]
+# Cures one ally of paralysis.
+
+
+[PD6E04DAC]
+# Revives one fallen ally at 1/4 max HP (not androids).
+
+
+[P0AB82EC1]
+# Fully restores one ally, reviving if fallen (not androids).
+
+
+[PDBDD60F1]
+# Wakes up all sleeping allies.
+
+
+[PB4AB7A3A]
+# Outside battle: warps the party to a visited town.
+
+
+[P030A4AE2]
+# Outside battle: warps the party out of the dungeon.
+
+
+[PD56AA11A]
+# Powerful weapon strike on one enemy; needs sword or dagger.
+
+
+[PD3D3F93B]
+# Light-element strike on one enemy; needs sword or dagger.
+
+
+[PFE103540]
+# Powerful weapon strike on one enemy; needs a claw.
+
+
+[PA349A164]
+# Very strong energy damage to one enemy.
+
+
+[PF9EB9983]
+# Focuses a slasher throw on one enemy for extra damage.
+
+
+[P16953621]
+# Weapon attack on all enemies; needs sword or dagger.
+
+
+[P319C3389]
+# Weapon attack on all enemies; needs a claw.
+
+
+[P31B00D4F]
+# Very strong lightning damage to all enemies.
+
+
+[PB15A9243]
+# Very strong holy damage to all enemies.
+
+
+[P9DA7B154]
+# Massive energy damage to all enemies.
+
+
+[P4A912F8A]
+# Very strong physical damage to all enemies.
+
+
+[P2E8F1912]
+# Weapon attack on all enemies; needs an axe.
+
+
+[P0FFCEB9C]
+# May instantly destroy one enemy.
+
+
+[P27AC549D]
+# May instantly defeat one enemy (bio); needs a dagger.
+
+
+[P9597831E]
+# May instantly destroy one enemy (mechanical).
+
+
+[P1CCBB99B]
+# May instantly defeat one enemy (bio); needs a slasher.
+
+
+[P6BC501A6]
+# May instantly exorcise one enemy.
+
+
+[PE218F1E1]
+# May instantly destroy all enemies.
+
+
+[P44F4A79E]
+# May lower all enemies' agility (psychic).
+
+
+[P121B58AA]
+# May lower all enemies' attack power (psychic).
+
+
+[P9DE3A493]
+# May put one enemy to sleep (psychic); needs sword or dagger.
+
+
+[P5465DAF6]
+# May put all enemies to sleep (mechanical).
+
+
+[PC811DE11]
+# May put all enemies to sleep (psychic); needs a slasher.
+
+
+[PB786AA45]
+# May instantly destroy one enemy; needs an axe.
+
+
+[P0E7D4265]
+# May put one enemy to sleep (psychic).
+
+
+[PB96864B6]
+# Raises the whole party's defense against techniques.
+
+
+[PD13A7071]
+# Raises the user's attack power.
+
+
+[PAFFDD47B]
+# Restores a large amount of the user's HP.
+
+
+[PBB6646FC]
+# Restores a good amount of HP to one ally, androids too.
+
+
+[P4E1D1B47]
+# Restores a good amount of HP to all allies, androids too.
+
+
+[PE1663FE6]
+# Revives, cures and heals all allies (not androids).
+
+
+[P2EB2D37C]
+# Restores TP to all allies.
+
+
+[P28961DEA]
+# Slightly raises all allies' dexterity (not androids).
+
+
+[P0F9569DE]
+# May instantly defeat one enemy (bio); needs a claw.
+
+
+[PAAC3F5F9]
+# Restores about 32 HP to one ally (not androids).
+
+
+[P944ECA43]
+# Cancels all enemies' stat changes and protective effects.
+
+
+[P163D34CF]
+# Lightning damage to one enemy.
+
+
+[P2D42AE0B]
+# Wind damage to one enemy (physical).
+
+
+[P933433A9]
+# Restores about 64 HP to all allies (not androids).
+
+
+[PB4C35928]
+# Holy damage to all enemies.
+
+
+[P8589CB5B]
+# Raises the user's agility (not androids).
+
+
+[PAA89A885]
+# Raises the user's attack power (not androids).
+
+
+[P9BBDAE5A]
+# Restores about 48 HP to one ally (not androids).
+
+
+[P458EA793]
+# Restores about 96 HP to one ally (not androids).
+
+
+[P863D7941]
+# Restores about 320 HP to one ally (not androids).
+
+
+[P45C2EA3E]
+# Restores about 128 HP to all allies (not androids).
+
+
+[P74765E0D]
+# Revives one fallen ally at full HP (not androids).
+
+
+[P570A240E]
+# Raises the user's defense.
+
+
+[P05407D37]
+# Blasts one enemy with fire damage.
+
+
+[P416CB56F]
+# Fully restores one android ally, even if broken down.
+
+
+[P28E64DFC]
+# Restores about 11 HP to one ally (not androids).
+
+
+[PCD25872D]
+# Restores just 1-2 HP to one ally (not androids).
+
+
+# ---- Side panels
+
+[P85ED22CF]
+# Lv %u
+
+
+[PBC3E60D1]
+# Poison
+
+
+[PD7A2E319]
+# max
+
+
+[P27A1C166]
+# %lu to go
+
+
+[PF12457D4]
+# MESETA
+
+
+[P1C70E0E7]
+# ITEMS  %d/40
+
+
+[P7C785E94]
+# +%d more
+
+
+# ---- Launcher and Settings
+
+[P88667A14]
+# couldn't write %s
+
+
+[PF525FFCC]
+# That file couldn't be read (%s).
+
+
+[PD58D1EE7]
+# That isn't a voice pack: a voice pack is a .zip (or .7z) with voices/scenes/scenes.txt in it.
+
+
+[PD7F3CADE]
+# The voice pack couldn't be installed: %s.
+
+
+[P3DD53DE9]
+# The voice pack was unpacked, but its index names no pages.
+
+
+[PA987C2F5]
+# Keep it
+
+
+[PF62DBD35]
+# The save could not be written
+
+
+[P2316252E]
+# The game hit an error the port can't continue from.
+# 
+# A report was saved to:
+# %s
+# 
+# %.400s
+
+
+[P519F9071]
+# the game stopped producing frames (hang)
+
+
+[PD4E17222]
+# The game has stopped responding.
+# 
+# A report was saved to:
+# %s
+
+
+[PFF30CE14]
+# %s can't be opened: %s
+
+
+[P4991B2CA]
+# %s can't be used: %s.
+
+
+[P039E73B3]
+# %s is not a Phantasy Star IV cartridge this port can play (it's far too big).
+
+
+[P1595748F]
+# %s is not a Phantasy Star IV cartridge this port can play.
+# 
+# It needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.
+# 
+# (%u bytes, SHA-256 %.16s...)
+
+
+[P879ADBB6]
+# %s is %s, but this build of the port carries only the program for %s.
+
+
+[P50CE4728]
+# English Retranslation v1.06
+
+
+[PEBED028C]
+# Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv-jp.bin
+
+
+[P9CA7CB78]
+# Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv.bin
+
+
+[P9645366A]
+# Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+# 
+# Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:
+# %srom/psiv.bin
+# 
+# You can also put the file in that folder before starting the game.
+
+
+[P996434F2]
+# Mega Drive / Genesis ROM
+
+
+[P1ED50FEB]
+# All files
+
+
+[P28D21A5E]
+# A file picker couldn't open (%s).
+# 
+# Put your ROM file in this folder and start the game again:
+# %s
+
+
+[P9F713DD2]
+# That file
+
+
+[PB3BC3F62]
+# That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the patch in Mods > Translations, and the port makes it.
+
+
+[P6C075627]
+# That file is %s. Choose %s.
+
+
+[PF891319B]
+# the Japanese original, Phantasy Star: Sennenki no Owari ni
+
+
+[P0B9C34BC]
+# Phantasy Star IV (USA)
+
+
+[PBF98B0B1]
+# No going back in the Boss Arena
+
+
+[P35113731]
+# Nothing to go back to yet
+
+
+[P5CE78BFF]
+# Rewind is off (Settings, Game)
+
+
+[P6969D0A3]
+# Auto-advance: %s
+
+
+[P390CC1F1]
+# Not in the Bonus Modes
+
+
+[P2B0CAF77]
+# Random battles: %s
+
+
+[P7A5DAA0A]
+# Back %d seconds
+
+
+[P9EC4C750]
+# Auto-saved
+
+
+[PD684D5AF]
+# Boss Arena: gathering the bosses from your ROM
+
+
+[P4634807B]
+# %d of %d  -  once only, then kept
+
+
+[P9537DC10]
+# Phantasy Star IV - battle depth: %s, fog: %s
+
+
+[P29805D44]
+# Phantasy Star IV - Classic mode: additions are off (Esc > Settings > Mode)
+
+
+[P534E7732]
+# Mode
+
+
+[PA8FA0ED7]
+# Enhanced
+
+
+[P7B47B1F3]
+# Classic
+
+
+[P9CC7CDC0]
+# Classic turns every addition off: the original game, unchanged.
+
+
+[P3E142D5E]
+# Text
+
+
+[PEC834CEA]
+# Modern
+
+
+[P2864B8A9]
+# Modern bold
+
+
+[PA2FE7692]
+# Original
+
+
+[P9D1A95F2]
+# Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
+
+
+[P00C6075A]
+# Menu
+
+
+[PA20B2CCB]
+# The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.
+
+
+[PB6B96758]
+# Group items
+
+
+[P60E47DF0]
+# On
+
+
+[P0DC6B4AA]
+# Off
+
+
+[P1D67DCB5]
+# In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
+
+
+[P770A502F]
+# Auto save
+
+
+[P777609B8]
+# Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue and Load game. Your own saves are never touched.
+
+
+[P9B36B48A]
+# Save in dungeons
+
+
+[P05A03FCE]
+# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
+
+
+[P09525CCE]
+# Rewind
+
+
+[PBDC08826]
+# Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu of how far back to go, with a picture of each moment.
+
+
+[P7B1348E4]
+# This menu
+
+
+[P8806E728]
+# Music plays on
+
+
+[P47B4C825]
+# Pauses the game
+
+
+[P201B8AED]
+# With this menu up the game goes on under it, its music with it; nothing you press reaches it. Or the game and its sound stop. The Boss Arena and Wave Mode always stop: their fights are timed.
+
+
+[PB8450035]
+# Journal notes
+
+
+[P2447DD17]
+# A note in the corner when the story moves on. The Journal, in this menu, says what to do next.
+
+
+[PA1B99065]
+# World map
+
+
+[PE8D357A8]
+# Explored
+
+
+[PF0408340]
+# Everything
+
+
+[P61F94968]
+# A map of Motavia, Dezolis and Rykros as you walk them: a small one in the corner, the whole map on M, R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.
+
+
+[P3D2ACA78]
+# Fullscreen
+
+
+[PF576D3A0]
+# Fill the screen. F11 switches it too.
+
+
+[P3651A716]
+# Widescreen
+
+
+[PBA25B0B6]
+# Natural
+
+
+[P95245661]
+# Side panels
+
+
+[P7DA4A646]
+# Natural: more of the world on either side. Side panels: the party's cards in the margins while exploring. Battles are wide either way.
+
+
+[PA481F0DB]
+# Wide shape
+
+
+[P5DD83A89]
+# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+
+
+[PFB75EBA2]
+# Towns
+
+
+[P4F170FBA]
+# Flat
+
+
+[P5030F85B]
+# Pop-up book
+
+
+[PDAA5E658]
+# Pop-up book: a town opens like a pop-up book, its walls and trees standing up, the view tilted. Needs the towns' files in the popup folder (a test: Piata and Zema so far).
+
+
+[P21659476]
+# Pixel shape
+
+
+[PFAC98C66]
+# Square
+
+
+[P77EDCCA6]
+# 4:3 TV
+
+
+[P6F42B6F3]
+# 4:3 TV: the slightly narrow pixels the console showed on a television.
+
+
+[PC6F1B7E9]
+# Smoothing
+
+
+[P7477A3D5]
+# Soft
+
+
+[P77DF6BB3]
+# Scale2x
+
+
+[P459A9328]
+# Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the whole picture, its edges, curves and outlines, and stays crisp, with no blur.
+
+
+[PB17ED60F]
+# V-Sync
+
+
+[P2063D3FA]
+# On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
+
+
+[PD63556B0]
+# Water
+
+
+[P7EC4C3D0]
+# The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
+
+
+[PBDDF52F2]
+# Trees
+
+
+[P58A82E39]
+# Trees sway in the breeze, more at their tops, with light flickering through the leaves.
+
+
+[P2275D4AB]
+# Portraits
+
+
+[P01111BA6]
+# Alive
+
+
+[P6DBF9171]
+# Still
+
+
+[PF7DEA046]
+# The party's faces blink, glance about, and wince when they are hit: in the menus, the dialogue and the battle bar. Portraits from a mod stay as the mod has them.
+
+
+[PD3DFD292]
+# Menu transitions
+
+
+[PA5B8C207]
+# Plain
+
+
+[PC398D1E4]
+# Dramatic
+
+
+[P595D27AC]
+# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
+
+
+[P74F576AF]
+# Volume
+
+
+[PD151EC4B]
+# Everything together: the music, the sound effects and the voices.
+
+
+[P9E94B6FE]
+# Music volume
+
+
+[P1832AE54]
+# The music on its own: the game's songs, on either chip, or your own files.
+
+
+[PFF5A0A99]
+# Effects volume
+
+
+[P6D21DD87]
+# The sound effects on their own: the game's, the port's or yours, and the rain and thunder in battles.
+
+
+[PD28723A5]
+# Voice volume
+
+
+[P993A8BF7]
+# The voices on their own: the party in battle, and the voiced scenes.
+
+
+[P584A1D74]
+# Music
+
+
+[P2F505A7C]
+# Original chip
+
+
+[P4EC271B6]
+# Algol
+
+
+[P6D1E26F0]
+# Proto Algol
+
+
+[PA837862D]
+# Algol: the chip remastered, the game's own instruments and drums, clean and in stereo. Proto Algol: the first Algol, the same songs on new instruments of its own.
+
+
+[P70A93B0E]
+# Battle voices
+
+
+[PE5432382]
+# The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack is added (Mods > Audio). Your own go in the voices folder.
+
+
+[PBA62F01A]
+# Scene voices
+
+
+[P1E58535D]
+# The story scenes spoken aloud, once the voice pack is added (Mods > Audio). Off: the scenes are read, as ever.
+
+
+[P00CA6C8D]
+# Music pack
+
+
+[PCF5D5BB1]
+# A music pack (Mods > Audio adds one), or audio files of your own, in the music folder: they play in place of the game's songs.
+
+
+[PD40BA662]
+# Sound effects
+
+
+[PADECB57C]
+# What plays the game's own sound effects. Original: the chip. Algol: the chip remastered: clean, in stereo, with room around them.
+
+
+[P0C84A68A]
+# Modern sounds
+
+
+[P716C31CF]
+# Use modern sounds that are available: a new sound in place of the game's, for the effects that have one (and your own, from the sfx folder). The rest play as chosen above.
+
+
+[P60BD458B]
+# Menus
+
+
+[P44E61DEF]
+# Full names, descriptions and a party bar with portraits, or the game's own windows.
+
+
+[PD070218A]
+# Depth
+
+
+[P71B0B5D8]
+# Subtle
+
+
+[P0DAD409A]
+# Strong
+
+
+[PB85860AB]
+# Battles drawn as layers at different depths under a gently moving camera. F9 switches it too.
+
+
+[P047E09DF]
+# Fog
+
+
+[P8AD2F8CF]
+# Light
+
+
+[PB9D577E0]
+# Heavy
+
+
+[PEA1A1213]
+# Drifting mist between the enemies and the party. F8 switches it too.
+
+
+[PE74C7B6E]
+# Camera
+
+
+[PF2A81B00]
+# When an enemy attacks someone, the view turns to face them: the party slides along instead of overlapping. Off: the one in the action steps forward and the rest step back.
+
+
+[P015825B7]
+# Opening
+
+
+[PB1B71BC7]
+# Close-up
+
+
+[P0100953C]
+# A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.
+
+
+[P76AB102A]
+# Strike zoom
+
+
+[P48ABC20F]
+# An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
+
+
+[PFB21576C]
+# Backdrops
+
+
+[P8B242DB1]
+# New
+
+
+[P4E81B56A]
+# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
+
+
+[P66EAB633]
+# Weather
+
+
+[PED0DC96E]
+# Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.
+
+
+[P592FDD05]
+# Effects
+
+
+[P7FA5FF5C]
+# Full
+
+
+[P424DD6C1]
+# Attacks and techniques light the scene: sparks, flashes, embers and lens flares.
+
+
+[P47421D01]
+# Diagonal walking
+
+
+[PD28B20BF]
+# Hold two directions to walk diagonally, a step at a time. Doors, exits and people are still met straight on.
+
+
+[PEDFE2235]
+# Click to walk
+
+
+[PBDF61F99]
+# Click or tap the field to walk there, or a person or a chest to talk or open it. Battle menus take clicks too.
+
+
+[PFD3D22D4]
+# Rumble
+
+
+[P58DE2772]
+# Normal
+
+
+[P1AEAD282]
+# Blows landing, critical hits, enemies destroyed and the field's big moments, on a gamepad or a phone's motor.
+
+
+[PD2BAD836]
+# Touch buttons: size
+
+
+[P2369F5B3]
+# How large the on-screen buttons are, on a touch screen. 100% is the usual size.
+
+
+[P6C4A2C6C]
+# Touch buttons: opacity
+
+
+[P05E4BC1D]
+# How strongly the on-screen buttons are drawn over the game. 100% is the usual; at 0% they can't be seen and still work.
+
+
+[PE9A9B72D]
+# Touch buttons: arrange
+
+
+[P8E1A0933]
+# Drag the d-pad, A B C, Start and the menu button to where your thumbs want them. Reset puts them back.
+
+
+[P8D11EE47]
+# Infinite HP
+
+
+[PEBEBA14F]
+# Everyone's HP stays full. (One blow bigger than all of someone's HP still fells them.)
+
+
+[P44CC586B]
+# Infinite TP
+
+
+[P73CAF5B8]
+# Everyone's TP stays full: techniques as often as you like.
+
+
+[PFDE1727E]
+# No random battles
+
+
+[P32D07AAE]
+# Walk anywhere without random battles. The story's own battles and bosses still happen.
+
+
+[P8047FE26]
+# Max meseta
+
+
+[P8A5B404C]
+# Your meseta stays at 999,999: buy anything.
+
+
+[P8E464C28]
+# Double
+
+
+[P282A2B5E]
+# Quadruple
+
+
+[PEB6C8763]
+# More experience from every battle won.
+
+
+[PB3F9206D]
+# Enemies at 1 HP
+
+
+[P7F7D4103]
+# Every enemy falls to a single blow, bosses too.
+
+
+[PC2762327]
+# Game
+
+
+[P9755506F]
+# Classic or Enhanced, and the text.
+
+
+[P5A05D9B5]
+# Display
+
+
+[P41224C1E]
+# Fullscreen, widescreen, and how the pixels are drawn.
+
+
+[PB3CA9A34]
+# Sound
+
+
+[PCF8290CC]
+# How loud the music, the sound effects and the voices are, and what plays them.
+
+
+[P7C42D3AC]
+# Battles
+
+
+[P1A5458AC]
+# The battle menus, and what's drawn over battles.
+
+
+[PF6F22637]
+# Controls
+
+
+[PC57EAC78]
+# Walking, clicks and taps, rumble, and the on-screen buttons.
+
+
+[P2BC5074D]
+# Cheats
+
+
+[P8141EC70]
+# Make the game easier. All off unless you turn them on.
+
+
+[PE7BDF9A7]
+# What each button and key does, and yours to change.
+
+
+[P454D1D8A]
+# Resume
+
+
+[PF49201A6]
+# Go back 10 seconds
+
+
+[P2EDB7F18]
+# Journal
+
+
+[P4B058728]
+# Settings
+
+
+[P4BF0398B]
+# Return to menu
+
+
+[P249131F0]
+# Quit game
+
+
+[P756008E4]
+# Bonus
+
+
+[PA2296E24]
+# Go back: off in the Arena
+
+
+[P09593004]
+# Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.
+
+
+[P2BB9694D]
+# Off while an edition plays: it goes with the USA script's words and names, and theirs are their own. Switch it off in Mods > Translations to use this.
+
+
+[P6F4AD9CB]
+# In their game: the party's finer portraits in dialogue. Their words stay as their game draws them, in its own letters.
+
+
+[PAB43D664]
+# Continue
+
+
+[P56A06349]
+# Load game
+
+
+[PF9A39ABF]
+# Start game
+
+
+[P5D4E86F0]
+# Mods
+
+
+[PC7B3D356]
+# Quit
+
+
+[P801D25A3]
+# one enemy
+
+
+[P1D43ECD4]
+# all enemies
+
+
+[P9BA42C97]
+# the user
+
+
+[P81ECD004]
+# one human ally
+
+
+[PD5409375]
+# all human allies
+
+
+[P540A6564]
+# one android
+
+
+[P223B3078]
+# all androids
+
+
+[PF4048B4F]
+# one ally
+
+
+[PBCDE2917]
+# the whole party
+
+
+[P17278DB5]
+# Energy
+
+
+[P0ED762F9]
+# Fire
+
+
+[P052D43E5]
+# Gravity
+
+
+[PD56D2320]
+# Ice
+
+
+[P3AF2AA4F]
+# Holy
+
+
+[P6299D5A5]
+# Lightning
+
+
+[PB5D3D8F2]
+# Holy-word
+
+
+[PDBC309C6]
+# Brose
+
+
+[PC0D16DF1]
+# Bio
+
+
+[P5AFB5544]
+# Psychic
+
+
+[P0D21B612]
+# Mechanical
+
+
+[P9E2B8F73]
+# Efess
+
+
+[P919F3BED]
+# Death
+
+
+[P93D3D7F7]
+# , power %d
+
+
+[PE1E2D03B]
+# %s%sdamage to %s%s
+
+
+[P54583F57]
+# %s%sinstant death to %s
+
+
+[PB17F84F7]
+# Lowers the attack of %s
+
+
+[P53EDDEA7]
+# Lowers the defense of %s
+
+
+[PD4097824]
+# Lowers the agility of %s
+
+
+[P2D12E395]
+# Puts %s to sleep
+
+
+[P92C3683E]
+# Seals the techniques of %s
+
+
+[PA8D5691A]
+# Raises the attack of %s
+
+
+[P4658A61C]
+# Raises the defense of %s
+
+
+[P330FC1F6]
+# Raises the technique defense of %s
+
+
+[PAF1CF50F]
+# Raises the agility of %s
+
+
+[P91AAA248]
+# Raises the elemental resistance of %s
+
+
+[PD10E0186]
+# Wakes %s
+
+
+[PE2B8C5A8]
+# Heals %s%s
+
+
+[PA804D4A9]
+# Cures poison: %s
+
+
+[P4D73228D]
+# Cures paralysis: %s
+
+
+[P9C98FE2B]
+# Revives %s
+
+
+[P146A1AF4]
+# Fully heals %s
+
+
+[P41F61952]
+# Poisons %s
+
+
+[P609737B6]
+# Paralyzes %s
+
+
+[P955EBDD4]
+# Destroys an android: %s
+
+
+[P2772B72B]
+# Lowers the dexterity of %s
+
+
+[P4E5688F8]
+# Raises the dexterity of %s
+
+
+[P4E17FEA9]
+# Undoes stat boosts and drops on %s
+
+
+[P61F40C38]
+# Raises every stat of %s
+
+
+[PA8D6D54B]
+# Used on %s
+
+
+[P8A720276]
+# A normal attack on one enemy
+
+
+[P8645468A]
+# Guards for the round: less damage taken
+
+
+[PCE364AF8]
+# ; needs a weapon
+
+
+[P2A84F897]
+# %d use%s
+
+
+[P3D1C8AF6]
+# Pick another letter to copy %c to
+
+
+[P7D679E8F]
+# %c-Macro copied to %c
+
+
+[P85968593]
+# Nothing to copy: this macro is empty
+
+
+[PC5DCDABF]
+# Macro cleared
+
+
+[P826B5E85]
+# Template %d loaded
+
+
+[P7D762C1B]
+# Saved as template %d
+
+
+[P22173C3D]
+# clear %d %u %31s %u
+
+
+[PF2C39974]
+# Translation read again: %d lines
+
+
+[P4EE0E01F]
+# Not in force: it is for the USA cartridge. Switch Start game to USA to play it.
+
+
+[PC6524060]
+# Not in force: its patch can't be read.
+
+
+[P43DA5756]
+# Not in force: it changes the game's program, which the port can't follow yet.
+
+
+[PB6759DBC]
+# Not in force: %.200s
+
+
+[PF0EF566C]
+# The mod's sprites read again
+
+
+[PED833AFA]
+# Your takes read again
+
+
+[P5901BCAD]
+# Translations
+
+
+[P3391C15E]
+# Visuals
+
+
+[P88971439]
+# Audio
+
+
+[PA7446715]
+# Gameplay
+
+
+[PDF71CA29]
+# Misc
+
+
+[P33E69694]
+# Where does %s go?
+# 
+# It holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
+
+
+[P532DBC0F]
+# 
+# 
+# %s is off now: one %s at a time.
+
+
+[P706CAAC9]
+# game patch
+
+
+[PF2B75A75]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to see it.
+
+
+[P7F9A71B2]
+# 
+# 
+# It shows with Text: Modern (Settings).
+
+
+[P2782C905]
+# 
+# 
+# It's for the USA cartridge: switch Start game to USA to see it.
+
+
+[P7ADF0114]
+# : %d line%s
+
+
+[PF1787BB7]
+# : %d sprite file%s
+
+
+[PC118DA2C]
+# : %d face%s for the game's letters
+
+
+[P6588C132]
+# %s %s%s, in %s.%s%s
+
+
+[P877553A8]
+# %s makes the %s, but it couldn't be written to:
+# %s
+
+
+[P3E43AA08]
+# Its mod couldn't be written to %s.
+
+
+[P9899E99B]
+# is installed and on
+
+
+[P10A1B65D]
+# 
+# 
+# Start game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.
+# 
+# Theirs: yours to play, not to share.
+
+
+[P07786E3F]
+# BPS1
+
+
+[PC8ABB385]
+# The patch couldn't be written to %s.
+
+
+[PC70D10B6]
+# 
+# 
+# %s
+# 
+# It is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
+
+
+[P37A7C942]
+# is in and on
+
+
+[P88F3C535]
+# Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
+
+
+[PF36BE704]
+# The pack couldn't be written to %s.
+
+
+[P394E3026]
+# 
+# 
+# %s
+# 
+# Its translators' words: yours to play, not to share.
+
+
+[P31B1B957]
+# is made from the patch and on
+
+
+[P7E6DC7B3]
+# There's nothing in it the launcher can add: a translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), sprite files (.spr), a music pack or the voice pack.
+
+
+[P11E700A2]
+# %s
+# 
+# This isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
+
+
+[PEEBEC3E1]
+# %s couldn't be put in %s (%s).
+
+
+[P7C77CDBC]
+# is updated and on
+
+
+[P2DB98981]
+# The music pack holds a file too big to unpack (over 1 GB).
+
+
+[P020A887C]
+# There isn't the memory free to unpack the music pack.
+
+
+[P4D6DD548]
+# The music pack couldn't be put in %s (%s).
+
+
+[P03CB25D3]
+# The music pack is in and on: %d of the game's songs play from it.%s
+
+
+[P8CD1A9E0]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear it.
+
+
+[P92EAC6A6]
+# Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.
+# 
+# They play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
+
+
+[PD99ED59D]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear them.
+
+
+[P0C5E482D]
+# The voice pack is in and on: %d page%s of the story voiced%s.
+# 
+# Battle voices and Scene voices, here, switch them off and on.%s
+
+
+[P8BB58CB1]
+# , and the party's voices in battle
+
+
+[P10A3E51F]
+# The opening film holds a file too big to unpack (over 1 GB).
+
+
+[P9FF95A12]
+# There isn't the memory free to unpack the opening film.
+
+
+[P581CA4EE]
+# The opening film couldn't be put in %s (%s).
+
+
+[P568FF4E6]
+# The opening film is in. Start game asks for the Original title or the Cinematic opening, and the title screen plays it when left alone for 30 seconds.%s
+
+
+[P64C381B1]
+# A translation (.zip, .7z, .txt, .ips, .bps)
+
+
+[P0D4306DA]
+# A music pack or the voice pack (.zip, .7z)
+
+
+[P22284CA3]
+# A mod (.zip, .7z)
+
+
+[PAF83509A]
+# A game patch (.ips, .bps, .zip, .7z)
+
+
+[P26D4891A]
+# A mod (.zip, .7z, .txt, .ips, .bps)
+
+
+[PB3DBC9BD]
+# A file picker couldn't open (%s).
+
+
+[P8CAD163E]
+# That file can't be read: %s
+
+
+[PD08BBE49]
+# PATCH
+
+
+[P6F9F3A68]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, and the game it made:
+# %s
+# %s
+# 
+# Its saves stay. It can't be undone.
+
+
+[P35D740E2]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# %sIt can't be undone.
+
+
+[P4B9BC553]
+# The saves of the game it made stay. 
+
+
+[P5797EA6A]
+# Delete
+
+
+[PADA55C3C]
+# Some of %s couldn't be removed (%d file%s): it may be open elsewhere.
+# %s
+
+
+[PFFA01FAC]
+# Delete the music pack?
+# 
+# The music folder's songs go (%d of the game's songs, and music.ini):
+# %s
+# 
+# It can't be undone.
+
+
+[P8376BEB5]
+# Delete the voice pack?
+# 
+# Its files go: the story's voices and the party's in battle:
+# %s
+# 
+# Voices and takes of your own (voices, voices/takes) stay. It can't be undone.
+
+
+[P1F8AEF91]
+# The launcher now opens with %s
+
+
+[P5E9E4332]
+# %02X.wav
+
+
+[P7C78F328]
+# Five is the most a party can have
+
+
+[PB6F942EC]
+# Pick at least one
+
+
+[P7F2C2A34]
+# Move
+
+
+[P9CC409FB]
+# Talk, check, OK
+
+
+[P433B2348]
+# Cancel, back
+
+
+[PE770720F]
+# The game's menu
+
+
+[P0AE8097F]
+# Start
+
+
+[P5A3C32FE]
+# Fast forward (hold)
+
+
+[P22B9D7EE]
+# Auto-advance voiced scenes
+
+
+[PDAE1E476]
+# Random battles off / on
+
+
+[PE6379E41]
+# Move up
+
+
+[P2B87FAA8]
+# Move down
+
+
+[P1DAB72ED]
+# Move left
+
+
+[P7537C526]
+# Move right
+
+
+[PE0787087]
+# %s: %s. %s has %s now.
+
+
+[P0AA819BE]
+# Every key and button is back as it was at first.
+
+
+[P73F0599A]
+# Left as it was.
+
+
+[P8C2ACFCF]
+# F10, F11 and F12 keep their own jobs: another key.
+
+
+[PAC457C1A]
+# The D-pad always moves: another button.
+
+
+[PD9FA10FF]
+# Nothing pressed: left as it was.
+
+
+[P630F9FE7]
+# Copy cancelled
+
+
+[PC2954BC2]
+# Back
+
+
+[PB663D53B]
+# Cross
+
+
+[P812746A9]
+# Circle
+
+
+[PE58886A5]
+# Triangle
+
+
+[PFA865442]
+# LB / RB
+
+
+[P638CBE65]
+# Tap a picture to go back there%sTap outside to stay
+
+
+[P1F571DFC]
+# Choose%s%s go back there%s%s stay
+
+
+[PBB754C9B]
+# Arrows choose%sEnter go back there%sEsc stay
+
+
+[PAFF863AD]
+# Enter
+
+
+[PB573E0AF]
+# Tap the arrows to scroll
+
+
+[P3CDF233D]
+# Tap the box for a hint
+
+
+[PC8207348]
+# Up / Down scroll
+
+
+[P86C692F5]
+# Up / Down choose, %s hint
+
+
+[P5B5A6D8A]
+# %s hint
+
+
+[PD55485A3]
+# Tap a page's name%s%s%sTap outside to go back
+
+
+[PF498B79B]
+# %s page%s%s%s%s back
+
+
+[P845040BE]
+# Left / Right page%s%s%sEsc back
+
+
+[P331D10C6]
+# Press the new key%sEsc leaves it as it was
+
+
+[P50E9C729]
+# Press the new button%sBack leaves it as it was
+
+
+[P33EFC73D]
+# Tap a key or button to change it%sTap outside to go back
+
+
+[P13A63CB3]
+# Choose%s%s change%s%s back
+
+
+[P18020DFE]
+# Arrows choose%sEnter change%sEsc back
+
+
+[PED0E3833]
+# Tap a page's name%sTap outside to go back
+
+
+[P7959B952]
+# Up / Down or %s page%s%s back
+
+
+[P7BEE8432]
+# Up / Down or Tab page%sEsc back
+
+
+[PCAA03A5E]
+# Esc
+
+
+[P6E246E79]
+# Tap to choose and change%sTap outside to go back
+
+
+[P42D3A3FB]
+# Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back
+
+
+[PCD64CDD8]
+# Up / Down choose%sLeft / Right a page%s%s set it%s%s back
+
+
+[P5CE74C82]
+# Left / Right a letter%s%s copy it there%s%s cancel
+
+
+[P1C162EAC]
+# Up / Down move the turn%s%s put it down
+
+
+[P97C5F357]
+# Left / Right change%s%s list all%s%s macro%s%s back
+
+
+[PFB8358EC]
+# Tab
+
+
+[PB29AE96E]
+# Tap a boss to fight it%sTap the arrows to scroll%sTap outside to go back
+
+
+[P025FA8C5]
+# %s fight%sUp / Down choose%s%s next page%s%s back
+
+
+[P0EF55F5A]
+# Enter fight%sUp / Down choose%sLeft / Right page%sTab next page%sEsc back
+
+
+[P596924B7]
+# Tap a song to play or stop it%sTap outside to go back
+
+
+[P97EC9673]
+# %s play / stop%s%s launcher song%sUp / Down choose%s%s back
+
+
+[P8F65EA8C]
+# Left / Right what plays the songs%sDown the songs%sEsc back
+
+
+[PBC1D2D05]
+# Enter play / stop%sL launcher song%sUp / Down choose%sTab what plays it%sEsc back
+
+
+[P077029F5]
+# Tap a mod to switch it%sTap outside to go back
+
+
+[PA76F4689]
+# %s on / off%s%s delete%s%s section%s%s back
+
+
+[PD2D93C37]
+# Enter on / off%sDel delete%sLeft / Right section%sEsc back
+
+
+[PCCB49430]
+# Tap one%sTap outside to go back
+
+
+[P9413AA79]
+# %s open%sUp / Down choose%s%s back
+
+
+[P0E61FA66]
+# Enter open%sUp / Down choose%sEsc back
+
+
+[P85694DBA]
+# Tap to choose%sTap outside to go back
+
+
+[PD8694CB7]
+# %s choose a run%sUp / Down%s%s next page%s%s back
+
+
+[P5D64684A]
+# Arrows move%s%s pick or drop%s%s back
+
+
+[PABE0E28D]
+# Left / Right choose%s%s do it%s%s back
+
+
+[P2A5E96CA]
+# more saves
+
+
+[PE9F6E49F]
+# Tap a save to play on from it%sTap outside to go back
+
+
+[P905B9BCE]
+# %s load%s%s%s%s%s back
+
+
+[P677EE369]
+# Left / Right 
+
+
+[P4B5819FF]
+# Enter load%s%s%s%sEsc back
+
+
+[P49879D4B]
+# %s%sTap outside to go back
+
+
+[P08BB3853]
+# Tap a setting to change it
+
+
+[P098E2F54]
+# Tap to choose
+
+
+[P0059324B]
+# Up / Down page%sRight open%s%s back
+
+
+[P61AADCCB]
+# Left / Right change%s%s page%s%s back
+
+
+[P5BA57B19]
+# %s choose%s%s back
+
+
+[PC186F1C4]
+# Up / Down page%sRight open%sEsc back
+
+
+[PA91301F7]
+# Left / Right change%sTab page%sEsc back
+
+
+[PC7C77BE6]
+# Enter choose%sEsc back
+
+
+[PDC42A180]
+# --depth 1:1 --fog 1 --fx 1 --weather 0
+
+
+[P728A859D]
+# --depth 0:1 --fog 1 --fx 1 --weather 0
+
+
+[P1454C38B]
+# --depth 2:1 --fog 1 --fx 1 --weather 0
+
+
+[P86B6ECBD]
+# --depth 1:1 --fog 0 --fx 1 --weather 0
+
+
+[P587F37BB]
+# --depth 1:1 --fog 2 --fx 1 --weather 0
+
+
+[P7805BB37]
+# --depth 1:1 --fog 1 --fx 0 --weather 0
+
+
+[PCB923221]
+# --depth 1:1 --fog 1 --fx 2 --weather 0
+
+
+[P61802827]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+
+
+[PDD42A313]
+# --depth 1:1 --fog 1 --fx 1 --weather 1
+
+
+[PDE42A4A6]
+# --depth 1:1 --fog 1 --fx 1 --weather 2
+
+
+[PBB420211]
+# --water 1
+
+
+[P89188260]
+# --water 1 --no-water
+
+
+[P8E0B9AE2]
+# --water 1 --no-trees
+
+
+[PBC8FD06A]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+
+
+[PB0450252]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+
+
+[P102EDDCF]
+# --depth 1:2 --fog 1 --fx 1 --weather 0
+
+
+[P7B591BBE]
+# --depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+
+
+[PA546E513]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+
+
+[PB8A13FEA]
+# --water 1 --wide 40
+
+
+[P2C79BBFB]
+# --water 1 --wide 40 --panels
+
+
+[P347B5920]
+# --water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+
+
+[P13851827]
+# --water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+
+
+[P9BD71156]
+# --water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+
+
+[PFDDA4CF7]
+# Preview
+
+
+[P1AC58893]
+# No preview for this one.
+
+
+[P38A3D0FE]
+# Previews aren't made on phones yet.
+
+
+[PB39416FA]
+# The previews couldn't be made (psiv.log says why).
+
+
+[PF442A923]
+# Made from your ROM once it's installed.
+
+
+[P558E1128]
+# Making the previews from your ROM: %d of %d
+
+
+[P9F565860]
+# Off in the Boss Arena: every fight is fought fair.
+
+
+[PB3E29F1A]
+# South
+
+
+[P6733095C]
+# East
+
+
+[P6B1595CE]
+# West
+
+
+[P675E4FA4]
+# North
+
+
+[P66E248CB]
+# LB
+
+
+[P7F0500D5]
+# RB
+
+
+[P353E0D45]
+# Options
+
+
+[P990DE47D]
+# Create
+
+
+[P4F856DD8]
+# Share
+
+
+[P5E4BAA18]
+# View
+
+
+[P3E892B4D]
+# Select
+
+
+[P9F8D355A]
+# D-pad, left stick
+
+
+[P2DC66DD6]
+# On-screen pad
+
+
+[P745FA12D]
+# Arrow keys, WASD
+
+
+[P3683F91E]
+# Arrow keys
+
+
+[P8CF00FA3]
+# Two-finger tap (hold: menu)
+
+
+[PE40AAFA0]
+# Settings, Cheats
+
+
+[P5B1D1C5C]
+# Tap the small map
+
+
+[PB8486BB1]
+# Top-left button, Back
+
+
+[PA8669D6C]
+# Pause, fullscreen, screenshot
+
+
+[P4AC0E87D]
+# Reset to defaults
+
+
+[P9A8B3048]
+# Gamepad
+
+
+[P0F44FB78]
+# Touch
+
+
+[P27D1A714]
+# Keyboard
+
+
+[P13C50D61]
+# Press up
+
+
+[P219B38C8]
+# Press down
+
+
+[P1144480D]
+# Press left
+
+
+[PCED074C6]
+# Press right
+
+
+[P3B483C4C]
+# Press a key
+
+
+[P85960BD1]
+# Press a button
+
+
+[P56A2C4C8]
+# Pick a gamepad button and press the new one; one already doing something else swaps with it. Tap the field to walk there; touch the screen to bring the on-screen pad back.
+
+
+[P7B96B3DF]
+# Pick a key or button (or click it), then press the new one; one already doing something else swaps with it. Mouse: click the field to walk there, or a person to talk; a right click is Cancel.
+
+
+[P8B3DC597]
+# Now
+
+
+[PE2688071]
+# Story so far
+
+
+[P189FB182]
+# Hunters' Guild
+
+
+[PA7490B3A]
+# The journal fills in as the story goes on: start a new game, or continue one.
+
+
+[P891A3EB8]
+# HINT
+
+
+[P19C40A00]
+# Show a hint
+
+
+[PD1D31328]
+# Where to go and what to do, if you're stuck
+
+
+[P24A573B5]
+# Nothing yet: the story is just beginning.
+
+
+[P2BD643C4]
+# Offered
+
+
+[PF9D8FCBE]
+# Under way
+
+
+[P53F82B3E]
+# Report back
+
+
+[P8DD31791]
+# Done
+
+
+[PC5CBC698]
+# No jobs on the board yet. The Hunters' Guild in Aiedo posts new work as the story goes on.
+
+
+[PBB66EC12]
+# Hint: %s
+
+
+[PC8580271]
+# %s's %s, on in Mods: their whole game, with its own saves.
+
+
+[P28AAA786]
+# Its translators
+
+
+[P02E22C5D]
+# The menus in English. A translation of the game in another language is switched off.
+
+
+[P0AE885D4]
+# The menus only: no translation of the game in it is installed (Mods > Translations).
+
+
+[PF52485DF]
+# A draft: corrections welcome on Discord.
+
+
+[P4545EBF7]
+# Choose your language
+
+
+[P130F9BA1]
+# You can change it later: the flag at the top of the main menu.
+
+
+[P8FAD2F27]
+# Your copy of the game
+
+
+[P61C17FA9]
+# This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+
+
+[P05EC4025]
+# Choose your ROM file: a .bin, .md, .gen or .smd file, or the .zip or .7z it came in. It's checked, then kept with your saves in:
+
+
+[P3BB5A2C9]
+# Choose the ROM file
+
+
+[PF7F62B49]
+# Later
+
+
+[P5EC8F1DA]
+# A native port of Phantasy Star IV
+
+
+[P966BD5C8]
+# USA
+
+
+[PA28F44FB]
+# Japan
+
+
+[P4A2CEC93]
+# Choose which of your saves to play on.
+
+
+[PCF1FA867]
+# Translations, sprites, music and voice packs, game patches: add them here, switch them on or off. Enhanced only.
+
+
+[P79DB30D4]
+# The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched.
+
+
+[P142B2307]
+# The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves.
+
+
+[P89600DD8]
+# Your Phantasy Star IV (USA), checked and ready.
+
+
+[P9D405F39]
+# The ROM that's installed can't be used: Start game says why, then asks for another.
+
+
+[P4F3DBCC7]
+# Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.
+
+
+[P36E8583B]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Each has its own saves.
+
+
+[P1F26AFBF]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Japan asks for its ROM the first time.
+
+
+[PEBCBC752]
+# Classic: the original game, unchanged. Every addition is off.
+
+
+[P21508EE1]
+# Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.
+
+
+[PC9A041F2]
+# The display, sound, battles and controls, and what each button does.
+
+
+[P551224DF]
+# Leave the game.
+
+
+[P8989663B]
+# The game saves here for you as you play: each time you come to a new place, and every few minutes on the way. It is one save, made over each time; your own saves are never touched. Settings > Game > Auto save turns it off.
+
+
+[P126BEFB6]
+# Auto
+
+
+[PC26CA75A]
+#  meseta
+
+
+[PFFB9C9E2]
+# WAVE MODE   ·   %s
+
+
+[P06D4B4AE]
+# Run cleared
+
+
+[PFCAA12A4]
+# Run over
+
+
+[P1367E77E]
+# All %d battles won
+
+
+[PF7B3F654]
+# Defeated in battle %d, at %s
+
+
+[P9704561E]
+# Battle %d of %d
+
+
+[P93A8938A]
+# Time in battle so far  %s
+
+
+[PDE869819]
+# Press any button for Wave Mode
+
+
+[PEAF27A69]
+# BOSS ARENA   ·   %d of %d
+
+
+[P51BA8399]
+# Best %d:%02d
+
+
+[PF3B7B573]
+# Not beaten yet
+
+
+[P8DCE1B30]
+# Press any button for the Boss Arena
+
+
+[P550DD0E4]
+# BATTLE %d/%d  %s
+
+
+[P0DD31C84]
+# Install mod
+
+
+[P6DED6199]
+# No translations yet. Add one with the row below.
+
+
+[PBF4C546E]
+# No sprites yet. Add a mod the Sprite Workshop made with the row below.
+
+
+[P74FF74D3]
+# No game patches yet: a fan's changes to the game's own numbers and names. Add one with the row below.
+
+
+[P89642FB4]
+# Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:
+
+
+[P066AD9CC]
+# Add a translation
+
+
+[P9D2A31A2]
+# Add sprites
+
+
+[P842B1650]
+# Add a music or voice pack
+
+
+[PF4B78FE9]
+# Add a game patch
+
+
+[P842EFC23]
+# Add a mod
+
+
+[P415A8338]
+# Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, .bps, or the .zip or .7z it came in). It goes in here, switched on.
+
+
+[PEC423BF6]
+# Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.
+
+
+[P47AD19F5]
+# Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.
+
+
+[PB43D09FB]
+# Pick the patch you downloaded (.ips, .bps, or the .zip or .7z it came in). It is applied to your ROM in memory, never to its file, and the game it makes keeps saves of its own. One at a time.
+
+
+[PD7CF572D]
+# Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to.
+
+
+[PA5F5FD98]
+# by %s
+
+
+[P560794A9]
+# %s%d sprite file%s
+
+
+[P33F5844A]
+# %s%d face%s for the game's letters%s
+
+
+[PA59C233A]
+# %sa translation: %d line%s%s
+
+
+[P3A7122FA]
+# %stheir whole game, with its own saves
+
+
+[P4AD6974B]
+# %s%d sound file%s
+
+
+[P16067F00]
+# %sa game patch%s
+
+
+[P3DAD1685]
+# , in force: its saves are its own
+
+
+[P41327E3A]
+# , with saves of its own
+
+
+[P2A696A0F]
+# nothing in it this version can use
+
+
+[P5233281C]
+# %d of the game's songs from the music folder
+
+
+[P3DCDCF50]
+# None in the music folder: add a pack with the last row
+
+
+[P45E42BFE]
+# A music pack, or files of your own, playing in place of the game's songs.
+
+
+[P139B37AE]
+# %d takes: the party's shouts, grunts and breaths
+
+
+[PEC6FA23D]
+# None yet: add the voice pack with the last row
+
+
+[P2D6B9727]
+# The party shout as they attack, grunt when hit, draw breath as they cast.
+
+
+[P0C506119]
+# %d pages of the story voiced, %d of them in your own takes
+
+
+[PA34F636B]
+# %d pages of the story voiced
+
+
+[PE3EE7DA6]
+# The story's scenes spoken aloud. Off: they're read, as ever.
+
+
+[P304FF7FB]
+# None
+
+
+[P42BE5FC8]
+# Mods are off in Classic. Set Mode to Enhanced to use them.
+
+
+[PAF128400]
+# Original title
+
+
+[P598B290E]
+# Cinematic opening
+
+
+[PDFC5F1C8]
+# The game as it starts by itself: the title screen, its story and its own menu.
+
+
+[P5E2E73DD]
+# The story told as a film. A new game begins as it ends.
+
+
+[P16663E2F]
+# Chip
+
+
+[PDF450AD5]
+# Playing
+
+
+[PDF9244B1]
+# Launcher
+
+
+[PB524972B]
+# Playing: %s, %s
+
+
+[P53CECF6D]
+# on Algol
+
+
+[PDCDAF41B]
+# on Proto Algol
+
+
+[P35AD7AA8]
+# from your music pack
+
+
+[PD6C70974]
+# on the chip (no file for it in your pack)
+
+
+[P3036F4FB]
+# on the chip
+
+
+[P412B4294]
+# Playing the launcher's own song: choose one to hear it instead
+
+
+[PAA8E0E70]
+# Choose a song to hear it
+
+
+[PBFCB0083]
+# The launcher's song
+
+
+[PF5924348]
+# Set as launcher song
+
+
+[P38D91C42]
+# Won: %s in %d:%02d
+
+
+[P9E6BAF40]
+# Defeated by %s
+
+
+[P786B0BE7]
+# Boss %d of %d%s%s
+
+
+[P90769D5A]
+# Its picture is gathered from your ROM when you start your first fight here.
+
+
+[P4E30EAC0]
+# No picture yet.
+
+
+[PF383876C]
+# LV %d
+
+
+[P027C0CB3]
+# Tech: %s
+
+
+[PB979AB8C]
+# %c-Macro%s
+
+
+[P873CD644]
+# : empty
+
+
+[PCD184169]
+# Fight
+
+
+[P43CAFB88]
+# Templates
+
+
+[P658F3664]
+# Copy
+
+
+[P618DBFAA]
+# Clear macro
+
+
+[PD337B9D7]
+# Copy: choose the letter to copy to
+
+
+[P427E4D26]
+# These macros are locked for the whole run once it starts.
+
+
+[P4D18EB0F]
+# Kept for a rematch when you fight; macros set in battle are kept too.
+
+
+[P5D6EC43B]
+# %s's turn %d
+
+
+[P5D8E2DCE]
+# %d of %d
+
+
+[P60FBF133]
+# Move this turn up or down
+
+
+[P9EC1411F]
+# Then Up / Down moves it through the order
+
+
+[PD8AC8794]
+# Macro templates
+
+
+[P68AFA209]
+# Load
+
+
+[PA18717A4]
+# A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
+
+
+[P2349AA29]
+# Five battles in a row. The party and its macros stay the same for all five; after each win the party gets some HP and TP back, and anyone who fell gets up. The clock runs only in battle.
+
+
+[P5999DE19]
+# Level %d%s%d battles%s%d to pick from
+
+
+[P407E51A1]
+# Items: %s
+
+
+[P25CA8BB5]
+# Best %s%s
+
+
+[P72D8FA90]
+# Not cleared yet
+
+
+[PE84AC5F5]
+# Party: 
+
+
+[P019A03AA]
+# none yet (up to five)
+
+
+[P61F3FD52]
+# Start run
+
+
+[PB39FC760]
+# Macros 
+
+
+[P7B78D5D6]
+# No macros: A will be everyone attacking
+
+
+[PB0867A25]
+#  set
+
+
+[P69EB06D6]
+# Once the run starts, the party and its macros can't be changed.
+
+
+[P5D0D05DA]
+# Time in battle%sa new best
+
+
+[PC558A66F]
+# Time in battle%sbest %s
+
+
+[P15704176]
+# Defeated in battle %d of %d, at %s
+
+
+[P2D72FE8C]
+# Fell
+
+
+[P77F588CA]
+# Flawless
+
+
+[P5A062A15]
+# Standing
+
+
+[PE4927D4E]
+# Nobody fell: a flawless run
+
+
+[PB25011DD]
+# Flawless: those who never fell in the run
+
+
+[P2F16C474]
+# Everyone fell at least once
+
+
+[P7E879B86]
+# Run again
+
+
+[P24C3BF7F]
+# Wave Mode
+
+
+[P4D03C72C]
+# %d seconds ago
+
+
+[PC2270E4C]
+# %d:%02d ago
+
+
+[P628E5A9E]
+# Go back
+
+
+[PF155A7D0]
+# How far? The game waits.
+
+
+[P3C29CCCD]
+# a fan project by
+
+
+[PA6EE05D0]
+# MotaviaWorks
+
+
+[P9CA46448]
+# and fans
+
+
+[PC535D401]
+# Not affiliated with or endorsed by SEGA.
+
+
+[PAD1593AA]
+# Tap again to skip
+
+
+[PF3D52400]
+# Press again to skip
+
+
+[PE943DE2B]
+# Boss Arena
+
+
+[P0817A44D]
+# Jukebox
+
+
+[P13EF3B14]
+# Saves %d-%d
+
+
+[PDE281FEB]
+# Paused
+
+
+[P6C4432EB]
+# Yes, quit
+
+
+[P88B03DA1]
+# No, keep playing
+
+
+[P03E57931]
+# Yes, to the menu
+
+
+[PF84E149F]
+# Return to the menu?
+
+
+[PF165E3FA]
+# Quit the game?
+
+
+[PEF6D0D25]
+# Anything since you last saved in the game is lost.
+
+
+[PB50E71FB]
+# ran dry
+
+
+[PD1D5960A]
+# World map: off (Settings, Game)
+
+
+[P05949F06]
+# No map here
+
+
+[PA5C57024]
+# The party can't walk from here now
+
+
+[P565A1968]
+# No way there by %s
+
+
+[P55293D84]
+# No way there on foot
+
+
+[PD0EF9EAA]
+# Driving there
+
+
+[PDFCE55F2]
+# Walking there
+
+
+[P6DF33602]
+# D-pad or stick: move      LB / RB: zoom      %s: walk there      %s: close
+
+
+[PB2F92987]
+# Drag: move      Pinch: zoom      Tap a place: walk there
+
+
+[P40E56B02]
+# Drag or arrows: move      Wheel or + / -: zoom      Click or Enter: walk there      M or Esc: close
+
+
+[P088145B7]
+# Journal updated
+
+
+[PAE5B36DB]
+#  (no voice)
+
+
+[P4D47F0F4]
+# PSIV test pad
+
+

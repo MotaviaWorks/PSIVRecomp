@@ -124,8 +124,14 @@ int translate_load(const char *pack, size_t len) {
             char *t = malloc((size_t)(e - from) + 1);
             if (t) {
                 size_t k = 0;
-                for (const char *c = from; c < e; c++)
+                for (const char *c = from; c < e; c++) {
+                    if (*c == '#' && (c == from || c[-1] == '\n')) {   /* (a note: a line that begins with #) */
+                        while (c < e && *c != '\n') c++;
+                        if (c >= e) break;
+                        continue;
+                    }
                     if (*c != '\r') t[k++] = *c;
+                }
                 while (k && (t[k - 1] == '\n' || t[k - 1] == ' ')) k--;
                 t[k] = 0;
                 size_t lead = strspn(t, "\n");
@@ -193,7 +199,76 @@ static void own_ready(void) {
     qsort(own, (size_t)nown, sizeof *own, by_id);
 }
 
+/* the player's language for the port's own words (translate.h): asked before the cartridge's */
+static Entry *ui;
+static int nui, ui_japanese;                                 /* ui_japanese: its language is Japanese */
+
+int translate_ui_load(const char *text, size_t len) {
+    for (int i = 0; i < nui; i++) free(ui[i].text);
+    free(ui);
+    ui = NULL;
+    nui = 0;
+    if (!text) return 0;
+    int cap = 0;
+    char lang[64];
+    translate_is_pack(text, len, lang, sizeof lang, &cap);
+    ui_japanese = !strcmp(lang, "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E");   /* (日本語) */
+    if (!cap || !(ui = calloc((size_t)cap, sizeof *ui))) return 0;
+    const char *p = text + bom(text, len), *end = text + len, *s;
+    size_t n;
+    uint64_t id = 0;
+    char *t = NULL;
+    size_t k = 0;
+    for (;;) {
+        s = line_of(&p, end, &n);
+        uint64_t h = s ? heading(s, n) : 0;
+        if (id && (h || !s)) {                               /* the one before is whole */
+            while (k && (t[k - 1] == '\n' || t[k - 1] == ' ')) k--;
+            if (t && k && nui < cap) {
+                t[k] = 0;
+                char *fit = realloc(t, k + 1);               /* (it was given room for the rest of the file) */
+                ui[nui].id = id;
+                ui[nui++].text = fit ? fit : t;
+            } else free(t);
+            t = NULL;
+            id = 0;
+        }
+        if (!s) break;
+        if (h) {
+            id = (h & PORT_TEXT) ? h : 0;                    /* (P lines only) */
+            k = 0;
+            t = id ? malloc((size_t)(end - p) + 1) : NULL;
+            if (!t) id = 0;
+            continue;
+        }
+        if (!id) continue;
+        while (n && s[n - 1] == '\r') n--;
+        if (n && s[0] == '#') continue;                      /* (a note: the English, for whoever translates) */
+        if (!k && !n) continue;                              /* (no blank lines before the words) */
+        if (k) t[k++] = '\n';
+        memcpy(t + k, s, n);
+        k += n;
+    }
+    free(t);
+    qsort(ui, (size_t)nui, sizeof *ui, by_id);
+    return nui;
+}
+
+static const char *ui_entry(uint64_t id) {
+    int lo = 0, hi = nui - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (ui[mid].id == id) return ui[mid].text;
+        if (ui[mid].id < id) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return NULL;
+}
+
 static const char *own_entry(uint64_t id) {
+    const char *t = psiv_cart == CART_JAPAN && ui_japanese ? NULL : ui_entry(id);   /* (Japanese on the Japanese cartridge:
+                                                                                     * its own words first, in its letters) */
+    if (t) return t;
     own_ready();
     int lo = 0, hi = nown - 1;
     while (lo <= hi) {
@@ -202,7 +277,7 @@ static const char *own_entry(uint64_t id) {
         if (own[mid].id < id) lo = mid + 1;
         else hi = mid - 1;
     }
-    return NULL;
+    return psiv_cart == CART_JAPAN && ui_japanese ? ui_entry(id) : NULL;
 }
 
 /* ------------------------------------------------------------------ the game's text */
@@ -864,6 +939,7 @@ const char *translate_word(const char *s) {
     if (!s || !*s) return NULL;
     if (!nentries) return own_entry(fnv(s) | PORT_TEXT);      /* (the cartridge's own language, if not English) */
     const char *t = entry(fnv(s) | PORT_TEXT);
+    if (!t) t = ui_entry(fnv(s) | PORT_TEXT);              /* (the player's language, before a guess from the pack's words) */
     if (t) return t;
     words_ready();
     t = nwords && key_of(s, strlen(s), key, sizeof key) ? look(key) : NULL;
@@ -1069,8 +1145,10 @@ const char *translate_format(const char *fmt) {
     if (!t) return fmt;
     for (;;) {
         int x = conversion(&a), y = conversion(&b);
-        if (x != y || (x && memcmp(a, b, (size_t)x))) return fmt;   /* (one with other numbers or names in it: not taken) */
-        if (!x) return t;
+        if (!x && !y) return t;
+        if (!x || !y || a[x - 1] != b[y - 1]) return fmt;          /* (one with other numbers or names in it: not taken) */
+        if (a[x - 1] != 's' && (x != y || memcmp(a, b, (size_t)x))) return fmt;
+        /* (a %s may be given a width or a precision: "%.0s" leaves out the English's plural "s" in a language without one) */
         a += x;
         b += y;
     }

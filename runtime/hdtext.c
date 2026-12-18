@@ -49,6 +49,7 @@ static unsigned char *font2_data;
 static float cap2_units;
 static stbtt_fontinfo font3;            /* the Japanese cartridge's: a Japanese font the system has */
 static unsigned char *font3_data;
+static int font3_first = 1;             /* ... its letters before a translation's (not the menus' language's: hdtext_ui_cjk_font) */
 static float cap3_units;
 /* Text: Modern bold (hdtext_set_bold; PsiLok, 2026-12-05): while the game's text is drawn (bold_begin .. bold_end) the
  * headings' bold face stands in for the text's own -- bold_now, the text's kept in font_reg for the letters the bold
@@ -116,7 +117,7 @@ static int wide(uint32_t c);
  * is loaded (all in one hand); else the first font, else a translation's */
 static const stbtt_fontinfo *font_of(uint32_t cp, float *cap) {
     if (bold_now && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font_reg, (int)cp)) { *cap = cap_reg; return &font_reg; }
-    if (font3_data && wide(cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
+    if (font3_data && font3_first && wide(cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
     if (font2_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font2, (int)cp)) { *cap = cap2_units; return &font2; }
     if (font3_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
     *cap = cap_units;
@@ -139,12 +140,14 @@ int hdtext_second_font(void *data, size_t size) {
 }
 
 /* the Japanese cartridge's font (hdtext.h): the data is the font's from now on; NULL: none */
-int hdtext_cjk_font(void *data, size_t size) {
+static int cjk_font(void *data, size_t size, int first) {
     stbtt_fontinfo f;
     int offset = data && size >= 12 ? stbtt_GetFontOffsetForIndex(data, 0) : -1, ok = offset >= 0 && stbtt_InitFont(&f, data, offset);
     /* (a Japanese font is one with the kana: the fonts folder beside the program, where a player's own goes, also holds
-     * the port's Noto Sans in the packages, which has none and was taken for one -- the Japanese text came out as boxes) */
-    ok = ok && stbtt_FindGlyphIndex(&f, 0x3042) && stbtt_FindGlyphIndex(&f, 0x30A2);
+     * the port's Noto Sans in the packages, which has none and was taken for one -- the Japanese text came out as boxes;
+     * the menus' Chinese: one with 中 will do) */
+    ok = ok && (first ? stbtt_FindGlyphIndex(&f, 0x3042) && stbtt_FindGlyphIndex(&f, 0x30A2) : stbtt_FindGlyphIndex(&f, 0x4E2D) != 0);
+    font3_first = first;
     glyphs_forget();
     free(font3_data);
     font3_data = NULL;
@@ -155,6 +158,8 @@ int hdtext_cjk_font(void *data, size_t size) {
     cap3_units = stbtt_GetCodepointBox(&font3, 'H', &x0, &y0, &x1, &y1) && y1 > y0 ? (float)(y1 - y0) : 700.0f;
     return 1;
 }
+int hdtext_cjk_font(void *data, size_t size) { return cjk_font(data, size, 1); }
+int hdtext_ui_cjk_font(void *data, size_t size) { return cjk_font(data, size, 0); }
 int hdtext_has_cjk_font(void) { return font3_data != NULL; }
 
 void hdtext_set_enabled(int on) { enabled = on && loaded; }

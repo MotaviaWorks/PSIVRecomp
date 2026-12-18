@@ -58,6 +58,11 @@ static inline const char *translate_or(const char *s) {
 #define TR(s)  translate_or(s)
 #define TRF(f) translate_format(f)
 
+/* The port's own words in the player's language (the launcher's flag): a file in a pack's form, P lines only, each
+ * with its English on a line of its own before it ("# Continue"; lines that begin with # are notes, not words). Asked
+ * where no pack has the word, before the Japanese cartridge's own. NULL: none (the English). How many it has */
+int  translate_ui_load(const char *text, size_t len);
+
 /* what a file of text is: 1 a pack. `language` (n bytes) and the lines it has, either may be NULL */
 int  translate_is_pack(const char *text, size_t len, char *language, size_t n, int *lines);
 

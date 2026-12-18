@@ -182,7 +182,7 @@ or so and says so at the top of the screen. The box on the screen changes too.
   game's are, line by line. A full-width space at the start of one moves it to the right.
 - Right-to-left languages are not handled.
 
-Not yet: the settings, the launcher and the Journal.
+Not yet: the Journal.
 
 ## A fan translation's patch
 
@@ -205,6 +205,25 @@ The pack is made in `mods/` and switched on.
   so.
 - The words are still the patch's translators' work: the pack says so, and is for you to play, not to share. A pack
   to share needs their yes, as with any translation.
+
+## The menus' languages
+
+The flag at the launcher's top right (or **L**, or a shoulder button) picks the language of the port's own words: the
+launcher, Settings, and the game's modern menus. English, Español, Português (Brasil), Français, 日本語 and 中文 come
+with the port, in `lang/` here (one file a language, built into the program by `python port_words.py --lang`). Picking
+one also switches on a translation of the game in that language, if one is installed in Mods.
+
+They are **drafts**, written before any native speaker had read them. To correct one:
+
+- Open its file, `lang/<code>.txt`, in the editor (it is a pack: the Port section has every one of its words, with
+  **Launcher and Settings** among them), or in any text editor: each entry has its English in a note above it (a line
+  that begins with `#`), the words under it. Keep `%d`, `%s` and the like as they are, in the same order; `%.0s` in
+  place of a `%s` that adds an English plural "s" leaves it out.
+- Try it: put the file in a `lang` folder beside the saves (`lang/es.txt` for Spanish, and so on). It takes the place
+  of the one built in, the next time the game starts or the language is picked.
+- Send it to us (below), and it goes into the next release.
+
+A language that isn't here yet starts from `lang/template.txt`, which has every word with nothing translated.
 
 ## Questions, and telling us you are translating
 

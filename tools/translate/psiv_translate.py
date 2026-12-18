@@ -402,6 +402,679 @@ Side panels|P27A1C166|%lu to go
 Side panels|PF12457D4|MESETA
 Side panels|P1C70E0E7|ITEMS  %d/40
 Side panels|P7C785E94|+%d more
+Launcher and Settings|P88667A14|couldn't write %s
+Launcher and Settings|PF525FFCC|That file couldn't be read (%s).
+Launcher and Settings|PD58D1EE7|That isn't a voice pack: a voice pack is a .zip (or .7z) with voices/scenes/scenes.txt in it.
+Launcher and Settings|PD7F3CADE|The voice pack couldn't be installed: %s.
+Launcher and Settings|P3DD53DE9|The voice pack was unpacked, but its index names no pages.
+Launcher and Settings|PA987C2F5|Keep it
+Launcher and Settings|PF62DBD35|The save could not be written
+Launcher and Settings|P2316252E|The game hit an error the port can't continue from.\n\nA report was saved to:\n%s\n\n%.400s
+Launcher and Settings|P519F9071|the game stopped producing frames (hang)
+Launcher and Settings|PD4E17222|The game has stopped responding.\n\nA report was saved to:\n%s
+Launcher and Settings|PFF30CE14|%s can't be opened: %s
+Launcher and Settings|P4991B2CA|%s can't be used: %s.
+Launcher and Settings|P039E73B3|%s is not a Phantasy Star IV cartridge this port can play (it's far too big).
+Launcher and Settings|P1595748F|%s is not a Phantasy Star IV cartridge this port can play.\n\nIt needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.\n\n(%u bytes, SHA-256 %.16s...)
+Launcher and Settings|P879ADBB6|%s is %s, but this build of the port carries only the program for %s.
+Launcher and Settings|P50CE4728|English Retranslation v1.06
+Launcher and Settings|PEBED028C|Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\n%srom/psiv-jp.bin
+Launcher and Settings|P9CA7CB78|Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\n%srom/psiv.bin
+Launcher and Settings|P9645366A|Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.\n\nChoose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:\n%srom/psiv.bin\n\nYou can also put the file in that folder before starting the game.
+Launcher and Settings|P996434F2|Mega Drive / Genesis ROM
+Launcher and Settings|P1ED50FEB|All files
+Launcher and Settings|P28D21A5E|A file picker couldn't open (%s).\n\nPut your ROM file in this folder and start the game again:\n%s
+Launcher and Settings|P9F713DD2|That file
+Launcher and Settings|PB3BC3F62|That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the patch in Mods > Translations, and the port makes it.
+Launcher and Settings|P6C075627|That file is %s. Choose %s.
+Launcher and Settings|PF891319B|the Japanese original, Phantasy Star: Sennenki no Owari ni
+Launcher and Settings|P0B9C34BC|Phantasy Star IV (USA)
+Launcher and Settings|PBF98B0B1|No going back in the Boss Arena
+Launcher and Settings|P35113731|Nothing to go back to yet
+Launcher and Settings|P5CE78BFF|Rewind is off (Settings, Game)
+Launcher and Settings|P6969D0A3|Auto-advance: %s
+Launcher and Settings|P390CC1F1|Not in the Bonus Modes
+Launcher and Settings|P2B0CAF77|Random battles: %s
+Launcher and Settings|P7A5DAA0A|Back %d seconds
+Launcher and Settings|P9EC4C750|Auto-saved
+Launcher and Settings|PD684D5AF|Boss Arena: gathering the bosses from your ROM
+Launcher and Settings|P4634807B|%d of %d  -  once only, then kept
+Launcher and Settings|P9537DC10|Phantasy Star IV - battle depth: %s, fog: %s
+Launcher and Settings|P29805D44|Phantasy Star IV - Classic mode: additions are off (Esc > Settings > Mode)
+Launcher and Settings|P534E7732|Mode
+Launcher and Settings|PA8FA0ED7|Enhanced
+Launcher and Settings|P7B47B1F3|Classic
+Launcher and Settings|P9CC7CDC0|Classic turns every addition off: the original game, unchanged.
+Launcher and Settings|P3E142D5E|Text
+Launcher and Settings|PEC834CEA|Modern
+Launcher and Settings|P2864B8A9|Modern bold
+Launcher and Settings|PA2FE7692|Original
+Launcher and Settings|P9D1A95F2|Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
+Launcher and Settings|P00C6075A|Menu
+Launcher and Settings|PA20B2CCB|The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.
+Launcher and Settings|PB6B96758|Group items
+Launcher and Settings|P60E47DF0|On
+Launcher and Settings|P0DC6B4AA|Off
+Launcher and Settings|P1D67DCB5|In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
+Launcher and Settings|P770A502F|Auto save
+Launcher and Settings|P777609B8|Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue and Load game. Your own saves are never touched.
+Launcher and Settings|P9B36B48A|Save in dungeons
+Launcher and Settings|P05A03FCE|The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
+Launcher and Settings|P09525CCE|Rewind
+Launcher and Settings|PBDC08826|Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu of how far back to go, with a picture of each moment.
+Launcher and Settings|P7B1348E4|This menu
+Launcher and Settings|P8806E728|Music plays on
+Launcher and Settings|P47B4C825|Pauses the game
+Launcher and Settings|P201B8AED|With this menu up the game goes on under it, its music with it; nothing you press reaches it. Or the game and its sound stop. The Boss Arena and Wave Mode always stop: their fights are timed.
+Launcher and Settings|PB8450035|Journal notes
+Launcher and Settings|P2447DD17|A note in the corner when the story moves on. The Journal, in this menu, says what to do next.
+Launcher and Settings|PA1B99065|World map
+Launcher and Settings|PE8D357A8|Explored
+Launcher and Settings|PF0408340|Everything
+Launcher and Settings|P61F94968|A map of Motavia, Dezolis and Rykros as you walk them: a small one in the corner, the whole map on M, R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.
+Launcher and Settings|P3D2ACA78|Fullscreen
+Launcher and Settings|PF576D3A0|Fill the screen. F11 switches it too.
+Launcher and Settings|P3651A716|Widescreen
+Launcher and Settings|PBA25B0B6|Natural
+Launcher and Settings|P95245661|Side panels
+Launcher and Settings|P7DA4A646|Natural: more of the world on either side. Side panels: the party's cards in the margins while exploring. Battles are wide either way.
+Launcher and Settings|PA481F0DB|Wide shape
+Launcher and Settings|P5DD83A89|16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+Launcher and Settings|PFB75EBA2|Towns
+Launcher and Settings|P4F170FBA|Flat
+Launcher and Settings|P5030F85B|Pop-up book
+Launcher and Settings|PDAA5E658|Pop-up book: a town opens like a pop-up book, its walls and trees standing up, the view tilted. Needs the towns' files in the popup folder (a test: Piata and Zema so far).
+Launcher and Settings|P21659476|Pixel shape
+Launcher and Settings|PFAC98C66|Square
+Launcher and Settings|P77EDCCA6|4:3 TV
+Launcher and Settings|P6F42B6F3|4:3 TV: the slightly narrow pixels the console showed on a television.
+Launcher and Settings|PC6F1B7E9|Smoothing
+Launcher and Settings|P7477A3D5|Soft
+Launcher and Settings|P77DF6BB3|Scale2x
+Launcher and Settings|P459A9328|Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the whole picture, its edges, curves and outlines, and stays crisp, with no blur.
+Launcher and Settings|PB17ED60F|V-Sync
+Launcher and Settings|P2063D3FA|On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
+Launcher and Settings|PD63556B0|Water
+Launcher and Settings|P7EC4C3D0|The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
+Launcher and Settings|PBDDF52F2|Trees
+Launcher and Settings|P58A82E39|Trees sway in the breeze, more at their tops, with light flickering through the leaves.
+Launcher and Settings|P2275D4AB|Portraits
+Launcher and Settings|P01111BA6|Alive
+Launcher and Settings|P6DBF9171|Still
+Launcher and Settings|PF7DEA046|The party's faces blink, glance about, and wince when they are hit: in the menus, the dialogue and the battle bar. Portraits from a mod stay as the mod has them.
+Launcher and Settings|PD3DFD292|Menu transitions
+Launcher and Settings|PA5B8C207|Plain
+Launcher and Settings|PC398D1E4|Dramatic
+Launcher and Settings|P595D27AC|Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
+Launcher and Settings|P74F576AF|Volume
+Launcher and Settings|PD151EC4B|Everything together: the music, the sound effects and the voices.
+Launcher and Settings|P9E94B6FE|Music volume
+Launcher and Settings|P1832AE54|The music on its own: the game's songs, on either chip, or your own files.
+Launcher and Settings|PFF5A0A99|Effects volume
+Launcher and Settings|P6D21DD87|The sound effects on their own: the game's, the port's or yours, and the rain and thunder in battles.
+Launcher and Settings|PD28723A5|Voice volume
+Launcher and Settings|P993A8BF7|The voices on their own: the party in battle, and the voiced scenes.
+Launcher and Settings|P584A1D74|Music
+Launcher and Settings|P2F505A7C|Original chip
+Launcher and Settings|P4EC271B6|Algol
+Launcher and Settings|P6D1E26F0|Proto Algol
+Launcher and Settings|PA837862D|Algol: the chip remastered, the game's own instruments and drums, clean and in stereo. Proto Algol: the first Algol, the same songs on new instruments of its own.
+Launcher and Settings|P70A93B0E|Battle voices
+Launcher and Settings|PE5432382|The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack is added (Mods > Audio). Your own go in the voices folder.
+Launcher and Settings|PBA62F01A|Scene voices
+Launcher and Settings|P1E58535D|The story scenes spoken aloud, once the voice pack is added (Mods > Audio). Off: the scenes are read, as ever.
+Launcher and Settings|P00CA6C8D|Music pack
+Launcher and Settings|PCF5D5BB1|A music pack (Mods > Audio adds one), or audio files of your own, in the music folder: they play in place of the game's songs.
+Launcher and Settings|PD40BA662|Sound effects
+Launcher and Settings|PADECB57C|What plays the game's own sound effects. Original: the chip. Algol: the chip remastered: clean, in stereo, with room around them.
+Launcher and Settings|P0C84A68A|Modern sounds
+Launcher and Settings|P716C31CF|Use modern sounds that are available: a new sound in place of the game's, for the effects that have one (and your own, from the sfx folder). The rest play as chosen above.
+Launcher and Settings|P60BD458B|Menus
+Launcher and Settings|P44E61DEF|Full names, descriptions and a party bar with portraits, or the game's own windows.
+Launcher and Settings|PD070218A|Depth
+Launcher and Settings|P71B0B5D8|Subtle
+Launcher and Settings|P0DAD409A|Strong
+Launcher and Settings|PB85860AB|Battles drawn as layers at different depths under a gently moving camera. F9 switches it too.
+Launcher and Settings|P047E09DF|Fog
+Launcher and Settings|P8AD2F8CF|Light
+Launcher and Settings|PB9D577E0|Heavy
+Launcher and Settings|PEA1A1213|Drifting mist between the enemies and the party. F8 switches it too.
+Launcher and Settings|PE74C7B6E|Camera
+Launcher and Settings|PF2A81B00|When an enemy attacks someone, the view turns to face them: the party slides along instead of overlapping. Off: the one in the action steps forward and the rest step back.
+Launcher and Settings|P015825B7|Opening
+Launcher and Settings|PB1B71BC7|Close-up
+Launcher and Settings|P0100953C|A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.
+Launcher and Settings|P76AB102A|Strike zoom
+Launcher and Settings|P48ABC20F|An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
+Launcher and Settings|PFB21576C|Backdrops
+Launcher and Settings|P8B242DB1|New
+Launcher and Settings|P4E81B56A|Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
+Launcher and Settings|P66EAB633|Weather
+Launcher and Settings|PED0DC96E|Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.
+Launcher and Settings|P592FDD05|Effects
+Launcher and Settings|P7FA5FF5C|Full
+Launcher and Settings|P424DD6C1|Attacks and techniques light the scene: sparks, flashes, embers and lens flares.
+Launcher and Settings|P47421D01|Diagonal walking
+Launcher and Settings|PD28B20BF|Hold two directions to walk diagonally, a step at a time. Doors, exits and people are still met straight on.
+Launcher and Settings|PEDFE2235|Click to walk
+Launcher and Settings|PBDF61F99|Click or tap the field to walk there, or a person or a chest to talk or open it. Battle menus take clicks too.
+Launcher and Settings|PFD3D22D4|Rumble
+Launcher and Settings|P58DE2772|Normal
+Launcher and Settings|P1AEAD282|Blows landing, critical hits, enemies destroyed and the field's big moments, on a gamepad or a phone's motor.
+Launcher and Settings|PD2BAD836|Touch buttons: size
+Launcher and Settings|P2369F5B3|How large the on-screen buttons are, on a touch screen. 100% is the usual size.
+Launcher and Settings|P6C4A2C6C|Touch buttons: opacity
+Launcher and Settings|P05E4BC1D|How strongly the on-screen buttons are drawn over the game. 100% is the usual; at 0% they can't be seen and still work.
+Launcher and Settings|PE9A9B72D|Touch buttons: arrange
+Launcher and Settings|P8E1A0933|Drag the d-pad, A B C, Start and the menu button to where your thumbs want them. Reset puts them back.
+Launcher and Settings|P8D11EE47|Infinite HP
+Launcher and Settings|PEBEBA14F|Everyone's HP stays full. (One blow bigger than all of someone's HP still fells them.)
+Launcher and Settings|P44CC586B|Infinite TP
+Launcher and Settings|P73CAF5B8|Everyone's TP stays full: techniques as often as you like.
+Launcher and Settings|PFDE1727E|No random battles
+Launcher and Settings|P32D07AAE|Walk anywhere without random battles. The story's own battles and bosses still happen.
+Launcher and Settings|P8047FE26|Max meseta
+Launcher and Settings|P8A5B404C|Your meseta stays at 999,999: buy anything.
+Launcher and Settings|P8E464C28|Double
+Launcher and Settings|P282A2B5E|Quadruple
+Launcher and Settings|PEB6C8763|More experience from every battle won.
+Launcher and Settings|PB3F9206D|Enemies at 1 HP
+Launcher and Settings|P7F7D4103|Every enemy falls to a single blow, bosses too.
+Launcher and Settings|PC2762327|Game
+Launcher and Settings|P9755506F|Classic or Enhanced, and the text.
+Launcher and Settings|P5A05D9B5|Display
+Launcher and Settings|P41224C1E|Fullscreen, widescreen, and how the pixels are drawn.
+Launcher and Settings|PB3CA9A34|Sound
+Launcher and Settings|PCF8290CC|How loud the music, the sound effects and the voices are, and what plays them.
+Launcher and Settings|P7C42D3AC|Battles
+Launcher and Settings|P1A5458AC|The battle menus, and what's drawn over battles.
+Launcher and Settings|PF6F22637|Controls
+Launcher and Settings|PC57EAC78|Walking, clicks and taps, rumble, and the on-screen buttons.
+Launcher and Settings|P2BC5074D|Cheats
+Launcher and Settings|P8141EC70|Make the game easier. All off unless you turn them on.
+Launcher and Settings|PE7BDF9A7|What each button and key does, and yours to change.
+Launcher and Settings|P454D1D8A|Resume
+Launcher and Settings|PF49201A6|Go back 10 seconds
+Launcher and Settings|P2EDB7F18|Journal
+Launcher and Settings|P4B058728|Settings
+Launcher and Settings|P4BF0398B|Return to menu
+Launcher and Settings|P249131F0|Quit game
+Launcher and Settings|P756008E4|Bonus
+Launcher and Settings|PA2296E24|Go back: off in the Arena
+Launcher and Settings|P09593004|Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.
+Launcher and Settings|P2BB9694D|Off while an edition plays: it goes with the USA script's words and names, and theirs are their own. Switch it off in Mods > Translations to use this.
+Launcher and Settings|P6F4AD9CB|In their game: the party's finer portraits in dialogue. Their words stay as their game draws them, in its own letters.
+Launcher and Settings|PAB43D664|Continue
+Launcher and Settings|P56A06349|Load game
+Launcher and Settings|PF9A39ABF|Start game
+Launcher and Settings|P5D4E86F0|Mods
+Launcher and Settings|PC7B3D356|Quit
+Launcher and Settings|P801D25A3|one enemy
+Launcher and Settings|P1D43ECD4|all enemies
+Launcher and Settings|P9BA42C97|the user
+Launcher and Settings|P81ECD004|one human ally
+Launcher and Settings|PD5409375|all human allies
+Launcher and Settings|P540A6564|one android
+Launcher and Settings|P223B3078|all androids
+Launcher and Settings|PF4048B4F|one ally
+Launcher and Settings|PBCDE2917|the whole party
+Launcher and Settings|P17278DB5|Energy
+Launcher and Settings|P0ED762F9|Fire
+Launcher and Settings|P052D43E5|Gravity
+Launcher and Settings|PD56D2320|Ice
+Launcher and Settings|P3AF2AA4F|Holy
+Launcher and Settings|P6299D5A5|Lightning
+Launcher and Settings|PB5D3D8F2|Holy-word
+Launcher and Settings|PDBC309C6|Brose
+Launcher and Settings|PC0D16DF1|Bio
+Launcher and Settings|P5AFB5544|Psychic
+Launcher and Settings|P0D21B612|Mechanical
+Launcher and Settings|P9E2B8F73|Efess
+Launcher and Settings|P919F3BED|Death
+Launcher and Settings|P93D3D7F7|, power %d
+Launcher and Settings|PE1E2D03B|%s%sdamage to %s%s
+Launcher and Settings|P54583F57|%s%sinstant death to %s
+Launcher and Settings|PB17F84F7|Lowers the attack of %s
+Launcher and Settings|P53EDDEA7|Lowers the defense of %s
+Launcher and Settings|PD4097824|Lowers the agility of %s
+Launcher and Settings|P2D12E395|Puts %s to sleep
+Launcher and Settings|P92C3683E|Seals the techniques of %s
+Launcher and Settings|PA8D5691A|Raises the attack of %s
+Launcher and Settings|P4658A61C|Raises the defense of %s
+Launcher and Settings|P330FC1F6|Raises the technique defense of %s
+Launcher and Settings|PAF1CF50F|Raises the agility of %s
+Launcher and Settings|P91AAA248|Raises the elemental resistance of %s
+Launcher and Settings|PD10E0186|Wakes %s
+Launcher and Settings|PE2B8C5A8|Heals %s%s
+Launcher and Settings|PA804D4A9|Cures poison: %s
+Launcher and Settings|P4D73228D|Cures paralysis: %s
+Launcher and Settings|P9C98FE2B|Revives %s
+Launcher and Settings|P146A1AF4|Fully heals %s
+Launcher and Settings|P41F61952|Poisons %s
+Launcher and Settings|P609737B6|Paralyzes %s
+Launcher and Settings|P955EBDD4|Destroys an android: %s
+Launcher and Settings|P2772B72B|Lowers the dexterity of %s
+Launcher and Settings|P4E5688F8|Raises the dexterity of %s
+Launcher and Settings|P4E17FEA9|Undoes stat boosts and drops on %s
+Launcher and Settings|P61F40C38|Raises every stat of %s
+Launcher and Settings|PA8D6D54B|Used on %s
+Launcher and Settings|P8A720276|A normal attack on one enemy
+Launcher and Settings|P8645468A|Guards for the round: less damage taken
+Launcher and Settings|PCE364AF8|; needs a weapon
+Launcher and Settings|P2A84F897|%d use%s
+Launcher and Settings|P3D1C8AF6|Pick another letter to copy %c to
+Launcher and Settings|P7D679E8F|%c-Macro copied to %c
+Launcher and Settings|P85968593|Nothing to copy: this macro is empty
+Launcher and Settings|PC5DCDABF|Macro cleared
+Launcher and Settings|P826B5E85|Template %d loaded
+Launcher and Settings|P7D762C1B|Saved as template %d
+Launcher and Settings|P22173C3D|clear %d %u %31s %u
+Launcher and Settings|PF2C39974|Translation read again: %d lines
+Launcher and Settings|P4EE0E01F|Not in force: it is for the USA cartridge. Switch Start game to USA to play it.
+Launcher and Settings|PC6524060|Not in force: its patch can't be read.
+Launcher and Settings|P43DA5756|Not in force: it changes the game's program, which the port can't follow yet.
+Launcher and Settings|PB6759DBC|Not in force: %.200s
+Launcher and Settings|PF0EF566C|The mod's sprites read again
+Launcher and Settings|PED833AFA|Your takes read again
+Launcher and Settings|P5901BCAD|Translations
+Launcher and Settings|P3391C15E|Visuals
+Launcher and Settings|P88971439|Audio
+Launcher and Settings|PA7446715|Gameplay
+Launcher and Settings|PDF71CA29|Misc
+Launcher and Settings|P33E69694|Where does %s go?\n\nIt holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
+Launcher and Settings|P532DBC0F|\n\n%s is off now: one %s at a time.
+Launcher and Settings|P706CAAC9|game patch
+Launcher and Settings|PF2B75A75|\n\nMods are off in Classic: set Mode to Enhanced to see it.
+Launcher and Settings|P7F9A71B2|\n\nIt shows with Text: Modern (Settings).
+Launcher and Settings|P2782C905|\n\nIt's for the USA cartridge: switch Start game to USA to see it.
+Launcher and Settings|P7ADF0114|: %d line%s
+Launcher and Settings|PF1787BB7|: %d sprite file%s
+Launcher and Settings|PC118DA2C|: %d face%s for the game's letters
+Launcher and Settings|P6588C132|%s %s%s, in %s.%s%s
+Launcher and Settings|P877553A8|%s makes the %s, but it couldn't be written to:\n%s
+Launcher and Settings|P3E43AA08|Its mod couldn't be written to %s.
+Launcher and Settings|P9899E99B|is installed and on
+Launcher and Settings|P10A1B65D|\n\nStart game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.\n\nTheirs: yours to play, not to share.
+Launcher and Settings|P07786E3F|BPS1
+Launcher and Settings|PC8ABB385|The patch couldn't be written to %s.
+Launcher and Settings|PC70D10B6|\n\n%s\n\nIt is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
+Launcher and Settings|P37A7C942|is in and on
+Launcher and Settings|P88F3C535|Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
+Launcher and Settings|PF36BE704|The pack couldn't be written to %s.
+Launcher and Settings|P394E3026|\n\n%s\n\nIts translators' words: yours to play, not to share.
+Launcher and Settings|P31B1B957|is made from the patch and on
+Launcher and Settings|P7E6DC7B3|There's nothing in it the launcher can add: a translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), sprite files (.spr), a music pack or the voice pack.
+Launcher and Settings|P11E700A2|%s\n\nThis isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
+Launcher and Settings|PEEBEC3E1|%s couldn't be put in %s (%s).
+Launcher and Settings|P7C77CDBC|is updated and on
+Launcher and Settings|P2DB98981|The music pack holds a file too big to unpack (over 1 GB).
+Launcher and Settings|P020A887C|There isn't the memory free to unpack the music pack.
+Launcher and Settings|P4D6DD548|The music pack couldn't be put in %s (%s).
+Launcher and Settings|P03CB25D3|The music pack is in and on: %d of the game's songs play from it.%s
+Launcher and Settings|P8CD1A9E0|\n\nMods are off in Classic: set Mode to Enhanced to hear it.
+Launcher and Settings|P92EAC6A6|Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.\n\nThey play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
+Launcher and Settings|PD99ED59D|\n\nMods are off in Classic: set Mode to Enhanced to hear them.
+Launcher and Settings|P0C5E482D|The voice pack is in and on: %d page%s of the story voiced%s.\n\nBattle voices and Scene voices, here, switch them off and on.%s
+Launcher and Settings|P8BB58CB1|, and the party's voices in battle
+Launcher and Settings|P10A3E51F|The opening film holds a file too big to unpack (over 1 GB).
+Launcher and Settings|P9FF95A12|There isn't the memory free to unpack the opening film.
+Launcher and Settings|P581CA4EE|The opening film couldn't be put in %s (%s).
+Launcher and Settings|P568FF4E6|The opening film is in. Start game asks for the Original title or the Cinematic opening, and the title screen plays it when left alone for 30 seconds.%s
+Launcher and Settings|P64C381B1|A translation (.zip, .7z, .txt, .ips, .bps)
+Launcher and Settings|P0D4306DA|A music pack or the voice pack (.zip, .7z)
+Launcher and Settings|P22284CA3|A mod (.zip, .7z)
+Launcher and Settings|PAF83509A|A game patch (.ips, .bps, .zip, .7z)
+Launcher and Settings|P26D4891A|A mod (.zip, .7z, .txt, .ips, .bps)
+Launcher and Settings|PB3DBC9BD|A file picker couldn't open (%s).
+Launcher and Settings|P8CAD163E|That file can't be read: %s
+Launcher and Settings|PD08BBE49|PATCH
+Launcher and Settings|P6F9F3A68|Delete %s?\n\nIts folder goes from the mods folder, and the game it made:\n%s\n%s\n\nIts saves stay. It can't be undone.
+Launcher and Settings|P35D740E2|Delete %s?\n\nIts folder goes from the mods folder, with everything in it:\n%s\n\n%sIt can't be undone.
+Launcher and Settings|P4B9BC553|The saves of the game it made stay. 
+Launcher and Settings|P5797EA6A|Delete
+Launcher and Settings|PADA55C3C|Some of %s couldn't be removed (%d file%s): it may be open elsewhere.\n%s
+Launcher and Settings|PFFA01FAC|Delete the music pack?\n\nThe music folder's songs go (%d of the game's songs, and music.ini):\n%s\n\nIt can't be undone.
+Launcher and Settings|P8376BEB5|Delete the voice pack?\n\nIts files go: the story's voices and the party's in battle:\n%s\n\nVoices and takes of your own (voices, voices/takes) stay. It can't be undone.
+Launcher and Settings|P1F8AEF91|The launcher now opens with %s
+Launcher and Settings|P5E9E4332|%02X.wav
+Launcher and Settings|P7C78F328|Five is the most a party can have
+Launcher and Settings|PB6F942EC|Pick at least one
+Launcher and Settings|P7F2C2A34|Move
+Launcher and Settings|P9CC409FB|Talk, check, OK
+Launcher and Settings|P433B2348|Cancel, back
+Launcher and Settings|PE770720F|The game's menu
+Launcher and Settings|P0AE8097F|Start
+Launcher and Settings|P5A3C32FE|Fast forward (hold)
+Launcher and Settings|P22B9D7EE|Auto-advance voiced scenes
+Launcher and Settings|PDAE1E476|Random battles off / on
+Launcher and Settings|PE6379E41|Move up
+Launcher and Settings|P2B87FAA8|Move down
+Launcher and Settings|P1DAB72ED|Move left
+Launcher and Settings|P7537C526|Move right
+Launcher and Settings|PE0787087|%s: %s. %s has %s now.
+Launcher and Settings|P0AA819BE|Every key and button is back as it was at first.
+Launcher and Settings|P73F0599A|Left as it was.
+Launcher and Settings|P8C2ACFCF|F10, F11 and F12 keep their own jobs: another key.
+Launcher and Settings|PAC457C1A|The D-pad always moves: another button.
+Launcher and Settings|PD9FA10FF|Nothing pressed: left as it was.
+Launcher and Settings|P630F9FE7|Copy cancelled
+Launcher and Settings|PC2954BC2|Back
+Launcher and Settings|PB663D53B|Cross
+Launcher and Settings|P812746A9|Circle
+Launcher and Settings|PE58886A5|Triangle
+Launcher and Settings|PFA865442|LB / RB
+Launcher and Settings|P638CBE65|Tap a picture to go back there%sTap outside to stay
+Launcher and Settings|P1F571DFC|Choose%s%s go back there%s%s stay
+Launcher and Settings|PBB754C9B|Arrows choose%sEnter go back there%sEsc stay
+Launcher and Settings|PAFF863AD|Enter
+Launcher and Settings|PB573E0AF|Tap the arrows to scroll
+Launcher and Settings|P3CDF233D|Tap the box for a hint
+Launcher and Settings|PC8207348|Up / Down scroll
+Launcher and Settings|P86C692F5|Up / Down choose, %s hint
+Launcher and Settings|P5B5A6D8A|%s hint
+Launcher and Settings|PD55485A3|Tap a page's name%s%s%sTap outside to go back
+Launcher and Settings|PF498B79B|%s page%s%s%s%s back
+Launcher and Settings|P845040BE|Left / Right page%s%s%sEsc back
+Launcher and Settings|P331D10C6|Press the new key%sEsc leaves it as it was
+Launcher and Settings|P50E9C729|Press the new button%sBack leaves it as it was
+Launcher and Settings|P33EFC73D|Tap a key or button to change it%sTap outside to go back
+Launcher and Settings|P13A63CB3|Choose%s%s change%s%s back
+Launcher and Settings|P18020DFE|Arrows choose%sEnter change%sEsc back
+Launcher and Settings|PED0E3833|Tap a page's name%sTap outside to go back
+Launcher and Settings|P7959B952|Up / Down or %s page%s%s back
+Launcher and Settings|P7BEE8432|Up / Down or Tab page%sEsc back
+Launcher and Settings|PCAA03A5E|Esc
+Launcher and Settings|P6E246E79|Tap to choose and change%sTap outside to go back
+Launcher and Settings|P42D3A3FB|Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back
+Launcher and Settings|PCD64CDD8|Up / Down choose%sLeft / Right a page%s%s set it%s%s back
+Launcher and Settings|P5CE74C82|Left / Right a letter%s%s copy it there%s%s cancel
+Launcher and Settings|P1C162EAC|Up / Down move the turn%s%s put it down
+Launcher and Settings|P97C5F357|Left / Right change%s%s list all%s%s macro%s%s back
+Launcher and Settings|PFB8358EC|Tab
+Launcher and Settings|PB29AE96E|Tap a boss to fight it%sTap the arrows to scroll%sTap outside to go back
+Launcher and Settings|P025FA8C5|%s fight%sUp / Down choose%s%s next page%s%s back
+Launcher and Settings|P0EF55F5A|Enter fight%sUp / Down choose%sLeft / Right page%sTab next page%sEsc back
+Launcher and Settings|P596924B7|Tap a song to play or stop it%sTap outside to go back
+Launcher and Settings|P97EC9673|%s play / stop%s%s launcher song%sUp / Down choose%s%s back
+Launcher and Settings|P8F65EA8C|Left / Right what plays the songs%sDown the songs%sEsc back
+Launcher and Settings|PBC1D2D05|Enter play / stop%sL launcher song%sUp / Down choose%sTab what plays it%sEsc back
+Launcher and Settings|P077029F5|Tap a mod to switch it%sTap outside to go back
+Launcher and Settings|PA76F4689|%s on / off%s%s delete%s%s section%s%s back
+Launcher and Settings|PD2D93C37|Enter on / off%sDel delete%sLeft / Right section%sEsc back
+Launcher and Settings|PCCB49430|Tap one%sTap outside to go back
+Launcher and Settings|P9413AA79|%s open%sUp / Down choose%s%s back
+Launcher and Settings|P0E61FA66|Enter open%sUp / Down choose%sEsc back
+Launcher and Settings|P85694DBA|Tap to choose%sTap outside to go back
+Launcher and Settings|PD8694CB7|%s choose a run%sUp / Down%s%s next page%s%s back
+Launcher and Settings|P5D64684A|Arrows move%s%s pick or drop%s%s back
+Launcher and Settings|PABE0E28D|Left / Right choose%s%s do it%s%s back
+Launcher and Settings|P2A5E96CA|more saves
+Launcher and Settings|PE9F6E49F|Tap a save to play on from it%sTap outside to go back
+Launcher and Settings|P905B9BCE|%s load%s%s%s%s%s back
+Launcher and Settings|P677EE369|Left / Right 
+Launcher and Settings|P4B5819FF|Enter load%s%s%s%sEsc back
+Launcher and Settings|P49879D4B|%s%sTap outside to go back
+Launcher and Settings|P08BB3853|Tap a setting to change it
+Launcher and Settings|P098E2F54|Tap to choose
+Launcher and Settings|P0059324B|Up / Down page%sRight open%s%s back
+Launcher and Settings|P61AADCCB|Left / Right change%s%s page%s%s back
+Launcher and Settings|P5BA57B19|%s choose%s%s back
+Launcher and Settings|PC186F1C4|Up / Down page%sRight open%sEsc back
+Launcher and Settings|PA91301F7|Left / Right change%sTab page%sEsc back
+Launcher and Settings|PC7C77BE6|Enter choose%sEsc back
+Launcher and Settings|PDC42A180|--depth 1:1 --fog 1 --fx 1 --weather 0
+Launcher and Settings|P728A859D|--depth 0:1 --fog 1 --fx 1 --weather 0
+Launcher and Settings|P1454C38B|--depth 2:1 --fog 1 --fx 1 --weather 0
+Launcher and Settings|P86B6ECBD|--depth 1:1 --fog 0 --fx 1 --weather 0
+Launcher and Settings|P587F37BB|--depth 1:1 --fog 2 --fx 1 --weather 0
+Launcher and Settings|P7805BB37|--depth 1:1 --fog 1 --fx 0 --weather 0
+Launcher and Settings|PCB923221|--depth 1:1 --fog 1 --fx 2 --weather 0
+Launcher and Settings|P61802827|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+Launcher and Settings|PDD42A313|--depth 1:1 --fog 1 --fx 1 --weather 1
+Launcher and Settings|PDE42A4A6|--depth 1:1 --fog 1 --fx 1 --weather 2
+Launcher and Settings|PBB420211|--water 1
+Launcher and Settings|P89188260|--water 1 --no-water
+Launcher and Settings|P8E0B9AE2|--water 1 --no-trees
+Launcher and Settings|PBC8FD06A|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+Launcher and Settings|PB0450252|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+Launcher and Settings|P102EDDCF|--depth 1:2 --fog 1 --fx 1 --weather 0
+Launcher and Settings|P7B591BBE|--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+Launcher and Settings|PA546E513|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+Launcher and Settings|PB8A13FEA|--water 1 --wide 40
+Launcher and Settings|P2C79BBFB|--water 1 --wide 40 --panels
+Launcher and Settings|P347B5920|--water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+Launcher and Settings|P13851827|--water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+Launcher and Settings|P9BD71156|--water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+Launcher and Settings|PFDDA4CF7|Preview
+Launcher and Settings|P1AC58893|No preview for this one.
+Launcher and Settings|P38A3D0FE|Previews aren't made on phones yet.
+Launcher and Settings|PB39416FA|The previews couldn't be made (psiv.log says why).
+Launcher and Settings|PF442A923|Made from your ROM once it's installed.
+Launcher and Settings|P558E1128|Making the previews from your ROM: %d of %d
+Launcher and Settings|P9F565860|Off in the Boss Arena: every fight is fought fair.
+Launcher and Settings|PB3E29F1A|South
+Launcher and Settings|P6733095C|East
+Launcher and Settings|P6B1595CE|West
+Launcher and Settings|P675E4FA4|North
+Launcher and Settings|P66E248CB|LB
+Launcher and Settings|P7F0500D5|RB
+Launcher and Settings|P353E0D45|Options
+Launcher and Settings|P990DE47D|Create
+Launcher and Settings|P4F856DD8|Share
+Launcher and Settings|P5E4BAA18|View
+Launcher and Settings|P3E892B4D|Select
+Launcher and Settings|P9F8D355A|D-pad, left stick
+Launcher and Settings|P2DC66DD6|On-screen pad
+Launcher and Settings|P745FA12D|Arrow keys, WASD
+Launcher and Settings|P3683F91E|Arrow keys
+Launcher and Settings|P8CF00FA3|Two-finger tap (hold: menu)
+Launcher and Settings|PE40AAFA0|Settings, Cheats
+Launcher and Settings|P5B1D1C5C|Tap the small map
+Launcher and Settings|PB8486BB1|Top-left button, Back
+Launcher and Settings|PA8669D6C|Pause, fullscreen, screenshot
+Launcher and Settings|P4AC0E87D|Reset to defaults
+Launcher and Settings|P9A8B3048|Gamepad
+Launcher and Settings|P0F44FB78|Touch
+Launcher and Settings|P27D1A714|Keyboard
+Launcher and Settings|P13C50D61|Press up
+Launcher and Settings|P219B38C8|Press down
+Launcher and Settings|P1144480D|Press left
+Launcher and Settings|PCED074C6|Press right
+Launcher and Settings|P3B483C4C|Press a key
+Launcher and Settings|P85960BD1|Press a button
+Launcher and Settings|P56A2C4C8|Pick a gamepad button and press the new one; one already doing something else swaps with it. Tap the field to walk there; touch the screen to bring the on-screen pad back.
+Launcher and Settings|P7B96B3DF|Pick a key or button (or click it), then press the new one; one already doing something else swaps with it. Mouse: click the field to walk there, or a person to talk; a right click is Cancel.
+Launcher and Settings|P8B3DC597|Now
+Launcher and Settings|PE2688071|Story so far
+Launcher and Settings|P189FB182|Hunters' Guild
+Launcher and Settings|PA7490B3A|The journal fills in as the story goes on: start a new game, or continue one.
+Launcher and Settings|P891A3EB8|HINT
+Launcher and Settings|P19C40A00|Show a hint
+Launcher and Settings|PD1D31328|Where to go and what to do, if you're stuck
+Launcher and Settings|P24A573B5|Nothing yet: the story is just beginning.
+Launcher and Settings|P2BD643C4|Offered
+Launcher and Settings|PF9D8FCBE|Under way
+Launcher and Settings|P53F82B3E|Report back
+Launcher and Settings|P8DD31791|Done
+Launcher and Settings|PC5CBC698|No jobs on the board yet. The Hunters' Guild in Aiedo posts new work as the story goes on.
+Launcher and Settings|PBB66EC12|Hint: %s
+Launcher and Settings|PC8580271|%s's %s, on in Mods: their whole game, with its own saves.
+Launcher and Settings|P28AAA786|Its translators
+Launcher and Settings|P02E22C5D|The menus in English. A translation of the game in another language is switched off.
+Launcher and Settings|P0AE885D4|The menus only: no translation of the game in it is installed (Mods > Translations).
+Launcher and Settings|PF52485DF|A draft: corrections welcome on Discord.
+Launcher and Settings|P4545EBF7|Choose your language
+Launcher and Settings|P130F9BA1|You can change it later: the flag at the top of the main menu.
+Launcher and Settings|P8FAD2F27|Your copy of the game
+Launcher and Settings|P61C17FA9|This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+Launcher and Settings|P05EC4025|Choose your ROM file: a .bin, .md, .gen or .smd file, or the .zip or .7z it came in. It's checked, then kept with your saves in:
+Launcher and Settings|P3BB5A2C9|Choose the ROM file
+Launcher and Settings|PF7F62B49|Later
+Launcher and Settings|P5EC8F1DA|A native port of Phantasy Star IV
+Launcher and Settings|P966BD5C8|USA
+Launcher and Settings|PA28F44FB|Japan
+Launcher and Settings|P4A2CEC93|Choose which of your saves to play on.
+Launcher and Settings|PCF1FA867|Translations, sprites, music and voice packs, game patches: add them here, switch them on or off. Enhanced only.
+Launcher and Settings|P79DB30D4|The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched.
+Launcher and Settings|P142B2307|The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves.
+Launcher and Settings|P89600DD8|Your Phantasy Star IV (USA), checked and ready.
+Launcher and Settings|P9D405F39|The ROM that's installed can't be used: Start game says why, then asks for another.
+Launcher and Settings|P4F3DBCC7|Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.
+Launcher and Settings|P36E8583B|The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Each has its own saves.
+Launcher and Settings|P1F26AFBF|The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Japan asks for its ROM the first time.
+Launcher and Settings|PEBCBC752|Classic: the original game, unchanged. Every addition is off.
+Launcher and Settings|P21508EE1|Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.
+Launcher and Settings|PC9A041F2|The display, sound, battles and controls, and what each button does.
+Launcher and Settings|P551224DF|Leave the game.
+Launcher and Settings|P8989663B|The game saves here for you as you play: each time you come to a new place, and every few minutes on the way. It is one save, made over each time; your own saves are never touched. Settings > Game > Auto save turns it off.
+Launcher and Settings|P126BEFB6|Auto
+Launcher and Settings|PC26CA75A| meseta
+Launcher and Settings|PFFB9C9E2|WAVE MODE   ·   %s
+Launcher and Settings|P06D4B4AE|Run cleared
+Launcher and Settings|PFCAA12A4|Run over
+Launcher and Settings|P1367E77E|All %d battles won
+Launcher and Settings|PF7B3F654|Defeated in battle %d, at %s
+Launcher and Settings|P9704561E|Battle %d of %d
+Launcher and Settings|P93A8938A|Time in battle so far  %s
+Launcher and Settings|PDE869819|Press any button for Wave Mode
+Launcher and Settings|PEAF27A69|BOSS ARENA   ·   %d of %d
+Launcher and Settings|P51BA8399|Best %d:%02d
+Launcher and Settings|PF3B7B573|Not beaten yet
+Launcher and Settings|P8DCE1B30|Press any button for the Boss Arena
+Launcher and Settings|P550DD0E4|BATTLE %d/%d  %s
+Launcher and Settings|P0DD31C84|Install mod
+Launcher and Settings|P6DED6199|No translations yet. Add one with the row below.
+Launcher and Settings|PBF4C546E|No sprites yet. Add a mod the Sprite Workshop made with the row below.
+Launcher and Settings|P74FF74D3|No game patches yet: a fan's changes to the game's own numbers and names. Add one with the row below.
+Launcher and Settings|P89642FB4|Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:
+Launcher and Settings|P066AD9CC|Add a translation
+Launcher and Settings|P9D2A31A2|Add sprites
+Launcher and Settings|P842B1650|Add a music or voice pack
+Launcher and Settings|PF4B78FE9|Add a game patch
+Launcher and Settings|P842EFC23|Add a mod
+Launcher and Settings|P415A8338|Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, .bps, or the .zip or .7z it came in). It goes in here, switched on.
+Launcher and Settings|PEC423BF6|Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.
+Launcher and Settings|P47AD19F5|Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.
+Launcher and Settings|PB43D09FB|Pick the patch you downloaded (.ips, .bps, or the .zip or .7z it came in). It is applied to your ROM in memory, never to its file, and the game it makes keeps saves of its own. One at a time.
+Launcher and Settings|PD7CF572D|Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to.
+Launcher and Settings|PA5F5FD98|by %s
+Launcher and Settings|P560794A9|%s%d sprite file%s
+Launcher and Settings|P33F5844A|%s%d face%s for the game's letters%s
+Launcher and Settings|PA59C233A|%sa translation: %d line%s%s
+Launcher and Settings|P3A7122FA|%stheir whole game, with its own saves
+Launcher and Settings|P4AD6974B|%s%d sound file%s
+Launcher and Settings|P16067F00|%sa game patch%s
+Launcher and Settings|P3DAD1685|, in force: its saves are its own
+Launcher and Settings|P41327E3A|, with saves of its own
+Launcher and Settings|P2A696A0F|nothing in it this version can use
+Launcher and Settings|P5233281C|%d of the game's songs from the music folder
+Launcher and Settings|P3DCDCF50|None in the music folder: add a pack with the last row
+Launcher and Settings|P45E42BFE|A music pack, or files of your own, playing in place of the game's songs.
+Launcher and Settings|P139B37AE|%d takes: the party's shouts, grunts and breaths
+Launcher and Settings|PEC6FA23D|None yet: add the voice pack with the last row
+Launcher and Settings|P2D6B9727|The party shout as they attack, grunt when hit, draw breath as they cast.
+Launcher and Settings|P0C506119|%d pages of the story voiced, %d of them in your own takes
+Launcher and Settings|PA34F636B|%d pages of the story voiced
+Launcher and Settings|PE3EE7DA6|The story's scenes spoken aloud. Off: they're read, as ever.
+Launcher and Settings|P304FF7FB|None
+Launcher and Settings|P42BE5FC8|Mods are off in Classic. Set Mode to Enhanced to use them.
+Launcher and Settings|PAF128400|Original title
+Launcher and Settings|P598B290E|Cinematic opening
+Launcher and Settings|PDFC5F1C8|The game as it starts by itself: the title screen, its story and its own menu.
+Launcher and Settings|P5E2E73DD|The story told as a film. A new game begins as it ends.
+Launcher and Settings|P16663E2F|Chip
+Launcher and Settings|PDF450AD5|Playing
+Launcher and Settings|PDF9244B1|Launcher
+Launcher and Settings|PB524972B|Playing: %s, %s
+Launcher and Settings|P53CECF6D|on Algol
+Launcher and Settings|PDCDAF41B|on Proto Algol
+Launcher and Settings|P35AD7AA8|from your music pack
+Launcher and Settings|PD6C70974|on the chip (no file for it in your pack)
+Launcher and Settings|P3036F4FB|on the chip
+Launcher and Settings|P412B4294|Playing the launcher's own song: choose one to hear it instead
+Launcher and Settings|PAA8E0E70|Choose a song to hear it
+Launcher and Settings|PBFCB0083|The launcher's song
+Launcher and Settings|PF5924348|Set as launcher song
+Launcher and Settings|P38D91C42|Won: %s in %d:%02d
+Launcher and Settings|P9E6BAF40|Defeated by %s
+Launcher and Settings|P786B0BE7|Boss %d of %d%s%s
+Launcher and Settings|P90769D5A|Its picture is gathered from your ROM when you start your first fight here.
+Launcher and Settings|P4E30EAC0|No picture yet.
+Launcher and Settings|PF383876C|LV %d
+Launcher and Settings|P027C0CB3|Tech: %s
+Launcher and Settings|PB979AB8C|%c-Macro%s
+Launcher and Settings|P873CD644|: empty
+Launcher and Settings|PCD184169|Fight
+Launcher and Settings|P43CAFB88|Templates
+Launcher and Settings|P658F3664|Copy
+Launcher and Settings|P618DBFAA|Clear macro
+Launcher and Settings|PD337B9D7|Copy: choose the letter to copy to
+Launcher and Settings|P427E4D26|These macros are locked for the whole run once it starts.
+Launcher and Settings|P4D18EB0F|Kept for a rematch when you fight; macros set in battle are kept too.
+Launcher and Settings|P5D6EC43B|%s's turn %d
+Launcher and Settings|P5D8E2DCE|%d of %d
+Launcher and Settings|P60FBF133|Move this turn up or down
+Launcher and Settings|P9EC1411F|Then Up / Down moves it through the order
+Launcher and Settings|PD8AC8794|Macro templates
+Launcher and Settings|P68AFA209|Load
+Launcher and Settings|PA18717A4|A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
+Launcher and Settings|P2349AA29|Five battles in a row. The party and its macros stay the same for all five; after each win the party gets some HP and TP back, and anyone who fell gets up. The clock runs only in battle.
+Launcher and Settings|P5999DE19|Level %d%s%d battles%s%d to pick from
+Launcher and Settings|P407E51A1|Items: %s
+Launcher and Settings|P25CA8BB5|Best %s%s
+Launcher and Settings|P72D8FA90|Not cleared yet
+Launcher and Settings|PE84AC5F5|Party: 
+Launcher and Settings|P019A03AA|none yet (up to five)
+Launcher and Settings|P61F3FD52|Start run
+Launcher and Settings|PB39FC760|Macros 
+Launcher and Settings|P7B78D5D6|No macros: A will be everyone attacking
+Launcher and Settings|PB0867A25| set
+Launcher and Settings|P69EB06D6|Once the run starts, the party and its macros can't be changed.
+Launcher and Settings|P5D0D05DA|Time in battle%sa new best
+Launcher and Settings|PC558A66F|Time in battle%sbest %s
+Launcher and Settings|P15704176|Defeated in battle %d of %d, at %s
+Launcher and Settings|P2D72FE8C|Fell
+Launcher and Settings|P77F588CA|Flawless
+Launcher and Settings|P5A062A15|Standing
+Launcher and Settings|PE4927D4E|Nobody fell: a flawless run
+Launcher and Settings|PB25011DD|Flawless: those who never fell in the run
+Launcher and Settings|P2F16C474|Everyone fell at least once
+Launcher and Settings|P7E879B86|Run again
+Launcher and Settings|P24C3BF7F|Wave Mode
+Launcher and Settings|P4D03C72C|%d seconds ago
+Launcher and Settings|PC2270E4C|%d:%02d ago
+Launcher and Settings|P628E5A9E|Go back
+Launcher and Settings|PF155A7D0|How far? The game waits.
+Launcher and Settings|P3C29CCCD|a fan project by
+Launcher and Settings|PA6EE05D0|MotaviaWorks
+Launcher and Settings|P9CA46448|and fans
+Launcher and Settings|PC535D401|Not affiliated with or endorsed by SEGA.
+Launcher and Settings|PAD1593AA|Tap again to skip
+Launcher and Settings|PF3D52400|Press again to skip
+Launcher and Settings|PE943DE2B|Boss Arena
+Launcher and Settings|P0817A44D|Jukebox
+Launcher and Settings|P13EF3B14|Saves %d-%d
+Launcher and Settings|PDE281FEB|Paused
+Launcher and Settings|P6C4432EB|Yes, quit
+Launcher and Settings|P88B03DA1|No, keep playing
+Launcher and Settings|P03E57931|Yes, to the menu
+Launcher and Settings|PF84E149F|Return to the menu?
+Launcher and Settings|PF165E3FA|Quit the game?
+Launcher and Settings|PEF6D0D25|Anything since you last saved in the game is lost.
+Launcher and Settings|PB50E71FB|ran dry
+Launcher and Settings|PD1D5960A|World map: off (Settings, Game)
+Launcher and Settings|P05949F06|No map here
+Launcher and Settings|PA5C57024|The party can't walk from here now
+Launcher and Settings|P565A1968|No way there by %s
+Launcher and Settings|P55293D84|No way there on foot
+Launcher and Settings|PD0EF9EAA|Driving there
+Launcher and Settings|PDFCE55F2|Walking there
+Launcher and Settings|P6DF33602|D-pad or stick: move      LB / RB: zoom      %s: walk there      %s: close
+Launcher and Settings|PB2F92987|Drag: move      Pinch: zoom      Tap a place: walk there
+Launcher and Settings|P40E56B02|Drag or arrows: move      Wheel or + / -: zoom      Click or Enter: walk there      M or Esc: close
+Launcher and Settings|P088145B7|Journal updated
+Launcher and Settings|PAE5B36DB| (no voice)
+Launcher and Settings|P4D47F0F4|PSIV test pad
 """
 
 COLUMNS = ['id', 'where', 'speaker', 'english', 'translation']

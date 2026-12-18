@@ -86,6 +86,7 @@
 #include "sound.h"
 #include "touch.h"
 #include "discord_mark.h"
+#include "ui_lang_data.h"
 #include "uikit.h"
 #include "unzip.h"
 #include "clip.h"
@@ -103,6 +104,26 @@
 #else
 #include <unistd.h>                   /* fsync, the same */
 #endif
+
+/* The launcher's lines made with numbers or names in them ("Page %d of %d", "Delete %s?"): their words in the player's
+ * language too, where it has that line (translate_format takes one only with the same %d and %s, in the same order).
+ * Every snprintf here comes through this; a path's, a setting's or a key's never has a translation, so stays as it is */
+#include <stdarg.h>
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static int tr_snprintf(char *buf, size_t n, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vsnprintf(buf, n, translate_format(fmt), ap);
+    va_end(ap);
+    return r;
+}
+#define snprintf(buf, n, ...) tr_snprintf(buf, n, __VA_ARGS__)
+#ifdef SDL_snprintf
+#undef SDL_snprintf
+#endif
+#define SDL_snprintf(buf, n, ...) tr_snprintf(buf, n, __VA_ARGS__)
 
 #define NTSC_FRAME_NS 16688154ull     /* 1 / 59.922751 Hz */
 #define HANG_SECONDS 8
@@ -550,7 +571,7 @@ static char *message_wrapped(const char *text) {
 static void message(SDL_MessageBoxFlags kind, const char *text, SDL_Window *parent) {
     SDL_Log("%s: %s", kind == SDL_MESSAGEBOX_ERROR ? "error" : kind == SDL_MESSAGEBOX_WARNING ? "warning" : "note", text);
     if (no_dialogs) return;
-    char *w = message_wrapped(text);
+    char *w = message_wrapped(TR(text));             /* (in the player's language, where it has the message) */
     SDL_ShowSimpleMessageBox(kind, "Phantasy Star IV", w ? w : text, parent);
     free(w);
 }
@@ -561,9 +582,9 @@ static int confirm(const char *text, const char *yes, SDL_Window *parent) {
     SDL_Log("ask: %s", text);
     if (test_confirm) return !strcmp(test_confirm, "yes");
     if (no_dialogs) return 0;
-    char *w = message_wrapped(text);
+    char *w = message_wrapped(TR(text));
     const SDL_MessageBoxButtonData buttons[2] = {
-        {0, 1, yes}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Keep it"}};
+        {0, 1, TR(yes)}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, TR("Keep it")}};
     const SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, parent, "Phantasy Star IV", w ? w : text, 2, buttons, NULL};
     int hit = 0;
     int ok = SDL_ShowMessageBox(&box, &hit) && hit == 1;
@@ -680,6 +701,7 @@ static Setting settings[] = {
     {"enhance.menu_transitions", "dramatic", "the launcher's menus: plain, or dramatic (the default) -- it opens on a montage of the story's panels and a credit, and a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at; drawn from your ROM, the planets' maps made once from it (previews/), any button skips them"},   /* (Dramatic by default: PsiLok, 2026-12-04) */
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
+    {"ui.language", "", "the menus' language (empty: not chosen yet, English; the first start asks) -- the launcher's, its Settings', the game's own menus' (the flag at the launcher's top right, or L): en, es, pt-BR, fr, ja, zh. A translation of the game in that language, installed in Mods, is switched on with it. A file of your own, lang/<code>.txt in this folder, takes the place of the one built in (tools/translate makes one)"},
 };
 #define NSETTINGS (int)(sizeof settings / sizeof settings[0])
 
@@ -1314,6 +1336,7 @@ static void SDLCALL on_pick(void *ud, const char *const *list, int filter) {
 }
 
 /* ask for the dump, check it, keep a raw copy as rom/psiv.bin (rom/psiv-jp.bin); want: that cartridge only (-1: either) */
+static int welcome_rom_quiet;             /* the first start's screen has said what the ROM is: no box before the picker */
 static int pick_rom(uint8_t *rom, uint32_t *size, int want) {
     char err[1500], intro[1600];
     if (want == CART_JAPAN)
@@ -1332,7 +1355,7 @@ static int pick_rom(uint8_t *rom, uint32_t *size, int want) {
              "Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then "
              "kept here with your saves:\n%srom/psiv.bin\n\n"
              "You can also put the file in that folder before starting the game.", home);
-    message(SDL_MESSAGEBOX_INFORMATION, intro, window);
+    if (!welcome_rom_quiet) message(SDL_MESSAGEBOX_INFORMATION, intro, window);
     for (int tries = 0;; tries++) {
         dialog_done = 0;
         dialog_path[0] = dialog_error[0] = 0;
@@ -2591,7 +2614,7 @@ static const char *const EDITION_TEXT = "In their game: the party's finer portra
 
 enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOURNAL, MENU_LOAD, MENU_ARENA,
        MENU_ARENA_PREP, MENU_ARENA_TPL, MENU_WAVE, MENU_WAVE_SETUP, MENU_WAVE_RESULT, MENU_BONUS, MENU_JUKEBOX,
-       MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE };
+       MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE, MENU_WELCOME };
 static int scene_skip;                /* a Menu transition's scene (MENU_SCENE): a press cuts it to its flash */
 static float scene_credit;            /* the launcher's opening: its credit's strength now, 0..1 (menu_layout draws it) */
 static float scene_wordmark_cap;      /* ... its "MotaviaWorks" drawn by the scene itself (the Rappies' gag), this tall in the
@@ -2925,8 +2948,8 @@ static void prep_effect(int eff, int target, int power, int elem, int item, char
     char pw[24] = "";
     if (power && (eff == 1 || eff == 0x12)) snprintf(pw, sizeof pw, ", power %d", power);
     switch (eff) {
-    case 0x01: snprintf(out, n, "%s%sdamage to %s%s", el, *el ? " " : "", t, pw); if (!*el) out[0] = 'D'; break;
-    case 0x02: snprintf(out, n, "%s%sinstant death to %s", el, *el ? " " : "", t); if (!*el) out[0] = 'I'; break;
+    case 0x01: snprintf(out, n, "%s%sdamage to %s%s", el, *el ? " " : "", t, pw); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;   /* (a capital, in any language that has one) */
+    case 0x02: snprintf(out, n, "%s%sinstant death to %s", el, *el ? " " : "", t); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;
     case 0x03: snprintf(out, n, "Lowers the attack of %s", t); break;
     case 0x04: snprintf(out, n, "Lowers the defense of %s", t); break;
     case 0x06: snprintf(out, n, "Lowers the agility of %s", t); break;
@@ -3719,6 +3742,214 @@ static void mods_toggle(int k) {
 
 static void mods_scan(void);
 
+/* ------------------------------------------------------------------ the menus' language
+ * The flag at the launcher's top right (PsiLok, 2026-12-17: "make the UI support different languages ... a flag in
+ * the main menu next to the discord icon"): the launcher, Settings and the game's own menus in one of these, from
+ * tools/translate/lang/<code>.txt built in (ui_lang_data.h) -- or the player's own lang/<code>.txt in the home folder.
+ * Drafts until native speakers have read them. Picking one switches on an installed translation of the game in it. */
+typedef struct { const char *code, *name, *words; } Lang;
+static const Lang LANGS[] = {                        /* (name: its own, never translated; words: how a mod names it) */
+    {"en", "English", "english eng"},
+    {"es", "Espa\xC3\xB1ol", "spanish espanol espa\xC3\xB1ol castellano es esp spa"},
+    {"pt-BR", "Portugu\xC3\xAAs (Brasil)", "portugu brasil brazil ptbr pt-br pt br"},
+    {"fr", "Fran\xC3\xA7" "ais", "french francais fran\xC3\xA7" "ais fr fra fre"},
+    {"ja", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "japanese nihongo \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E ja jp jpn"},
+    {"zh", "\xE4\xB8\xAD\xE6\x96\x87", "chinese \xE4\xB8\xAD\xE6\x96\x87 \xE7\xAE\x80\xE4\xBD\x93 \xE7\xB9\x81\xE9\xAB\x94 "
+                                            "\xE6\xB1\x89\xE5\x8C\x96 \xE6\xBC\xA2\xE5\x8C\x96 zh cn chs cht"},
+};
+#define N_LANGS (int)SDL_arraysize(LANGS)
+static int ui_lang;                                  /* the one in use, in LANGS */
+static int ui_lang_lines;                            /* ... its lines (0: English, or none) */
+static int lang_open, lang_sel;                      /* the launcher's list of languages is up; the one highlighted */
+static void load_cjk_font(void);
+
+static int lang_index(const char *code) {
+    for (int k = 0; k < N_LANGS; k++) if (!SDL_strcasecmp(code, LANGS[k].code)) return k;
+    if (!SDL_strncasecmp(code, "pt", 2)) return 2;   /* (pt, pt-PT: the Brazilian is the nearest) */
+    if (!SDL_strncasecmp(code, "zh", 2)) return 5;
+    return 0;
+}
+
+/* the setting's language in force: its lines read -- the player's own file, else the one built in */
+static void ui_lang_use(int k) {
+    ui_lang = k >= 0 && k < N_LANGS ? k : 0;
+    ui_lang_lines = 0;
+    translate_ui_load(NULL, 0);
+    if (ui_lang) {
+        char rel[64], path[1100];
+        snprintf(rel, sizeof rel, "lang/%s.txt", LANGS[ui_lang].code);
+        path_in_home(path, sizeof path, rel);
+        size_t n = 0;
+        char *own = SDL_LoadFile(path, &n);
+        if (own) {
+            ui_lang_lines = translate_ui_load(own, n);
+            SDL_free(own);
+            SDL_Log("menus: %s, %d lines from %s", LANGS[ui_lang].code, ui_lang_lines, path);
+        }
+        for (int i = 0; !ui_lang_lines && UI_LANG_DATA[i].code; i++)
+            if (!strcmp(UI_LANG_DATA[i].code, LANGS[ui_lang].code)) {
+                ui_lang_lines = translate_ui_load(UI_LANG_DATA[i].text, strlen(UI_LANG_DATA[i].text));
+                SDL_Log("menus: %s, %d lines", LANGS[ui_lang].code, ui_lang_lines);
+            }
+    }
+    load_cjk_font();                                 /* (Chinese or Japanese: a font with their letters) */
+}
+static void ui_lang_apply(void) { ui_lang_use(lang_index(setting("ui.language"))); }
+
+/* the language a translation is in, from its name, its folder's, its pack's language line -- or, a patch made into one
+ * ("language = Patch"), from its letters; -1 if it can't be told */
+static int lang_word_in(const char *text, const char *word) {
+    size_t n = strlen(word);
+    if (n > 3) {                                     /* a word: anywhere in it, in either case */
+        for (const char *p = text; *p; p++) if (!SDL_strncasecmp(p, word, n)) return 1;
+        return 0;
+    }
+    for (const char *p = text; *p;) {                /* a code: a whole word of its own */
+        while (*p && !SDL_isalnum((unsigned char)*p)) p++;
+        const char *e = p;
+        while (*e && SDL_isalnum((unsigned char)*e)) e++;
+        if (e > p && (size_t)(e - p) == n && !SDL_strncasecmp(p, word, n)) return 1;
+        p = e;
+    }
+    return 0;
+}
+static int mod_lang(const ModInfo *m) {
+    if (m->edition) return 0;                        /* (the editions are English) */
+    const char *names[3] = {m->language, m->name, m->folder};
+    for (int codes = 0; codes < 2; codes++)          /* (the words first: "Traducci\xC3\xB3n en espa\xC3\xB1ol" is no English for its "en") */
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < N_LANGS; k++) {
+                char words[200], *save = NULL;
+                snprintf(words, sizeof words, "%s", LANGS[k].words);
+                for (char *w = SDL_strtok_r(words, " ", &save); w; w = SDL_strtok_r(NULL, " ", &save))
+                    if ((strlen(w) <= 3) == codes && lang_word_in(names[i], w)) return k;
+            }
+    char dir[1100], rel[200], pack[1300] = "", font[1300] = "";
+    snprintf(rel, sizeof rel, "mods/%s", m->folder);
+    path_in_home(dir, sizeof dir, rel);
+    translation_find(dir, pack, sizeof pack, font, sizeof font);
+    size_t len = 0;
+    char *d = pack[0] ? SDL_LoadFile(pack, &len) : NULL;
+    if (!d) return -1;
+    int count[N_LANGS] = {0}, han = 0;               /* the letters only each of them has */
+    for (const char *p = d; *p;) {
+        uint32_t c = (unsigned char)*p;
+        int n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        if (n == 2 && p[1]) c = (c & 31) << 6 | ((unsigned char)p[1] & 63);
+        else if (n == 3 && p[1] && p[2]) c = (c & 15) << 12 | ((unsigned char)p[1] & 63) << 6 | ((unsigned char)p[2] & 63);
+        for (int i = 0; i < n && *p; i++) p++;
+        if (c == 0xE3 || c == 0xF5 || c == 0xC3 || c == 0xD5) count[2]++;                  /* ã õ */
+        else if (c == 0xF1 || c == 0xD1 || c == 0xBF || c == 0xA1) count[1]++;             /* ñ ¿ ¡ */
+        else if (c == 0xE8 || c == 0xF9 || c == 0x153 || c == 0xFB || c == 0xEE || c == 0xEB || c == 0xEF) count[3]++;
+        else if (c >= 0x3040 && c <= 0x30FF) count[4]++;                                   /* kana */
+        else if (c >= 0x4E00 && c <= 0x9FFF) han++;
+    }
+    SDL_free(d);
+    if (han > 40 && count[4] < han / 20) count[5] = han;
+    int best = -1;
+    for (int k = 1; k < N_LANGS; k++) if (count[k] > 20 && (best < 0 || count[k] > count[best])) best = k;
+    return best;
+}
+
+/* the mods read again, and the language of each translation among them (kept: a patch's is told from its letters) */
+static signed char mod_lang_of[MODS_MAX];
+static void lang_mods_read(void) {
+    mods_scan();
+    for (int j = 0; j < mod_count; j++) mod_lang_of[j] = (signed char)(mod_translates(&mod_list[j]) ? mod_lang(&mod_list[j]) : -1);
+}
+
+/* the installed translation in language k (the one on, if it is one), or -1 */
+static int lang_mod(int k) {
+    int found = -1;
+    for (int j = 0; j < mod_count; j++)
+        if (mod_lang_of[j] == k && mod_translates(&mod_list[j]) && (found < 0 || mod_list[j].on)) found = j;
+    return found;
+}
+
+/* language k picked: the menus in it, and the game too where a translation in it is installed (English: a translation
+ * in another language switched off). Enhanced only, as all mods are */
+static void ui_lang_pick(int k) {
+    if (k < 0 || k >= N_LANGS) return;
+    save_setting_str("ui.language", LANGS[k].code);
+    ui_lang_apply();
+    if (classic_mode()) return;
+    lang_mods_read();
+    if (k == 0) {
+        int changed = 0;
+        for (int j = 0; j < mod_count; j++)
+            if (mod_list[j].on && mod_translates(&mod_list[j]) && mod_lang_of[j] > 0) { mod_list[j].on = 0; changed = 1; }
+        if (changed) mods_save();
+        return;
+    }
+    int j = lang_mod(k);
+    if (j >= 0 && !mod_list[j].on) mods_switch_on(j);
+}
+
+/* the list of languages up (its highlight on the one in use), or away */
+static void lang_list(int open) {
+    lang_open = open;
+    if (open) { lang_sel = ui_lang; lang_mods_read(); }
+    load_cjk_font();                                 /* (their names: 日本語, 中文) */
+}
+static void lang_input(int up, int down, int ok, int back) {
+    if (up) lang_sel = (lang_sel + N_LANGS - 1) % N_LANGS;
+    if (down) lang_sel = (lang_sel + 1) % N_LANGS;
+    if (ok) { ui_lang_pick(lang_sel); lang_list(0); launcher_sfx(LOAD_OPEN_SFX, 350); }
+    else if (back) lang_list(0);
+}
+
+/* The first start -- no language chosen yet, no ROM installed -- opens on a screen of its own (PsiLok, 2026-12-17:
+ * "open a Language selection screen for first timers, followed by installing the rom"): the languages first, the
+ * screen itself in the one highlighted as it moves (the system's own highlighted to begin with); then, if no ROM was
+ * found beside the program, what the ROM is and a button to choose it. Later: the launcher as before, its Start game
+ * asking for the ROM. */
+static int welcome_first;                            /* this start is the first (main, before the ROM is looked for) */
+static int welcome_step;                             /* 1: the languages, 2: the ROM */
+static int welcome_open;                             /* the ROM just chosen there: the launcher's opening, now it can be drawn */
+static int system_lang(void) {                       /* the system's first language we have, in LANGS (0: none) */
+    int n = 0, k = 0;
+    SDL_Locale **l = SDL_GetPreferredLocales(&n);
+    for (int i = 0; l && i < n && !k; i++)
+        if (l[i] && l[i]->language)
+            for (int j = 1; j < N_LANGS && !k; j++)
+                if (!SDL_strncasecmp(l[i]->language, LANGS[j].code, 2)) k = j;
+    SDL_free(l);
+    return k;
+}
+static void welcome_done(void) {
+    welcome_step = 0;
+    menu_screen = MENU_LAUNCHER;
+    continue_find();
+    menu_sel = launch_first();
+    load_cjk_font();                                 /* (the names of the languages no longer shown) */
+    launcher_sfx(LOAD_OPEN_SFX, 350);
+}
+static void welcome_input(int up, int down, int ok, int back) {
+    if (welcome_step == 1) {
+        if (up) menu_sel = (menu_sel + N_LANGS - 1) % N_LANGS;
+        if (down) menu_sel = (menu_sel + 1) % N_LANGS;
+        if (ok && menu_sel >= 0 && menu_sel < N_LANGS) {
+            ui_lang_pick(menu_sel);
+            if (rom_ready) { welcome_done(); welcome_open = 1; }   /* (one beside the program, installed at the start) */
+            else { welcome_step = 2; menu_sel = 0; }
+        }
+        return;
+    }
+    if (up || down) menu_sel = menu_sel == 0 ? 1 : 0;
+    if (back || (ok && menu_sel == 2)) {             /* (2: the flag on the panel) back to the languages */
+        welcome_step = 1;
+        menu_sel = ui_lang;
+        load_cjk_font();
+        return;
+    }
+    if (!ok) return;
+    if (menu_sel == 1) { welcome_done(); return; }   /* Later */
+    welcome_rom_quiet = 1;                           /* Choose the ROM file: this screen has said what it is */
+    int got = pick_rom(rom_buf, &rom_size, -1);
+    welcome_rom_quiet = 0;
+    if (got) { rom_take(); welcome_done(); welcome_open = 1; }
+}
+
 /* A folder's name in mods/ from any name: letters and digits in lower case, a '-' for anything else */
 static void mods_slug(const char *s, char *slug, size_t n, const char *fallback) {
     size_t k = 0;
@@ -4276,8 +4507,65 @@ static void mods_add_voices(const char *path) {
     voice_quip();
 }
 
+/* The opening film (a download of its own since 0.9.1: opening.film, opening.cues, opening.wav in a .zip) into the
+ * opening folder, its files of the same name replaced: then Start game offers the Cinematic opening, and the launcher
+ * plays it left idle. Its pictures hold none of the game's art: the logo, the cards, the people are drawn from your ROM */
+typedef struct { char prefix[300], dir[1100]; int found, files, failed; size_t biggest; } ZipFilm;
+static int zip_find_film(const char *name, size_t nlen, size_t size, void *ud) {
+    ZipFilm *z = ud;
+    char path[300];
+    if (nlen >= sizeof path) return 1;
+    memcpy(path, name, nlen);
+    path[nlen] = 0;
+    if (size > z->biggest) z->biggest = size;
+    const char *slash = strrchr(path, '/'), *file = slash ? slash + 1 : path;
+    if (z->found || SDL_strcasecmp(file, "opening.film")) return 1;
+    z->found = 1;
+    size_t keep = (size_t)(file - path);
+    memcpy(z->prefix, path, keep);
+    z->prefix[keep] = 0;
+    return 1;
+}
+static int zip_put_film(const char *name, size_t nlen, const uint8_t *data, size_t size, void *ud) {
+    ZipFilm *z = ud;
+    size_t pl = strlen(z->prefix);
+    char rest[200], out[1400];
+    if (nlen <= pl || memcmp(name, z->prefix, pl) || nlen - pl >= sizeof rest) return 1;
+    memcpy(rest, name + pl, nlen - pl);
+    rest[nlen - pl] = 0;
+    if (SDL_strcasecmp(rest, "opening.film") && SDL_strcasecmp(rest, "opening.cues") && SDL_strcasecmp(rest, "opening.wav") &&
+        SDL_strcasecmp(rest, "README.txt"))
+        return 1;
+    snprintf(out, sizeof out, "%s/%s", z->dir, rest);
+    if (SDL_SaveFile(out, data, size)) z->files++;
+    else z->failed++;
+    return 1;
+}
+static int film_install(const char *picked, const uint8_t *data, size_t n, char *msg, size_t mn) {
+    ZipFilm z;
+    memset(&z, 0, sizeof z);
+    if (unzip_names(data, n, zip_find_film, &z) < 0 || !z.found) return -1;
+    if (z.biggest > ((size_t)1 << 30)) { snprintf(msg, mn, "The opening film holds a file too big to unpack (over 1 GB)."); return 0; }
+    uint8_t *buf = malloc(z.biggest ? z.biggest : 1);
+    if (!buf) { snprintf(msg, mn, "There isn't the memory free to unpack the opening film."); return 0; }
+    char err[300] = "";
+    path_in_home(z.dir, sizeof z.dir, "opening");
+    SDL_CreateDirectory(z.dir);
+    int r = unzip_each(data, n, buf, z.biggest ? z.biggest : 1, zip_put_film, &z, err, sizeof err);
+    free(buf);
+    if (r < 0 || z.failed || !film_there()) {
+        snprintf(msg, mn, "The opening film couldn't be put in %s (%s).", z.dir, err[0] ? err : SDL_GetError());
+        return 0;
+    }
+    SDL_Log("mods: opening film %s -> %s (%d files)", picked, z.dir, z.files);
+    snprintf(msg, mn, "The opening film is in. Start game asks for the Original title or the Cinematic opening, and the "
+             "title screen plays it when left alone for 30 seconds.%s",
+             classic_mode() ? "\n\nMods are off in Classic: set Mode to Enhanced to see it." : "");
+    return 1;
+}
+
 /* A section's last row: a mod from a file -- a translation (.zip, .txt) or a fan translation's patch (.ips), a
- * Sprite Workshop mod (.zip), the music pack or the voice pack (.zip); any .zip may be a .7z (un7z.h). Whichever it
+ * Sprite Workshop mod (.zip), the music pack, the voice pack or the opening film (.zip); any .zip may be a .7z (un7z.h). Whichever it
  * is, it goes where it belongs. */
 static void mods_add(void) {
     char msg[1600];
@@ -4326,6 +4614,8 @@ static void mods_add(void) {
     else if (zipped && (unzip_find(data, n, "scenes/scenes.txt", index, sizeof index) ||
                         unzip_find(data, n, "scenes.txt", index, sizeof index)))
         mods_add_voices(dialog_path);
+    else if (zipped && (r = film_install(dialog_path, data, n, msg, sizeof msg)) >= 0)
+        message(r ? SDL_MESSAGEBOX_INFORMATION : SDL_MESSAGEBOX_ERROR, msg, window);
     else if (zipped && (r = music_install(dialog_path, data, n, msg, sizeof msg)) >= 0) {
         if (r) {
             mods_cat = MC_AUDIO;
@@ -4845,7 +5135,8 @@ static const int BR_IN[BR_N] = {IN_UP, IN_C, IN_B, IN_A, IN_START, IN_FF, IN_REW
 static const char *const BR_WHAT[BR_N] = {"Move", "Talk, check, OK", "Cancel, back", "The game's menu", "Start",
                                           "Fast forward (hold)", "Go back 10 seconds", "Auto-advance voiced scenes",
                                           "Random battles off / on", "World map"};
-static const char *const MOVE_WHAT[4] = {"Up", "Down", "Left", "Right"};
+static const char *const MOVE_WHAT[4] = {"Move up", "Move down", "Move left", "Move right"};   /* (whole, for the
+                                                  * menus' languages: "Down" alone is also the fallen's state) */
 #define BIND_WAIT_MS 8000u                       /* nothing pressed this long: left as it was */
 #define BIND_NOTE_MS 4500u                       /* what changed, shown this long */
 static int bind_col = 1;
@@ -4867,7 +5158,7 @@ static const char *in_what(int in) {
 static void bind_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(bind_note, sizeof bind_note, fmt, ap);
+    vsnprintf(bind_note, sizeof bind_note, translate_format(fmt), ap);   /* (in the menus' language) */
     va_end(ap);
     bind_note_at = SDL_GetTicks();
 }
@@ -4907,9 +5198,8 @@ static void bind_key(int in, SDL_Scancode sc) {
     if (other >= 0) {
         snprintf(k, sizeof k, "keys.%s", in_names[other]);
         bind_set(k, old != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(old) : "");
-        bind_say("%s%s: %s. %s%s has %s now.", in <= IN_RIGHT ? "Move " : "", in_what(in), key_name(sc),
-                 other <= IN_RIGHT ? "Move " : "", in_what(other), key_name(old));
-    } else bind_say("%s%s: %s", in <= IN_RIGHT ? "Move " : "", in_what(in), key_name(sc));
+        bind_say("%s: %s. %s has %s now.", in_what(in), key_name(sc), in_what(other), key_name(old));
+    } else bind_say("%s: %s", in_what(in), key_name(sc));
 }
 static void bind_button(int in, SDL_GamepadButton b) {
     char k[64];
@@ -5164,6 +5454,8 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
     if (bind_wait) return;                           /* (a new key or button wanted: bind_event takes it) */
     if (menu_screen == MENU_FILM) { if (ok || back || (film_attract && (up || down || left || right))) film_press(); return; }
     if (menu_screen == MENU_SCENE) { if (up || down || left || right || ok || back) scene_skip = 1; return; }
+    if (lang_open) { if (menu_screen == MENU_LAUNCHER) lang_input(up, down, ok, back); else lang_list(0); return; }
+    if (menu_screen == MENU_WELCOME) { welcome_input(up, down, ok, back); return; }
     if (back) {
         if (menu_screen == MENU_LAUNCHER) menu_sel = L_QUIT;
         else if (menu_screen == MENU_MAIN) menu_close();
@@ -5365,13 +5657,13 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
 
 typedef struct { float x0, y0, x1, y1; int kind, index; } MenuHit;   /* render pixels */
 enum { HIT_ROW, HIT_STEP_BACK, HIT_PAGE, HIT_BACK, HIT_MODE, HIT_CART, HIT_JTAB, HIT_JHINT, HIT_JUP, HIT_JDOWN, HIT_SLIDER,
-       HIT_MUSIC, HIT_DISCORD, HIT_DELETE, HIT_RAIL, HIT_BIND };
+       HIT_MUSIC, HIT_DISCORD, HIT_DELETE, HIT_RAIL, HIT_BIND, HIT_LANG };
 /* the launcher fills the window: units of 1/224 of its height (narrow windows:
  * 1/300 of the width), its content in a 224-tall column in the middle; the
  * emblem (drawn under it, launcher_backdrop) is centred this far down */
 #define LAUNCH_EMBLEM_Y 47.0f
 static float launch_scale(int ow, int oh) { return fminf((float)oh / 224.0f, (float)ow / 300.0f); }
-static MenuHit menu_hits[40];
+static MenuHit menu_hits[64];
 static int n_menu_hits;
 static SDL_FRect menu_panel;                     /* where the panel is, render pixels */
 static SDL_Texture *emblem_tex, *halo_tex;       /* the launcher's emblem (emblem_make) */
@@ -5408,12 +5700,18 @@ static void m_frame(float x0, float y0, float x1, float y1, float r, uint32_t c,
     SDL_FRect f = {m_ox + x0 * m_S, m_oy + y0 * m_S, (x1 - x0) * m_S, (y1 - y0) * m_S};
     SDL_RenderRect(renderer, &f);
 }
+/* The launcher's words are written in English; each is drawn in the player's language (the flag beside the Discord
+ * button: translate_ui_load), looked up whole as it is written -- here, before it is measured, so it keeps its size
+ * (the launcher makes room for its words; the modern text's own look-up would shrink a longer one); m_wrap looks its
+ * paragraph up before it breaks it into lines */
 static float m_width(const char *s, float cap) {
+    s = TR(s);
     if (m_ttf) return ui_text_width(s, cap * m_S) / m_S;
     return 8.0f * m_debug_scale(cap) * (float)strlen(s) / m_S;
 }
 /* at (x, baseline); align 0 left, 1 right of x, 2 centred on it */
 static void m_text(float x, float base, float cap, const char *s, uint32_t c, int align) {
+    s = TR(s);
     if (align) x -= m_width(s, cap) / (align == 1 ? 1.0f : 2.0f);
     if (m_ttf) {
         ui_text(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, m_alpha);
@@ -5431,10 +5729,12 @@ static void m_text(float x, float base, float cap, const char *s, uint32_t c, in
 #define HEAD_TRAIL 0x8A5214                  /* a gold heading's copies */
 #define HEAD_STEP  0.10f                         /* each copy this far on, in capital heights */
 static float m_head_width(const char *s, float cap) {
+    s = TR(s);
     if (m_ttf) return ui_heading_width(s, cap * m_S) / m_S;
     return m_width(s, cap);
 }
 static void m_head(float x, float base, float cap, const char *s, uint32_t c, uint32_t trail, int align) {
+    s = TR(s);
     if (align) x -= m_head_width(s, cap) / (align == 1 ? 1.0f : 2.0f);
     if (!m_ttf) {                                /* (SDL's font: capitals, as they come) */
         char up[160];
@@ -5452,23 +5752,47 @@ static void m_head(float x, float base, float cap, const char *s, uint32_t c, ui
     ui_heading(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, m_alpha);
 }
 /* word-wrapped to `width` from x, at most `lines` lines; centre: each line
- * centred in the width. The lines it took; c 0: only counted, not drawn */
+ * centred in the width. The lines it took; c 0: only counted, not drawn. A line breaks at a blank, or between two
+ * letters of a script that puts none between its words (Chinese, Japanese), but not before its closing marks */
+static uint32_t m_cp(const char *s, int *len) {          /* the character at s (UTF-8), its bytes in *len */
+    const unsigned char *u = (const unsigned char *)s;
+    if (u[0] < 0x80 || !u[1]) { *len = 1; return u[0]; }
+    if (u[0] < 0xE0) { *len = 2; return (uint32_t)(u[0] & 31) << 6 | (u[1] & 63); }
+    if (u[0] < 0xF0 || !u[2]) { *len = u[2] ? 3 : 2; return (uint32_t)(u[0] & 15) << 12 | (uint32_t)(u[1] & 63) << 6 | (u[2] & 63); }
+    *len = u[3] ? 4 : 3;
+    return (uint32_t)(u[0] & 7) << 18 | (uint32_t)(u[1] & 63) << 12 | (uint32_t)(u[2] & 63) << 6 | (u[3] & 63);
+}
+static int m_wide(uint32_t c) { return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF); }
+static int m_no_break_before(uint32_t c) {
+    return c == 0x3001 || c == 0x3002 || c == 0xFF0C || c == 0xFF0E || c == 0xFF01 || c == 0xFF1F || c == 0xFF1A ||
+           c == 0xFF09 || c == 0x300D || c == 0x300F || c == 0x30FC || c == 0x3063 || c == 0x30C3 || c == '.' || c == ',' ||
+           c == '!' || c == '?' || c == ':' || c == ')';
+}
 static int m_wrap(float x, float base, float width, float line_h, int lines, float cap, const char *s, uint32_t c,
                   int centre) {
-    char line[256];
+    char line[512];
     int drawn = 0;
+    s = TR(s);
     while (*s && lines-- > 0) {
         while (*s == ' ') s++;
         int fit = 0, i = 0;
         for (;;) {                                   /* as many whole words as fit */
-            while (s[i] && s[i] != ' ') i++;
+            int len;
+            while (s[i] && s[i] != ' ') {            /* to the word's end: a blank, or a break between wide letters */
+                uint32_t a = m_cp(s + i, &len), b;
+                int blen;
+                i += len;
+                if (!s[i]) break;
+                b = m_cp(s + i, &blen);
+                if ((m_wide(a) || m_wide(b)) && b != ' ' && !m_no_break_before(b) && !(a < 0x80 && b < 0x80)) break;
+            }
             if (i >= (int)sizeof line) break;
             memcpy(line, s, (size_t)i);
             line[i] = 0;
             if (fit && m_width(line, cap) > width) break;
             fit = i;
             if (!s[i]) break;
-            i++;
+            if (s[i] == ' ') i++;
         }
         if (!fit) break;
         memcpy(line, s, (size_t)fit);
@@ -6470,7 +6794,10 @@ static void draw_buttons_page(float W, float H) {
             int sel = can && menu_sel == br && br_col(br) == col, wait = sel && bind_wait;
             char want[40];
             if (wait) {                              /* waiting for the new one */
-                if (br == BR_MOVE) snprintf(want, sizeof want, "Press %s", MOVE_WHAT[bind_wait - 1]);
+                if (br == BR_MOVE) {
+                    static const char *const PRESS[4] = {"Press up", "Press down", "Press left", "Press right"};
+                    snprintf(want, sizeof want, "%s", PRESS[bind_wait - 1]);
+                }
                 else snprintf(want, sizeof want, "%s", col ? "Press a key" : "Press a button");
                 t = want;
                 m_box(c0, a + 0.6f, c1, a + step - 0.6f, 2.5f, C_GOLD, C_GOLD_LOW, 255);
@@ -6743,6 +7070,192 @@ static const char *edition_about(void) {
              e >= 0 ? EDITIONS[e].by : "Its translators", e >= 0 ? EDITIONS[e].name : cart_name(psiv_cart));
     return about;
 }
+/* The languages' flags, drawn here (no picture of them ships): round, as the Discord button and the music's are.
+ * English: the American and the British, one on either side of a diagonal; Spanish: Mexico's; Portuguese: Brazil's;
+ * then France's, Japan's and China's (PsiLok, 2026-12-17). u, v: -1..1 across the circle, v downwards */
+static int in_star(float u, float v, float cx, float cy, float R, float turn) {   /* a five-pointed star, a point at `turn` */
+    float x = u - cx, y = v - cy, r = sqrtf(x * x + y * y);
+    if (r > R) return 0;
+    const float tau = 6.2831853f, step = tau / 5.0f, ri = R * 0.381966f;
+    float a = atan2f(x, -y) - turn;
+    a = fmodf(a, step);
+    if (a < 0.0f) a += step;
+    a = fabsf(a - step / 2.0f);                      /* from the nearest inner corner's direction: step/2 at a point */
+    a = step / 2.0f - a;                             /* ... now 0 at a point, step/2 at an inner corner */
+    float px = r * sinf(a), py = r * cosf(a), x1 = ri * sinf(step / 2.0f), y1 = ri * cosf(step / 2.0f);
+    return (x1 - 0.0f) * (py - R) - (y1 - R) * (px - 0.0f) <= 0.0f;   /* the centre's side of the edge (0,R)-(x1,y1) */
+}
+static uint32_t flag_rgb(int k, float u, float v) {
+    switch (k) {
+    case 0:                                          /* the United States (top left) and the United Kingdom */
+        if (fabsf(u + v) < 0.035f) return 0xFFFFFF;
+        if (u + v < 0.0f) {
+            if (u < -0.02f && v < 0.06f && u + v < -0.12f) {   /* the canton, its stars a grid of dots */
+                float gx = fmodf(u + 2.0f, 0.2f) - 0.1f, gy = fmodf(v + 2.0f, 0.2f) - 0.1f;
+                return gx * gx + gy * gy < 0.0016f ? 0xFFFFFF : 0x3C3B6E;
+            }
+            return ((int)floorf((v + 1.0f) * 6.5f) & 1) ? 0xFFFFFF : 0xB22234;
+        } else {
+            float lu = u - 0.33f, lv = v - 0.33f;
+            if (fabsf(lu) < 0.075f || fabsf(lv) < 0.075f) return 0xC8102E;
+            if (fabsf(lu) < 0.14f || fabsf(lv) < 0.14f) return 0xFFFFFF;
+            if (fabsf(lu - lv) < 0.06f || fabsf(lu + lv) < 0.06f) return 0xC8102E;
+            if (fabsf(lu - lv) < 0.15f || fabsf(lu + lv) < 0.15f) return 0xFFFFFF;
+            return 0x012169;
+        }
+    case 1:                                          /* Mexico: green, white, red; the eagle on its cactus, small */
+        if (u < -0.36f) return 0x006847;
+        if (u > 0.36f) return 0xCE1126;
+        if ((u * u) / 0.03f + ((v + 0.03f) * (v + 0.03f)) / 0.022f < 1.0f) return 0x8C5A2B;
+        if (v > 0.1f && v < 0.22f && fabsf(u) < 0.2f - (v - 0.1f) * 0.6f) return 0x3E8A3A;
+        return 0xFFFFFF;
+    case 2: {                                        /* Brazil: the yellow diamond, the blue sphere and its band */
+        float d = sqrtf(u * u + v * v);
+        if (d < 0.4f) {
+            float b = sqrtf((u + 0.35f) * (u + 0.35f) + (v - 1.25f) * (v - 1.25f));
+            if (fabsf(b - 1.33f) < 0.05f) return 0xFFFFFF;
+            if (b < 1.28f && ((fabsf(u - 0.1f) < 0.03f && fabsf(v - 0.2f) < 0.03f) || (fabsf(u + 0.15f) < 0.025f && fabsf(v - 0.12f) < 0.025f)))
+                return 0xFFFFFF;
+            return 0x002776;
+        }
+        if (fabsf(u) / 0.9f + fabsf(v) / 0.62f < 1.0f) return 0xFEDF00;
+        return 0x009B3A;
+    }
+    case 3:                                          /* France */
+        return u < -0.3333f ? 0x0055A4 : u > 0.3333f ? 0xEF4135 : 0xFFFFFF;
+    case 4:                                          /* Japan */
+        return u * u + v * v < 0.30f ? 0xBC002D : 0xFFFFFF;
+    default: {                                       /* China: the great star and four small, each turned to it */
+        static const float SMALL[4][2] = {{-0.02f, -0.70f}, {0.18f, -0.48f}, {0.18f, -0.20f}, {-0.02f, 0.02f}};
+        const float bx = -0.40f, by = -0.36f;
+        if (in_star(u, v, bx, by, 0.30f, 0.0f)) return 0xFFDE00;
+        for (int i = 0; i < 4; i++)
+            if (in_star(u, v, SMALL[i][0], SMALL[i][1], 0.10f, atan2f(bx - SMALL[i][0], -(by - SMALL[i][1])))) return 0xFFDE00;
+        return 0xDE2910;
+    }
+    }
+}
+/* language k's flag in a circle of radius r at (cx, cy), smoothed at its edges (4 x 4 samples a pixel) */
+static void flag_badge(int k, float cx, float cy, float r) {
+    if (!m_ttf) {                                    /* (SDL's font: its code) */
+        m_box(cx - r, cy - r, cx + r, cy + r, r, C_PANEL_TOP, C_PANEL_LOW, 236);
+        m_text(cx, cy + 2.0f, 4.0f, LANGS[k].code, C_TEXT, 2);
+        return;
+    }
+    float X = cx * m_S, Y = cy * m_S, R = r * m_S;
+    int x0 = (int)floorf(X - R), x1 = (int)ceilf(X + R), y0 = (int)floorf(Y - R), y1 = (int)ceilf(Y + R);
+    if (x0 < m_cv.x0) x0 = m_cv.x0;
+    if (y0 < m_cv.y0) y0 = m_cv.y0;
+    if (x1 > m_cv.x1) x1 = m_cv.x1;
+    if (y1 > m_cv.y1) y1 = m_cv.y1;
+    for (int py = y0; py < y1; py++)
+        for (int px = x0; px < x1; px++) {
+            int n = 0, rr = 0, gg = 0, bb = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++) {
+                    float u = ((float)px + ((float)sx + 0.5f) / 4.0f - X) / R, v = ((float)py + ((float)sy + 0.5f) / 4.0f - Y) / R;
+                    if (u * u + v * v > 1.0f) continue;
+                    uint32_t c = flag_rgb(k, u, v);
+                    rr += (int)(c >> 16 & 255); gg += (int)(c >> 8 & 255); bb += (int)(c & 255);
+                    n++;
+                }
+            if (n) ui_blend(&m_cv.px[(size_t)py * (size_t)m_cv.stride + (size_t)px],
+                            (uint32_t)(rr / n) << 16 | (uint32_t)(gg / n) << 8 | (uint32_t)(bb / n), 255 * n / 16);
+        }
+}
+
+/* the list of languages, under the flag: each with its flag and its own name; the one in use marked; under them, what
+ * the highlighted one does to the game (a translation of it installed, or the menus only) */
+#define LANG_ROW 13.0f
+static void draw_lang_list(float W) {
+    float x1 = W - 6.0f, x0 = x1 - 96.0f, y0 = 27.0f, y1 = y0 + 4.0f + LANG_ROW * (float)N_LANGS + 26.0f;
+    m_box(x0, y0, x1, y1, 6.0f, C_PANEL_TOP, C_PANEL_LOW, 246);
+    m_frame(x0, y0, x1, y1, 6.0f, C_GOLD, 200);
+    for (int k = 0; k < N_LANGS; k++) {
+        float a = y0 + 2.0f + LANG_ROW * (float)k, b = a + LANG_ROW - 1.0f, mid = (a + b) / 2.0f;
+        int sel = k == lang_sel;
+        if (sel) m_box(x0 + 2.0f, a, x1 - 2.0f, b, 5.0f, C_GOLD, C_GOLD_LOW, 255);
+        flag_badge(k, x0 + 9.5f, mid, 4.6f);
+        m_frame(x0 + 4.9f, mid - 4.6f, x0 + 14.1f, mid + 4.6f, 4.6f, sel ? C_INK_SOFT : C_RULE, 160);
+        m_text(x0 + 18.0f, mid + 2.1f, 4.4f, LANGS[k].name, sel ? C_INK : C_TEXT, 0);
+        if (k == ui_lang) m_box(x1 - 9.0f, mid - 1.6f, x1 - 5.8f, mid + 1.6f, 1.6f, sel ? C_INK : C_GOLD, sel ? C_INK : C_GOLD, 255);
+        m_hit(x0 + 2.0f, a, x1 - 2.0f, b, HIT_LANG, k);
+    }
+    const char *note;
+    char t[200];
+    int j = classic_mode() ? -1 : lang_mod(lang_sel);
+    if (lang_sel == 0) note = "The menus in English. A translation of the game in another language is switched off.";
+    else if (j >= 0) {                               /* (a patch made into a pack: its folder's name says more than "Patch") */
+        snprintf(t, sizeof t, "The menus, and the game: %s.", SDL_strcasecmp(mod_list[j].name, "Patch") ? mod_list[j].name : mod_list[j].folder);
+        note = t;
+    }
+    else note = "The menus only: no translation of the game in it is installed (Mods > Translations).";
+    m_wrap(x0 + 4.0f, y0 + 4.0f + LANG_ROW * (float)N_LANGS + 6.0f, x1 - x0 - 8.0f, 5.6f, 3, 3.3f, note, C_VALUE, 0);
+    if (lang_sel) m_text(x0 + 4.0f, y1 - 2.5f, 2.9f, "A draft: corrections welcome on Discord.", C_DIM, 0);
+}
+
+/* The first start's screen (welcome_input): a panel in the middle of the stars. 1: the languages, each with its flag
+ * and its own name, in a column; 2: the ROM -- what it is, where it is kept, Choose the ROM file / Later, the flag of
+ * the language chosen at the panel's corner (back to the languages) */
+static void draw_welcome(float W, float H) {
+    float cx = W / 2.0f;
+    if (welcome_step == 1) {
+        const float row = 17.0f, pw = 170.0f;
+        float ph = 30.0f + row * (float)N_LANGS + 28.0f, x0 = cx - pw / 2.0f, x1 = cx + pw / 2.0f;
+        float y0 = floorf((H - ph) / 2.0f), y1 = y0 + ph;
+        m_box(x0, y0, x1, y1, 8.0f, C_PANEL_TOP, C_PANEL_LOW, 246);
+        m_frame(x0, y0, x1, y1, 8.0f, C_RULE, 150);
+        m_head(cx, y0 + 18.0f, 6.0f, "Choose your language", C_GOLD, 0, 2);
+        for (int k = 0; k < N_LANGS; k++) {
+            float a = y0 + 26.0f + row * (float)k, b = a + row - 2.0f, mid = (a + b) / 2.0f;
+            int sel = k == menu_sel;
+            if (sel) m_box(x0 + 8.0f, a, x1 - 8.0f, b, 7.5f, C_GOLD, C_GOLD_LOW, 255);
+            flag_badge(k, x0 + 22.0f, mid, 6.0f);
+            m_frame(x0 + 16.0f, mid - 6.0f, x0 + 28.0f, mid + 6.0f, 6.0f, sel ? C_INK_SOFT : C_RULE, 160);
+            m_text(x0 + 35.0f, mid + 2.6f, 5.4f, LANGS[k].name, sel ? C_INK : C_TEXT, 0);
+            m_hit(x0 + 8.0f, a, x1 - 8.0f, b, HIT_ROW, k);
+        }
+        float ny = y0 + 26.0f + row * (float)N_LANGS + 7.0f;
+        m_wrap(x0 + 10.0f, ny, pw - 20.0f, 5.6f, 2, 3.5f, "You can change it later: the flag at the top of the main menu.", C_VALUE, 1);
+        if (menu_sel > 0) m_text(cx, y1 - 4.0f, 3.0f, "A draft: corrections welcome on Discord.", C_DIM, 2);
+        return;
+    }
+    const float pw = fminf(W - 24.0f, 250.0f);
+    float x0 = cx - pw / 2.0f, x1 = cx + pw / 2.0f, ph = 130.0f, y0 = floorf((H - ph) / 2.0f), y1 = y0 + ph;
+    m_box(x0, y0, x1, y1, 8.0f, C_PANEL_TOP, C_PANEL_LOW, 246);
+    m_frame(x0, y0, x1, y1, 8.0f, C_RULE, 150);
+    m_head(x0 + 12.0f, y0 + 18.0f, 6.0f, "Your copy of the game", C_GOLD, HEAD_TRAIL, 0);
+    {   /* the language chosen: its flag, back to the languages */
+        float bx = x1 - 16.0f, by = y0 + 14.0f, r = 7.0f;
+        flag_badge(ui_lang, bx, by, r);
+        m_frame(bx - r, by - r, bx + r, by + r, r, menu_sel == 2 ? C_GOLD : C_RULE, menu_sel == 2 ? 230 : 150);
+        m_hit(bx - r - 1.5f, by - r - 1.5f, bx + r + 1.5f, by + r + 1.5f, HIT_ROW, 2);
+    }
+    float y = y0 + 34.0f;
+    int n = m_wrap(x0 + 12.0f, y, pw - 24.0f, 6.4f, 4, 4.0f, "This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis "
+                   "cartridge (the USA one, or the Japanese original), and ships none of the game.", C_VALUE, 0);
+    y += 6.4f * (float)(n > 0 ? n : 1) + 4.0f;
+    n = m_wrap(x0 + 12.0f, y, pw - 24.0f, 6.4f, 4, 4.0f, "Choose your ROM file: a .bin, .md, .gen or .smd file, or the .zip or .7z it "
+               "came in. It's checked, then kept with your saves in:", C_VALUE, 0);
+    y += 6.4f * (float)(n > 0 ? n : 1);
+    {   /* where: the whole path, smaller if it is long */
+        char where[1200];
+        snprintf(where, sizeof where, "%s%s", home, rom_installed(CART_USA));
+        float cap = 3.4f, w = m_width(where, cap);
+        if (w > pw - 24.0f) cap *= (pw - 24.0f) / w;
+        m_text(x0 + 12.0f, y + 1.0f, cap, where, C_SOFT, 0);
+    }
+    static const char *const BUTTONS[2] = {"Choose the ROM file", "Later"};
+    for (int i = 0; i < 2; i++) {
+        float a = y1 - 40.0f + 18.0f * (float)i, b = a + 15.0f, bx0 = x0 + 12.0f, bx1 = x1 - 12.0f;
+        int sel = i == menu_sel;
+        if (sel) m_box(bx0, a, bx1, b, 7.5f, C_GOLD, C_GOLD_LOW, 255);
+        else { m_box(bx0, a, bx1, b, 7.5f, 0x2A3A7C, 0x1A2658, 240); m_frame(bx0, a, bx1, b, 7.5f, C_GOLD, 150); }
+        m_head(cx, a + 10.2f, 4.6f, BUTTONS[i], sel ? C_INK : C_GOLD, 0, 2);
+        m_hit(bx0, a, bx1, b, HIT_ROW, i);
+    }
+}
+
 
 /* A two-way switch under the logo: a dark pill, the side in force lit gold; ringed in gold while the keys are on it.
  * Its width (draw 0: only measured) */
@@ -6862,6 +7375,12 @@ static void draw_launcher(float W, float H, const char *hint) {
             }
         m_hit(bx - r - 1.5f, by - r - 1.5f, bx + r + 1.5f, by + r + 1.5f, HIT_MUSIC, 0);
     }
+    {   /* the menus' language: its flag, beside the Discord button (L; a shoulder button) */
+        float bx = W - 15.0f - 46.0f, by = 15.0f, r = 9.5f;
+        flag_badge(ui_lang, bx, by, r);
+        m_frame(bx - r, by - r, bx + r, by + r, r, lang_open ? C_GOLD : C_RULE, lang_open ? 220 : 150);
+        m_hit(bx - r - 1.5f, by - r - 1.5f, bx + r + 1.5f, by + r + 1.5f, HIT_LANG, -1);
+    }
     {   /* the Discord server: Discord's mark, white on its blue, beside the notes */
         float bx = W - 15.0f - 23.0f, by = 15.0f, r = 9.5f, k = 6.3f;
         m_box(bx - r, by - r, bx + r, by + r, r, 0x5865F2, 0x5865F2, 255);
@@ -6873,6 +7392,7 @@ static void draw_launcher(float W, float H, const char *hint) {
     }
 
     m_text(6.0f, H - 5.0f, 3.2f, APP_NAME " " PSIV_VERSION, C_DIM, 0);
+    if (lang_open) draw_lang_list(W);
 }
 
 /* Load game: the page's three slots as cards -- the slot's number among them all, the party's faces
@@ -8035,6 +8555,10 @@ static void menu_layout(float W, float H) {
         draw_launcher(W, H, hint);
         return;
     }
+    if (menu_screen == MENU_WELCOME) {
+        draw_welcome(W, H);
+        return;
+    }
     if (menu_screen == MENU_SCENE) {                 /* the launcher's opening: its credit, in the middle */
         if (scene_credit > 0.0f) {
             int was = m_alpha;
@@ -8137,7 +8661,8 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
                         (uint64_t)jukebox_files, (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
-                        launch_party_sig(), bind_sig()};
+                        launch_party_sig(), bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
+                        (uint64_t)welcome_step, (uint64_t)ui_lang};
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) h = (h ^ parts[i]) * 1099511628211ull;
     for (int i = 0; i < NSETTINGS; i++)
@@ -8153,7 +8678,8 @@ static void menu_draw(void) {
         return;
     }
     float fade = menu_opened ? fminf(1.0f, (float)(SDL_GetTicks() - menu_opened) / 140.0f) : 1.0f;
-    int launcher_screen = menu_screen == MENU_LAUNCHER || menu_screen == MENU_FILM || menu_screen == MENU_SCENE;
+    int launcher_screen = menu_screen == MENU_LAUNCHER || menu_screen == MENU_FILM || menu_screen == MENU_SCENE
+                          || menu_screen == MENU_WELCOME;
     if (!launcher_screen) {                          /* dim the game (or the launcher) behind */
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(165.0f * fade));
@@ -8279,6 +8805,27 @@ static void menu_wheel(float y) {
 static void menu_tap(float rx, float ry) {
     if (menu_screen == MENU_FILM) { film_press(); return; }
     if (menu_screen == MENU_SCENE) { scene_skip = 1; return; }
+    if (lang_open) {                                 /* the list of languages: one picked; anywhere else, it goes */
+        for (int i = 0; i < n_menu_hits; i++) {
+            const MenuHit *h = &menu_hits[i];
+            if (h->kind != HIT_LANG || rx < h->x0 || ry < h->y0 || rx >= h->x1 || ry >= h->y1 || h->index < 0) continue;
+            lang_sel = h->index;
+            lang_input(0, 0, 1, 0);
+            return;
+        }
+        lang_list(0);
+        return;
+    }
+    if (menu_screen == MENU_WELCOME) {               /* the first start's screen: a row, or the flag back */
+        for (int i = n_menu_hits - 1; i >= 0; i--) {
+            const MenuHit *h = &menu_hits[i];
+            if (h->kind != HIT_ROW || rx < h->x0 || ry < h->y0 || rx >= h->x1 || ry >= h->y1) continue;
+            menu_sel = h->index;
+            welcome_input(0, 0, 1, 0);
+            return;
+        }
+        return;
+    }
     if (rx < menu_panel.x || ry < menu_panel.y || rx >= menu_panel.x + menu_panel.w || ry >= menu_panel.y + menu_panel.h) {
         menu_input(0, 0, 0, 0, 0, 1);
         return;
@@ -8297,6 +8844,8 @@ static void menu_tap(float rx, float ry) {
             launcher_music_toggle();
         } else if (h->kind == HIT_DISCORD) {        /* and its Discord button */
             open_discord();
+        } else if (h->kind == HIT_LANG) {           /* its flag: the list of languages */
+            lang_list(1);
         } else if (menu_screen == MENU_JOURNAL) {   /* a page, the hint, the arrows, a job */
             if (h->kind == HIT_JTAB) { j_tab = h->index; j_scroll = 0; menu_sel = 0; }
             else if (h->kind == HIT_JHINT) journal_input(0, 0, 0, 0, 1);
@@ -8373,6 +8922,10 @@ static void menu_tap(float rx, float ry) {
 static void menu_hover(float rx, float ry) {
     for (int i = 0; i < n_menu_hits; i++) {
         const MenuHit *h = &menu_hits[i];
+        if (lang_open) {                             /* (the list of languages: only its rows) */
+            if (h->kind == HIT_LANG && h->index >= 0 && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) lang_sel = h->index;
+            continue;
+        }
         if (h->kind == HIT_ROW && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) {
             menu_sel = h->index;
             return;
@@ -9412,8 +9965,12 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 break;
             }
             if (menu_is_open()) {                        /* the menu takes the keyboard */
-                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_M) {
+                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_M && !lang_open) {
                     if (!e.key.repeat) launcher_music_toggle();
+                    break;
+                }
+                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_L) {   /* the list of languages */
+                    if (!e.key.repeat) lang_list(!lang_open);
                     break;
                 }
                 if (menu_screen == MENU_MODS_LIST && sc == SDL_SCANCODE_DELETE) {   /* Mods: the row's mod, deleted */
@@ -9424,7 +9981,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                     if (!e.key.repeat) jukebox_set_launcher(menu_sel);
                     break;
                 }
-                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_D && menu_sel != L_MODE && menu_sel != L_CART) {   /* (on a switch: Right) */
+                if (in_launcher && menu_screen == MENU_LAUNCHER && sc == SDL_SCANCODE_D && menu_sel != L_MODE && menu_sel != L_CART && !lang_open) {   /* (on a switch: Right) */
                     if (!e.key.repeat) open_discord();
                     break;
                 }
@@ -9493,8 +10050,13 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 jukebox_set_launcher(menu_sel);
                 break;
             }
-            if (in_launcher && menu_screen == MENU_LAUNCHER && b == pad_of[IN_AUTO]) {   /* the launcher's music */
+            if (in_launcher && menu_screen == MENU_LAUNCHER && b == pad_of[IN_AUTO] && !lang_open) {   /* the launcher's music */
                 launcher_music_toggle();
+                break;
+            }
+            if (in_launcher && menu_screen == MENU_LAUNCHER
+                && (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) {   /* the languages */
+                lang_list(!lang_open);
                 break;
             }
             if (b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {   /* settings pages */
@@ -10113,32 +10675,38 @@ static void load_heading_font(void) {
 
 /* The Japanese cartridge's letters: a Japanese font the system has (the port ships none) -- or one of the player's own,
  * a .ttf / .otf / .ttc in the fonts folder of the port's home. Loaded only on that cartridge (on the other, a translation's
- * font keeps the say over its Chinese or Japanese letters). */
+ * font keeps the say over its Chinese or Japanese letters). On the other: the menus' language's, when that is Chinese
+ * or Japanese, or while the launcher's list of languages shows their names -- a font with them, asked only for the
+ * letters the others haven't (hdtext_ui_cjk_font) */
 static void load_cjk_font(void) {
-    static int for_cart = -1;
-    if (for_cart == psiv_cart) return;
-    for_cart = psiv_cart;
-    if (psiv_cart != CART_JAPAN) { hdtext_cjk_font(NULL, 0); return; }
+    static int for_key = -1;
+    int menus = ui_lang == 5 ? 2 : ui_lang == 4 ? 1 : lang_open || welcome_step == 1 ? 2 : 0;   /* 1 Japanese, 2 Chinese */
+    int key = psiv_cart == CART_JAPAN ? 3 : menus;
+    if (key == for_key) return;
+    for_key = key;
+    if (!key) { hdtext_cjk_font(NULL, 0); return; }
     char own[1100], path[1400];
     path_in_home(own, sizeof own, "fonts/");
     int count = 0;
     char **names = SDL_GlobDirectory(own, "*", SDL_GLOB_CASEINSENSITIVE, &count);
 #ifdef _WIN32
-    char win[4][300];
+    char win[6][300];
     const char *windir = SDL_getenv("WINDIR") ? SDL_getenv("WINDIR") : "C:/Windows";
-    snprintf(win[0], sizeof win[0], "%s/Fonts/YuGothM.ttc", windir);       /* Yu Gothic */
-    snprintf(win[1], sizeof win[1], "%s/Fonts/meiryo.ttc", windir);        /* Meiryo */
-    snprintf(win[2], sizeof win[2], "%s/Fonts/YuGothR.ttc", windir);
-    snprintf(win[3], sizeof win[3], "%s/Fonts/msgothic.ttc", windir);      /* MS Gothic */
+    static const char *const JA_FIRST[6] = {"YuGothM.ttc", "meiryo.ttc", "YuGothR.ttc", "msgothic.ttc", "msyh.ttc", "simsun.ttc"};
+    static const char *const ZH_FIRST[6] = {"msyh.ttc", "simsun.ttc", "YuGothM.ttc", "meiryo.ttc", "YuGothR.ttc", "msgothic.ttc"};
+    for (int i = 0; i < 6; i++)                      /* (Yu Gothic, Meiryo, MS Gothic; Microsoft YaHei, SimSun) */
+        snprintf(win[i], sizeof win[i], "%s/Fonts/%s", windir, (key == 2 ? ZH_FIRST : JA_FIRST)[i]);
 #endif
     const char *system[] = {
 #ifdef _WIN32
-        win[0], win[1], win[2], win[3],
+        win[0], win[1], win[2], win[3], win[4], win[5],
 #elif defined(SDL_PLATFORM_ANDROID)
         "/system/fonts/NotoSansCJK-Regular.ttc",
+        "/system/fonts/NotoSansSC-Regular.otf",
 #elif defined(SDL_PLATFORM_APPLE)
         "/System/Library/Fonts/\xE3\x83\x92\xE3\x83\xA9\xE3\x82\xAE\xE3\x83\x8E\xE8\xA7\x92\xE3\x82\xB4\xE3\x82\xB7\xE3\x83\x83\xE3\x82\xAF W4.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
         "/Library/Fonts/Arial Unicode.ttf",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
 #else
@@ -10146,8 +10714,11 @@ static void load_cjk_font(void) {
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-DemiLight.ttc",
         "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
         "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc",
 #endif
     };
     int n_own = names ? count : 0;
@@ -10161,14 +10732,16 @@ static void load_cjk_font(void) {
         void *d = SDL_LoadFile(path, &len), *m = d ? malloc(len) : NULL;
         if (m) memcpy(m, d, len);
         SDL_free(d);
-        if (m && hdtext_cjk_font(m, len)) {
-            SDL_Log("modern text: the Japanese letters in %s", path);
+        if (m && (key == 3 ? hdtext_cjk_font(m, len) : hdtext_ui_cjk_font(m, len))) {
+            SDL_Log("modern text: the %s letters in %s", key == 3 ? "Japanese cartridge's" : key == 2 ? "menus' Chinese" : "menus' Japanese", path);
             SDL_free(names);
             return;
         }
     }
     SDL_free(names);
-    SDL_Log("modern text: no Japanese font found (put a .ttf, .otf or .ttc in %s): the Japanese text stays the game's", own);
+    if (key == 3)
+        SDL_Log("modern text: no Japanese font found (put a .ttf, .otf or .ttc in %s): the Japanese text stays the game's", own);
+    else SDL_Log("modern text: no Chinese or Japanese font found (put a .ttf, .otf or .ttc in %s): those letters can't be drawn", own);
 }
 
 /* ------------------------------------------------------------------ the launcher */
@@ -11879,6 +12452,13 @@ static void launcher(void) {
     int for_classic = classic_mode();
     continue_find();
     menu_sel = launch_first();                       /* Continue, when there is a save: one press to play on */
+    if (welcome_first) {                             /* the first start: the language, then the ROM */
+        welcome_first = 0;
+        menu_screen = MENU_WELCOME;
+        welcome_step = 1;
+        menu_sel = system_lang();
+        ui_lang_use(menu_sel);
+    }
     menu_opened = 0;
     if (quip_pending) {                              /* a voice pack unpacked itself at the start: a word on it */
         quip_pending = 0;
@@ -11887,7 +12467,7 @@ static void launcher(void) {
     stars_init();
     logo_load();
     uint64_t t0 = SDL_GetTicks();
-    if (scene_open()) t0 = SDL_GetTicks() - 1000;    /* Menu transitions: the opening first, the menu out of its flash
+    if (menu_screen == MENU_LAUNCHER && scene_open()) t0 = SDL_GetTicks() - 1000;    /* Menu transitions: the opening first, the menu out of its flash
                                                       * (not out of black) */
     uint64_t back_at = 0;                            /* the idle film over: the launcher out of black from then */
     input_at = SDL_GetTicks();
@@ -11910,7 +12490,13 @@ static void launcher(void) {
                 break;
             }
         }
+        if (welcome_open && menu_screen == MENU_LAUNCHER) {   /* the first start's ROM in: the opening it couldn't have */
+            welcome_open = 0;
+            if (scene_open()) t0 = SDL_GetTicks() - 1000;
+        }
         if (test_menu_script) menu_script_step();
+        if (menu_screen == MENU_WELCOME && welcome_step == 1 && menu_sel >= 0 && menu_sel < N_LANGS && menu_sel != ui_lang)
+            ui_lang_use(menu_sel);                   /* (the first start's languages: the screen in the one highlighted) */
         if (menu_screen != MENU_LAUNCHER || jukebox_song
             || (!test_menu_script && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)))
             input_at = SDL_GetTicks();               /* (idle only on the title itself, in front, no song chosen) */
@@ -12116,6 +12702,7 @@ int main(int argc, char **argv) {
     load_voices();
     load_font();
     load_heading_font();
+    ui_lang_apply();                                     /* the menus' language (the launcher's flag) */
     {   /* PSIV_WEATHER=rain (storm, snow...): this weather in every battle, for testing (as headless --weather) */
         const char *wx = getenv("PSIV_WEATHER");
         if (wx && *wx && weather_kind_by_name(wx) >= 0) weather_force(weather_kind_by_name(wx));
@@ -12229,6 +12816,12 @@ int main(int argc, char **argv) {
      * drives the game from its first frame (--menu, --test-keys, --test-click,
      * --test-rumble, or --capture without a --menu-script for the launcher; --events drives the launcher
      * itself, its --test-keys being for the game after it) */
+    {   /* the first start: no language chosen yet, no ROM installed (the launcher opens on its own screen) */
+        char usa[1100], jp[1100];
+        path_in_home(usa, sizeof usa, rom_installed(CART_USA));
+        path_in_home(jp, sizeof jp, rom_installed(CART_JAPAN));
+        welcome_first = !rom_arg && !setting("ui.language")[0] && !file_exists(usa) && !file_exists(jp);
+    }
     rom_look();                                          /* the installed ROM, or one dropped in the folder */
     previews_start();                                    /* the settings' previews, if not made yet (in the background) */
     if (!play_now && !test_menu_frame && (!n_test_keys || test_events) && !test_click_frame && !test_rumble_frame &&

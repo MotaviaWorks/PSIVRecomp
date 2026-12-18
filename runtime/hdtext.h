@@ -31,6 +31,9 @@ int  hdtext_second_font(void *data, size_t size);
  * A font without the kana is refused (0) */
 int  hdtext_cjk_font(void *data, size_t size);
 int  hdtext_has_cjk_font(void);
+/* ... or, on the other cartridge, the menus' language's (Chinese, Japanese): asked only for the characters the first
+ * font and a translation's have not (one with 中 will do) */
+int  hdtext_ui_cjk_font(void *data, size_t size);
 /* a name or word of the Japanese cartridge's tables (its window font's codes, F0 / F1 voicing the next kana, ended by
  * $FE or $FF) as UTF-8: its length */
 int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);

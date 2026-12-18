@@ -1,0 +1,4075 @@
+# PSIV Recomp translation pack: the menus in 中文, for the launcher's flag.
+# Each entry: the English in the note above it (a line that begins with #), the words under it. %d, %s ...
+# stay as they are, in the same order. An entry left empty stays English.
+# A DRAFT, not yet read by a native speaker: corrections are welcome (tools/translate, the Port section).
+format = 1
+language = 中文
+
+# ---- Field menu and shops
+
+[P8BA9331D]
+# Attack
+攻击力
+
+[PFCBB60F3]
+# Defense
+防御力
+
+[PA87EB75B]
+# Magic def
+法术防御
+
+[PDA4D03D0]
+# Strength
+力量
+
+[P9763A898]
+# Mental
+精神力
+
+[P1878A5D8]
+# Agility
+敏捷
+
+[P43A80F2F]
+# Dexterity
+灵巧
+
+[PEC626DC8]
+# Weapon, one hand
+武器（单手）
+
+[P4F23606B]
+# Weapon, one hand, wide
+武器（单手·全体）
+
+[P96C33718]
+# Weapon, both hands
+武器（双手）
+
+[PB2A2629B]
+# Weapon, both hands, wide
+武器（双手·全体）
+
+[P798A26D0]
+# Shield
+盾
+
+[PED90E9C4]
+# Headgear
+头部防具
+
+[P84B84174]
+# Armor
+铠甲
+
+[P29539674]
+# . In battle: %s
+。战斗中：%s
+
+[P0F7E1B30]
+# For
+可装备：
+
+[PA4995035]
+# Down
+倒下
+
+[PC85B0F08]
+# Par
+麻痹
+
+[PE19FB9BB]
+# Paralyzed
+麻痹
+
+[PD47DB42E]
+# Psn
+中毒
+
+[P45133928]
+# Poisoned
+中毒
+
+[P36C2FDCE]
+# Slp
+睡眠
+
+[P2972214F]
+# Asleep
+睡眠
+
+[PD87CA2C0]
+# Seal
+封印
+
+[P0FEB83C1]
+# Sealed
+封印
+
+[P70EB52E5]
+# HP
+HP
+
+[P28F56EE9]
+# TP
+TP
+
+[P7AE26847]
+# LV
+LV
+
+[P1436F39F]
+# MST
+梅塞塔
+
+[PB75D3688]
+# EXP
+EXP
+
+[P549C27B9]
+# ATK
+攻击
+
+[P2F0C9694]
+# DFS
+防御
+
+[P9CE88735]
+# POW
+力量
+
+[P4A398738]
+# MTL
+精神
+
+[P85E4B82F]
+# OK
+确定
+
+[P108524AC]
+# Drop
+丢弃
+
+[PE036382F]
+# Items
+道具
+
+[PAB77E26E]
+# Techniques
+法术
+
+[PAB6A56BF]
+# Skills
+特技
+
+[PFBA7F597]
+# Equipment
+装备
+
+[P005EF20F]
+# Status
+状态
+
+[P96D3996F]
+# Talk
+商量
+
+[P91333700]
+# Macros
+宏
+
+[PEC508967]
+# Mumble
+自言自语
+
+[P7C5F00F4]
+# Vehicles
+载具
+
+[PCF80443F]
+# mst
+梅塞塔
+
+[PBA1C5C94]
+# Use
+使用
+
+[P69960BB6]
+# Look
+查看
+
+[P1E706C21]
+# Discard
+丢弃
+
+[PD953AEBA]
+# Use the %s on whom?
+对谁使用%s？
+
+[PA1D7DA9F]
+# Look the %s over.
+查看%s。
+
+[P271110E4]
+# Throw the %s away.
+丢弃%s。
+
+[PCA15D036]
+# skill
+特技
+
+[P9C73CF49]
+# technique
+法术
+
+[P5B7A8AE1]
+# TP %d/%u
+TP %d/%u
+
+[P1B2945BB]
+# No skill to use here
+此处没有可用的特技
+
+[P9AB1A3F8]
+# No technique to use here
+此处没有可用的法术
+
+[P204417A0]
+# %d TP
+%d TP
+
+[P1FA54467]
+# Whose %ss?
+谁的%s？
+
+[P9C0F77A4]
+# Those that can be used outside battle.
+可在战斗外使用的。
+
+[PBAEFDB69]
+# Use %s on whom?
+对谁使用%s？
+
+[P18E78237]
+# Order
+队列
+
+[PB90ADEB3]
+# The order the party stands in.
+队伍的排列顺序。
+
+[PEAEFF00F]
+# Each member's profile, techniques and skills.
+各成员的资料、法术与特技。
+
+[PCFAF0169]
+# Level %u
+等级 %u
+
+[PEC91B562]
+# Age %u
+年龄 %u
+
+[PBC1ED0B1]
+# Age ?
+年龄 ？
+
+[PACE39749]
+# Experience
+经验值
+
+[P3B536F9F]
+# To next level
+距下一级
+
+[PB2972AE3]
+# Head
+头部
+
+[P21164B06]
+# R hand
+右手
+
+[P305EACAC]
+# L hand
+左手
+
+[P428A1095]
+# Body
+身体
+
+[P1709CAA1]
+# (both hands)
+（双手）
+
+[PF037C20C]
+# Whose status?
+查看谁的状态？
+
+[P085E6F39]
+# %s: the profile, page 1 of 3.
+%s：资料，第1/3页。
+
+[P08770D23]
+# Choose again for the techniques.
+再次选择可查看法术。
+
+[P326E1CB6]
+# No skills yet
+尚无特技
+
+[PCE6E932F]
+# No techniques yet
+尚无法术
+
+[P95414953]
+# %s: the skills and the uses left, page 3 of 3.
+%s：特技与剩余次数，第3/3页。
+
+[PE854C185]
+# Choose again to pick another member.
+再次选择可换其他成员。
+
+[PB8C547C6]
+# %s: the techniques and what each costs, page 2 of 3.
+%s：法术与各自消耗，第2/3页。
+
+[P6857410C]
+# Choose again for the skills.
+再次选择可查看特技。
+
+[PCADA780B]
+# Buy
+购买
+
+[PDE897825]
+# Sell
+出售
+
+[PE50B9F5E]
+# %d x %s: %d meseta in all.
+%d × %s：共%d梅塞塔。
+
+[P8D007269]
+# Is that OK?
+可以吗？
+
+[P6EA71022]
+# The pack is empty
+背包是空的
+
+[P9A583AF4]
+# Nothing for sale
+没有可出售的物品
+
+[PBE45E90A]
+# Sells for %d mst
+可卖%d梅塞塔
+
+[PDCF47B7B]
+# Cannot be sold
+无法出售
+
+[PE71225A0]
+# In the pack: %d   Buying %d
+持有：%d　　购买：%d
+
+[PD8E4AD6D]
+# In the pack: %d
+持有：%d
+
+[P32B29937]
+# Party
+队伍
+
+[PA7C0EBD8]
+# HP %u/%u
+HP %u/%u
+
+[P3794C319]
+# cannot use
+无法使用
+
+[PCE42F3DB]
+# wearing it
+装备中
+
+[P24254D91]
+# Tech
+法术
+
+[P6AC350E9]
+# Technique
+法术
+
+[PD82E6888]
+# Skill: %s
+特技：%s
+
+[P595DD1F8]
+# Item: %s
+道具：%s
+
+[P3D4856E1]
+# Defend
+防御
+
+[P4881D841]
+# first
+第一个
+
+[PABF8D4DD]
+# second
+第二个
+
+[P69F9493E]
+# third
+第三个
+
+[P4B3E1071]
+# fourth
+第四个
+
+[PAC93D31E]
+# fifth
+第五个
+
+[P1DBB4005]
+# Macro %c
+宏%c
+
+[PD7958FC6]
+# Not set
+未设定
+
+[P6FD141D6]
+# Skill
+特技
+
+[P1F648006]
+# Item
+道具
+
+[P024E587C]
+# Acts %s
+%s行动
+
+[PD2958CD1]
+# Macro %c: 1 turn. Choose it to set it up anew.
+宏%c：1回合。选择以重新设定。
+
+[P13479BDA]
+# Macro %c: %d turns. Choose it to set it up anew.
+宏%c：%d回合。选择以重新设定。
+
+[P5F77DCE9]
+# Macro %c is not set. Choose it to set it up.
+宏%c未设定。选择以进行设定。
+
+[PB08318C7]
+# In battle a macro plays its turns in this order.
+战斗中，宏按此顺序执行各回合。
+
+[P1AEE6A81]
+# Who acts %s?
+谁%s行动？
+
+[P797DB4C6]
+# What does %s do?
+%s要做什么？
+
+[PEB010571]
+# this one
+这名成员
+
+[P8ABD2C4D]
+# Which technique?
+哪个法术？
+
+[P26F85EA0]
+# Which skill?
+哪个特技？
+
+[P5A7915EE]
+# Which item?
+哪个道具？
+
+[PBB02E857]
+# Nothing to put on
+没有可装备的东西
+
+[P74EC0BF9]
+# Atk
+攻击
+
+[P2A5E7F2C]
+# Def
+防御
+
+[P47082FD4]
+# Whose equipment?
+谁的装备？
+
+[PA6D470A6]
+# %s has nothing else to put on.
+%s没有其他可装备的东西了。
+
+[P2BF5E98E]
+# Left: take something off.
+左：卸下装备。
+
+[PAB32603A]
+# The pack is full: nothing can be taken off.
+背包已满：无法卸下装备。
+
+[PD484CAFC]
+# Which hand?
+哪只手？
+
+[PA7006E9A]
+# Nothing here.
+这里什么都没有。
+
+[P780CC8CC]
+# Choose it to take it off. Right: the list.
+选择即可卸下。右：列表。
+
+[P100E9C04]
+# Right: the list.
+右：列表。
+
+[P4D2D5D68]
+# Save
+存档
+
+[P16203207]
+# Message speed
+文字速度
+
+[P4333FCB0]
+# Battle speed
+战斗速度
+
+[P014251C6]
+# Buttons
+按键设置
+
+[P4EE1BEAD]
+# Save the game in one of these slots.
+将游戏保存到其中一个存档位。
+
+[P5B79CD9B]
+# How fast the words appear when someone speaks.
+对话时文字出现的速度。
+
+[P08445B7D]
+# How fast a battle's messages go by.
+战斗信息的显示速度。
+
+[P60F6DF63]
+# What the A, B and C buttons do.
+A、B、C键的功能。
+
+[PA67AA5FE]
+# Motavia
+莫塔维亚
+
+[PE02B66EF]
+# Dezolis
+德佐利斯
+
+[P96FD54BF]
+# Rykros
+莱克罗斯
+
+[P73CDCAEB]
+# Zelan
+泽兰
+
+[P5DBCA69E]
+# Kuran
+库兰
+
+[P9B263934]
+# The Air Castle
+空中城堡
+
+[P8F3184BC]
+# System
+系统
+
+[PB5B99330]
+# %d to %d of %d
+%d～%d／共%d
+
+[PD1571F8E]
+# Empty
+空
+
+[P0483A22F]
+# LV %u
+LV %u
+
+[P853AB7CF]
+# Fast
+快
+
+[PEDC18ED8]
+# Slow
+慢
+
+[PA0314A68]
+# %s: %d of 5
+%s：%d／5
+
+[P61C4D853]
+# Camp menu
+营地菜单
+
+[P35AFCA3B]
+# Cancel
+取消
+
+[P28B19AF7]
+# now
+当前
+
+[P3661C397]
+# Save in which slot?
+保存到哪个存档位？
+
+[P3C3D2698]
+# Saved in slot %d.
+已保存至存档位%d。
+
+[PD52EBAAF]
+# Left and Right change it; it is set as you go.
+左右切换，即时生效。
+
+[PB2740F0C]
+# Choose what A, B and C do.
+选择A、B、C键的功能。
+
+[P714CE57B]
+# Left and Right: the other slots.
+左右：其他存档位。
+
+[PB3A43630]
+# Yes
+是
+
+[P61E6BE1A]
+# No
+否
+
+[P1A1148CB]
+# Starting %s
+启动%s
+
+# ---- Battle menus
+
+[P360BA433]
+# Strike an enemy with your weapon.
+用武器攻击敌人。
+
+[P785BBBFD]
+# Use a technique. Costs TP.
+使用法术。消耗TP。
+
+[P7FAD3983]
+# Use a skill. Its uses come back with rest.
+使用特技。休息后恢复次数。
+
+[P909472E9]
+# Use something from the pack, or what you wear.
+使用背包中的道具或身上的装备。
+
+[P1EFF2909]
+# Brace, and take less damage this turn.
+防御，减少本回合受到的伤害。
+
+[PC67C8F52]
+# Command
+指令
+
+[P089E4D73]
+# Macro
+宏
+
+[P8D57E66A]
+# Run
+撤退
+
+[P0FE27C62]
+# Choose what each member does.
+选择各成员的行动。
+
+[P330BC192]
+# Play back a plan you have saved.
+执行你保存的宏。
+
+[PB5046167]
+# Try to get away.
+尝试逃跑。
+
+[P26691DA4]
+# TP %u/%u
+TP %u/%u
+
+[PC86BA556]
+# uses left
+剩余次数
+
+[PC87BBF5A]
+# Equipped.
+已装备。
+
+[P8ACAF570]
+# column %d/%d
+第%d/%d列
+
+[PDC07C1E0]
+# Land Rover
+陆地漫游车
+
+[P3D43DE4E]
+# Ice Digger
+破冰车
+
+[PC9481D47]
+# Hydrofoil
+水翼船
+
+[PF06BB5ED]
+# Cluster
+集束弹
+
+[PB15AEBB7]
+# Graviton
+重力弹
+
+[P2DF49E97]
+# Thunder Grid
+雷电网
+
+[PC9AE279C]
+# X-Burst
+X爆破
+
+[P7CCC78C0]
+# Napalm
+凝固汽油弹
+
+[PF4D1ACE9]
+# N-Sphere
+负能球
+
+[P4F63BD71]
+# Physical damage to all enemies.
+对全体敌人造成物理伤害。
+
+[PDB6A4466]
+# Gravity damage to all enemies.
+对全体敌人造成重力伤害。
+
+[P1B8C05DF]
+# Electric damage to all enemies.
+对全体敌人造成电击伤害。
+
+[P68D58656]
+# Energy damage to all enemies.
+对全体敌人造成能量伤害。
+
+[P59507522]
+# Fire damage to all enemies.
+对全体敌人造成火焰伤害。
+
+[P2D1276DB]
+# May destroy all enemies outright.
+有几率一举摧毁全体敌人。
+
+[P56D7D556]
+# Weapons
+兵器
+
+[P26514F15]
+# Fire the main gun.
+发射主炮。
+
+[PD64BE424]
+# Use one of the vehicle's special weapons.
+使用载具的一种特殊兵器。
+
+[P67029C76]
+# SP
+SP
+
+[P5A8F5C46]
+# None left.
+已经用尽。
+
+[P38DBEB04]
+# On whom?  %s
+对谁？　%s
+
+[PF483D9A0]
+# On whom?
+对谁？
+
+[P59049079]
+# Choose a technique.
+请选择法术。
+
+[P7A4F8DD4]
+# Choose a skill.
+请选择特技。
+
+[P2A9CD318]
+# Choose an item.
+请选择道具。
+
+# ---- What techniques, skills and items do
+
+[P17C2417B]
+# Fire damage to one enemy.
+对一名敌人造成火焰伤害。
+
+[PEE8B31D2]
+# Strong fire damage to one enemy.
+对一名敌人造成强力火焰伤害。
+
+[P165CDF24]
+# Very strong fire damage to one enemy.
+对一名敌人造成极强火焰伤害。
+
+[PD1BE9F8C]
+# Ice damage to one enemy.
+对一名敌人造成冰冻伤害。
+
+[PC282FC7F]
+# Strong ice damage to one enemy.
+对一名敌人造成强力冰冻伤害。
+
+[PF70326D9]
+# Very strong ice damage to one enemy.
+对一名敌人造成极强冰冻伤害。
+
+[P610D5476]
+# Light-element damage to one enemy.
+对一名敌人造成光属性伤害。
+
+[PA8053905]
+# Strong light-element damage to one enemy.
+对一名敌人造成强力光属性伤害。
+
+[P89DB0713]
+# Very strong light-element damage to one enemy.
+对一名敌人造成极强光属性伤害。
+
+[PE2902698]
+# Wind damage to all enemies (physical).
+对全体敌人造成风属性伤害（物理）。
+
+[P683F4B9B]
+# Strong wind damage to all enemies (physical).
+对全体敌人造成强力风属性伤害（物理）。
+
+[PC6E3C6F5]
+# Very strong wind damage to all enemies (physical).
+对全体敌人造成极强风属性伤害（物理）。
+
+[PC5E9201D]
+# Strong gravity damage to all enemies.
+对全体敌人造成强力重力伤害。
+
+[PA142791B]
+# Very strong gravity damage to all enemies.
+对全体敌人造成极强重力伤害。
+
+[P19822375]
+# Massive light-element damage to all enemies.
+对全体敌人造成巨大光属性伤害。
+
+[P5543BEC7]
+# May instantly destroy all enemies; works best on machines.
+有几率瞬间摧毁全体敌人，对机械尤其有效。
+
+[P0F8C24C0]
+# May instantly defeat one enemy (bio).
+有几率瞬间击倒一名敌人（生物）。
+
+[P194BA6FD]
+# May instantly defeat all enemies (bio).
+有几率瞬间击倒全体敌人（生物）。
+
+[P5694CF6B]
+# May lower all enemies' attack power (bio).
+有几率降低全体敌人的攻击力（生物）。
+
+[PB1EB15C7]
+# May lower all enemies' agility (bio).
+有几率降低全体敌人的敏捷（生物）。
+
+[PB3A8628C]
+# May seal all enemies' techniques (psychic).
+有几率封印全体敌人的法术（精神）。
+
+[P723261AA]
+# May put all enemies to sleep (psychic).
+有几率使全体敌人入睡（精神）。
+
+[P92DAEA03]
+# Restores some HP to one ally (not androids).
+为一名同伴回复少量HP（机器人除外）。
+
+[P95ECAEC0]
+# Restores a good amount of HP to one ally (not androids).
+为一名同伴回复较多HP（机器人除外）。
+
+[PBE14E964]
+# Restores a large amount of HP to one ally (not androids).
+为一名同伴回复大量HP（机器人除外）。
+
+[P9BE1830E]
+# Restores some HP to all allies (not androids).
+为全体同伴回复少量HP（机器人除外）。
+
+[PB31C155D]
+# Restores a good amount of HP to all allies (not androids).
+为全体同伴回复较多HP（机器人除外）。
+
+[PB0B9F331]
+# Restores a large amount of HP to all allies (not androids).
+为全体同伴回复大量HP（机器人除外）。
+
+[P60925059]
+# Raises one ally's attack power (not androids).
+提升一名同伴的攻击力（机器人除外）。
+
+[P6015580D]
+# Raises the whole party's agility.
+提升全队的敏捷。
+
+[P9DEC5EB8]
+# Raises the whole party's defense.
+提升全队的防御力。
+
+[P87745511]
+# Makes the whole party resistant to psychic effects.
+使全队能抵抗精神类效果。
+
+[PA5873D88]
+# Cures one ally of poison.
+解除一名同伴的中毒。
+
+[PEFACF64E]
+# Cures one ally of paralysis.
+解除一名同伴的麻痹。
+
+[PD6E04DAC]
+# Revives one fallen ally at 1/4 max HP (not androids).
+以最大HP的1/4复活一名倒下的同伴（机器人除外）。
+
+[P0AB82EC1]
+# Fully restores one ally, reviving if fallen (not androids).
+完全回复一名同伴，倒下也能复活（机器人除外）。
+
+[PDBDD60F1]
+# Wakes up all sleeping allies.
+唤醒所有睡眠中的同伴。
+
+[PB4AB7A3A]
+# Outside battle: warps the party to a visited town.
+战斗外：将队伍传送到去过的城镇。
+
+[P030A4AE2]
+# Outside battle: warps the party out of the dungeon.
+战斗外：将队伍传送出迷宫。
+
+[PD56AA11A]
+# Powerful weapon strike on one enemy; needs sword or dagger.
+用武器对一名敌人强力一击；需要剑或短剑。
+
+[PD3D3F93B]
+# Light-element strike on one enemy; needs sword or dagger.
+对一名敌人发动光属性一击；需要剑或短剑。
+
+[PFE103540]
+# Powerful weapon strike on one enemy; needs a claw.
+用武器对一名敌人强力一击；需要爪。
+
+[PA349A164]
+# Very strong energy damage to one enemy.
+对一名敌人造成极强能量伤害。
+
+[PF9EB9983]
+# Focuses a slasher throw on one enemy for extra damage.
+将飞刃集中投向一名敌人，造成额外伤害。
+
+[P16953621]
+# Weapon attack on all enemies; needs sword or dagger.
+用武器攻击全体敌人；需要剑或短剑。
+
+[P319C3389]
+# Weapon attack on all enemies; needs a claw.
+用武器攻击全体敌人；需要爪。
+
+[P31B00D4F]
+# Very strong lightning damage to all enemies.
+对全体敌人造成极强雷电伤害。
+
+[PB15A9243]
+# Very strong holy damage to all enemies.
+对全体敌人造成极强神圣伤害。
+
+[P9DA7B154]
+# Massive energy damage to all enemies.
+对全体敌人造成巨大能量伤害。
+
+[P4A912F8A]
+# Very strong physical damage to all enemies.
+对全体敌人造成极强物理伤害。
+
+[P2E8F1912]
+# Weapon attack on all enemies; needs an axe.
+用武器攻击全体敌人；需要斧。
+
+[P0FFCEB9C]
+# May instantly destroy one enemy.
+有几率瞬间摧毁一名敌人。
+
+[P27AC549D]
+# May instantly defeat one enemy (bio); needs a dagger.
+有几率瞬间击倒一名敌人（生物）；需要短剑。
+
+[P9597831E]
+# May instantly destroy one enemy (mechanical).
+有几率瞬间摧毁一名敌人（机械）。
+
+[P1CCBB99B]
+# May instantly defeat one enemy (bio); needs a slasher.
+有几率瞬间击倒一名敌人（生物）；需要飞刃。
+
+[P6BC501A6]
+# May instantly exorcise one enemy.
+有几率瞬间净化一名敌人。
+
+[PE218F1E1]
+# May instantly destroy all enemies.
+有几率瞬间摧毁全体敌人。
+
+[P44F4A79E]
+# May lower all enemies' agility (psychic).
+有几率降低全体敌人的敏捷（精神）。
+
+[P121B58AA]
+# May lower all enemies' attack power (psychic).
+有几率降低全体敌人的攻击力（精神）。
+
+[P9DE3A493]
+# May put one enemy to sleep (psychic); needs sword or dagger.
+有几率使一名敌人入睡（精神）；需要剑或短剑。
+
+[P5465DAF6]
+# May put all enemies to sleep (mechanical).
+有几率使全体敌人停机（机械）。
+
+[PC811DE11]
+# May put all enemies to sleep (psychic); needs a slasher.
+有几率使全体敌人入睡（精神）；需要飞刃。
+
+[PB786AA45]
+# May instantly destroy one enemy; needs an axe.
+有几率瞬间摧毁一名敌人；需要斧。
+
+[P0E7D4265]
+# May put one enemy to sleep (psychic).
+有几率使一名敌人入睡（精神）。
+
+[PB96864B6]
+# Raises the whole party's defense against techniques.
+提升全队对法术的防御力。
+
+[PD13A7071]
+# Raises the user's attack power.
+提升使用者的攻击力。
+
+[PAFFDD47B]
+# Restores a large amount of the user's HP.
+为使用者回复大量HP。
+
+[PBB6646FC]
+# Restores a good amount of HP to one ally, androids too.
+为一名同伴回复较多HP（含机器人）。
+
+[P4E1D1B47]
+# Restores a good amount of HP to all allies, androids too.
+为全体同伴回复较多HP（含机器人）。
+
+[PE1663FE6]
+# Revives, cures and heals all allies (not androids).
+复活、治愈并回复全体同伴（机器人除外）。
+
+[P2EB2D37C]
+# Restores TP to all allies.
+为全体同伴回复TP。
+
+[P28961DEA]
+# Slightly raises all allies' dexterity (not androids).
+略微提升全体同伴的灵巧（机器人除外）。
+
+[P0F9569DE]
+# May instantly defeat one enemy (bio); needs a claw.
+有几率瞬间击倒一名敌人（生物）；需要爪。
+
+[PAAC3F5F9]
+# Restores about 32 HP to one ally (not androids).
+为一名同伴回复约32 HP（机器人除外）。
+
+[P944ECA43]
+# Cancels all enemies' stat changes and protective effects.
+消除全体敌人的能力变化和防护效果。
+
+[P163D34CF]
+# Lightning damage to one enemy.
+对一名敌人造成雷电伤害。
+
+[P2D42AE0B]
+# Wind damage to one enemy (physical).
+对一名敌人造成风属性伤害（物理）。
+
+[P933433A9]
+# Restores about 64 HP to all allies (not androids).
+为全体同伴回复约64 HP（机器人除外）。
+
+[PB4C35928]
+# Holy damage to all enemies.
+对全体敌人造成神圣伤害。
+
+[P8589CB5B]
+# Raises the user's agility (not androids).
+提升使用者的敏捷（机器人除外）。
+
+[PAA89A885]
+# Raises the user's attack power (not androids).
+提升使用者的攻击力（机器人除外）。
+
+[P9BBDAE5A]
+# Restores about 48 HP to one ally (not androids).
+为一名同伴回复约48 HP（机器人除外）。
+
+[P458EA793]
+# Restores about 96 HP to one ally (not androids).
+为一名同伴回复约96 HP（机器人除外）。
+
+[P863D7941]
+# Restores about 320 HP to one ally (not androids).
+为一名同伴回复约320 HP（机器人除外）。
+
+[P45C2EA3E]
+# Restores about 128 HP to all allies (not androids).
+为全体同伴回复约128 HP（机器人除外）。
+
+[P74765E0D]
+# Revives one fallen ally at full HP (not androids).
+以满HP复活一名倒下的同伴（机器人除外）。
+
+[P570A240E]
+# Raises the user's defense.
+提升使用者的防御力。
+
+[P05407D37]
+# Blasts one enemy with fire damage.
+以火焰攻击一名敌人。
+
+[P416CB56F]
+# Fully restores one android ally, even if broken down.
+完全回复一名机器人同伴，即使已经故障。
+
+[P28E64DFC]
+# Restores about 11 HP to one ally (not androids).
+为一名同伴回复约11 HP（机器人除外）。
+
+[PCD25872D]
+# Restores just 1-2 HP to one ally (not androids).
+仅为一名同伴回复1-2 HP（机器人除外）。
+
+# ---- Side panels
+
+[P85ED22CF]
+# Lv %u
+Lv %u
+
+[PBC3E60D1]
+# Poison
+中毒
+
+[PD7A2E319]
+# max
+最大
+
+[P27A1C166]
+# %lu to go
+还差 %lu
+
+[PF12457D4]
+# MESETA
+梅塞塔
+
+[P1C70E0E7]
+# ITEMS  %d/40
+道具  %d/40
+
+[P7C785E94]
+# +%d more
+另有 %d 个
+
+# ---- Launcher and Settings
+
+[P88667A14]
+# couldn't write %s
+无法写入%s
+
+[PF525FFCC]
+# That file couldn't be read (%s).
+无法读取该文件（%s）。
+
+[PD58D1EE7]
+# That isn't a voice pack: a voice pack is a .zip (or .7z) with voices/scenes/scenes.txt in it.
+这不是语音包：语音包是内含 voices/scenes/scenes.txt 的 .zip（或 .7z）。
+
+[PD7F3CADE]
+# The voice pack couldn't be installed: %s.
+无法安装语音包：%s。
+
+[P3DD53DE9]
+# The voice pack was unpacked, but its index names no pages.
+语音包已解压，但其索引中没有任何页面。
+
+[PA987C2F5]
+# Keep it
+保留
+
+[PF62DBD35]
+# The save could not be written
+无法写入存档
+
+[P2316252E]
+# The game hit an error the port can't continue from.
+# 
+# A report was saved to:
+# %s
+# 
+# %.400s
+游戏遇到错误，移植版无法继续运行。
+
+报告已保存至：
+%s
+
+%.400s
+
+[P519F9071]
+# the game stopped producing frames (hang)
+游戏停止输出画面（卡死）
+
+[PD4E17222]
+# The game has stopped responding.
+# 
+# A report was saved to:
+# %s
+游戏已停止响应。
+
+报告已保存至：
+%s
+
+[PFF30CE14]
+# %s can't be opened: %s
+无法打开%s：%s
+
+[P4991B2CA]
+# %s can't be used: %s.
+无法使用%s：%s。
+
+[P039E73B3]
+# %s is not a Phantasy Star IV cartridge this port can play (it's far too big).
+%s不是本移植版可运行的 Phantasy Star IV 卡带（文件太大）。
+
+[P1595748F]
+# %s is not a Phantasy Star IV cartridge this port can play.
+# 
+# It needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.
+# 
+# (%u bytes, SHA-256 %.16s...)
+%s不是本移植版可运行的 Phantasy Star IV 卡带。
+
+需要以下两种ROM之一：Phantasy Star IV（USA），或日版原作 Phantasy Star: Sennenki no Owari ni。原始镜像（.bin、.md、.gen）或 .smd 均可。其他版本以及修改过（破解或翻译）的ROM无法使用。
+
+（%u 字节，SHA-256 %.16s...）
+
+[P879ADBB6]
+# %s is %s, but this build of the port carries only the program for %s.
+%s是%s，但此版本的移植版只包含%s的程序。
+
+[P50CE4728]
+# English Retranslation v1.06
+英文重译版 v1.06
+
+[PEBED028C]
+# Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv-jp.bin
+请选择你的日版原作 Phantasy Star: Sennenki no Owari ni（.bin、.md、.gen 或 .smd，或其原始 .zip、.7z）。校验后，它会与另一份放在一起，并拥有独立存档：
+%srom/psiv-jp.bin
+
+[P9CA7CB78]
+# Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv.bin
+请选择你的 Phantasy Star IV（USA）（.bin、.md、.gen 或 .smd，或其原始 .zip、.7z）。校验后，它会与另一份放在一起，并拥有独立存档：
+%srom/psiv.bin
+
+[P9645366A]
+# Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+# 
+# Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:
+# %srom/psiv.bin
+# 
+# You can also put the file in that folder before starting the game.
+欢迎！本移植版运行你自己的 Phantasy Star IV（Mega Drive / Genesis 卡带，美版或日版原作），不附带任何游戏内容。
+
+接下来请选择ROM文件（.bin、.md、.gen 或 .smd，或其原始 .zip、.7z）。校验后，它会与你的存档一起保存在：
+%srom/psiv.bin
+
+你也可以在启动游戏前把文件放进该文件夹。
+
+[P996434F2]
+# Mega Drive / Genesis ROM
+Mega Drive / Genesis ROM
+
+[P1ED50FEB]
+# All files
+所有文件
+
+[P28D21A5E]
+# A file picker couldn't open (%s).
+# 
+# Put your ROM file in this folder and start the game again:
+# %s
+无法打开文件选择器（%s）。
+
+请把ROM文件放入此文件夹，然后重新启动游戏：
+%s
+
+[P9F713DD2]
+# That file
+该文件
+
+[PB3BC3F62]
+# That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the patch in Mods > Translations, and the port makes it.
+该文件是%s：一个打过补丁的ROM。请选择 Phantasy Star IV（USA），然后在 模组 > 翻译 中添加补丁，移植版会自动生成。
+
+[P6C075627]
+# That file is %s. Choose %s.
+该文件是%s。请选择%s。
+
+[PF891319B]
+# the Japanese original, Phantasy Star: Sennenki no Owari ni
+日版原作 Phantasy Star: Sennenki no Owari ni
+
+[P0B9C34BC]
+# Phantasy Star IV (USA)
+Phantasy Star IV（USA）
+
+[PBF98B0B1]
+# No going back in the Boss Arena
+首领竞技场中无法回溯
+
+[P35113731]
+# Nothing to go back to yet
+还没有可回溯的内容
+
+[P5CE78BFF]
+# Rewind is off (Settings, Game)
+回溯已关闭（设置，游戏）
+
+[P6969D0A3]
+# Auto-advance: %s
+自动推进：%s
+
+[P390CC1F1]
+# Not in the Bonus Modes
+奖励模式中不可用
+
+[P2B0CAF77]
+# Random battles: %s
+随机遇敌：%s
+
+[P7A5DAA0A]
+# Back %d seconds
+回溯%d秒
+
+[P9EC4C750]
+# Auto-saved
+已自动存档
+
+[PD684D5AF]
+# Boss Arena: gathering the bosses from your ROM
+首领竞技场：正在从你的ROM中收集首领
+
+[P4634807B]
+# %d of %d  -  once only, then kept
+%d／%d  -  仅此一次，之后保留
+
+[P9537DC10]
+# Phantasy Star IV - battle depth: %s, fog: %s
+Phantasy Star IV - 战斗纵深：%s，雾：%s
+
+[P29805D44]
+# Phantasy Star IV - Classic mode: additions are off (Esc > Settings > Mode)
+Phantasy Star IV - 经典模式：附加功能已关闭（Esc > 设置 > 模式）
+
+[P534E7732]
+# Mode
+模式
+
+[PA8FA0ED7]
+# Enhanced
+增强
+
+[P7B47B1F3]
+# Classic
+经典
+
+[P9CC7CDC0]
+# Classic turns every addition off: the original game, unchanged.
+经典模式关闭所有附加功能：原汁原味的原版游戏。
+
+[P3E142D5E]
+# Text
+文字
+
+[PEC834CEA]
+# Modern
+现代
+
+[P2864B8A9]
+# Modern bold
+现代粗体
+
+[PA2FE7692]
+# Original
+原版
+
+[P9D1A95F2]
+# Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
+对话和游戏窗口使用全分辨率的现代字体、其粗体，或游戏自带的像素字体。
+
+[P00C6075A]
+# Menu
+菜单
+
+[PA20B2CCB]
+# The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.
+全屏显示的野外菜单（目前为主菜单和装备），或游戏自带的窗口。
+
+[PB6B96758]
+# Group items
+道具归类
+
+[P60E47DF0]
+# On
+开
+
+[P0DC6B4AA]
+# Off
+关
+
+[P1D67DCB5]
+# In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
+在现代菜单（营地和战斗）中，每种道具占一行，并显示持有数量。背包本身仍按游戏原样：40格，每格一件。
+
+[P770A502F]
+# Auto save
+自动存档
+
+[P777609B8]
+# Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue and Load game. Your own saves are never touched.
+游玩时自动存档：每到一个新地点就保存一次，使用独立存档，供启动器的“继续”和“读取存档”使用。你自己的存档不会被改动。
+
+[P9B36B48A]
+# Save in dungeons
+迷宫内存档
+
+[P05A03FCE]
+# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
+游戏自带的存档（在 Start 菜单中）在地下也能使用。游戏明确禁止的少数地方——学院地下室、愤怒之塔二层、内殿——保持原样。请谨慎存档：游戏之所以禁止，是为了防止疲惫不堪的队伍陷入无路可退的境地。
+
+[P09525CCE]
+# Rewind
+回溯
+
+[PBDC08826]
+# Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu of how far back to go, with a picture of each moment.
+按 Backspace 或左肩键回溯约十秒：画面淡出成白色再恢复。按住则打开菜单，选择回溯多远，每个时间点都附有画面。
+
+[P7B1348E4]
+# This menu
+此菜单
+
+[P8806E728]
+# Music plays on
+音乐继续
+
+[P47B4C825]
+# Pauses the game
+暂停游戏
+
+[P201B8AED]
+# With this menu up the game goes on under it, its music with it; nothing you press reaches it. Or the game and its sound stop. The Boss Arena and Wave Mode always stop: their fights are timed.
+打开此菜单时，游戏及其音乐在下方继续运行，你的按键不会传给游戏。或者让游戏和声音停止。首领竞技场和连战模式总会停止：它们的战斗是计时的。
+
+[PB8450035]
+# Journal notes
+日志提示
+
+[P2447DD17]
+# A note in the corner when the story moves on. The Journal, in this menu, says what to do next.
+剧情推进时，角落里会出现提示。此菜单中的日志会告诉你接下来做什么。
+
+[PA1B99065]
+# World map
+世界地图
+
+[PE8D357A8]
+# Explored
+已探索
+
+[PF0408340]
+# Everything
+全部
+
+[P61F94968]
+# A map of Motavia, Dezolis and Rykros as you walk them: a small one in the corner, the whole map on M, R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.
+随你行走绘制莫塔维亚、德佐利斯和莱克罗斯的地图：角落里有小地图，按 M、R3 或轻触小地图显示完整地图。“已探索”只显示去过的地方。点击某处，队伍就会走过去。
+
+[P3D2ACA78]
+# Fullscreen
+全屏
+
+[PF576D3A0]
+# Fill the screen. F11 switches it too.
+铺满屏幕。也可按 F11 切换。
+
+[P3651A716]
+# Widescreen
+宽屏
+
+[PBA25B0B6]
+# Natural
+自然
+
+[P95245661]
+# Side panels
+侧边栏
+
+[P7DA4A646]
+# Natural: more of the world on either side. Side panels: the party's cards in the margins while exploring. Battles are wide either way.
+自然：两侧显示更多场景。侧边栏：探索时在两侧显示队伍卡片。战斗始终为宽屏。
+
+[PA481F0DB]
+# Wide shape
+宽屏比例
+
+[P5DD83A89]
+# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 适合大多数屏幕。21:9 适用于带鱼屏显示器：两侧显示更多场景，战斗也更宽。
+
+[PFB75EBA2]
+# Towns
+城镇
+
+[P4F170FBA]
+# Flat
+平面
+
+[P5030F85B]
+# Pop-up book
+立体书
+
+[PDAA5E658]
+# Pop-up book: a town opens like a pop-up book, its walls and trees standing up, the view tilted. Needs the towns' files in the popup folder (a test: Piata and Zema so far).
+立体书：城镇像立体书一样展开，墙壁和树木立起，视角倾斜。需要 popup 文件夹中的城镇文件（测试中：目前只有皮亚塔和泽马）。
+
+[P21659476]
+# Pixel shape
+像素形状
+
+[PFAC98C66]
+# Square
+正方形
+
+[P77EDCCA6]
+# 4:3 TV
+4:3 电视
+
+[P6F42B6F3]
+# 4:3 TV: the slightly narrow pixels the console showed on a television.
+4:3 电视：主机在电视上显示的略窄像素。
+
+[PC6F1B7E9]
+# Smoothing
+平滑
+
+[P7477A3D5]
+# Soft
+柔和
+
+[P77DF6BB3]
+# Scale2x
+Scale2x
+
+[P459A9328]
+# Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the whole picture, its edges, curves and outlines, and stays crisp, with no blur.
+关：每个像素保持锐利。柔和：在画面缩放处混合像素。Scale2x：平滑整个画面的边缘、曲线和轮廓，依然清晰，没有模糊。
+
+[PB17ED60F]
+# V-Sync
+V-Sync
+
+[P2063D3FA]
+# On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
+开：每帧等待显示器刷新，画面绝不撕裂。关：游戏按自己的节奏运行。
+
+[PD63556B0]
+# Water
+水面
+
+[P7EC4C3D0]
+# The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
+行走时，海洋、河流和水池变得生动：涟漪、流动的光影、闪光和岸边的浪花。
+
+[PBDDF52F2]
+# Trees
+树木
+
+[P58A82E39]
+# Trees sway in the breeze, more at their tops, with light flickering through the leaves.
+树木随风摇曳，树梢摆动更大，阳光透过树叶闪烁。
+
+[P2275D4AB]
+# Portraits
+头像
+
+[P01111BA6]
+# Alive
+生动
+
+[P6DBF9171]
+# Still
+静止
+
+[PF7DEA046]
+# The party's faces blink, glance about, and wince when they are hit: in the menus, the dialogue and the battle bar. Portraits from a mod stay as the mod has them.
+队伍成员的脸会眨眼、四处张望，受击时皱眉：在菜单、对话和战斗栏中。来自模组的头像保持模组原样。
+
+[PD3DFD292]
+# Menu transitions
+菜单过渡
+
+[PA5B8C207]
+# Plain
+简洁
+
+[PC398D1E4]
+# Dramatic
+戏剧
+
+[P595D27AC]
+# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
+戏剧：启动器以剧情画面蒙太奇和制作字幕开场，然后闪入菜单；开始存档时（继续，或在读取存档中选择），镜头会沿其星球地图俯冲到存档地点（星球地图在你选择此项几秒后，从你的ROM中生成一次）。按任意键跳过。
+
+[P74F576AF]
+# Volume
+音量
+
+[PD151EC4B]
+# Everything together: the music, the sound effects and the voices.
+全部一起：音乐、音效和语音。
+
+[P9E94B6FE]
+# Music volume
+音乐音量
+
+[P1832AE54]
+# The music on its own: the game's songs, on either chip, or your own files.
+单独调节音乐：游戏的曲子（任一芯片），或你自己的文件。
+
+[PFF5A0A99]
+# Effects volume
+音效音量
+
+[P6D21DD87]
+# The sound effects on their own: the game's, the port's or yours, and the rain and thunder in battles.
+单独调节音效：游戏的、移植版的或你自己的，以及战斗中的雨声和雷声。
+
+[PD28723A5]
+# Voice volume
+语音音量
+
+[P993A8BF7]
+# The voices on their own: the party in battle, and the voiced scenes.
+单独调节语音：战斗中的队伍语音，以及配音剧情。
+
+[P584A1D74]
+# Music
+音乐
+
+[P2F505A7C]
+# Original chip
+原版芯片
+
+[P4EC271B6]
+# Algol
+Algol
+
+[P6D1E26F0]
+# Proto Algol
+Proto Algol
+
+[PA837862D]
+# Algol: the chip remastered, the game's own instruments and drums, clean and in stereo. Proto Algol: the first Algol, the same songs on new instruments of its own.
+Algol：重制的芯片音色，游戏自带的乐器和鼓，干净的立体声。Proto Algol：最初的 Algol，同样的曲子配上它自己的新乐器。
+
+[P70A93B0E]
+# Battle voices
+战斗语音
+
+[PE5432382]
+# The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack is added (Mods > Audio). Your own go in the voices folder.
+添加语音包后（模组 > 音频），队伍攻击时呐喊、受击时闷哼、施法时吸气。你自己的录音放在 voices 文件夹。
+
+[PBA62F01A]
+# Scene voices
+剧情语音
+
+[P1E58535D]
+# The story scenes spoken aloud, once the voice pack is added (Mods > Audio). Off: the scenes are read, as ever.
+添加语音包后（模组 > 音频），剧情场景会被朗读出来。关：剧情照常以文字阅读。
+
+[P00CA6C8D]
+# Music pack
+音乐包
+
+[PCF5D5BB1]
+# A music pack (Mods > Audio adds one), or audio files of your own, in the music folder: they play in place of the game's songs.
+音乐包（在 模组 > 音频 中添加），或你自己的音频文件，放在 music 文件夹：它们会替代游戏的曲子播放。
+
+[PD40BA662]
+# Sound effects
+音效
+
+[PADECB57C]
+# What plays the game's own sound effects. Original: the chip. Algol: the chip remastered: clean, in stereo, with room around them.
+由什么播放游戏自带的音效。原版：芯片。Algol：重制的芯片音色：干净、立体声、带空间感。
+
+[P0C84A68A]
+# Modern sounds
+现代音效
+
+[P716C31CF]
+# Use modern sounds that are available: a new sound in place of the game's, for the effects that have one (and your own, from the sfx folder). The rest play as chosen above.
+使用可用的现代音效：有新音效的效果改用新音效（也包括 sfx 文件夹中你自己的）。其余按上方的选择播放。
+
+[P60BD458B]
+# Menus
+菜单
+
+[P44E61DEF]
+# Full names, descriptions and a party bar with portraits, or the game's own windows.
+完整名称、说明和带头像的队伍栏，或游戏自带的窗口。
+
+[PD070218A]
+# Depth
+纵深
+
+[P71B0B5D8]
+# Subtle
+轻微
+
+[P0DAD409A]
+# Strong
+强烈
+
+[PB85860AB]
+# Battles drawn as layers at different depths under a gently moving camera. F9 switches it too.
+战斗以不同纵深的图层绘制，镜头缓缓移动。也可按 F9 切换。
+
+[P047E09DF]
+# Fog
+雾
+
+[P8AD2F8CF]
+# Light
+轻度
+
+[PB9D577E0]
+# Heavy
+重度
+
+[PEA1A1213]
+# Drifting mist between the enemies and the party. F8 switches it too.
+敌人与队伍之间飘荡的雾气。也可按 F8 切换。
+
+[PE74C7B6E]
+# Camera
+镜头
+
+[PF2A81B00]
+# When an enemy attacks someone, the view turns to face them: the party slides along instead of overlapping. Off: the one in the action steps forward and the rest step back.
+敌人攻击某人时，视角转向对方：队伍滑动排开而不重叠。关：行动者上前一步，其他人后退。
+
+[P015825B7]
+# Opening
+开场
+
+[PB1B71BC7]
+# Close-up
+特写
+
+[P0100953C]
+# A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.
+战斗以敌人的特写闪现开场，然后镜头拉回到队伍。
+
+[P76AB102A]
+# Strike zoom
+攻击特写
+
+[P48ABC20F]
+# An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
+实验功能：队伍成员上前攻击敌人时，镜头切近特写，然后切回。
+
+[PFB21576C]
+# Backdrops
+背景
+
+[P8B242DB1]
+# New
+新版
+
+[P4E81B56A]
+# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
+齐奥的舞台化为从他脚下流淌的蓝雾之海，水翼船的战斗在天空下的开阔海面上，最终战的光环化为缓慢的隧道。全部铺满视野边缘。其他地方保持游戏原样。
+
+[P66EAB633]
+# Weather
+天气
+
+[PED0DC96E]
+# Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.
+莫塔维亚的雨和风暴、德佐利斯的雪、莱克罗斯的雾云、太空中的碎片。重度：更多。
+
+[P592FDD05]
+# Effects
+特效
+
+[P7FA5FF5C]
+# Full
+完整
+
+[P424DD6C1]
+# Attacks and techniques light the scene: sparks, flashes, embers and lens flares.
+攻击和法术照亮场景：火花、闪光、余烬和镜头光晕。
+
+[P47421D01]
+# Diagonal walking
+斜向行走
+
+[PD28B20BF]
+# Hold two directions to walk diagonally, a step at a time. Doors, exits and people are still met straight on.
+同时按住两个方向即可斜向行走，一次一步。门、出口和人物仍需正面接近。
+
+[PEDFE2235]
+# Click to walk
+点击行走
+
+[PBDF61F99]
+# Click or tap the field to walk there, or a person or a chest to talk or open it. Battle menus take clicks too.
+点击或轻触场地即可走过去，点击人物或宝箱即可对话或打开。战斗菜单也支持点击。
+
+[PFD3D22D4]
+# Rumble
+震动
+
+[P58DE2772]
+# Normal
+标准
+
+[P1AEAD282]
+# Blows landing, critical hits, enemies destroyed and the field's big moments, on a gamepad or a phone's motor.
+攻击命中、暴击、摧毁敌人以及场地上的重要时刻，通过手柄或手机马达震动。
+
+[PD2BAD836]
+# Touch buttons: size
+触屏按键：大小
+
+[P2369F5B3]
+# How large the on-screen buttons are, on a touch screen. 100% is the usual size.
+触屏上屏幕按键的大小。100%为默认大小。
+
+[P6C4A2C6C]
+# Touch buttons: opacity
+触屏按键：不透明度
+
+[P05E4BC1D]
+# How strongly the on-screen buttons are drawn over the game. 100% is the usual; at 0% they can't be seen and still work.
+屏幕按键覆盖在游戏上的浓淡程度。100%为默认；0%时看不见，但仍可使用。
+
+[PE9A9B72D]
+# Touch buttons: arrange
+触屏按键：布局
+
+[P8E1A0933]
+# Drag the d-pad, A B C, Start and the menu button to where your thumbs want them. Reset puts them back.
+把十字键、A B C、Start 和菜单键拖到拇指顺手的位置。重置可恢复原位。
+
+[P8D11EE47]
+# Infinite HP
+无限HP
+
+[PEBEBA14F]
+# Everyone's HP stays full. (One blow bigger than all of someone's HP still fells them.)
+全员HP保持全满。（单次伤害超过某人全部HP时仍会倒下。）
+
+[P44CC586B]
+# Infinite TP
+无限TP
+
+[P73CAF5B8]
+# Everyone's TP stays full: techniques as often as you like.
+全员TP保持全满：法术随便用。
+
+[PFDE1727E]
+# No random battles
+无随机遇敌
+
+[P32D07AAE]
+# Walk anywhere without random battles. The story's own battles and bosses still happen.
+随处行走而不会随机遇敌。剧情战斗和首领战照常发生。
+
+[P8047FE26]
+# Max meseta
+梅塞塔全满
+
+[P8A5B404C]
+# Your meseta stays at 999,999: buy anything.
+梅塞塔保持在 999,999：想买什么就买什么。
+
+[P8E464C28]
+# Double
+双倍
+
+[P282A2B5E]
+# Quadruple
+四倍
+
+[PEB6C8763]
+# More experience from every battle won.
+每场胜利获得更多经验值。
+
+[PB3F9206D]
+# Enemies at 1 HP
+敌人仅剩1 HP
+
+[P7F7D4103]
+# Every enemy falls to a single blow, bosses too.
+所有敌人一击即倒，首领也不例外。
+
+[PC2762327]
+# Game
+游戏
+
+[P9755506F]
+# Classic or Enhanced, and the text.
+经典或增强，以及文字。
+
+[P5A05D9B5]
+# Display
+显示
+
+[P41224C1E]
+# Fullscreen, widescreen, and how the pixels are drawn.
+全屏、宽屏，以及像素的绘制方式。
+
+[PB3CA9A34]
+# Sound
+声音
+
+[PCF8290CC]
+# How loud the music, the sound effects and the voices are, and what plays them.
+音乐、音效和语音的音量，以及由什么播放。
+
+[P7C42D3AC]
+# Battles
+战斗
+
+[P1A5458AC]
+# The battle menus, and what's drawn over battles.
+战斗菜单，以及战斗画面上叠加的效果。
+
+[PF6F22637]
+# Controls
+操作
+
+[PC57EAC78]
+# Walking, clicks and taps, rumble, and the on-screen buttons.
+行走、点击与轻触、震动，以及屏幕按键。
+
+[P2BC5074D]
+# Cheats
+作弊
+
+[P8141EC70]
+# Make the game easier. All off unless you turn them on.
+让游戏更简单。除非你开启，否则全部关闭。
+
+[PE7BDF9A7]
+# What each button and key does, and yours to change.
+各按钮和按键的功能，可自行更改。
+
+[P454D1D8A]
+# Resume
+返回游戏
+
+[PF49201A6]
+# Go back 10 seconds
+回溯10秒
+
+[P2EDB7F18]
+# Journal
+日志
+
+[P4B058728]
+# Settings
+设置
+
+[P4BF0398B]
+# Return to menu
+返回菜单
+
+[P249131F0]
+# Quit game
+退出游戏
+
+[P756008E4]
+# Bonus
+额外模式
+
+[PA2296E24]
+# Go back: off in the Arena
+回溯：竞技场中关闭
+
+[P09593004]
+# Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.
+经典模式下关闭。在“游戏”页将模式设为增强即可使用。
+
+[P2BB9694D]
+# Off while an edition plays: it goes with the USA script's words and names, and theirs are their own. Switch it off in Mods > Translations to use this.
+运行改版时关闭：此功能依照美版剧本的文字和名称，而改版有自己的。在 模组 > 翻译 中将其关闭即可使用。
+
+[P6F4AD9CB]
+# In their game: the party's finer portraits in dialogue. Their words stay as their game draws them, in its own letters.
+在他们的游戏中：对话中显示队伍更精细的头像。文字保持其游戏原样，使用其自己的字体。
+
+[PAB43D664]
+# Continue
+继续
+
+[P56A06349]
+# Load game
+读取存档
+
+[PF9A39ABF]
+# Start game
+开始游戏
+
+[P5D4E86F0]
+# Mods
+模组
+
+[PC7B3D356]
+# Quit
+退出
+
+[P801D25A3]
+# one enemy
+一名敌人
+
+[P1D43ECD4]
+# all enemies
+全体敌人
+
+[P9BA42C97]
+# the user
+使用者
+
+[P81ECD004]
+# one human ally
+一名人类同伴
+
+[PD5409375]
+# all human allies
+全体人类同伴
+
+[P540A6564]
+# one android
+一名机器人
+
+[P223B3078]
+# all androids
+全体机器人
+
+[PF4048B4F]
+# one ally
+一名同伴
+
+[PBCDE2917]
+# the whole party
+全队
+
+[P17278DB5]
+# Energy
+能量
+
+[P0ED762F9]
+# Fire
+火焰
+
+[P052D43E5]
+# Gravity
+重力
+
+[PD56D2320]
+# Ice
+冰冻
+
+[P3AF2AA4F]
+# Holy
+神圣
+
+[P6299D5A5]
+# Lightning
+雷电
+
+[PB5D3D8F2]
+# Holy-word
+圣言
+
+[PDBC309C6]
+# Brose
+布罗斯
+
+[PC0D16DF1]
+# Bio
+生物
+
+[P5AFB5544]
+# Psychic
+精神
+
+[P0D21B612]
+# Mechanical
+机械
+
+[P9E2B8F73]
+# Efess
+埃费斯
+
+[P919F3BED]
+# Death
+死亡
+
+[P93D3D7F7]
+# , power %d
+，威力%d
+
+[PE1E2D03B]
+# %s%sdamage to %s%s
+%s%s伤害：%s%s
+
+[P54583F57]
+# %s%sinstant death to %s
+%s%s即死：%s
+
+[PB17F84F7]
+# Lowers the attack of %s
+降低%s的攻击力
+
+[P53EDDEA7]
+# Lowers the defense of %s
+降低%s的防御力
+
+[PD4097824]
+# Lowers the agility of %s
+降低%s的敏捷
+
+[P2D12E395]
+# Puts %s to sleep
+使%s入睡
+
+[P92C3683E]
+# Seals the techniques of %s
+封印%s的法术
+
+[PA8D5691A]
+# Raises the attack of %s
+提升%s的攻击力
+
+[P4658A61C]
+# Raises the defense of %s
+提升%s的防御力
+
+[P330FC1F6]
+# Raises the technique defense of %s
+提升%s的法术防御
+
+[PAF1CF50F]
+# Raises the agility of %s
+提升%s的敏捷
+
+[P91AAA248]
+# Raises the elemental resistance of %s
+提升%s的属性抗性
+
+[PD10E0186]
+# Wakes %s
+唤醒%s
+
+[PE2B8C5A8]
+# Heals %s%s
+回复%s%s
+
+[PA804D4A9]
+# Cures poison: %s
+解毒：%s
+
+[P4D73228D]
+# Cures paralysis: %s
+解除麻痹：%s
+
+[P9C98FE2B]
+# Revives %s
+复活%s
+
+[P146A1AF4]
+# Fully heals %s
+完全回复%s
+
+[P41F61952]
+# Poisons %s
+使%s中毒
+
+[P609737B6]
+# Paralyzes %s
+使%s麻痹
+
+[P955EBDD4]
+# Destroys an android: %s
+摧毁机器人：%s
+
+[P2772B72B]
+# Lowers the dexterity of %s
+降低%s的灵巧
+
+[P4E5688F8]
+# Raises the dexterity of %s
+提升%s的灵巧
+
+[P4E17FEA9]
+# Undoes stat boosts and drops on %s
+解除%s的能力增减
+
+[P61F40C38]
+# Raises every stat of %s
+提升%s的全部能力
+
+[PA8D6D54B]
+# Used on %s
+对%s使用
+
+[P8A720276]
+# A normal attack on one enemy
+对一名敌人普通攻击
+
+[P8645468A]
+# Guards for the round: less damage taken
+本回合防御：减少所受伤害
+
+[PCE364AF8]
+# ; needs a weapon
+；需要武器
+
+[P2A84F897]
+# %d use%s
+%d次%.0s
+
+[P3D1C8AF6]
+# Pick another letter to copy %c to
+选择另一个字母，把%c复制过去
+
+[P7D679E8F]
+# %c-Macro copied to %c
+宏%c已复制到%c
+
+[P85968593]
+# Nothing to copy: this macro is empty
+无可复制：此宏为空
+
+[PC5DCDABF]
+# Macro cleared
+宏已清除
+
+[P826B5E85]
+# Template %d loaded
+已读取模板%d
+
+[P7D762C1B]
+# Saved as template %d
+已保存为模板%d
+
+[P22173C3D]
+# clear %d %u %31s %u
+clear %d %u %31s %u
+
+[PF2C39974]
+# Translation read again: %d lines
+已重新读取翻译：%d行
+
+[P4EE0E01F]
+# Not in force: it is for the USA cartridge. Switch Start game to USA to play it.
+未生效：它适用于美版卡带。将“开始游戏”切换为美版即可运行。
+
+[PC6524060]
+# Not in force: its patch can't be read.
+未生效：无法读取其补丁。
+
+[P43DA5756]
+# Not in force: it changes the game's program, which the port can't follow yet.
+未生效：它修改了游戏程序，移植版目前还无法跟进。
+
+[PB6759DBC]
+# Not in force: %.200s
+未生效：%.200s
+
+[PF0EF566C]
+# The mod's sprites read again
+已重新读取模组的精灵图
+
+[PED833AFA]
+# Your takes read again
+已重新读取你的录音
+
+[P5901BCAD]
+# Translations
+翻译
+
+[P3391C15E]
+# Visuals
+视觉
+
+[P88971439]
+# Audio
+音频
+
+[PA7446715]
+# Gameplay
+玩法
+
+[PDF71CA29]
+# Misc
+其他
+
+[P33E69694]
+# Where does %s go?
+# 
+# It holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
+%s应放在哪里？
+
+其中没有启动器能识别分类的内容（翻译、精灵图、游戏字体、音效）。请选择一个；之后可在其 mod.txt 中更改（type = ...）。
+
+[P532DBC0F]
+# 
+# 
+# %s is off now: one %s at a time.
+
+
+%s现已关闭：%s一次只能启用一个。
+
+[P706CAAC9]
+# game patch
+游戏补丁
+
+[PF2B75A75]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to see it.
+
+
+经典模式下模组关闭：将模式设为增强即可看到。
+
+[P7F9A71B2]
+# 
+# 
+# It shows with Text: Modern (Settings).
+
+
+在“文字：现代”（设置）下显示。
+
+[P2782C905]
+# 
+# 
+# It's for the USA cartridge: switch Start game to USA to see it.
+
+
+它适用于美版卡带：将“开始游戏”切换为美版即可看到。
+
+[P7ADF0114]
+# : %d line%s
+：%d行%.0s
+
+[PF1787BB7]
+# : %d sprite file%s
+：%d个精灵图文件%.0s
+
+[PC118DA2C]
+# : %d face%s for the game's letters
+：%d套游戏字体%.0s
+
+[P6588C132]
+# %s %s%s, in %s.%s%s
+%s %s%s，位于%s。%s%s
+
+[P877553A8]
+# %s makes the %s, but it couldn't be written to:
+# %s
+%s可生成%s，但无法写入：
+%s
+
+[P3E43AA08]
+# Its mod couldn't be written to %s.
+无法将其模组写入%s。
+
+[P9899E99B]
+# is installed and on
+已安装并启用
+
+[P10A1B65D]
+# 
+# 
+# Start game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.
+# 
+# Theirs: yours to play, not to share.
+
+
+“开始游戏”会运行它：他们的完整游戏，拥有独立存档。移植版的附加功能在其中可用，名称显示在现代菜单中；文字保持其自己的字体，而为美版剧本制作的剧情语音和日志提示保持关闭。
+
+他们的作品：供你游玩，请勿分享。
+
+[P07786E3F]
+# BPS1
+BPS1
+
+[PC8ABB385]
+# The patch couldn't be written to %s.
+无法将补丁写入%s。
+
+[PC70D10B6]
+# 
+# 
+# %s
+# 
+# It is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
+
+
+%s
+
+补丁在内存中应用于你的ROM，绝不改动文件本身。生成的是另一款游戏：拥有独立存档，与你的卡带存档分开。
+
+[P37A7C942]
+# is in and on
+已添加并启用
+
+[P88F3C535]
+# Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
+翻译补丁是为 Phantasy Star IV（USA）制作的。请先安装该ROM：“开始游戏”会要求提供（两者都有时，该行可在两者间切换）。
+
+[PF36BE704]
+# The pack couldn't be written to %s.
+无法将资源包写入%s。
+
+[P394E3026]
+# 
+# 
+# %s
+# 
+# Its translators' words: yours to play, not to share.
+
+
+%s
+
+译者的文字：供你游玩，请勿分享。
+
+[P31B1B957]
+# is made from the patch and on
+已由补丁生成并启用
+
+[P7E6DC7B3]
+# There's nothing in it the launcher can add: a translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), sprite files (.spr), a music pack or the voice pack.
+其中没有启动器可添加的内容：翻译包（用译者工具制作的 .txt）、民间翻译补丁（.ips、.bps）、精灵图文件（.spr）、音乐包或语音包。
+
+[P11E700A2]
+# %s
+# 
+# This isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
+%s
+
+这不是翻译：应为翻译包（.txt、.zip 或 .7z）或民间翻译补丁（.ips、.bps）。
+
+[PEEBEC3E1]
+# %s couldn't be put in %s (%s).
+%s无法放入%s（%s）。
+
+[P7C77CDBC]
+# is updated and on
+已更新并启用
+
+[P2DB98981]
+# The music pack holds a file too big to unpack (over 1 GB).
+音乐包中有文件太大，无法解压（超过 1 GB）。
+
+[P020A887C]
+# There isn't the memory free to unpack the music pack.
+可用内存不足，无法解压音乐包。
+
+[P4D6DD548]
+# The music pack couldn't be put in %s (%s).
+音乐包无法放入%s（%s）。
+
+[P03CB25D3]
+# The music pack is in and on: %d of the game's songs play from it.%s
+音乐包已添加并启用：游戏中有%d首曲子由它播放。%s
+
+[P8CD1A9E0]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear it.
+
+
+经典模式下模组关闭：将模式设为增强即可听到。
+
+[P92EAC6A6]
+# Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.
+# 
+# They play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
+你的录音已添加（voices/takes/%s）：剧情中%d页%.0s由你配音，战斗中%d条%.0s。
+
+有你录音的台词播放你的录音，其余播放语音包的占位语音。此处的“剧情语音”和“战斗语音”可开关它们。%s
+
+[PD99ED59D]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear them.
+
+
+经典模式下模组关闭：将模式设为增强即可听到。
+
+[P0C5E482D]
+# The voice pack is in and on: %d page%s of the story voiced%s.
+# 
+# Battle voices and Scene voices, here, switch them off and on.%s
+语音包已添加并启用：剧情中%d页%.0s已配音%s。
+
+此处的“战斗语音”和“剧情语音”可开关它们。%s
+
+[P8BB58CB1]
+# , and the party's voices in battle
+，以及战斗中的队伍语音
+
+[P10A3E51F]
+# The opening film holds a file too big to unpack (over 1 GB).
+开场影片中有文件过大，无法解压（超过 1 GB）。
+
+[P9FF95A12]
+# There isn't the memory free to unpack the opening film.
+可用内存不足，无法解压开场影片。
+
+[P581CA4EE]
+# The opening film couldn't be put in %s (%s).
+无法将开场影片放入 %s（%s）。
+
+[P568FF4E6]
+# The opening film is in. Start game asks for the Original title or the Cinematic opening, and the title screen plays it when left alone for 30 seconds.%s
+开场影片已安装。开始游戏时可选择原版标题或电影开场；在标题画面闲置 30 秒也会自动播放。%s
+
+[P64C381B1]
+# A translation (.zip, .7z, .txt, .ips, .bps)
+翻译 (.zip, .7z, .txt, .ips, .bps)
+
+[P0D4306DA]
+# A music pack or the voice pack (.zip, .7z)
+音乐包或语音包 (.zip, .7z)
+
+[P22284CA3]
+# A mod (.zip, .7z)
+模组 (.zip, .7z)
+
+[PAF83509A]
+# A game patch (.ips, .bps, .zip, .7z)
+游戏补丁 (.ips, .bps, .zip, .7z)
+
+[P26D4891A]
+# A mod (.zip, .7z, .txt, .ips, .bps)
+模组 (.zip, .7z, .txt, .ips, .bps)
+
+[PB3DBC9BD]
+# A file picker couldn't open (%s).
+无法打开文件选择器（%s）。
+
+[P8CAD163E]
+# That file can't be read: %s
+无法读取该文件：%s
+
+[PD08BBE49]
+# PATCH
+PATCH
+
+[P6F9F3A68]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, and the game it made:
+# %s
+# %s
+# 
+# Its saves stay. It can't be undone.
+删除%s？
+
+其文件夹将从 mods 文件夹中移除，连同它生成的游戏：
+%s
+%s
+
+其存档保留。此操作无法撤销。
+
+[P35D740E2]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# %sIt can't be undone.
+删除%s？
+
+其文件夹将连同全部内容从 mods 文件夹中移除：
+%s
+
+%s此操作无法撤销。
+
+[P4B9BC553]
+# The saves of the game it made stay. 
+它生成的游戏的存档保留。 
+
+[P5797EA6A]
+# Delete
+删除
+
+[PADA55C3C]
+# Some of %s couldn't be removed (%d file%s): it may be open elsewhere.
+# %s
+%s的部分内容无法删除（%d个文件%.0s）：可能在别处被打开。
+%s
+
+[PFFA01FAC]
+# Delete the music pack?
+# 
+# The music folder's songs go (%d of the game's songs, and music.ini):
+# %s
+# 
+# It can't be undone.
+删除音乐包？
+
+music 文件夹中的曲子将被删除（游戏的%d首曲子，以及 music.ini）：
+%s
+
+此操作无法撤销。
+
+[P8376BEB5]
+# Delete the voice pack?
+# 
+# Its files go: the story's voices and the party's in battle:
+# %s
+# 
+# Voices and takes of your own (voices, voices/takes) stay. It can't be undone.
+删除语音包？
+
+其文件将被删除：剧情语音和战斗中的队伍语音：
+%s
+
+你自己的语音和录音（voices、voices/takes）保留。此操作无法撤销。
+
+[P1F8AEF91]
+# The launcher now opens with %s
+启动器现在开启时播放%s
+
+[P5E9E4332]
+# %02X.wav
+%02X.wav
+
+[P7C78F328]
+# Five is the most a party can have
+队伍最多五人
+
+[PB6F942EC]
+# Pick at least one
+至少选择一个
+
+[P7F2C2A34]
+# Move
+移动
+
+[P9CC409FB]
+# Talk, check, OK
+对话、调查、确定
+
+[P433B2348]
+# Cancel, back
+取消、返回
+
+[PE770720F]
+# The game's menu
+游戏菜单
+
+[P0AE8097F]
+# Start
+Start
+
+[P5A3C32FE]
+# Fast forward (hold)
+快进（按住）
+
+[P22B9D7EE]
+# Auto-advance voiced scenes
+配音剧情自动推进
+
+[PDAE1E476]
+# Random battles off / on
+随机遇敌 关 / 开
+
+[PE6379E41]
+# Move up
+向上移动
+
+[P2B87FAA8]
+# Move down
+向下移动
+
+[P1DAB72ED]
+# Move left
+向左移动
+
+[P7537C526]
+# Move right
+向右移动
+
+[PE0787087]
+# %s: %s. %s has %s now.
+%s：%s。%s现在为%s。
+
+[P0AA819BE]
+# Every key and button is back as it was at first.
+所有按键和按钮已恢复为初始设置。
+
+[P73F0599A]
+# Left as it was.
+保持原样。
+
+[P8C2ACFCF]
+# F10, F11 and F12 keep their own jobs: another key.
+F10、F11 和 F12 有固定用途：请换一个键。
+
+[PAC457C1A]
+# The D-pad always moves: another button.
+十字键始终用于移动：请换一个按钮。
+
+[PD9FA10FF]
+# Nothing pressed: left as it was.
+没有按下任何键：保持原样。
+
+[P630F9FE7]
+# Copy cancelled
+已取消复制
+
+[PC2954BC2]
+# Back
+返回
+
+[PB663D53B]
+# Cross
+叉键
+
+[P812746A9]
+# Circle
+圆圈键
+
+[PE58886A5]
+# Triangle
+三角键
+
+[PFA865442]
+# LB / RB
+LB / RB
+
+[P638CBE65]
+# Tap a picture to go back there%sTap outside to stay
+轻触画面回到该时刻%s轻触外部保持原状
+
+[P1F571DFC]
+# Choose%s%s go back there%s%s stay
+选择%s%s 回到该时刻%s%s 保持原状
+
+[PBB754C9B]
+# Arrows choose%sEnter go back there%sEsc stay
+方向键选择%sEnter 回到该时刻%sEsc 保持原状
+
+[PAFF863AD]
+# Enter
+Enter
+
+[PB573E0AF]
+# Tap the arrows to scroll
+轻触箭头滚动
+
+[P3CDF233D]
+# Tap the box for a hint
+轻触方框查看提示
+
+[PC8207348]
+# Up / Down scroll
+上 / 下 滚动
+
+[P86C692F5]
+# Up / Down choose, %s hint
+上 / 下 选择，%s 提示
+
+[P5B5A6D8A]
+# %s hint
+%s 提示
+
+[PD55485A3]
+# Tap a page's name%s%s%sTap outside to go back
+轻触页面名称%s%s%s轻触外部返回
+
+[PF498B79B]
+# %s page%s%s%s%s back
+%s 翻页%s%s%s%s 返回
+
+[P845040BE]
+# Left / Right page%s%s%sEsc back
+左 / 右 翻页%s%s%sEsc 返回
+
+[P331D10C6]
+# Press the new key%sEsc leaves it as it was
+按下新的键%sEsc 保持原样
+
+[P50E9C729]
+# Press the new button%sBack leaves it as it was
+按下新的按钮%sBack 保持原样
+
+[P33EFC73D]
+# Tap a key or button to change it%sTap outside to go back
+轻触按键或按钮进行更改%s轻触外部返回
+
+[P13A63CB3]
+# Choose%s%s change%s%s back
+选择%s%s 更改%s%s 返回
+
+[P18020DFE]
+# Arrows choose%sEnter change%sEsc back
+方向键选择%sEnter 更改%sEsc 返回
+
+[PED0E3833]
+# Tap a page's name%sTap outside to go back
+轻触页面名称%s轻触外部返回
+
+[P7959B952]
+# Up / Down or %s page%s%s back
+上 / 下 或 %s 翻页%s%s 返回
+
+[P7BEE8432]
+# Up / Down or Tab page%sEsc back
+上 / 下 或 Tab 翻页%sEsc 返回
+
+[PCAA03A5E]
+# Esc
+Esc
+
+[P6E246E79]
+# Tap to choose and change%sTap outside to go back
+轻触以选择和更改%s轻触外部返回
+
+[P42D3A3FB]
+# Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back
+上 / 下 选择模板%s左 / 右 读取或保存%s%s 执行%s%s 返回
+
+[PCD64CDD8]
+# Up / Down choose%sLeft / Right a page%s%s set it%s%s back
+上 / 下 选择%s左 / 右 切换页面%s%s 设定%s%s 返回
+
+[P5CE74C82]
+# Left / Right a letter%s%s copy it there%s%s cancel
+左 / 右 选择字母%s%s 复制到此%s%s 取消
+
+[P1C162EAC]
+# Up / Down move the turn%s%s put it down
+上 / 下 移动回合%s%s 放下
+
+[P97C5F357]
+# Left / Right change%s%s list all%s%s macro%s%s back
+左 / 右 更改%s%s 全部列表%s%s 宏%s%s 返回
+
+[PFB8358EC]
+# Tab
+Tab
+
+[PB29AE96E]
+# Tap a boss to fight it%sTap the arrows to scroll%sTap outside to go back
+轻触首领进行挑战%s轻触箭头滚动%s轻触外部返回
+
+[P025FA8C5]
+# %s fight%sUp / Down choose%s%s next page%s%s back
+%s 挑战%s上 / 下 选择%s%s 下一页%s%s 返回
+
+[P0EF55F5A]
+# Enter fight%sUp / Down choose%sLeft / Right page%sTab next page%sEsc back
+Enter 挑战%s上 / 下 选择%s左 / 右 翻页%sTab 下一页%sEsc 返回
+
+[P596924B7]
+# Tap a song to play or stop it%sTap outside to go back
+轻触曲子播放或停止%s轻触外部返回
+
+[P97EC9673]
+# %s play / stop%s%s launcher song%sUp / Down choose%s%s back
+%s 播放 / 停止%s%s 启动器曲子%s上 / 下 选择%s%s 返回
+
+[P8F65EA8C]
+# Left / Right what plays the songs%sDown the songs%sEsc back
+左 / 右 选择音源%s下 曲目%sEsc 返回
+
+[PBC1D2D05]
+# Enter play / stop%sL launcher song%sUp / Down choose%sTab what plays it%sEsc back
+Enter 播放 / 停止%sL 启动器曲子%s上 / 下 选择%sTab 选择音源%sEsc 返回
+
+[P077029F5]
+# Tap a mod to switch it%sTap outside to go back
+轻触模组进行开关%s轻触外部返回
+
+[PA76F4689]
+# %s on / off%s%s delete%s%s section%s%s back
+%s 开 / 关%s%s 删除%s%s 分类%s%s 返回
+
+[PD2D93C37]
+# Enter on / off%sDel delete%sLeft / Right section%sEsc back
+Enter 开 / 关%sDel 删除%s左 / 右 分类%sEsc 返回
+
+[PCCB49430]
+# Tap one%sTap outside to go back
+轻触一项%s轻触外部返回
+
+[P9413AA79]
+# %s open%sUp / Down choose%s%s back
+%s 打开%s上 / 下 选择%s%s 返回
+
+[P0E61FA66]
+# Enter open%sUp / Down choose%sEsc back
+Enter 打开%s上 / 下 选择%sEsc 返回
+
+[P85694DBA]
+# Tap to choose%sTap outside to go back
+轻触以选择%s轻触外部返回
+
+[PD8694CB7]
+# %s choose a run%sUp / Down%s%s next page%s%s back
+%s 选择挑战%s上 / 下%s%s 下一页%s%s 返回
+
+[P5D64684A]
+# Arrows move%s%s pick or drop%s%s back
+方向键移动%s%s 拿起或放下%s%s 返回
+
+[PABE0E28D]
+# Left / Right choose%s%s do it%s%s back
+左 / 右 选择%s%s 执行%s%s 返回
+
+[P2A5E96CA]
+# more saves
+更多存档
+
+[PE9F6E49F]
+# Tap a save to play on from it%sTap outside to go back
+轻触存档从该处继续%s轻触外部返回
+
+[P905B9BCE]
+# %s load%s%s%s%s%s back
+%s 读取%s%s%s%s%s 返回
+
+[P677EE369]
+# Left / Right 
+左 / 右 
+
+[P4B5819FF]
+# Enter load%s%s%s%sEsc back
+Enter 读取%s%s%s%sEsc 返回
+
+[P49879D4B]
+# %s%sTap outside to go back
+%s%s轻触外部返回
+
+[P08BB3853]
+# Tap a setting to change it
+轻触设置项进行更改
+
+[P098E2F54]
+# Tap to choose
+轻触以选择
+
+[P0059324B]
+# Up / Down page%sRight open%s%s back
+上 / 下 选择页面%s右 打开%s%s 返回
+
+[P61AADCCB]
+# Left / Right change%s%s page%s%s back
+左 / 右 更改%s%s 切换页面%s%s 返回
+
+[P5BA57B19]
+# %s choose%s%s back
+%s 选择%s%s 返回
+
+[PC186F1C4]
+# Up / Down page%sRight open%sEsc back
+上 / 下 选择页面%s右 打开%sEsc 返回
+
+[PA91301F7]
+# Left / Right change%sTab page%sEsc back
+左 / 右 更改%sTab 切换页面%sEsc 返回
+
+[PC7C77BE6]
+# Enter choose%sEsc back
+Enter 选择%sEsc 返回
+
+[PDC42A180]
+# --depth 1:1 --fog 1 --fx 1 --weather 0
+--depth 1:1 --fog 1 --fx 1 --weather 0
+
+[P728A859D]
+# --depth 0:1 --fog 1 --fx 1 --weather 0
+--depth 0:1 --fog 1 --fx 1 --weather 0
+
+[P1454C38B]
+# --depth 2:1 --fog 1 --fx 1 --weather 0
+--depth 2:1 --fog 1 --fx 1 --weather 0
+
+[P86B6ECBD]
+# --depth 1:1 --fog 0 --fx 1 --weather 0
+--depth 1:1 --fog 0 --fx 1 --weather 0
+
+[P587F37BB]
+# --depth 1:1 --fog 2 --fx 1 --weather 0
+--depth 1:1 --fog 2 --fx 1 --weather 0
+
+[P7805BB37]
+# --depth 1:1 --fog 1 --fx 0 --weather 0
+--depth 1:1 --fog 1 --fx 0 --weather 0
+
+[PCB923221]
+# --depth 1:1 --fog 1 --fx 2 --weather 0
+--depth 1:1 --fog 1 --fx 2 --weather 0
+
+[P61802827]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+
+[PDD42A313]
+# --depth 1:1 --fog 1 --fx 1 --weather 1
+--depth 1:1 --fog 1 --fx 1 --weather 1
+
+[PDE42A4A6]
+# --depth 1:1 --fog 1 --fx 1 --weather 2
+--depth 1:1 --fog 1 --fx 1 --weather 2
+
+[PBB420211]
+# --water 1
+--water 1
+
+[P89188260]
+# --water 1 --no-water
+--water 1 --no-water
+
+[P8E0B9AE2]
+# --water 1 --no-trees
+--water 1 --no-trees
+
+[PBC8FD06A]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+
+[PB0450252]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+
+[P102EDDCF]
+# --depth 1:2 --fog 1 --fx 1 --weather 0
+--depth 1:2 --fog 1 --fx 1 --weather 0
+
+[P7B591BBE]
+# --depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+
+[PA546E513]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+
+[PB8A13FEA]
+# --water 1 --wide 40
+--water 1 --wide 40
+
+[P2C79BBFB]
+# --water 1 --wide 40 --panels
+--water 1 --wide 40 --panels
+
+[P347B5920]
+# --water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+
+[P13851827]
+# --water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+
+[P9BD71156]
+# --water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+
+[PFDDA4CF7]
+# Preview
+预览
+
+[P1AC58893]
+# No preview for this one.
+此项没有预览。
+
+[P38A3D0FE]
+# Previews aren't made on phones yet.
+手机上暂不生成预览。
+
+[PB39416FA]
+# The previews couldn't be made (psiv.log says why).
+无法生成预览（原因见 psiv.log）。
+
+[PF442A923]
+# Made from your ROM once it's installed.
+安装ROM后从中生成。
+
+[P558E1128]
+# Making the previews from your ROM: %d of %d
+正在从你的ROM生成预览：%d／%d
+
+[P9F565860]
+# Off in the Boss Arena: every fight is fought fair.
+首领竞技场中关闭：每场战斗都公平进行。
+
+[PB3E29F1A]
+# South
+南键
+
+[P6733095C]
+# East
+东键
+
+[P6B1595CE]
+# West
+西键
+
+[P675E4FA4]
+# North
+北键
+
+[P66E248CB]
+# LB
+LB
+
+[P7F0500D5]
+# RB
+RB
+
+[P353E0D45]
+# Options
+Options
+
+[P990DE47D]
+# Create
+Create
+
+[P4F856DD8]
+# Share
+Share
+
+[P5E4BAA18]
+# View
+View
+
+[P3E892B4D]
+# Select
+Select
+
+[P9F8D355A]
+# D-pad, left stick
+十字键、左摇杆
+
+[P2DC66DD6]
+# On-screen pad
+屏幕手柄
+
+[P745FA12D]
+# Arrow keys, WASD
+方向键、WASD
+
+[P3683F91E]
+# Arrow keys
+方向键
+
+[P8CF00FA3]
+# Two-finger tap (hold: menu)
+双指轻触（按住：菜单）
+
+[PE40AAFA0]
+# Settings, Cheats
+设置、作弊
+
+[P5B1D1C5C]
+# Tap the small map
+轻触小地图
+
+[PB8486BB1]
+# Top-left button, Back
+左上角按钮、返回键
+
+[PA8669D6C]
+# Pause, fullscreen, screenshot
+暂停、全屏、截图
+
+[P4AC0E87D]
+# Reset to defaults
+恢复默认
+
+[P9A8B3048]
+# Gamepad
+手柄
+
+[P0F44FB78]
+# Touch
+触屏
+
+[P27D1A714]
+# Keyboard
+键盘
+
+[P13C50D61]
+# Press up
+请按上
+
+[P219B38C8]
+# Press down
+请按下
+
+[P1144480D]
+# Press left
+请按左
+
+[PCED074C6]
+# Press right
+请按右
+
+[P3B483C4C]
+# Press a key
+按下一个键
+
+[P85960BD1]
+# Press a button
+按下一个按钮
+
+[P56A2C4C8]
+# Pick a gamepad button and press the new one; one already doing something else swaps with it. Tap the field to walk there; touch the screen to bring the on-screen pad back.
+选择一个手柄按钮，再按下新的按钮；若新按钮已有其他功能，两者互换。轻触场地即可走过去；触摸屏幕可重新显示屏幕手柄。
+
+[P7B96B3DF]
+# Pick a key or button (or click it), then press the new one; one already doing something else swaps with it. Mouse: click the field to walk there, or a person to talk; a right click is Cancel.
+选择一个按键或按钮（或点击它），再按下新的；若已有其他功能，两者互换。鼠标：点击场地走过去，点击人物对话；右键为取消。
+
+[P8B3DC597]
+# Now
+当前
+
+[PE2688071]
+# Story so far
+剧情回顾
+
+[P189FB182]
+# Hunters' Guild
+猎人公会
+
+[PA7490B3A]
+# The journal fills in as the story goes on: start a new game, or continue one.
+日志会随剧情推进逐步填写：开始新游戏，或继续游戏。
+
+[P891A3EB8]
+# HINT
+提示
+
+[P19C40A00]
+# Show a hint
+显示提示
+
+[PD1D31328]
+# Where to go and what to do, if you're stuck
+卡关时告诉你去哪里、做什么
+
+[P24A573B5]
+# Nothing yet: the story is just beginning.
+暂无内容：故事才刚刚开始。
+
+[P2BD643C4]
+# Offered
+可接
+
+[PF9D8FCBE]
+# Under way
+进行中
+
+[P53F82B3E]
+# Report back
+待回报
+
+[P8DD31791]
+# Done
+已完成
+
+[PC5CBC698]
+# No jobs on the board yet. The Hunters' Guild in Aiedo posts new work as the story goes on.
+公告板上还没有委托。艾多的猎人公会会随剧情推进发布新委托。
+
+[PBB66EC12]
+# Hint: %s
+提示：%s
+
+[PC8580271]
+# %s's %s, on in Mods: their whole game, with its own saves.
+%s的%s，已在模组中启用：他们的完整游戏，拥有独立存档。
+
+[P28AAA786]
+# Its translators
+其译者
+
+[P02E22C5D]
+# The menus in English. A translation of the game in another language is switched off.
+菜单显示为英文。其他语言的游戏翻译将关闭。
+
+[P0AE885D4]
+# The menus only: no translation of the game in it is installed (Mods > Translations).
+仅菜单：未安装此语言的游戏翻译（模组 > 翻译）。
+
+[PF52485DF]
+# A draft: corrections welcome on Discord.
+翻译草稿：欢迎在 Discord 上提出修改。
+
+[P4545EBF7]
+# Choose your language
+选择语言
+
+[P130F9BA1]
+# You can change it later: the flag at the top of the main menu.
+之后可在主菜单顶部的旗帜处更改。
+
+[P8FAD2F27]
+# Your copy of the game
+你的游戏副本
+
+[P61C17FA9]
+# This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+本移植版运行你自己的《梦幻之星 IV》（Mega Drive / Genesis 卡带，美版或日本原版），不包含任何游戏内容。
+
+[P05EC4025]
+# Choose your ROM file: a .bin, .md, .gen or .smd file, or the .zip or .7z it came in. It's checked, then kept with your saves in:
+请选择 ROM 文件：.bin、.md、.gen 或 .smd 文件，或包含它的 .zip / .7z。校验后会和你的存档一起保存在：
+
+[P3BB5A2C9]
+# Choose the ROM file
+选择 ROM 文件
+
+[PF7F62B49]
+# Later
+稍后
+
+[P5EC8F1DA]
+# A native port of Phantasy Star IV
+Phantasy Star IV 原生移植版
+
+[P966BD5C8]
+# USA
+美版
+
+[PA28F44FB]
+# Japan
+日版
+
+[P4A2CEC93]
+# Choose which of your saves to play on.
+选择要继续游玩的存档。
+
+[PCF1FA867]
+# Translations, sprites, music and voice packs, game patches: add them here, switch them on or off. Enhanced only.
+翻译、精灵图、音乐包和语音包、游戏补丁：在此添加，并开启或关闭。仅限增强模式。
+
+[P79DB30D4]
+# The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched.
+首领竞技场和连战模式：再战游戏中的首领，或限时连续五场战斗。你的存档不会被改动。
+
+[P142B2307]
+# The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves.
+日版原作 Phantasy Star: Sennenki no Owari ni，拥有独立存档。
+
+[P89600DD8]
+# Your Phantasy Star IV (USA), checked and ready.
+你的 Phantasy Star IV（USA），已校验就绪。
+
+[P9D405F39]
+# The ROM that's installed can't be used: Start game says why, then asks for another.
+已安装的ROM无法使用：“开始游戏”会说明原因，并要求提供另一个。
+
+[P4F3DBCC7]
+# Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.
+“开始游戏”会要求提供你的 Phantasy Star IV（美版或日版原作）：.bin、.md、.gen 或 .smd 文件，或其原始 .zip、.7z。
+
+[P36E8583B]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Each has its own saves.
+你要游玩的卡带：Phantasy Star IV（USA），或日版原作 Phantasy Star: Sennenki no Owari ni。各自拥有独立存档。
+
+[P1F26AFBF]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Japan asks for its ROM the first time.
+你要游玩的卡带：Phantasy Star IV（USA），或日版原作 Phantasy Star: Sennenki no Owari ni。首次选择日版时会要求提供其ROM。
+
+[PEBCBC752]
+# Classic: the original game, unchanged. Every addition is off.
+经典：原汁原味的原版游戏。所有附加功能关闭。
+
+[P21508EE1]
+# Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.
+增强：现代文字和战斗菜单、宽屏、战斗纵深与特效，以及移植版的其他附加功能。
+
+[PC9A041F2]
+# The display, sound, battles and controls, and what each button does.
+显示、声音、战斗和操作，以及各按键的功能。
+
+[P551224DF]
+# Leave the game.
+离开游戏。
+
+[P8989663B]
+# The game saves here for you as you play: each time you come to a new place, and every few minutes on the way. It is one save, made over each time; your own saves are never touched. Settings > Game > Auto save turns it off.
+游玩时游戏会自动在此存档：每到一个新地点，以及途中每隔几分钟。这是同一个存档，每次覆盖；你自己的存档不会被改动。设置 > 游戏 > 自动存档 可将其关闭。
+
+[P126BEFB6]
+# Auto
+自动
+
+[PC26CA75A]
+#  meseta
+ 梅塞塔
+
+[PFFB9C9E2]
+# WAVE MODE   ·   %s
+连战模式   ·   %s
+
+[P06D4B4AE]
+# Run cleared
+挑战成功
+
+[PFCAA12A4]
+# Run over
+挑战结束
+
+[P1367E77E]
+# All %d battles won
+%d场战斗全胜
+
+[PF7B3F654]
+# Defeated in battle %d, at %s
+在第%d场战斗中落败，用时%s
+
+[P9704561E]
+# Battle %d of %d
+第%d场，共%d场
+
+[P93A8938A]
+# Time in battle so far  %s
+目前战斗用时  %s
+
+[PDE869819]
+# Press any button for Wave Mode
+按任意键进入连战模式
+
+[PEAF27A69]
+# BOSS ARENA   ·   %d of %d
+首领竞技场   ·   %d／%d
+
+[P51BA8399]
+# Best %d:%02d
+最佳 %d:%02d
+
+[PF3B7B573]
+# Not beaten yet
+尚未击败
+
+[P8DCE1B30]
+# Press any button for the Boss Arena
+按任意键进入首领竞技场
+
+[P550DD0E4]
+# BATTLE %d/%d  %s
+战斗 %d/%d  %s
+
+[P0DD31C84]
+# Install mod
+安装模组
+
+[P6DED6199]
+# No translations yet. Add one with the row below.
+暂无翻译。可通过下面一行添加。
+
+[PBF4C546E]
+# No sprites yet. Add a mod the Sprite Workshop made with the row below.
+暂无精灵图。可通过下面一行添加精灵图工坊制作的模组。
+
+[P74FF74D3]
+# No game patches yet: a fan's changes to the game's own numbers and names. Add one with the row below.
+暂无游戏补丁：即玩家对游戏自身数值和名称的修改。可通过下面一行添加。
+
+[P89642FB4]
+# Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:
+暂无其他内容。模组也可以是一个文件夹，放在存档旁边的 mods 文件夹中：
+
+[P066AD9CC]
+# Add a translation
+添加翻译
+
+[P9D2A31A2]
+# Add sprites
+添加精灵图
+
+[P842B1650]
+# Add a music or voice pack
+添加音乐包或语音包
+
+[PF4B78FE9]
+# Add a game patch
+添加游戏补丁
+
+[P842EFC23]
+# Add a mod
+添加模组
+
+[P415A8338]
+# Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, .bps, or the .zip or .7z it came in). It goes in here, switched on.
+选择你下载的文件：翻译包（.zip、.7z、.txt）或民间翻译补丁（.ips、.bps，或其原始 .zip、.7z）。它会放在这里并启用。
+
+[PEC423BF6]
+# Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.
+选择精灵图工坊导出的模组 .zip（或 .7z）。它会放在这里并启用。
+
+[P47AD19F5]
+# Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.
+选择资源包的 .zip 或 .7z：音乐包放入 music 文件夹，语音包放入 voices。自动启用。
+
+[PB43D09FB]
+# Pick the patch you downloaded (.ips, .bps, or the .zip or .7z it came in). It is applied to your ROM in memory, never to its file, and the game it makes keeps saves of its own. One at a time.
+选择你下载的补丁（.ips、.bps，或其原始 .zip、.7z）。补丁在内存中应用于你的ROM，绝不改动文件本身，生成的游戏拥有独立存档。一次只能启用一个。
+
+[PD7CF572D]
+# Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to.
+选择模组的 .zip 或 .7z。它会放入 mods 文件夹并启用，显示在所属的分类中。
+
+[PA5F5FD98]
+# by %s
+作者：%s
+
+[P560794A9]
+# %s%d sprite file%s
+%s%d个精灵图文件%.0s
+
+[P33F5844A]
+# %s%d face%s for the game's letters%s
+%s%d套游戏字体%.0s%s
+
+[PA59C233A]
+# %sa translation: %d line%s%s
+%s翻译：%d行%.0s%s
+
+[P3A7122FA]
+# %stheir whole game, with its own saves
+%s他们的完整游戏，拥有独立存档
+
+[P4AD6974B]
+# %s%d sound file%s
+%s%d个音效文件%.0s
+
+[P16067F00]
+# %sa game patch%s
+%s游戏补丁%s
+
+[P3DAD1685]
+# , in force: its saves are its own
+，生效中：拥有独立存档
+
+[P41327E3A]
+# , with saves of its own
+，拥有独立存档
+
+[P2A696A0F]
+# nothing in it this version can use
+其中没有此版本可用的内容
+
+[P5233281C]
+# %d of the game's songs from the music folder
+music 文件夹中的%d首游戏曲子
+
+[P3DCDCF50]
+# None in the music folder: add a pack with the last row
+music 文件夹中没有：用最后一行添加资源包
+
+[P45E42BFE]
+# A music pack, or files of your own, playing in place of the game's songs.
+音乐包或你自己的文件，替代游戏的曲子播放。
+
+[P139B37AE]
+# %d takes: the party's shouts, grunts and breaths
+%d条录音：队伍的呐喊、闷哼和呼吸
+
+[PEC6FA23D]
+# None yet: add the voice pack with the last row
+暂无：用最后一行添加语音包
+
+[P2D6B9727]
+# The party shout as they attack, grunt when hit, draw breath as they cast.
+队伍攻击时呐喊、受击时闷哼、施法时吸气。
+
+[P0C506119]
+# %d pages of the story voiced, %d of them in your own takes
+剧情已配音%d页，其中%d页是你自己的录音
+
+[PA34F636B]
+# %d pages of the story voiced
+剧情已配音%d页
+
+[PE3EE7DA6]
+# The story's scenes spoken aloud. Off: they're read, as ever.
+剧情场景会被朗读出来。关：照常以文字阅读。
+
+[P304FF7FB]
+# None
+无
+
+[P42BE5FC8]
+# Mods are off in Classic. Set Mode to Enhanced to use them.
+经典模式下模组关闭。将模式设为增强即可使用。
+
+[PAF128400]
+# Original title
+原版标题画面
+
+[P598B290E]
+# Cinematic opening
+电影式开场
+
+[PDFC5F1C8]
+# The game as it starts by itself: the title screen, its story and its own menu.
+游戏原本的开场：标题画面、其故事和自带菜单。
+
+[P5E2E73DD]
+# The story told as a film. A new game begins as it ends.
+以影片讲述故事。影片结束时开始新游戏。
+
+[P16663E2F]
+# Chip
+芯片
+
+[PDF450AD5]
+# Playing
+正在播放
+
+[PDF9244B1]
+# Launcher
+启动器
+
+[PB524972B]
+# Playing: %s, %s
+正在播放：%s，%s
+
+[P53CECF6D]
+# on Algol
+Algol 音源
+
+[PDCDAF41B]
+# on Proto Algol
+Proto Algol 音源
+
+[P35AD7AA8]
+# from your music pack
+来自你的音乐包
+
+[PD6C70974]
+# on the chip (no file for it in your pack)
+芯片音源（你的资源包中没有此曲）
+
+[P3036F4FB]
+# on the chip
+芯片音源
+
+[P412B4294]
+# Playing the launcher's own song: choose one to hear it instead
+正在播放启动器自带的曲子：选择一首即可改听
+
+[PAA8E0E70]
+# Choose a song to hear it
+选择一首曲子试听
+
+[PBFCB0083]
+# The launcher's song
+启动器曲子
+
+[PF5924348]
+# Set as launcher song
+设为启动器曲子
+
+[P38D91C42]
+# Won: %s in %d:%02d
+胜利：%s，用时%d:%02d
+
+[P9E6BAF40]
+# Defeated by %s
+被%s击败
+
+[P786B0BE7]
+# Boss %d of %d%s%s
+首领 %d／%d%s%s
+
+[P90769D5A]
+# Its picture is gathered from your ROM when you start your first fight here.
+首次在此战斗时，会从你的ROM中提取其图像。
+
+[P4E30EAC0]
+# No picture yet.
+暂无图像。
+
+[PF383876C]
+# LV %d
+LV %d
+
+[P027C0CB3]
+# Tech: %s
+法术：%s
+
+[PB979AB8C]
+# %c-Macro%s
+宏%c%s
+
+[P873CD644]
+# : empty
+：空
+
+[PCD184169]
+# Fight
+挑战
+
+[P43CAFB88]
+# Templates
+模板
+
+[P658F3664]
+# Copy
+复制
+
+[P618DBFAA]
+# Clear macro
+清除宏
+
+[PD337B9D7]
+# Copy: choose the letter to copy to
+复制：选择要复制到的字母
+
+[P427E4D26]
+# These macros are locked for the whole run once it starts.
+挑战开始后，这些宏在整场挑战中锁定。
+
+[P4D18EB0F]
+# Kept for a rematch when you fight; macros set in battle are kept too.
+挑战时会保留以便再战；战斗中设定的宏也会保留。
+
+[P5D6EC43B]
+# %s's turn %d
+%s的第%d回合
+
+[P5D8E2DCE]
+# %d of %d
+%d／%d
+
+[P60FBF133]
+# Move this turn up or down
+上下移动此回合
+
+[P9EC1411F]
+# Then Up / Down moves it through the order
+然后用上 / 下在顺序中移动它
+
+[PD8AC8794]
+# Macro templates
+宏模板
+
+[P68AFA209]
+# Load
+读取
+
+[PA18717A4]
+# A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
+模板适用于任何战斗：每个回合按角色匹配，角色在该处无法执行的行动会变为攻击。
+
+[P2349AA29]
+# Five battles in a row. The party and its macros stay the same for all five; after each win the party gets some HP and TP back, and anyone who fell gets up. The clock runs only in battle.
+连续五场战斗。五场中队伍及其宏保持不变；每次胜利后队伍恢复部分HP和TP，倒下的成员会站起来。计时只在战斗中进行。
+
+[P5999DE19]
+# Level %d%s%d battles%s%d to pick from
+等级%d%s%d场战斗%s可选%d人
+
+[P407E51A1]
+# Items: %s
+道具：%s
+
+[P25CA8BB5]
+# Best %s%s
+最佳 %s%s
+
+[P72D8FA90]
+# Not cleared yet
+尚未通关
+
+[PE84AC5F5]
+# Party: 
+队伍： 
+
+[P019A03AA]
+# none yet (up to five)
+暂无（最多五人）
+
+[P61F3FD52]
+# Start run
+开始挑战
+
+[PB39FC760]
+# Macros 
+宏 
+
+[P7B78D5D6]
+# No macros: A will be everyone attacking
+没有宏：A 将让全员攻击
+
+[PB0867A25]
+#  set
+ 已设定
+
+[P69EB06D6]
+# Once the run starts, the party and its macros can't be changed.
+挑战开始后，队伍及其宏无法更改。
+
+[P5D0D05DA]
+# Time in battle%sa new best
+战斗用时%s新纪录
+
+[PC558A66F]
+# Time in battle%sbest %s
+战斗用时%s最佳 %s
+
+[P15704176]
+# Defeated in battle %d of %d, at %s
+在第%d场（共%d场）战斗中落败，用时%s
+
+[P2D72FE8C]
+# Fell
+倒下
+
+[P77F588CA]
+# Flawless
+无伤
+
+[P5A062A15]
+# Standing
+存活
+
+[PE4927D4E]
+# Nobody fell: a flawless run
+无人倒下：完美通关
+
+[PB25011DD]
+# Flawless: those who never fell in the run
+无伤：整场挑战中从未倒下的成员
+
+[P2F16C474]
+# Everyone fell at least once
+所有人都至少倒下过一次
+
+[P7E879B86]
+# Run again
+再次挑战
+
+[P24C3BF7F]
+# Wave Mode
+连战模式
+
+[P4D03C72C]
+# %d seconds ago
+%d秒前
+
+[PC2270E4C]
+# %d:%02d ago
+%d:%02d前
+
+[P628E5A9E]
+# Go back
+回溯
+
+[PF155A7D0]
+# How far? The game waits.
+回溯多远？游戏会等你。
+
+[P3C29CCCD]
+# a fan project by
+粉丝作品，制作：
+
+[PA6EE05D0]
+# MotaviaWorks
+MotaviaWorks
+
+[P9CA46448]
+# and fans
+及众多粉丝
+
+[PC535D401]
+# Not affiliated with or endorsed by SEGA.
+与 SEGA 无关联，亦未获其认可。
+
+[PAD1593AA]
+# Tap again to skip
+再次轻触跳过
+
+[PF3D52400]
+# Press again to skip
+再次按下跳过
+
+[PE943DE2B]
+# Boss Arena
+首领竞技场
+
+[P0817A44D]
+# Jukebox
+点唱机
+
+[P13EF3B14]
+# Saves %d-%d
+存档 %d-%d
+
+[PDE281FEB]
+# Paused
+已暂停
+
+[P6C4432EB]
+# Yes, quit
+是，退出
+
+[P88B03DA1]
+# No, keep playing
+否，继续游戏
+
+[P03E57931]
+# Yes, to the menu
+是，返回菜单
+
+[PF84E149F]
+# Return to the menu?
+返回菜单？
+
+[PF165E3FA]
+# Quit the game?
+退出游戏？
+
+[PEF6D0D25]
+# Anything since you last saved in the game is lost.
+上次在游戏中存档后的进度将会丢失。
+
+[PB50E71FB]
+# ran dry
+已用尽
+
+[PD1D5960A]
+# World map: off (Settings, Game)
+世界地图：已关闭（设置，游戏）
+
+[P05949F06]
+# No map here
+此处没有地图
+
+[PA5C57024]
+# The party can't walk from here now
+队伍现在无法从这里走过去
+
+[P565A1968]
+# No way there by %s
+无法乘%s到达
+
+[P55293D84]
+# No way there on foot
+无法步行到达
+
+[PD0EF9EAA]
+# Driving there
+正在驾驶前往
+
+[PDFCE55F2]
+# Walking there
+正在步行前往
+
+[P6DF33602]
+# D-pad or stick: move      LB / RB: zoom      %s: walk there      %s: close
+十字键或摇杆：移动      LB / RB：缩放      %s：走过去      %s：关闭
+
+[PB2F92987]
+# Drag: move      Pinch: zoom      Tap a place: walk there
+拖动：移动      双指捏合：缩放      轻触地点：走过去
+
+[P40E56B02]
+# Drag or arrows: move      Wheel or + / -: zoom      Click or Enter: walk there      M or Esc: close
+拖动或方向键：移动      滚轮或 + / -：缩放      点击或 Enter：走过去      M 或 Esc：关闭
+
+[P088145B7]
+# Journal updated
+日志已更新
+
+[PAE5B36DB]
+#  (no voice)
+ （无语音）
+
+[P4D47F0F4]
+# PSIV test pad
+PSIV 测试手柄
+

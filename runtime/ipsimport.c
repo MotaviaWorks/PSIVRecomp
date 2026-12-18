@@ -318,7 +318,10 @@ static int same_turned(const uint8_t *g, const uint8_t *ref, int h) {   /* g is 
     return 0;
 }
 
-/* what a glyph the patch drew is: a letter of the original font (moved), one of them with a mark, ¿ ¡; 0: unknown */
+static uint32_t punctuation(const Font *orig, const uint8_t *g);
+
+/* what a glyph the patch drew is: a letter of the original font (moved), one of them with a mark, ¿ ¡, a mark of
+ * punctuation redrawn; 0: unknown */
 static uint32_t identify(const Font *orig, const uint8_t *g) {
     int h = orig->h;
     int any = 0;
@@ -363,7 +366,174 @@ static uint32_t identify(const Font *orig, const uint8_t *g) {
             if (out && score < best_score) { best = out; best_score = score; }
         }
     }
-    return best;
+    return best ? best : punctuation(orig, g);
+}
+
+/* ------------------------------------------------------------------ punctuation a patch redrew
+ * Translators often redraw the game's punctuation while making room for accents: a hyphen a row lower, a colon moved,
+ * the quote marks swapped for brackets, new quote marks at codes of their own. Such a glyph is read by its shape. */
+typedef struct { int x0, y0, x1, y1, n, wide_top, wide_bottom; } Piece;
+
+static int ink(const uint8_t *g, int h, int x, int y) { return x >= 0 && x < 8 && y >= 0 && y < h && (g[y] >> (7 - x) & 1); }
+
+/* the glyph's pieces of ink (touching, corners too): their boxes; -1 if more than max */
+static int pieces_of(const uint8_t *g, int h, Piece *p, int max) {
+    uint8_t seen[16] = {0};
+    int k = 0, sx[128], sy[128];
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < 8; x++) {
+            if (!ink(g, h, x, y) || (seen[y] >> (7 - x) & 1)) continue;
+            if (k == max) return -1;
+            Piece *q = &p[k++];
+            q->x0 = q->x1 = x; q->y0 = q->y1 = y; q->n = 0;
+            int top = 0;
+            sx[top] = x; sy[top++] = y;
+            seen[y] |= (uint8_t)(1u << (7 - x));
+            while (top) {
+                int cx = sx[--top], cy = sy[top];
+                q->n++;
+                if (cx < q->x0) q->x0 = cx;
+                if (cx > q->x1) q->x1 = cx;
+                if (cy < q->y0) q->y0 = cy;
+                if (cy > q->y1) q->y1 = cy;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = cx + dx, ny = cy + dy;
+                        if (!ink(g, h, nx, ny) || (seen[ny] >> (7 - nx) & 1) || top >= 128) continue;
+                        seen[ny] |= (uint8_t)(1u << (7 - nx));
+                        sx[top] = nx; sy[top++] = ny;
+                    }
+            }
+        }
+    for (int i = 0; i < k; i++) {                    /* where each piece is thickest: its first and last rows of 2+ */
+        Piece *q = &p[i];
+        q->wide_top = q->wide_bottom = -1;
+        for (int y = q->y0; y <= q->y1; y++) {
+            int w = 0;
+            for (int x = q->x0; x <= q->x1; x++) w += ink(g, h, x, y);
+            if (w >= 2) { if (q->wide_top < 0) q->wide_top = y; q->wide_bottom = y; }
+        }
+    }
+    return k;
+}
+
+static int is_letter_or_digit(uint32_t c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
+
+/* where a stroke's ink sits in row y: its middle, in eighths of a pixel; -1: none */
+static int middle_of_row(const uint8_t *g, int h, int y) {
+    int s = 0, n = 0;
+    for (int x = 0; x < 8; x++) if (ink(g, h, x, y)) { s += x; n++; }
+    return n ? s * 8 / n : -1;
+}
+
+static uint32_t punctuation(const Font *orig, const uint8_t *g) {
+    int h = orig->h;
+    /* one of the game's own marks, only moved (up to 2 rows, a pixel sideways) */
+    for (int c = 0; c < orig->count; c++) {
+        uint32_t ch = orig->ch[c];
+        if (!ch || ch == ' ' || is_letter_or_digit(ch)) continue;
+        const uint8_t *ref = glyph_of(orig, c);
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int diff = 0, any = 0;
+                for (int y = 0; y < h && diff <= 1; y++) {
+                    int sy = y - dy;
+                    unsigned r = sy >= 0 && sy < h ? ref[sy] : 0;
+                    r = dx > 0 ? r >> dx : (r << -dx) & 0xFF;
+                    any |= (int)r;
+                    diff += bits8((unsigned)g[y] ^ r);
+                }
+                if (any && diff <= 1) return ch;
+            }
+    }
+    Piece p[4];
+    int n = pieces_of(g, h, p, 4);
+    if (n == 1) {
+        int w = p[0].x1 - p[0].x0 + 1, hh = p[0].y1 - p[0].y0 + 1;
+        if (hh <= 2 && w >= 3 && p[0].y0 >= h / 4 && p[0].y1 <= h * 3 / 4) return '-';
+        if (hh >= h / 2 && w <= 3) {                         /* a tall thin stroke, bowed: a bracket */
+            int t = middle_of_row(g, h, p[0].y0), m = middle_of_row(g, h, (p[0].y0 + p[0].y1) / 2), b = middle_of_row(g, h, p[0].y1);
+            if (t > m && b > m) return '(';
+            if (t < m && b < m) return ')';
+        }
+        if (p[0].y1 < h / 2 && w <= 3 && hh <= h / 3) {       /* a tick high up: a single quote */
+            if (p[0].wide_top >= 0 && p[0].wide_top > p[0].y0) return 0x2018;
+            return 0x2019;
+        }
+    }
+    if (n == 2) {
+        int w0 = p[0].x1 - p[0].x0 + 1, w1 = p[1].x1 - p[1].x0 + 1;
+        int h0 = p[0].y1 - p[0].y0 + 1, h1 = p[1].y1 - p[1].y0 + 1;
+        int side_by_side = p[0].y0 <= p[1].y1 && p[1].y0 <= p[0].y1;
+        if (!side_by_side && w0 <= 3 && w1 <= 3 && h0 <= 3 && h1 <= 3 && p[0].x0 <= p[1].x1 && p[1].x0 <= p[0].x1)
+            return ':';
+        if (side_by_side && p[0].y1 < h / 2 && p[1].y1 < h / 2 && w0 <= 3 && w1 <= 3) {   /* two ticks high up: quotes */
+            int low = 0, high = 0;                           /* their thick part low (a 6) or high (a 9) */
+            for (int i = 0; i < 2; i++) {
+                if (p[i].wide_top < 0) continue;
+                if (p[i].wide_bottom == p[i].y1 && p[i].wide_top > p[i].y0) low++;
+                else if (p[i].wide_top == p[i].y0 && p[i].wide_bottom < p[i].y1) high++;
+            }
+            if (low > high) return 0x201C;
+            if (high > low) return 0x201D;
+            return '"';
+        }
+    }
+    return 0;
+}
+
+/* where the patch keeps the dialogue font: the game's pointer to it, unless the patch moved the code that holds it
+ * (a translation rebuilt from a disassembly): then wherever most of the game's letters are, as the game drew them */
+static uint32_t font_score(const uint8_t *r, uint32_t size, uint32_t at, const uint8_t *orig) {
+    if (at < 0x200 || at + 128 * 16 > size) return 0;
+    uint32_t s = 0;
+    for (int c = 0; c < 128; c++) {
+        const uint8_t *a = orig + c * 16;
+        int any = 0;
+        for (int y = 0; y < 16; y++) any |= a[y];
+        if (any && !memcmp(a, r + at + (uint32_t)c * 16, 16)) s++;
+    }
+    return s;
+}
+
+static uint32_t find_dialogue_font(const uint8_t *r, uint32_t size, const uint8_t *orig, uint32_t hint) {
+    uint32_t best = hint, best_score = font_score(r, size, hint, orig);
+    if (best_score >= 60) return best;
+    static const int anchors[] = {1, 13, 23, 0x1B, 0x27, 0x31, 0x40, 0x45};    /* A M W a m w 0 5 */
+    for (size_t k = 0; k < sizeof anchors / sizeof anchors[0]; k++) {
+        const uint8_t *a = orig + anchors[k] * 16;
+        uint32_t off = (uint32_t)anchors[k] * 16;
+        for (uint32_t i = off; i + 16 <= size; i++) {
+            if (r[i] != a[0] || memcmp(r + i, a, 16)) continue;
+            uint32_t s = font_score(r, size, i - off, orig);
+            if (s > best_score) { best = i - off; best_score = s; }
+        }
+        if (best_score >= 60) break;
+    }
+    return best_score >= 24 ? best : hint;
+}
+
+/* the code's own letter, redrawn (a cleaner k, a rounder g): close to the game's glyph, a pixel's shift at most */
+static int redrawn(const Font *orig, int c, const uint8_t *g) {
+    uint32_t ch = orig->ch[c];
+    if (!ch || ch == ' ') return 0;
+    const uint8_t *ref = glyph_of(orig, c);
+    int h = orig->h, n = 0, t0, b0, t1, b1;
+    for (int y = 0; y < h; y++) n += bits8(ref[y]);
+    if (!rows_span(ref, h, &t0, &b0) || !rows_span(g, h, &t1, &b1)) return 0;
+    if (abs(t0 - t1) > 1 || abs(b0 - b1) > 1) return 0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+            int diff = 0;
+            for (int y = 0; y < h; y++) {
+                int sy = y - dy;
+                unsigned r = sy >= 0 && sy < h ? ref[sy] : 0;
+                r = dx > 0 ? r >> dx : (r << -dx) & 0xFF;
+                diff += bits8((unsigned)g[y] ^ r);
+            }
+            if (diff * 5 <= n * 2) return 1;
+        }
+    return 0;
 }
 
 /* a font's letters as the patch has them: each code's character (the original's where its glyph is the same) */
@@ -372,6 +542,7 @@ static void read_letters(const Font *orig, const uint8_t *patched_glyphs, uint16
         const uint8_t *g = patched_glyphs + (size_t)c * (size_t)orig->h;
         if (!memcmp(g, glyph_of(orig, c), (size_t)orig->h)) { out[c] = orig->ch[c]; continue; }
         uint32_t ch = identify(orig, g);
+        if (!ch && redrawn(orig, c, g)) ch = orig->ch[c];   /* the same letter, drawn a little differently */
         out[c] = (uint16_t)ch;
         if (mark_new && ch && ch != ' ' && ch != orig->ch[c] && ch >= 0x80) {       /* (a new letter: tell it once) */
             char u[8];
@@ -879,7 +1050,7 @@ int ipsimport_make(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, 
     /* the letters: the original fonts, and the patch's */
     static uint8_t dlg_orig[128 * 16], dlg_new[128 * 16], win_orig[WIN_TILES * 8], win_new[WIN_TILES * 8];
     memcpy(dlg_orig, rom + US_DIALOGUE_FONT, sizeof dlg_orig);
-    uint32_t font_at = r32(r, size, IPS_FONT_SITE) & 0xFFFFFF;
+    uint32_t font_at = find_dialogue_font(r, size, dlg_orig, r32(r, size, IPS_FONT_SITE) & 0xFFFFFF);
     if (font_at + sizeof dlg_new <= size) memcpy(dlg_new, r + font_at, sizeof dlg_new);
     else memcpy(dlg_new, dlg_orig, sizeof dlg_new);
     for (int c = 0; c < 128; c++) dlg[c] = IPS_DLG_CHAR[c];
@@ -946,25 +1117,33 @@ int ipsimport_make(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, 
             bank_shape(bank_p, np, two, dlg_p, &lf, &uf, &xf);
             if (lf != lu) np = -1;
         }
-        for (int j = 0; j < 9 && np < 0 && walk_from; j++) {   /* its pointers lost: right after the bank before */
-            static uint8_t raw2[BANK_MAX];
-            uint32_t at = ((walk_from + 1) & ~1u) + 2u * (uint32_t)j;   /* (the next even place, up to 16 bytes on: a
-                                                                         * bank may be padded to 16, as the game's are) */
-            int nw = kosinski(r, size, at, bank_p, BANK_MAX), lw = -1, uw = 0, xw = 0;
-            if (nw >= 0) bank_shape(bank_p, nw, two, dlg_p, &lw, &uw, &xw);
-            if (nw >= 0 && lw == lu && uw * 10 <= xw) { np = nw; np_end = kos_end; got_at = at; rep->banks_found++; break; }
-            int nr = raw_bank(r, size, at, lu, raw2, BANK_MAX);         /* (or kept unpacked) */
-            if (nr <= 0) continue;
-            bank_shape(raw2, nr, two, dlg_p, &lw, &uw, &xw);
-            if (lw == lu && uw * 10 <= xw) {
-                memcpy(bank_p, raw2, (size_t)nr);
-                np = nr;
-                np_end = at + (uint32_t)nr;
-                got_at = at;
-                rep->banks_found++;
-                rep->banks_raw++;
+        /* its pointers lost: right after the bank before (the next even place, up to 16 bytes on: a bank may be padded to
+         * 16, as the game's are). Packed first, all the way, then kept unpacked: a packed bank read as it stands can pass
+         * for one kept unpacked when most of its bytes happen to be letters */
+        for (int pass = 0; pass < 2 && np < 0 && walk_from; pass++)
+            for (int j = 0; j < 9 && np < 0; j++) {
+                static uint8_t raw2[BANK_MAX];
+                uint32_t at = ((walk_from + 1) & ~1u) + 2u * (uint32_t)j;
+                int lw = -1, uw = 0, xw = 0;
+                if (pass == 0) {
+                    int nw = kosinski(r, size, at, bank_p, BANK_MAX);
+                    if (nw < 0) continue;
+                    bank_shape(bank_p, nw, two, dlg_p, &lw, &uw, &xw);
+                    if (lw == lu && uw * 10 <= xw) { np = nw; np_end = kos_end; got_at = at; rep->banks_found++; }
+                    continue;
+                }
+                int nr = raw_bank(r, size, at, lu, raw2, BANK_MAX);
+                if (nr <= 0) continue;
+                bank_shape(raw2, nr, two, dlg_p, &lw, &uw, &xw);
+                if (lw == lu && uw * 10 <= xw) {
+                    memcpy(bank_p, raw2, (size_t)nr);
+                    np = nr;
+                    np_end = at + (uint32_t)nr;
+                    got_at = at;
+                    rep->banks_found++;
+                    rep->banks_raw++;
+                }
             }
-        }
         walk_from = np >= 0 ? np_end : 0;
         if (np >= 0 && np_end > got_at) { bank_lo[k] = got_at; bank_hi[k] = np_end; }
         if (np < 0) {

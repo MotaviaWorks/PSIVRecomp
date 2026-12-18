@@ -1,0 +1,4075 @@
+# PSIV Recomp translation pack: the menus in Français, for the launcher's flag.
+# Each entry: the English in the note above it (a line that begins with #), the words under it. %d, %s ...
+# stay as they are, in the same order. An entry left empty stays English.
+# A DRAFT, not yet read by a native speaker: corrections are welcome (tools/translate, the Port section).
+format = 1
+language = Français
+
+# ---- Field menu and shops
+
+[P8BA9331D]
+# Attack
+Attaque
+
+[PFCBB60F3]
+# Defense
+Défense
+
+[PA87EB75B]
+# Magic def
+Déf. magique
+
+[PDA4D03D0]
+# Strength
+Force
+
+[P9763A898]
+# Mental
+Mental
+
+[P1878A5D8]
+# Agility
+Agilité
+
+[P43A80F2F]
+# Dexterity
+Dextérité
+
+[PEC626DC8]
+# Weapon, one hand
+Arme, une main
+
+[P4F23606B]
+# Weapon, one hand, wide
+Arme, une main, de zone
+
+[P96C33718]
+# Weapon, both hands
+Arme, deux mains
+
+[PB2A2629B]
+# Weapon, both hands, wide
+Arme, deux mains, de zone
+
+[P798A26D0]
+# Shield
+Bouclier
+
+[PED90E9C4]
+# Headgear
+Couvre-chef
+
+[P84B84174]
+# Armor
+Armure
+
+[P29539674]
+# . In battle: %s
+. En combat : %s
+
+[P0F7E1B30]
+# For
+Pour
+
+[PA4995035]
+# Down
+K.O.
+
+[PC85B0F08]
+# Par
+Par
+
+[PE19FB9BB]
+# Paralyzed
+Paralysé
+
+[PD47DB42E]
+# Psn
+Poi
+
+[P45133928]
+# Poisoned
+Empoisonné
+
+[P36C2FDCE]
+# Slp
+Som
+
+[P2972214F]
+# Asleep
+Endormi
+
+[PD87CA2C0]
+# Seal
+Scel
+
+[P0FEB83C1]
+# Sealed
+Scellé
+
+[P70EB52E5]
+# HP
+PV
+
+[P28F56EE9]
+# TP
+PT
+
+[P7AE26847]
+# LV
+NV
+
+[P1436F39F]
+# MST
+MST
+
+[PB75D3688]
+# EXP
+EXP
+
+[P549C27B9]
+# ATK
+ATQ
+
+[P2F0C9694]
+# DFS
+DÉF
+
+[P9CE88735]
+# POW
+PUI
+
+[P4A398738]
+# MTL
+MEN
+
+[P85E4B82F]
+# OK
+OK
+
+[P108524AC]
+# Drop
+Jeter
+
+[PE036382F]
+# Items
+Objets
+
+[PAB77E26E]
+# Techniques
+Techniques
+
+[PAB6A56BF]
+# Skills
+Compétences
+
+[PFBA7F597]
+# Equipment
+Équipement
+
+[P005EF20F]
+# Status
+État
+
+[P96D3996F]
+# Talk
+Parler
+
+[P91333700]
+# Macros
+Macros
+
+[PEC508967]
+# Mumble
+Réfléchir
+
+[P7C5F00F4]
+# Vehicles
+Véhicules
+
+[PCF80443F]
+# mst
+mst
+
+[PBA1C5C94]
+# Use
+Utiliser
+
+[P69960BB6]
+# Look
+Examiner
+
+[P1E706C21]
+# Discard
+Jeter
+
+[PD953AEBA]
+# Use the %s on whom?
+Utiliser %s sur qui ?
+
+[PA1D7DA9F]
+# Look the %s over.
+Examiner : %s.
+
+[P271110E4]
+# Throw the %s away.
+Jeter : %s.
+
+[PCA15D036]
+# skill
+compétence
+
+[P9C73CF49]
+# technique
+technique
+
+[P5B7A8AE1]
+# TP %d/%u
+PT %d/%u
+
+[P1B2945BB]
+# No skill to use here
+Aucune compétence utilisable ici
+
+[P9AB1A3F8]
+# No technique to use here
+Aucune technique utilisable ici
+
+[P204417A0]
+# %d TP
+%d PT
+
+[P1FA54467]
+# Whose %ss?
+Les %ss de qui ?
+
+[P9C0F77A4]
+# Those that can be used outside battle.
+Celles utilisables hors combat.
+
+[PBAEFDB69]
+# Use %s on whom?
+Utiliser %s sur qui ?
+
+[P18E78237]
+# Order
+Ordre
+
+[PB90ADEB3]
+# The order the party stands in.
+L'ordre dans lequel se place l'équipe.
+
+[PEAEFF00F]
+# Each member's profile, techniques and skills.
+Le profil, les techniques et les compétences de chacun.
+
+[PCFAF0169]
+# Level %u
+Niveau %u
+
+[PEC91B562]
+# Age %u
+%u ans
+
+[PBC1ED0B1]
+# Age ?
+Âge ?
+
+[PACE39749]
+# Experience
+Expérience
+
+[P3B536F9F]
+# To next level
+Niveau suivant
+
+[PB2972AE3]
+# Head
+Tête
+
+[P21164B06]
+# R hand
+Main D
+
+[P305EACAC]
+# L hand
+Main G
+
+[P428A1095]
+# Body
+Corps
+
+[P1709CAA1]
+# (both hands)
+(deux mains)
+
+[PF037C20C]
+# Whose status?
+L'état de qui ?
+
+[P085E6F39]
+# %s: the profile, page 1 of 3.
+%s : le profil, page 1 sur 3.
+
+[P08770D23]
+# Choose again for the techniques.
+Choisissez à nouveau pour les techniques.
+
+[P326E1CB6]
+# No skills yet
+Aucune compétence
+
+[PCE6E932F]
+# No techniques yet
+Aucune technique
+
+[P95414953]
+# %s: the skills and the uses left, page 3 of 3.
+%s : les compétences et leurs utilisations restantes, page 3 sur 3.
+
+[PE854C185]
+# Choose again to pick another member.
+Choisissez à nouveau pour un autre membre.
+
+[PB8C547C6]
+# %s: the techniques and what each costs, page 2 of 3.
+%s : les techniques et leur coût, page 2 sur 3.
+
+[P6857410C]
+# Choose again for the skills.
+Choisissez à nouveau pour les compétences.
+
+[PCADA780B]
+# Buy
+Acheter
+
+[PDE897825]
+# Sell
+Vendre
+
+[PE50B9F5E]
+# %d x %s: %d meseta in all.
+%d x %s : %d meseta au total.
+
+[P8D007269]
+# Is that OK?
+C'est d'accord ?
+
+[P6EA71022]
+# The pack is empty
+Le sac est vide
+
+[P9A583AF4]
+# Nothing for sale
+Rien à vendre
+
+[PBE45E90A]
+# Sells for %d mst
+Se vend %d mst
+
+[PDCF47B7B]
+# Cannot be sold
+Invendable
+
+[PE71225A0]
+# In the pack: %d   Buying %d
+Dans le sac : %d   Achat : %d
+
+[PD8E4AD6D]
+# In the pack: %d
+Dans le sac : %d
+
+[P32B29937]
+# Party
+Équipe
+
+[PA7C0EBD8]
+# HP %u/%u
+PV %u/%u
+
+[P3794C319]
+# cannot use
+inutilisable
+
+[PCE42F3DB]
+# wearing it
+équipé
+
+[P24254D91]
+# Tech
+Tech
+
+[P6AC350E9]
+# Technique
+Technique
+
+[PD82E6888]
+# Skill: %s
+Compétence : %s
+
+[P595DD1F8]
+# Item: %s
+Objet : %s
+
+[P3D4856E1]
+# Defend
+Défendre
+
+[P4881D841]
+# first
+premier
+
+[PABF8D4DD]
+# second
+deuxième
+
+[P69F9493E]
+# third
+troisième
+
+[P4B3E1071]
+# fourth
+quatrième
+
+[PAC93D31E]
+# fifth
+cinquième
+
+[P1DBB4005]
+# Macro %c
+Macro %c
+
+[PD7958FC6]
+# Not set
+Non définie
+
+[P6FD141D6]
+# Skill
+Compétence
+
+[P1F648006]
+# Item
+Objet
+
+[P024E587C]
+# Acts %s
+Agit en %s
+
+[PD2958CD1]
+# Macro %c: 1 turn. Choose it to set it up anew.
+Macro %c : 1 tour. Choisissez-la pour la redéfinir.
+
+[P13479BDA]
+# Macro %c: %d turns. Choose it to set it up anew.
+Macro %c : %d tours. Choisissez-la pour la redéfinir.
+
+[P5F77DCE9]
+# Macro %c is not set. Choose it to set it up.
+La macro %c n'est pas définie. Choisissez-la pour la définir.
+
+[PB08318C7]
+# In battle a macro plays its turns in this order.
+En combat, une macro joue ses tours dans cet ordre.
+
+[P1AEE6A81]
+# Who acts %s?
+Qui agit en %s ?
+
+[P797DB4C6]
+# What does %s do?
+Que fait %s ?
+
+[PEB010571]
+# this one
+celui-ci
+
+[P8ABD2C4D]
+# Which technique?
+Quelle technique ?
+
+[P26F85EA0]
+# Which skill?
+Quelle compétence ?
+
+[P5A7915EE]
+# Which item?
+Quel objet ?
+
+[PBB02E857]
+# Nothing to put on
+Rien à équiper
+
+[P74EC0BF9]
+# Atk
+Atq
+
+[P2A5E7F2C]
+# Def
+Déf
+
+[P47082FD4]
+# Whose equipment?
+L'équipement de qui ?
+
+[PA6D470A6]
+# %s has nothing else to put on.
+%s n'a rien d'autre à équiper.
+
+[P2BF5E98E]
+# Left: take something off.
+Gauche : retirer un objet.
+
+[PAB32603A]
+# The pack is full: nothing can be taken off.
+Le sac est plein : impossible de retirer quoi que ce soit.
+
+[PD484CAFC]
+# Which hand?
+Quelle main ?
+
+[PA7006E9A]
+# Nothing here.
+Rien ici.
+
+[P780CC8CC]
+# Choose it to take it off. Right: the list.
+Choisissez-le pour le retirer. Droite : la liste.
+
+[P100E9C04]
+# Right: the list.
+Droite : la liste.
+
+[P4D2D5D68]
+# Save
+Sauvegarder
+
+[P16203207]
+# Message speed
+Vitesse du texte
+
+[P4333FCB0]
+# Battle speed
+Vitesse des combats
+
+[P014251C6]
+# Buttons
+Boutons
+
+[P4EE1BEAD]
+# Save the game in one of these slots.
+Sauvegardez la partie dans l'un de ces emplacements.
+
+[P5B79CD9B]
+# How fast the words appear when someone speaks.
+La vitesse d'affichage des mots quand quelqu'un parle.
+
+[P08445B7D]
+# How fast a battle's messages go by.
+La vitesse de défilement des messages de combat.
+
+[P60F6DF63]
+# What the A, B and C buttons do.
+Le rôle des boutons A, B et C.
+
+[PA67AA5FE]
+# Motavia
+Motavia
+
+[PE02B66EF]
+# Dezolis
+Dezolis
+
+[P96FD54BF]
+# Rykros
+Rykros
+
+[P73CDCAEB]
+# Zelan
+Zelan
+
+[P5DBCA69E]
+# Kuran
+Kuran
+
+[P9B263934]
+# The Air Castle
+Le Château volant
+
+[P8F3184BC]
+# System
+Système
+
+[PB5B99330]
+# %d to %d of %d
+%d à %d sur %d
+
+[PD1571F8E]
+# Empty
+Vide
+
+[P0483A22F]
+# LV %u
+NV %u
+
+[P853AB7CF]
+# Fast
+Rapide
+
+[PEDC18ED8]
+# Slow
+Lent
+
+[PA0314A68]
+# %s: %d of 5
+%s : %d sur 5
+
+[P61C4D853]
+# Camp menu
+Menu du camp
+
+[P35AFCA3B]
+# Cancel
+Annuler
+
+[P28B19AF7]
+# now
+actuel
+
+[P3661C397]
+# Save in which slot?
+Quel emplacement ?
+
+[P3C3D2698]
+# Saved in slot %d.
+Sauvegardé (emplacement %d).
+
+[PD52EBAAF]
+# Left and Right change it; it is set as you go.
+Gauche et Droite pour changer ; appliqué aussitôt.
+
+[PB2740F0C]
+# Choose what A, B and C do.
+Choisissez le rôle de A, B et C.
+
+[P714CE57B]
+# Left and Right: the other slots.
+Gauche et Droite : les autres emplacements.
+
+[PB3A43630]
+# Yes
+Oui
+
+[P61E6BE1A]
+# No
+Non
+
+[P1A1148CB]
+# Starting %s
+Départ : %s
+
+# ---- Battle menus
+
+[P360BA433]
+# Strike an enemy with your weapon.
+Frapper un ennemi avec votre arme.
+
+[P785BBBFD]
+# Use a technique. Costs TP.
+Utiliser une technique. Coûte des PT.
+
+[P7FAD3983]
+# Use a skill. Its uses come back with rest.
+Utiliser une compétence. Ses utilisations reviennent au repos.
+
+[P909472E9]
+# Use something from the pack, or what you wear.
+Utiliser un objet du sac ou de l'équipement.
+
+[P1EFF2909]
+# Brace, and take less damage this turn.
+Se protéger et subir moins de dégâts ce tour.
+
+[PC67C8F52]
+# Command
+Ordres
+
+[P089E4D73]
+# Macro
+Macro
+
+[P8D57E66A]
+# Run
+Fuir
+
+[P0FE27C62]
+# Choose what each member does.
+Choisir l'action de chaque membre.
+
+[P330BC192]
+# Play back a plan you have saved.
+Rejouer un plan sauvegardé.
+
+[PB5046167]
+# Try to get away.
+Tenter de fuir.
+
+[P26691DA4]
+# TP %u/%u
+PT %u/%u
+
+[PC86BA556]
+# uses left
+utilisations restantes
+
+[PC87BBF5A]
+# Equipped.
+Équipé.
+
+[P8ACAF570]
+# column %d/%d
+colonne %d/%d
+
+[PDC07C1E0]
+# Land Rover
+Land Rover
+
+[P3D43DE4E]
+# Ice Digger
+Ice Digger
+
+[PC9481D47]
+# Hydrofoil
+Hydrofoil
+
+[PF06BB5ED]
+# Cluster
+Cluster
+
+[PB15AEBB7]
+# Graviton
+Graviton
+
+[P2DF49E97]
+# Thunder Grid
+Thunder Grid
+
+[PC9AE279C]
+# X-Burst
+X-Burst
+
+[P7CCC78C0]
+# Napalm
+Napalm
+
+[PF4D1ACE9]
+# N-Sphere
+N-Sphere
+
+[P4F63BD71]
+# Physical damage to all enemies.
+Dégâts physiques à tous les ennemis.
+
+[PDB6A4466]
+# Gravity damage to all enemies.
+Dégâts de gravité à tous les ennemis.
+
+[P1B8C05DF]
+# Electric damage to all enemies.
+Dégâts électriques à tous les ennemis.
+
+[P68D58656]
+# Energy damage to all enemies.
+Dégâts d'énergie à tous les ennemis.
+
+[P59507522]
+# Fire damage to all enemies.
+Dégâts de feu à tous les ennemis.
+
+[P2D1276DB]
+# May destroy all enemies outright.
+Peut détruire tous les ennemis d'un coup.
+
+[P56D7D556]
+# Weapons
+Armes
+
+[P26514F15]
+# Fire the main gun.
+Tirer au canon principal.
+
+[PD64BE424]
+# Use one of the vehicle's special weapons.
+Utiliser une arme spéciale du véhicule.
+
+[P67029C76]
+# SP
+SP
+
+[P5A8F5C46]
+# None left.
+Plus aucune.
+
+[P38DBEB04]
+# On whom?  %s
+Sur qui ?  %s
+
+[PF483D9A0]
+# On whom?
+Sur qui ?
+
+[P59049079]
+# Choose a technique.
+Choisissez une technique.
+
+[P7A4F8DD4]
+# Choose a skill.
+Choisissez une compétence.
+
+[P2A9CD318]
+# Choose an item.
+Choisissez un objet.
+
+# ---- What techniques, skills and items do
+
+[P17C2417B]
+# Fire damage to one enemy.
+Dégâts de feu à un ennemi.
+
+[PEE8B31D2]
+# Strong fire damage to one enemy.
+Forts dégâts de feu à un ennemi.
+
+[P165CDF24]
+# Very strong fire damage to one enemy.
+Très forts dégâts de feu à un ennemi.
+
+[PD1BE9F8C]
+# Ice damage to one enemy.
+Dégâts de glace à un ennemi.
+
+[PC282FC7F]
+# Strong ice damage to one enemy.
+Forts dégâts de glace à un ennemi.
+
+[PF70326D9]
+# Very strong ice damage to one enemy.
+Très forts dégâts de glace à un ennemi.
+
+[P610D5476]
+# Light-element damage to one enemy.
+Dégâts de lumière à un ennemi.
+
+[PA8053905]
+# Strong light-element damage to one enemy.
+Forts dégâts de lumière à un ennemi.
+
+[P89DB0713]
+# Very strong light-element damage to one enemy.
+Très forts dégâts de lumière à un ennemi.
+
+[PE2902698]
+# Wind damage to all enemies (physical).
+Dégâts de vent à tous les ennemis (physiques).
+
+[P683F4B9B]
+# Strong wind damage to all enemies (physical).
+Forts dégâts de vent à tous les ennemis (physiques).
+
+[PC6E3C6F5]
+# Very strong wind damage to all enemies (physical).
+Très forts dégâts de vent à tous les ennemis (physiques).
+
+[PC5E9201D]
+# Strong gravity damage to all enemies.
+Forts dégâts de gravité à tous les ennemis.
+
+[PA142791B]
+# Very strong gravity damage to all enemies.
+Très forts dégâts de gravité à tous les ennemis.
+
+[P19822375]
+# Massive light-element damage to all enemies.
+Énormes dégâts de lumière à tous les ennemis.
+
+[P5543BEC7]
+# May instantly destroy all enemies; works best on machines.
+Peut détruire tous les ennemis d'un coup ; plus efficace sur les machines.
+
+[P0F8C24C0]
+# May instantly defeat one enemy (bio).
+Peut vaincre un ennemi d'un coup (bio).
+
+[P194BA6FD]
+# May instantly defeat all enemies (bio).
+Peut vaincre tous les ennemis d'un coup (bio).
+
+[P5694CF6B]
+# May lower all enemies' attack power (bio).
+Peut réduire l'attaque de tous les ennemis (bio).
+
+[PB1EB15C7]
+# May lower all enemies' agility (bio).
+Peut réduire l'agilité de tous les ennemis (bio).
+
+[PB3A8628C]
+# May seal all enemies' techniques (psychic).
+Peut sceller les techniques de tous les ennemis (psychique).
+
+[P723261AA]
+# May put all enemies to sleep (psychic).
+Peut endormir tous les ennemis (psychique).
+
+[P92DAEA03]
+# Restores some HP to one ally (not androids).
+Rend quelques PV à un allié (sauf androïdes).
+
+[P95ECAEC0]
+# Restores a good amount of HP to one ally (not androids).
+Rend pas mal de PV à un allié (sauf androïdes).
+
+[PBE14E964]
+# Restores a large amount of HP to one ally (not androids).
+Rend beaucoup de PV à un allié (sauf androïdes).
+
+[P9BE1830E]
+# Restores some HP to all allies (not androids).
+Rend quelques PV à tous les alliés (sauf androïdes).
+
+[PB31C155D]
+# Restores a good amount of HP to all allies (not androids).
+Rend pas mal de PV à tous les alliés (sauf androïdes).
+
+[PB0B9F331]
+# Restores a large amount of HP to all allies (not androids).
+Rend beaucoup de PV à tous les alliés (sauf androïdes).
+
+[P60925059]
+# Raises one ally's attack power (not androids).
+Augmente l'attaque d'un allié (sauf androïdes).
+
+[P6015580D]
+# Raises the whole party's agility.
+Augmente l'agilité de toute l'équipe.
+
+[P9DEC5EB8]
+# Raises the whole party's defense.
+Augmente la défense de toute l'équipe.
+
+[P87745511]
+# Makes the whole party resistant to psychic effects.
+Rend toute l'équipe résistante aux effets psychiques.
+
+[PA5873D88]
+# Cures one ally of poison.
+Guérit un allié du poison.
+
+[PEFACF64E]
+# Cures one ally of paralysis.
+Guérit un allié de la paralysie.
+
+[PD6E04DAC]
+# Revives one fallen ally at 1/4 max HP (not androids).
+Ranime un allié tombé avec 1/4 de ses PV max (sauf androïdes).
+
+[P0AB82EC1]
+# Fully restores one ally, reviving if fallen (not androids).
+Soigne entièrement un allié, et le ranime s'il est tombé (sauf androïdes).
+
+[PDBDD60F1]
+# Wakes up all sleeping allies.
+Réveille tous les alliés endormis.
+
+[PB4AB7A3A]
+# Outside battle: warps the party to a visited town.
+Hors combat : téléporte l'équipe dans une ville déjà visitée.
+
+[P030A4AE2]
+# Outside battle: warps the party out of the dungeon.
+Hors combat : téléporte l'équipe hors du donjon.
+
+[PD56AA11A]
+# Powerful weapon strike on one enemy; needs sword or dagger.
+Puissant coup d'arme sur un ennemi ; épée ou dague requise.
+
+[PD3D3F93B]
+# Light-element strike on one enemy; needs sword or dagger.
+Coup de lumière sur un ennemi ; épée ou dague requise.
+
+[PFE103540]
+# Powerful weapon strike on one enemy; needs a claw.
+Puissant coup d'arme sur un ennemi ; griffe requise.
+
+[PA349A164]
+# Very strong energy damage to one enemy.
+Très forts dégâts d'énergie à un ennemi.
+
+[PF9EB9983]
+# Focuses a slasher throw on one enemy for extra damage.
+Concentre un lancer de slasher sur un ennemi pour plus de dégâts.
+
+[P16953621]
+# Weapon attack on all enemies; needs sword or dagger.
+Attaque à l'arme sur tous les ennemis ; épée ou dague requise.
+
+[P319C3389]
+# Weapon attack on all enemies; needs a claw.
+Attaque à l'arme sur tous les ennemis ; griffe requise.
+
+[P31B00D4F]
+# Very strong lightning damage to all enemies.
+Très forts dégâts de foudre à tous les ennemis.
+
+[PB15A9243]
+# Very strong holy damage to all enemies.
+Très forts dégâts sacrés à tous les ennemis.
+
+[P9DA7B154]
+# Massive energy damage to all enemies.
+Énormes dégâts d'énergie à tous les ennemis.
+
+[P4A912F8A]
+# Very strong physical damage to all enemies.
+Très forts dégâts physiques à tous les ennemis.
+
+[P2E8F1912]
+# Weapon attack on all enemies; needs an axe.
+Attaque à l'arme sur tous les ennemis ; hache requise.
+
+[P0FFCEB9C]
+# May instantly destroy one enemy.
+Peut détruire un ennemi d'un coup.
+
+[P27AC549D]
+# May instantly defeat one enemy (bio); needs a dagger.
+Peut vaincre un ennemi d'un coup (bio) ; dague requise.
+
+[P9597831E]
+# May instantly destroy one enemy (mechanical).
+Peut détruire un ennemi d'un coup (mécanique).
+
+[P1CCBB99B]
+# May instantly defeat one enemy (bio); needs a slasher.
+Peut vaincre un ennemi d'un coup (bio) ; slasher requis.
+
+[P6BC501A6]
+# May instantly exorcise one enemy.
+Peut exorciser un ennemi d'un coup.
+
+[PE218F1E1]
+# May instantly destroy all enemies.
+Peut détruire tous les ennemis d'un coup.
+
+[P44F4A79E]
+# May lower all enemies' agility (psychic).
+Peut réduire l'agilité de tous les ennemis (psychique).
+
+[P121B58AA]
+# May lower all enemies' attack power (psychic).
+Peut réduire l'attaque de tous les ennemis (psychique).
+
+[P9DE3A493]
+# May put one enemy to sleep (psychic); needs sword or dagger.
+Peut endormir un ennemi (psychique) ; épée ou dague requise.
+
+[P5465DAF6]
+# May put all enemies to sleep (mechanical).
+Peut endormir tous les ennemis (mécanique).
+
+[PC811DE11]
+# May put all enemies to sleep (psychic); needs a slasher.
+Peut endormir tous les ennemis (psychique) ; slasher requis.
+
+[PB786AA45]
+# May instantly destroy one enemy; needs an axe.
+Peut détruire un ennemi d'un coup ; hache requise.
+
+[P0E7D4265]
+# May put one enemy to sleep (psychic).
+Peut endormir un ennemi (psychique).
+
+[PB96864B6]
+# Raises the whole party's defense against techniques.
+Augmente la défense de toute l'équipe contre les techniques.
+
+[PD13A7071]
+# Raises the user's attack power.
+Augmente l'attaque de l'utilisateur.
+
+[PAFFDD47B]
+# Restores a large amount of the user's HP.
+Rend beaucoup de PV à l'utilisateur.
+
+[PBB6646FC]
+# Restores a good amount of HP to one ally, androids too.
+Rend pas mal de PV à un allié, androïdes compris.
+
+[P4E1D1B47]
+# Restores a good amount of HP to all allies, androids too.
+Rend pas mal de PV à tous les alliés, androïdes compris.
+
+[PE1663FE6]
+# Revives, cures and heals all allies (not androids).
+Ranime, guérit et soigne tous les alliés (sauf androïdes).
+
+[P2EB2D37C]
+# Restores TP to all allies.
+Rend des PT à tous les alliés.
+
+[P28961DEA]
+# Slightly raises all allies' dexterity (not androids).
+Augmente un peu la dextérité de tous les alliés (sauf androïdes).
+
+[P0F9569DE]
+# May instantly defeat one enemy (bio); needs a claw.
+Peut vaincre un ennemi d'un coup (bio) ; griffe requise.
+
+[PAAC3F5F9]
+# Restores about 32 HP to one ally (not androids).
+Rend environ 32 PV à un allié (sauf androïdes).
+
+[P944ECA43]
+# Cancels all enemies' stat changes and protective effects.
+Annule les changements de stats et les protections de tous les ennemis.
+
+[P163D34CF]
+# Lightning damage to one enemy.
+Dégâts de foudre à un ennemi.
+
+[P2D42AE0B]
+# Wind damage to one enemy (physical).
+Dégâts de vent à un ennemi (physiques).
+
+[P933433A9]
+# Restores about 64 HP to all allies (not androids).
+Rend environ 64 PV à tous les alliés (sauf androïdes).
+
+[PB4C35928]
+# Holy damage to all enemies.
+Dégâts sacrés à tous les ennemis.
+
+[P8589CB5B]
+# Raises the user's agility (not androids).
+Augmente l'agilité de l'utilisateur (sauf androïdes).
+
+[PAA89A885]
+# Raises the user's attack power (not androids).
+Augmente l'attaque de l'utilisateur (sauf androïdes).
+
+[P9BBDAE5A]
+# Restores about 48 HP to one ally (not androids).
+Rend environ 48 PV à un allié (sauf androïdes).
+
+[P458EA793]
+# Restores about 96 HP to one ally (not androids).
+Rend environ 96 PV à un allié (sauf androïdes).
+
+[P863D7941]
+# Restores about 320 HP to one ally (not androids).
+Rend environ 320 PV à un allié (sauf androïdes).
+
+[P45C2EA3E]
+# Restores about 128 HP to all allies (not androids).
+Rend environ 128 PV à tous les alliés (sauf androïdes).
+
+[P74765E0D]
+# Revives one fallen ally at full HP (not androids).
+Ranime un allié tombé avec tous ses PV (sauf androïdes).
+
+[P570A240E]
+# Raises the user's defense.
+Augmente la défense de l'utilisateur.
+
+[P05407D37]
+# Blasts one enemy with fire damage.
+Frappe un ennemi de dégâts de feu.
+
+[P416CB56F]
+# Fully restores one android ally, even if broken down.
+Répare entièrement un allié androïde, même hors service.
+
+[P28E64DFC]
+# Restores about 11 HP to one ally (not androids).
+Rend environ 11 PV à un allié (sauf androïdes).
+
+[PCD25872D]
+# Restores just 1-2 HP to one ally (not androids).
+Rend à peine 1 ou 2 PV à un allié (sauf androïdes).
+
+# ---- Side panels
+
+[P85ED22CF]
+# Lv %u
+Nv %u
+
+[PBC3E60D1]
+# Poison
+Poison
+
+[PD7A2E319]
+# max
+max
+
+[P27A1C166]
+# %lu to go
+encore %lu
+
+[PF12457D4]
+# MESETA
+MESETA
+
+[P1C70E0E7]
+# ITEMS  %d/40
+OBJETS  %d/40
+
+[P7C785E94]
+# +%d more
++%d autres
+
+# ---- Launcher and Settings
+
+[P88667A14]
+# couldn't write %s
+impossible d'écrire %s
+
+[PF525FFCC]
+# That file couldn't be read (%s).
+Ce fichier n'a pas pu être lu (%s).
+
+[PD58D1EE7]
+# That isn't a voice pack: a voice pack is a .zip (or .7z) with voices/scenes/scenes.txt in it.
+Ce n'est pas un pack de voix : un pack de voix est un .zip (ou .7z) contenant voices/scenes/scenes.txt.
+
+[PD7F3CADE]
+# The voice pack couldn't be installed: %s.
+Le pack de voix n'a pas pu être installé : %s.
+
+[P3DD53DE9]
+# The voice pack was unpacked, but its index names no pages.
+Le pack de voix a été décompressé, mais son index ne nomme aucune page.
+
+[PA987C2F5]
+# Keep it
+Le garder
+
+[PF62DBD35]
+# The save could not be written
+La sauvegarde n'a pas pu être écrite
+
+[P2316252E]
+# The game hit an error the port can't continue from.
+# 
+# A report was saved to:
+# %s
+# 
+# %.400s
+Le jeu a rencontré une erreur dont le port ne peut pas se remettre.
+
+Un rapport a été enregistré ici :
+%s
+
+%.400s
+
+[P519F9071]
+# the game stopped producing frames (hang)
+le jeu ne produit plus d'images (blocage)
+
+[PD4E17222]
+# The game has stopped responding.
+# 
+# A report was saved to:
+# %s
+Le jeu ne répond plus.
+
+Un rapport a été enregistré ici :
+%s
+
+[PFF30CE14]
+# %s can't be opened: %s
+Impossible d'ouvrir %s : %s
+
+[P4991B2CA]
+# %s can't be used: %s.
+Impossible d'utiliser %s : %s.
+
+[P039E73B3]
+# %s is not a Phantasy Star IV cartridge this port can play (it's far too big).
+%s n'est pas une cartouche de Phantasy Star IV que ce port peut lire (le fichier est bien trop gros).
+
+[P1595748F]
+# %s is not a Phantasy Star IV cartridge this port can play.
+# 
+# It needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.
+# 
+# (%u bytes, SHA-256 %.16s...)
+%s n'est pas une cartouche de Phantasy Star IV que ce port peut lire.
+
+Il faut l'une de deux ROM précises : Phantasy Star IV (USA), ou l'original japonais, Phantasy Star: Sennenki no Owari ni. Un dump brut (.bin, .md, .gen) ou un .smd. Les autres versions et les ROM modifiées (hackées ou traduites) ne fonctionnent pas.
+
+(%u octets, SHA-256 %.16s...)
+
+[P879ADBB6]
+# %s is %s, but this build of the port carries only the program for %s.
+%s est %s, mais cette version du port ne contient que le programme pour %s.
+
+[P50CE4728]
+# English Retranslation v1.06
+Retraduction anglaise v1.06
+
+[PEBED028C]
+# Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv-jp.bin
+Choisissez votre copie de l'original japonais, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen ou .smd, ou le .zip ou .7z d'origine). Elle est vérifiée, puis rangée à côté de l'autre, avec ses propres sauvegardes :
+%srom/psiv-jp.bin
+
+[P9CA7CB78]
+# Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:
+# %srom/psiv.bin
+Choisissez votre copie de Phantasy Star IV (USA) (.bin, .md, .gen ou .smd, ou le .zip ou .7z d'origine). Elle est vérifiée, puis rangée à côté de l'autre, avec ses propres sauvegardes :
+%srom/psiv.bin
+
+[P9645366A]
+# Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+# 
+# Choose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:
+# %srom/psiv.bin
+# 
+# You can also put the file in that folder before starting the game.
+Bienvenue ! Ce port fait tourner votre propre copie de Phantasy Star IV, la cartouche Mega Drive / Genesis (version USA ou original japonais), et ne fournit rien du jeu.
+
+Choisissez ensuite votre fichier ROM (.bin, .md, .gen ou .smd, ou le .zip ou .7z d'origine). Il est vérifié, puis rangé ici avec vos sauvegardes :
+%srom/psiv.bin
+
+Vous pouvez aussi placer le fichier dans ce dossier avant de lancer le jeu.
+
+[P996434F2]
+# Mega Drive / Genesis ROM
+ROM Mega Drive / Genesis
+
+[P1ED50FEB]
+# All files
+Tous les fichiers
+
+[P28D21A5E]
+# A file picker couldn't open (%s).
+# 
+# Put your ROM file in this folder and start the game again:
+# %s
+Le sélecteur de fichiers n'a pas pu s'ouvrir (%s).
+
+Placez votre fichier ROM dans ce dossier et relancez le jeu :
+%s
+
+[P9F713DD2]
+# That file
+Ce fichier
+
+[PB3BC3F62]
+# That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the patch in Mods > Translations, and the port makes it.
+Ce fichier est %s : une ROM patchée. Choisissez Phantasy Star IV (USA). Ajoutez ensuite le patch dans Mods > Traductions, et le port s'en charge.
+
+[P6C075627]
+# That file is %s. Choose %s.
+Ce fichier est %s. Choisissez %s.
+
+[PF891319B]
+# the Japanese original, Phantasy Star: Sennenki no Owari ni
+l'original japonais, Phantasy Star: Sennenki no Owari ni
+
+[P0B9C34BC]
+# Phantasy Star IV (USA)
+Phantasy Star IV (USA)
+
+[PBF98B0B1]
+# No going back in the Boss Arena
+Pas de retour arrière dans l'Arène des boss
+
+[P35113731]
+# Nothing to go back to yet
+Rien vers quoi revenir pour l'instant
+
+[P5CE78BFF]
+# Rewind is off (Settings, Game)
+Retour arrière désactivé (Paramètres, Jeu)
+
+[P6969D0A3]
+# Auto-advance: %s
+Avance auto : %s
+
+[P390CC1F1]
+# Not in the Bonus Modes
+Pas dans les modes bonus
+
+[P2B0CAF77]
+# Random battles: %s
+Combats aléatoires : %s
+
+[P7A5DAA0A]
+# Back %d seconds
+%d secondes en arrière
+
+[P9EC4C750]
+# Auto-saved
+Sauvegarde auto
+
+[PD684D5AF]
+# Boss Arena: gathering the bosses from your ROM
+Arène des boss : récupération des boss depuis votre ROM
+
+[P4634807B]
+# %d of %d  -  once only, then kept
+%d sur %d  -  une seule fois, puis conservé
+
+[P9537DC10]
+# Phantasy Star IV - battle depth: %s, fog: %s
+Phantasy Star IV - profondeur des combats : %s, brouillard : %s
+
+[P29805D44]
+# Phantasy Star IV - Classic mode: additions are off (Esc > Settings > Mode)
+Phantasy Star IV - mode Classique : ajouts désactivés (Esc > Paramètres > Mode)
+
+[P534E7732]
+# Mode
+Mode
+
+[PA8FA0ED7]
+# Enhanced
+Amélioré
+
+[P7B47B1F3]
+# Classic
+Classique
+
+[P9CC7CDC0]
+# Classic turns every addition off: the original game, unchanged.
+Classique désactive tous les ajouts : le jeu d'origine, intact.
+
+[P3E142D5E]
+# Text
+Texte
+
+[PEC834CEA]
+# Modern
+Moderne
+
+[P2864B8A9]
+# Modern bold
+Moderne gras
+
+[PA2FE7692]
+# Original
+Original
+
+[P9D1A95F2]
+# Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
+Les dialogues et les fenêtres du jeu dans une police moderne en pleine résolution, la même en gras, ou la police pixel d'origine.
+
+[P00C6075A]
+# Menu
+Menu
+
+[PA20B2CCB]
+# The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.
+Le menu de terrain en plein écran (pour l'instant le menu principal et l'équipement), ou les fenêtres d'origine du jeu.
+
+[PB6B96758]
+# Group items
+Grouper les objets
+
+[P60E47DF0]
+# On
+Activé
+
+[P0DC6B4AA]
+# Off
+Désactivé
+
+[P1D67DCB5]
+# In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
+Dans les menus modernes (camp et combat), une ligne par type d'objet, avec la quantité portée. Le sac reste celui du jeu : 40 objets, un par emplacement.
+
+[P770A502F]
+# Auto save
+Sauvegarde auto
+
+[P777609B8]
+# Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue and Load game. Your own saves are never touched.
+Sauvegarde pour vous en chemin, à chaque nouveau lieu atteint : une sauvegarde à part, pour Continuer et Charger une partie dans le lanceur. Vos propres sauvegardes ne sont jamais touchées.
+
+[P9B36B48A]
+# Save in dungeons
+Sauvegarder en donjon
+
+[P05A03FCE]
+# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
+La sauvegarde du jeu, dans son menu Start, fonctionne aussi sous terre. Les quelques lieux que le jeu interdit explicitement – le sous-sol de l'Académie, le deuxième étage de la tour d'Anger, le Sanctuaire intérieur – restent tels quels. Sauvegardez avec prudence : le jeu l'interdit pour éviter de bloquer une équipe épuisée sans issue.
+
+[P09525CCE]
+# Rewind
+Retour arrière
+
+[PBDC08826]
+# Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu of how far back to go, with a picture of each moment.
+Backspace ou la gâchette gauche ramène environ dix secondes en arrière : un fondu au blanc, puis retour. Maintenu, il ouvre un menu pour choisir jusqu'où revenir, avec une image de chaque moment.
+
+[P7B1348E4]
+# This menu
+Ce menu
+
+[P8806E728]
+# Music plays on
+Musique continue
+
+[P47B4C825]
+# Pauses the game
+Met en pause
+
+[P201B8AED]
+# With this menu up the game goes on under it, its music with it; nothing you press reaches it. Or the game and its sound stop. The Boss Arena and Wave Mode always stop: their fights are timed.
+Avec ce menu ouvert, le jeu continue en dessous, avec sa musique ; rien de ce que vous appuyez ne lui parvient. Ou le jeu et son son s'arrêtent. L'Arène des boss et le Mode Vagues s'arrêtent toujours : leurs combats sont chronométrés.
+
+[PB8450035]
+# Journal notes
+Notes du Journal
+
+[P2447DD17]
+# A note in the corner when the story moves on. The Journal, in this menu, says what to do next.
+Une note dans un coin quand l'histoire avance. Le Journal, dans ce menu, indique quoi faire ensuite.
+
+[PA1B99065]
+# World map
+Carte du monde
+
+[PE8D357A8]
+# Explored
+Explorée
+
+[PF0408340]
+# Everything
+Tout
+
+[P61F94968]
+# A map of Motavia, Dezolis and Rykros as you walk them: a small one in the corner, the whole map on M, R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.
+Une carte de Motavia, Dezolis et Rykros au fil de vos pas : une petite dans un coin, la carte entière avec M, R3 ou en touchant la petite. Explorée n'affiche que les lieux visités. Cliquez sur un lieu et l'équipe s'y rend.
+
+[P3D2ACA78]
+# Fullscreen
+Plein écran
+
+[PF576D3A0]
+# Fill the screen. F11 switches it too.
+Remplir l'écran. F11 le bascule aussi.
+
+[P3651A716]
+# Widescreen
+Écran large
+
+[PBA25B0B6]
+# Natural
+Naturel
+
+[P95245661]
+# Side panels
+Panneaux latéraux
+
+[P7DA4A646]
+# Natural: more of the world on either side. Side panels: the party's cards in the margins while exploring. Battles are wide either way.
+Naturel : davantage du monde de chaque côté. Panneaux latéraux : les fiches de l'équipe dans les marges en exploration. Les combats sont larges dans les deux cas.
+
+[PA481F0DB]
+# Wide shape
+Format large
+
+[P5DD83A89]
+# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 convient à la plupart des écrans. 21:9 est pour un écran ultra-large : encore plus du monde de chaque côté, et des combats plus larges.
+
+[PFB75EBA2]
+# Towns
+Villes
+
+[P4F170FBA]
+# Flat
+Plat
+
+[P5030F85B]
+# Pop-up book
+Livre pop-up
+
+[PDAA5E658]
+# Pop-up book: a town opens like a pop-up book, its walls and trees standing up, the view tilted. Needs the towns' files in the popup folder (a test: Piata and Zema so far).
+Livre pop-up : une ville s'ouvre comme un livre pop-up, murs et arbres dressés, vue inclinée. Nécessite les fichiers des villes dans le dossier popup (un essai : Piata et Zema pour l'instant).
+
+[P21659476]
+# Pixel shape
+Forme des pixels
+
+[PFAC98C66]
+# Square
+Carré
+
+[P77EDCCA6]
+# 4:3 TV
+TV 4:3
+
+[P6F42B6F3]
+# 4:3 TV: the slightly narrow pixels the console showed on a television.
+TV 4:3 : les pixels un peu étroits qu'affichait la console sur un téléviseur.
+
+[PC6F1B7E9]
+# Smoothing
+Lissage
+
+[P7477A3D5]
+# Soft
+Doux
+
+[P77DF6BB3]
+# Scale2x
+Scale2x
+
+[P459A9328]
+# Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the whole picture, its edges, curves and outlines, and stays crisp, with no blur.
+Désactivé garde chaque pixel net. Doux les fond là où l'image est agrandie. Scale2x lisse toute l'image, ses bords, courbes et contours, en restant net, sans flou.
+
+[PB17ED60F]
+# V-Sync
+V-Sync
+
+[P2063D3FA]
+# On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
+Activé : chaque image attend l'écran, sans jamais de déchirure. Désactivé : le jeu garde son propre rythme.
+
+[PD63556B0]
+# Water
+Eau
+
+[P7EC4C3D0]
+# The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
+La mer, les rivières et les bassins s'animent sur votre passage : ondulations, reflets mouvants, scintillements et écume sur la rive.
+
+[PBDDF52F2]
+# Trees
+Arbres
+
+[P58A82E39]
+# Trees sway in the breeze, more at their tops, with light flickering through the leaves.
+Les arbres se balancent dans la brise, surtout à leur cime, et la lumière filtre entre les feuilles.
+
+[P2275D4AB]
+# Portraits
+Portraits
+
+[P01111BA6]
+# Alive
+Animés
+
+[P6DBF9171]
+# Still
+Fixes
+
+[PF7DEA046]
+# The party's faces blink, glance about, and wince when they are hit: in the menus, the dialogue and the battle bar. Portraits from a mod stay as the mod has them.
+Les visages de l'équipe clignent des yeux, regardent autour d'eux et grimacent quand ils sont touchés : dans les menus, les dialogues et la barre de combat. Les portraits d'un mod restent tels que le mod les fait.
+
+[PD3DFD292]
+# Menu transitions
+Transitions des menus
+
+[PA5B8C207]
+# Plain
+Simples
+
+[PC398D1E4]
+# Dramatic
+Spectaculaires
+
+[P595D27AC]
+# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
+Spectaculaires : le lanceur s'ouvre sur un montage des planches de l'histoire et un générique, puis bascule sur son menu ; une sauvegarde lancée (Continuer, ou choisie dans Charger une partie) plonge sur la carte de sa planète jusqu'à l'endroit où elle a été faite (les cartes sont créées une fois depuis votre ROM, quelques secondes après ce choix). N'importe quel bouton les passe.
+
+[P74F576AF]
+# Volume
+Volume
+
+[PD151EC4B]
+# Everything together: the music, the sound effects and the voices.
+Tout à la fois : la musique, les effets sonores et les voix.
+
+[P9E94B6FE]
+# Music volume
+Volume de la musique
+
+[P1832AE54]
+# The music on its own: the game's songs, on either chip, or your own files.
+La musique seule : les morceaux du jeu, sur l'une ou l'autre puce, ou vos propres fichiers.
+
+[PFF5A0A99]
+# Effects volume
+Volume des effets
+
+[P6D21DD87]
+# The sound effects on their own: the game's, the port's or yours, and the rain and thunder in battles.
+Les effets sonores seuls : ceux du jeu, du port ou les vôtres, ainsi que la pluie et le tonnerre en combat.
+
+[PD28723A5]
+# Voice volume
+Volume des voix
+
+[P993A8BF7]
+# The voices on their own: the party in battle, and the voiced scenes.
+Les voix seules : l'équipe en combat et les scènes doublées.
+
+[P584A1D74]
+# Music
+Musique
+
+[P2F505A7C]
+# Original chip
+Puce d'origine
+
+[P4EC271B6]
+# Algol
+Algol
+
+[P6D1E26F0]
+# Proto Algol
+Proto Algol
+
+[PA837862D]
+# Algol: the chip remastered, the game's own instruments and drums, clean and in stereo. Proto Algol: the first Algol, the same songs on new instruments of its own.
+Algol : la puce remastérisée, avec les instruments et percussions du jeu, propres et en stéréo. Proto Algol : le premier Algol, les mêmes morceaux sur ses propres instruments.
+
+[P70A93B0E]
+# Battle voices
+Voix en combat
+
+[PE5432382]
+# The party shout as they attack, grunt when hit, draw breath as they cast, once the voice pack is added (Mods > Audio). Your own go in the voices folder.
+L'équipe crie en attaquant, grogne sous les coups et inspire en lançant une technique, une fois le pack de voix ajouté (Mods > Audio). Les vôtres vont dans le dossier voices.
+
+[PBA62F01A]
+# Scene voices
+Voix des scènes
+
+[P1E58535D]
+# The story scenes spoken aloud, once the voice pack is added (Mods > Audio). Off: the scenes are read, as ever.
+Les scènes de l'histoire lues à voix haute, une fois le pack de voix ajouté (Mods > Audio). Désactivé : les scènes se lisent, comme toujours.
+
+[P00CA6C8D]
+# Music pack
+Pack musical
+
+[PCF5D5BB1]
+# A music pack (Mods > Audio adds one), or audio files of your own, in the music folder: they play in place of the game's songs.
+Un pack musical (Mods > Audio en ajoute un), ou vos propres fichiers audio, dans le dossier music : ils remplacent les morceaux du jeu.
+
+[PD40BA662]
+# Sound effects
+Effets sonores
+
+[PADECB57C]
+# What plays the game's own sound effects. Original: the chip. Algol: the chip remastered: clean, in stereo, with room around them.
+Ce qui joue les effets sonores du jeu. Original : la puce. Algol : la puce remastérisée, propre, en stéréo, avec de l'espace autour.
+
+[P0C84A68A]
+# Modern sounds
+Sons modernes
+
+[P716C31CF]
+# Use modern sounds that are available: a new sound in place of the game's, for the effects that have one (and your own, from the sfx folder). The rest play as chosen above.
+Utiliser les sons modernes disponibles : un nouveau son à la place de celui du jeu, pour les effets qui en ont un (et les vôtres, du dossier sfx). Les autres sont joués comme choisi ci-dessus.
+
+[P60BD458B]
+# Menus
+Menus
+
+[P44E61DEF]
+# Full names, descriptions and a party bar with portraits, or the game's own windows.
+Noms complets, descriptions et barre d'équipe avec portraits, ou les fenêtres d'origine du jeu.
+
+[PD070218A]
+# Depth
+Profondeur
+
+[P71B0B5D8]
+# Subtle
+Subtile
+
+[P0DAD409A]
+# Strong
+Forte
+
+[PB85860AB]
+# Battles drawn as layers at different depths under a gently moving camera. F9 switches it too.
+Combats dessinés en couches à différentes profondeurs, sous une caméra qui bouge doucement. F9 la bascule aussi.
+
+[P047E09DF]
+# Fog
+Brouillard
+
+[P8AD2F8CF]
+# Light
+Léger
+
+[PB9D577E0]
+# Heavy
+Intense
+
+[PEA1A1213]
+# Drifting mist between the enemies and the party. F8 switches it too.
+Une brume flottante entre les ennemis et l'équipe. F8 la bascule aussi.
+
+[PE74C7B6E]
+# Camera
+Caméra
+
+[PF2A81B00]
+# When an enemy attacks someone, the view turns to face them: the party slides along instead of overlapping. Off: the one in the action steps forward and the rest step back.
+Quand un ennemi attaque quelqu'un, la vue se tourne vers lui : l'équipe glisse au lieu de se chevaucher. Désactivé : celui qui agit s'avance et les autres reculent.
+
+[P015825B7]
+# Opening
+Ouverture
+
+[PB1B71BC7]
+# Close-up
+Gros plan
+
+[P0100953C]
+# A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.
+Un combat s'ouvre sur un gros plan des ennemis, dans un éclair, puis la vue recule vers l'équipe.
+
+[P76AB102A]
+# Strike zoom
+Zoom d'attaque
+
+[P48ABC20F]
+# An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
+Expérimental : quand un membre de l'équipe s'approche d'un ennemi pour le frapper, la vue zoome sur lui, puis revient.
+
+[PFB21576C]
+# Backdrops
+Décors
+
+[P8B242DB1]
+# New
+Nouveaux
+
+[P4E81B56A]
+# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
+La scène de Zio en mer de brume bleue coulant de ses pieds, la pleine mer sous le ciel dans les combats de l'Hydrofoil, et les anneaux du dernier combat en lent tunnel. Le tout jusqu'aux bords de la vue. Ceux du jeu ailleurs.
+
+[P66EAB633]
+# Weather
+Météo
+
+[PED0DC96E]
+# Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.
+Pluie et orages sur Motavia, neige sur Dezolis, nuages de brume sur Rykros, débris dans l'espace. Intense : davantage.
+
+[P592FDD05]
+# Effects
+Effets
+
+[P7FA5FF5C]
+# Full
+Complets
+
+[P424DD6C1]
+# Attacks and techniques light the scene: sparks, flashes, embers and lens flares.
+Les attaques et les techniques éclairent la scène : étincelles, éclairs, braises et reflets d'objectif.
+
+[P47421D01]
+# Diagonal walking
+Marche en diagonale
+
+[PD28B20BF]
+# Hold two directions to walk diagonally, a step at a time. Doors, exits and people are still met straight on.
+Maintenez deux directions pour marcher en diagonale, pas à pas. Portes, sorties et personnages s'abordent toujours de face.
+
+[PEDFE2235]
+# Click to walk
+Cliquer pour marcher
+
+[PBDF61F99]
+# Click or tap the field to walk there, or a person or a chest to talk or open it. Battle menus take clicks too.
+Cliquez ou touchez le terrain pour y aller, ou une personne ou un coffre pour parler ou l'ouvrir. Les menus de combat acceptent aussi les clics.
+
+[PFD3D22D4]
+# Rumble
+Vibrations
+
+[P58DE2772]
+# Normal
+Normales
+
+[P1AEAD282]
+# Blows landing, critical hits, enemies destroyed and the field's big moments, on a gamepad or a phone's motor.
+Coups portés, coups critiques, ennemis détruits et grands moments du terrain, sur une manette ou le moteur d'un téléphone.
+
+[PD2BAD836]
+# Touch buttons: size
+Boutons tactiles : taille
+
+[P2369F5B3]
+# How large the on-screen buttons are, on a touch screen. 100% is the usual size.
+La taille des boutons à l'écran, sur un écran tactile. 100% indique la taille normale.
+
+[P6C4A2C6C]
+# Touch buttons: opacity
+Boutons tactiles : opacité
+
+[P05E4BC1D]
+# How strongly the on-screen buttons are drawn over the game. 100% is the usual; at 0% they can't be seen and still work.
+L'intensité des boutons dessinés par-dessus le jeu. 100% indique la normale ; à 0%, invisibles, ils fonctionnent toujours.
+
+[PE9A9B72D]
+# Touch buttons: arrange
+Boutons tactiles : disposition
+
+[P8E1A0933]
+# Drag the d-pad, A B C, Start and the menu button to where your thumbs want them. Reset puts them back.
+Glissez la croix, A B C, Start et le bouton de menu là où vos pouces les veulent. Réinitialiser les remet en place.
+
+[P8D11EE47]
+# Infinite HP
+PV infinis
+
+[PEBEBA14F]
+# Everyone's HP stays full. (One blow bigger than all of someone's HP still fells them.)
+Les PV de chacun restent au maximum. (Un coup plus fort que tous les PV de quelqu'un l'abat quand même.)
+
+[P44CC586B]
+# Infinite TP
+PT infinis
+
+[P73CAF5B8]
+# Everyone's TP stays full: techniques as often as you like.
+Les PT de chacun restent au maximum : des techniques à volonté.
+
+[PFDE1727E]
+# No random battles
+Pas de combats aléatoires
+
+[P32D07AAE]
+# Walk anywhere without random battles. The story's own battles and bosses still happen.
+Allez partout sans combats aléatoires. Les combats et boss de l'histoire ont toujours lieu.
+
+[P8047FE26]
+# Max meseta
+Meseta au max
+
+[P8A5B404C]
+# Your meseta stays at 999,999: buy anything.
+Vos meseta restent à 999 999 : achetez tout.
+
+[P8E464C28]
+# Double
+Double
+
+[P282A2B5E]
+# Quadruple
+Quadruple
+
+[PEB6C8763]
+# More experience from every battle won.
+Plus d'expérience à chaque combat gagné.
+
+[PB3F9206D]
+# Enemies at 1 HP
+Ennemis à 1 PV
+
+[P7F7D4103]
+# Every enemy falls to a single blow, bosses too.
+Chaque ennemi tombe en un coup, boss compris.
+
+[PC2762327]
+# Game
+Jeu
+
+[P9755506F]
+# Classic or Enhanced, and the text.
+Classique ou Amélioré, et le texte.
+
+[P5A05D9B5]
+# Display
+Affichage
+
+[P41224C1E]
+# Fullscreen, widescreen, and how the pixels are drawn.
+Plein écran, écran large et rendu des pixels.
+
+[PB3CA9A34]
+# Sound
+Son
+
+[PCF8290CC]
+# How loud the music, the sound effects and the voices are, and what plays them.
+Le volume de la musique, des effets et des voix, et ce qui les joue.
+
+[P7C42D3AC]
+# Battles
+Combats
+
+[P1A5458AC]
+# The battle menus, and what's drawn over battles.
+Les menus de combat, et ce qui s'affiche par-dessus les combats.
+
+[PF6F22637]
+# Controls
+Commandes
+
+[PC57EAC78]
+# Walking, clicks and taps, rumble, and the on-screen buttons.
+Marche, clics et touchers, vibrations et boutons à l'écran.
+
+[P2BC5074D]
+# Cheats
+Triches
+
+[P8141EC70]
+# Make the game easier. All off unless you turn them on.
+Rendre le jeu plus facile. Tout est désactivé sauf si vous l'activez.
+
+[PE7BDF9A7]
+# What each button and key does, and yours to change.
+Le rôle de chaque bouton et touche, à modifier à votre guise.
+
+[P454D1D8A]
+# Resume
+Reprendre
+
+[PF49201A6]
+# Go back 10 seconds
+Reculer de 10 secondes
+
+[P2EDB7F18]
+# Journal
+Journal
+
+[P4B058728]
+# Settings
+Paramètres
+
+[P4BF0398B]
+# Return to menu
+Retour au menu
+
+[P249131F0]
+# Quit game
+Quitter le jeu
+
+[P756008E4]
+# Bonus
+Bonus
+
+[PA2296E24]
+# Go back: off in the Arena
+Retour arrière : désactivé dans l'Arène
+
+[P09593004]
+# Off in Classic mode. Set Mode to Enhanced, on the Game page, to use it.
+Désactivé en mode Classique. Réglez Mode sur Amélioré, page Jeu, pour l'utiliser.
+
+[P2BB9694D]
+# Off while an edition plays: it goes with the USA script's words and names, and theirs are their own. Switch it off in Mods > Translations to use this.
+Désactivé pendant qu'une édition tourne : il suit le texte et les noms du script USA, et les siens lui sont propres. Désactivez-la dans Mods > Traductions pour l'utiliser.
+
+[P6F4AD9CB]
+# In their game: the party's finer portraits in dialogue. Their words stay as their game draws them, in its own letters.
+Dans leur jeu : les portraits plus fins de l'équipe dans les dialogues. Leur texte reste tel que leur jeu l'affiche, avec ses propres lettres.
+
+[PAB43D664]
+# Continue
+Continuer
+
+[P56A06349]
+# Load game
+Charger une partie
+
+[PF9A39ABF]
+# Start game
+Lancer le jeu
+
+[P5D4E86F0]
+# Mods
+Mods
+
+[PC7B3D356]
+# Quit
+Quitter
+
+[P801D25A3]
+# one enemy
+un ennemi
+
+[P1D43ECD4]
+# all enemies
+tous les ennemis
+
+[P9BA42C97]
+# the user
+l'utilisateur
+
+[P81ECD004]
+# one human ally
+un allié humain
+
+[PD5409375]
+# all human allies
+tous les alliés humains
+
+[P540A6564]
+# one android
+un androïde
+
+[P223B3078]
+# all androids
+tous les androïdes
+
+[PF4048B4F]
+# one ally
+un allié
+
+[PBCDE2917]
+# the whole party
+toute l'équipe
+
+[P17278DB5]
+# Energy
+Énergie
+
+[P0ED762F9]
+# Fire
+Feu
+
+[P052D43E5]
+# Gravity
+Gravité
+
+[PD56D2320]
+# Ice
+Glace
+
+[P3AF2AA4F]
+# Holy
+Sacré
+
+[P6299D5A5]
+# Lightning
+Foudre
+
+[PB5D3D8F2]
+# Holy-word
+Parole sacrée
+
+[PDBC309C6]
+# Brose
+Brose
+
+[PC0D16DF1]
+# Bio
+Bio
+
+[P5AFB5544]
+# Psychic
+Psychique
+
+[P0D21B612]
+# Mechanical
+Mécanique
+
+[P9E2B8F73]
+# Efess
+Efess
+
+[P919F3BED]
+# Death
+Mort
+
+[P93D3D7F7]
+# , power %d
+, puissance %d
+
+[PE1E2D03B]
+# %s%sdamage to %s%s
+%s%sdégâts sur %s%s
+
+[P54583F57]
+# %s%sinstant death to %s
+%s%smort instantanée pour %s
+
+[PB17F84F7]
+# Lowers the attack of %s
+Réduit l'attaque de %s
+
+[P53EDDEA7]
+# Lowers the defense of %s
+Réduit la défense de %s
+
+[PD4097824]
+# Lowers the agility of %s
+Réduit l'agilité de %s
+
+[P2D12E395]
+# Puts %s to sleep
+Endort %s
+
+[P92C3683E]
+# Seals the techniques of %s
+Scelle les techniques de %s
+
+[PA8D5691A]
+# Raises the attack of %s
+Augmente l'attaque de %s
+
+[P4658A61C]
+# Raises the defense of %s
+Augmente la défense de %s
+
+[P330FC1F6]
+# Raises the technique defense of %s
+Augmente la défense contre les techniques de %s
+
+[PAF1CF50F]
+# Raises the agility of %s
+Augmente l'agilité de %s
+
+[P91AAA248]
+# Raises the elemental resistance of %s
+Augmente la résistance élémentaire de %s
+
+[PD10E0186]
+# Wakes %s
+Réveille %s
+
+[PE2B8C5A8]
+# Heals %s%s
+Soigne %s%s
+
+[PA804D4A9]
+# Cures poison: %s
+Guérit le poison : %s
+
+[P4D73228D]
+# Cures paralysis: %s
+Guérit la paralysie : %s
+
+[P9C98FE2B]
+# Revives %s
+Ranime %s
+
+[P146A1AF4]
+# Fully heals %s
+Soigne entièrement %s
+
+[P41F61952]
+# Poisons %s
+Empoisonne %s
+
+[P609737B6]
+# Paralyzes %s
+Paralyse %s
+
+[P955EBDD4]
+# Destroys an android: %s
+Détruit un androïde : %s
+
+[P2772B72B]
+# Lowers the dexterity of %s
+Réduit la dextérité de %s
+
+[P4E5688F8]
+# Raises the dexterity of %s
+Augmente la dextérité de %s
+
+[P4E17FEA9]
+# Undoes stat boosts and drops on %s
+Annule les hausses et baisses de stats de %s
+
+[P61F40C38]
+# Raises every stat of %s
+Augmente toutes les stats de %s
+
+[PA8D6D54B]
+# Used on %s
+Utilisé sur %s
+
+[P8A720276]
+# A normal attack on one enemy
+Une attaque normale sur un ennemi
+
+[P8645468A]
+# Guards for the round: less damage taken
+Se protège pour le tour : moins de dégâts subis
+
+[PCE364AF8]
+# ; needs a weapon
+; arme requise
+
+[P2A84F897]
+# %d use%s
+%d utilisation%s
+
+[P3D1C8AF6]
+# Pick another letter to copy %c to
+Choisissez une autre lettre où copier %c
+
+[P7D679E8F]
+# %c-Macro copied to %c
+Macro %c copiée vers %c
+
+[P85968593]
+# Nothing to copy: this macro is empty
+Rien à copier : cette macro est vide
+
+[PC5DCDABF]
+# Macro cleared
+Macro effacée
+
+[P826B5E85]
+# Template %d loaded
+Modèle %d chargé
+
+[P7D762C1B]
+# Saved as template %d
+Enregistré comme modèle %d
+
+[P22173C3D]
+# clear %d %u %31s %u
+clear %d %u %31s %u
+
+[PF2C39974]
+# Translation read again: %d lines
+Traduction relue : %d lignes
+
+[P4EE0E01F]
+# Not in force: it is for the USA cartridge. Switch Start game to USA to play it.
+Inactif : prévu pour la cartouche USA. Réglez Lancer le jeu sur USA pour y jouer.
+
+[PC6524060]
+# Not in force: its patch can't be read.
+Inactif : son patch est illisible.
+
+[P43DA5756]
+# Not in force: it changes the game's program, which the port can't follow yet.
+Inactif : il modifie le programme du jeu, ce que le port ne sait pas encore suivre.
+
+[PB6759DBC]
+# Not in force: %.200s
+Inactif : %.200s
+
+[PF0EF566C]
+# The mod's sprites read again
+Sprites du mod relus
+
+[PED833AFA]
+# Your takes read again
+Vos prises ont été relues
+
+[P5901BCAD]
+# Translations
+Traductions
+
+[P3391C15E]
+# Visuals
+Visuels
+
+[P88971439]
+# Audio
+Audio
+
+[PA7446715]
+# Gameplay
+Gameplay
+
+[PDF71CA29]
+# Misc
+Divers
+
+[P33E69694]
+# Where does %s go?
+# 
+# It holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
+Où va %s ?
+
+Il ne contient rien dont le lanceur connaît la section (une traduction, des sprites, une police pour les lettres du jeu, des sons). Choisissez-en une ; elle pourra être changée plus tard dans son mod.txt (type = ...).
+
+[P532DBC0F]
+# 
+# 
+# %s is off now: one %s at a time.
+
+
+%s est maintenant désactivé : un seul %s à la fois.
+
+[P706CAAC9]
+# game patch
+patch de jeu
+
+[PF2B75A75]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to see it.
+
+
+Les mods sont désactivés en Classique : réglez Mode sur Amélioré pour le voir.
+
+[P7F9A71B2]
+# 
+# 
+# It shows with Text: Modern (Settings).
+
+
+Il s'affiche avec Texte : Moderne (Paramètres).
+
+[P2782C905]
+# 
+# 
+# It's for the USA cartridge: switch Start game to USA to see it.
+
+
+Il est prévu pour la cartouche USA : réglez Lancer le jeu sur USA pour le voir.
+
+[P7ADF0114]
+# : %d line%s
+: %d ligne%s
+
+[PF1787BB7]
+# : %d sprite file%s
+: %d fichier%s de sprites
+
+[PC118DA2C]
+# : %d face%s for the game's letters
+: %d police%s pour les lettres du jeu
+
+[P6588C132]
+# %s %s%s, in %s.%s%s
+%s %s%s, dans %s.%s%s
+
+[P877553A8]
+# %s makes the %s, but it couldn't be written to:
+# %s
+%s crée le %s, mais il n'a pas pu être écrit dans :
+%s
+
+[P3E43AA08]
+# Its mod couldn't be written to %s.
+Son mod n'a pas pu être écrit dans %s.
+
+[P9899E99B]
+# is installed and on
+est installé et activé
+
+[P10A1B65D]
+# 
+# 
+# Start game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.
+# 
+# Theirs: yours to play, not to share.
+
+
+Lancer le jeu le démarre : leur jeu complet, avec ses propres sauvegardes. Les ajouts du port y fonctionnent, avec leurs noms dans les menus modernes ; leur texte garde ses propres lettres, et les voix des scènes et les notes du journal, faites pour le script USA, restent désactivées.
+
+Leur œuvre : à jouer, pas à partager.
+
+[P07786E3F]
+# BPS1
+BPS1
+
+[PC8ABB385]
+# The patch couldn't be written to %s.
+Le patch n'a pas pu être écrit dans %s.
+
+[PC70D10B6]
+# 
+# 
+# %s
+# 
+# It is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
+
+
+%s
+
+Il est appliqué à votre ROM en mémoire, jamais à son fichier. Le jeu obtenu est un autre jeu : il a ses propres sauvegardes, séparées de celles de votre cartouche.
+
+[P37A7C942]
+# is in and on
+est ajouté et activé
+
+[P88F3C535]
+# Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
+Les patchs de traduction sont faits pour Phantasy Star IV (USA). Installez d'abord cette ROM : Lancer le jeu la demande (avec les deux, sa ligne permet de basculer).
+
+[PF36BE704]
+# The pack couldn't be written to %s.
+Le pack n'a pas pu être écrit dans %s.
+
+[P394E3026]
+# 
+# 
+# %s
+# 
+# Its translators' words: yours to play, not to share.
+
+
+%s
+
+Le texte de ses traducteurs : à jouer, pas à partager.
+
+[P31B1B957]
+# is made from the patch and on
+est créé à partir du patch et activé
+
+[P7E6DC7B3]
+# There's nothing in it the launcher can add: a translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), sprite files (.spr), a music pack or the voice pack.
+Il ne contient rien que le lanceur puisse ajouter : un pack de traduction (un .txt fait avec les outils des traducteurs), le patch d'une traduction de fans (.ips, .bps), des fichiers de sprites (.spr), un pack musical ou le pack de voix.
+
+[P11E700A2]
+# %s
+# 
+# This isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
+%s
+
+Ce n'est pas une traduction : un pack (.txt, .zip ou .7z) ou le patch d'une traduction de fans (.ips, .bps).
+
+[PEEBEC3E1]
+# %s couldn't be put in %s (%s).
+%s n'a pas pu être placé dans %s (%s).
+
+[P7C77CDBC]
+# is updated and on
+est mis à jour et activé
+
+[P2DB98981]
+# The music pack holds a file too big to unpack (over 1 GB).
+Le pack musical contient un fichier trop gros pour être décompressé (plus de 1 Go).
+
+[P020A887C]
+# There isn't the memory free to unpack the music pack.
+Pas assez de mémoire libre pour décompresser le pack musical.
+
+[P4D6DD548]
+# The music pack couldn't be put in %s (%s).
+Le pack musical n'a pas pu être placé dans %s (%s).
+
+[P03CB25D3]
+# The music pack is in and on: %d of the game's songs play from it.%s
+Le pack musical est ajouté et activé : %d morceaux du jeu viennent de lui.%s
+
+[P8CD1A9E0]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear it.
+
+
+Les mods sont désactivés en Classique : réglez Mode sur Amélioré pour l'entendre.
+
+[P92EAC6A6]
+# Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.
+# 
+# They play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
+Vos prises sont ajoutées (voices/takes/%s) : %d page%s de l'histoire avec votre voix, %d prise%s en combat.
+
+Elles sont jouées là où vous avez une réplique, les voix provisoires du pack de voix ailleurs. Voix des scènes et Voix en combat, ici, les activent ou désactivent.%s
+
+[PD99ED59D]
+# 
+# 
+# Mods are off in Classic: set Mode to Enhanced to hear them.
+
+
+Les mods sont désactivés en Classique : réglez Mode sur Amélioré pour les entendre.
+
+[P0C5E482D]
+# The voice pack is in and on: %d page%s of the story voiced%s.
+# 
+# Battle voices and Scene voices, here, switch them off and on.%s
+Le pack de voix est ajouté et activé : %d page%s de l'histoire doublée%s.
+
+Voix en combat et Voix des scènes, ici, les activent ou désactivent.%s
+
+[P8BB58CB1]
+# , and the party's voices in battle
+, ainsi que les voix de l'équipe en combat
+
+[P10A3E51F]
+# The opening film holds a file too big to unpack (over 1 GB).
+Le film d'ouverture contient un fichier trop gros pour être décompressé (plus de 1 Go).
+
+[P9FF95A12]
+# There isn't the memory free to unpack the opening film.
+Pas assez de mémoire libre pour décompresser le film d'ouverture.
+
+[P581CA4EE]
+# The opening film couldn't be put in %s (%s).
+Impossible de placer le film d'ouverture dans %s (%s).
+
+[P568FF4E6]
+# The opening film is in. Start game asks for the Original title or the Cinematic opening, and the title screen plays it when left alone for 30 seconds.%s
+Le film d'ouverture est installé. Lancer le jeu propose le titre original ou l'ouverture cinématique, et l'écran titre le lance après 30 secondes sans action.%s
+
+[P64C381B1]
+# A translation (.zip, .7z, .txt, .ips, .bps)
+Une traduction (.zip, .7z, .txt, .ips, .bps)
+
+[P0D4306DA]
+# A music pack or the voice pack (.zip, .7z)
+Un pack musical ou le pack de voix (.zip, .7z)
+
+[P22284CA3]
+# A mod (.zip, .7z)
+Un mod (.zip, .7z)
+
+[PAF83509A]
+# A game patch (.ips, .bps, .zip, .7z)
+Un patch de jeu (.ips, .bps, .zip, .7z)
+
+[P26D4891A]
+# A mod (.zip, .7z, .txt, .ips, .bps)
+Un mod (.zip, .7z, .txt, .ips, .bps)
+
+[PB3DBC9BD]
+# A file picker couldn't open (%s).
+Le sélecteur de fichiers n'a pas pu s'ouvrir (%s).
+
+[P8CAD163E]
+# That file can't be read: %s
+Ce fichier est illisible : %s
+
+[PD08BBE49]
+# PATCH
+PATCH
+
+[P6F9F3A68]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, and the game it made:
+# %s
+# %s
+# 
+# Its saves stay. It can't be undone.
+Supprimer %s ?
+
+Son dossier est retiré du dossier mods, ainsi que le jeu qu'il a créé :
+%s
+%s
+
+Ses sauvegardes restent. Action irréversible.
+
+[P35D740E2]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# %sIt can't be undone.
+Supprimer %s ?
+
+Son dossier est retiré du dossier mods, avec tout son contenu :
+%s
+
+%sAction irréversible.
+
+[P4B9BC553]
+# The saves of the game it made stay. 
+Les sauvegardes du jeu qu'il a créé restent. 
+
+[P5797EA6A]
+# Delete
+Supprimer
+
+[PADA55C3C]
+# Some of %s couldn't be removed (%d file%s): it may be open elsewhere.
+# %s
+Une partie de %s n'a pas pu être supprimée (%d fichier%s) : peut-être est-il ouvert ailleurs.
+%s
+
+[PFFA01FAC]
+# Delete the music pack?
+# 
+# The music folder's songs go (%d of the game's songs, and music.ini):
+# %s
+# 
+# It can't be undone.
+Supprimer le pack musical ?
+
+Les morceaux du dossier music sont supprimés (%d morceaux du jeu, et music.ini) :
+%s
+
+Action irréversible.
+
+[P8376BEB5]
+# Delete the voice pack?
+# 
+# Its files go: the story's voices and the party's in battle:
+# %s
+# 
+# Voices and takes of your own (voices, voices/takes) stay. It can't be undone.
+Supprimer le pack de voix ?
+
+Ses fichiers sont supprimés : les voix de l'histoire et celles de l'équipe en combat :
+%s
+
+Vos propres voix et prises (voices, voices/takes) restent. Action irréversible.
+
+[P1F8AEF91]
+# The launcher now opens with %s
+Le lanceur s'ouvre désormais avec %s
+
+[P5E9E4332]
+# %02X.wav
+%02X.wav
+
+[P7C78F328]
+# Five is the most a party can have
+Une équipe compte cinq membres au plus
+
+[PB6F942EC]
+# Pick at least one
+Choisissez-en au moins un
+
+[P7F2C2A34]
+# Move
+Se déplacer
+
+[P9CC409FB]
+# Talk, check, OK
+Parler, examiner, OK
+
+[P433B2348]
+# Cancel, back
+Annuler, retour
+
+[PE770720F]
+# The game's menu
+Menu du jeu
+
+[P0AE8097F]
+# Start
+Start
+
+[P5A3C32FE]
+# Fast forward (hold)
+Avance rapide (maintenir)
+
+[P22B9D7EE]
+# Auto-advance voiced scenes
+Avance auto des scènes doublées
+
+[PDAE1E476]
+# Random battles off / on
+Combats aléatoires oui / non
+
+[PE6379E41]
+# Move up
+Aller en haut
+
+[P2B87FAA8]
+# Move down
+Aller en bas
+
+[P1DAB72ED]
+# Move left
+Aller à gauche
+
+[P7537C526]
+# Move right
+Aller à droite
+
+[PE0787087]
+# %s: %s. %s has %s now.
+%s : %s. %s a maintenant %s.
+
+[P0AA819BE]
+# Every key and button is back as it was at first.
+Toutes les touches et boutons sont réinitialisés.
+
+[P73F0599A]
+# Left as it was.
+Inchangé.
+
+[P8C2ACFCF]
+# F10, F11 and F12 keep their own jobs: another key.
+F10, F11 et F12 gardent leur propre rôle : une autre touche.
+
+[PAC457C1A]
+# The D-pad always moves: another button.
+La croix sert toujours à se déplacer : un autre bouton.
+
+[PD9FA10FF]
+# Nothing pressed: left as it was.
+Rien n'a été appuyé : inchangé.
+
+[P630F9FE7]
+# Copy cancelled
+Copie annulée
+
+[PC2954BC2]
+# Back
+Retour
+
+[PB663D53B]
+# Cross
+Croix
+
+[P812746A9]
+# Circle
+Rond
+
+[PE58886A5]
+# Triangle
+Triangle
+
+[PFA865442]
+# LB / RB
+LB / RB
+
+[P638CBE65]
+# Tap a picture to go back there%sTap outside to stay
+Touchez une image pour y revenir%sTouchez à côté pour rester
+
+[P1F571DFC]
+# Choose%s%s go back there%s%s stay
+Choisir%s%s y revenir%s%s rester
+
+[PBB754C9B]
+# Arrows choose%sEnter go back there%sEsc stay
+Flèches choisir%sEnter y revenir%sEsc rester
+
+[PAFF863AD]
+# Enter
+Enter
+
+[PB573E0AF]
+# Tap the arrows to scroll
+Touchez les flèches pour défiler
+
+[P3CDF233D]
+# Tap the box for a hint
+Touchez le cadre pour un indice
+
+[PC8207348]
+# Up / Down scroll
+Haut / Bas défiler
+
+[P86C692F5]
+# Up / Down choose, %s hint
+Haut / Bas choisir, %s indice
+
+[P5B5A6D8A]
+# %s hint
+%s indice
+
+[PD55485A3]
+# Tap a page's name%s%s%sTap outside to go back
+Touchez le nom d'une page%s%s%sTouchez à côté pour revenir
+
+[PF498B79B]
+# %s page%s%s%s%s back
+%s page%s%s%s%s retour
+
+[P845040BE]
+# Left / Right page%s%s%sEsc back
+Gauche / Droite page%s%s%sEsc retour
+
+[P331D10C6]
+# Press the new key%sEsc leaves it as it was
+Appuyez sur la nouvelle touche%sEsc la laisse inchangée
+
+[P50E9C729]
+# Press the new button%sBack leaves it as it was
+Appuyez sur le nouveau bouton%sBack le laisse inchangé
+
+[P33EFC73D]
+# Tap a key or button to change it%sTap outside to go back
+Touchez une touche ou un bouton pour le changer%sTouchez à côté pour revenir
+
+[P13A63CB3]
+# Choose%s%s change%s%s back
+Choisir%s%s changer%s%s retour
+
+[P18020DFE]
+# Arrows choose%sEnter change%sEsc back
+Flèches choisir%sEnter changer%sEsc retour
+
+[PED0E3833]
+# Tap a page's name%sTap outside to go back
+Touchez le nom d'une page%sTouchez à côté pour revenir
+
+[P7959B952]
+# Up / Down or %s page%s%s back
+Haut / Bas ou %s page%s%s retour
+
+[P7BEE8432]
+# Up / Down or Tab page%sEsc back
+Haut / Bas ou Tab page%sEsc retour
+
+[PCAA03A5E]
+# Esc
+Esc
+
+[P6E246E79]
+# Tap to choose and change%sTap outside to go back
+Touchez pour choisir et changer%sTouchez à côté pour revenir
+
+[P42D3A3FB]
+# Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back
+Haut / Bas un modèle%sGauche / Droite Charger ou Enregistrer%s%s valider%s%s retour
+
+[PCD64CDD8]
+# Up / Down choose%sLeft / Right a page%s%s set it%s%s back
+Haut / Bas choisir%sGauche / Droite une page%s%s définir%s%s retour
+
+[P5CE74C82]
+# Left / Right a letter%s%s copy it there%s%s cancel
+Gauche / Droite une lettre%s%s y copier%s%s annuler
+
+[P1C162EAC]
+# Up / Down move the turn%s%s put it down
+Haut / Bas déplacer le tour%s%s le poser
+
+[P97C5F357]
+# Left / Right change%s%s list all%s%s macro%s%s back
+Gauche / Droite changer%s%s tout lister%s%s macro%s%s retour
+
+[PFB8358EC]
+# Tab
+Tab
+
+[PB29AE96E]
+# Tap a boss to fight it%sTap the arrows to scroll%sTap outside to go back
+Touchez un boss pour l'affronter%sTouchez les flèches pour défiler%sTouchez à côté pour revenir
+
+[P025FA8C5]
+# %s fight%sUp / Down choose%s%s next page%s%s back
+%s combattre%sHaut / Bas choisir%s%s page suivante%s%s retour
+
+[P0EF55F5A]
+# Enter fight%sUp / Down choose%sLeft / Right page%sTab next page%sEsc back
+Enter combattre%sHaut / Bas choisir%sGauche / Droite page%sTab page suivante%sEsc retour
+
+[P596924B7]
+# Tap a song to play or stop it%sTap outside to go back
+Touchez un morceau pour le jouer ou l'arrêter%sTouchez à côté pour revenir
+
+[P97EC9673]
+# %s play / stop%s%s launcher song%sUp / Down choose%s%s back
+%s jouer / arrêter%s%s morceau du lanceur%sHaut / Bas choisir%s%s retour
+
+[P8F65EA8C]
+# Left / Right what plays the songs%sDown the songs%sEsc back
+Gauche / Droite ce qui joue les morceaux%sBas les morceaux%sEsc retour
+
+[PBC1D2D05]
+# Enter play / stop%sL launcher song%sUp / Down choose%sTab what plays it%sEsc back
+Enter jouer / arrêter%sL morceau du lanceur%sHaut / Bas choisir%sTab ce qui le joue%sEsc retour
+
+[P077029F5]
+# Tap a mod to switch it%sTap outside to go back
+Touchez un mod pour l'activer ou non%sTouchez à côté pour revenir
+
+[PA76F4689]
+# %s on / off%s%s delete%s%s section%s%s back
+%s activer / désactiver%s%s supprimer%s%s section%s%s retour
+
+[PD2D93C37]
+# Enter on / off%sDel delete%sLeft / Right section%sEsc back
+Enter activer / désactiver%sDel supprimer%sGauche / Droite section%sEsc retour
+
+[PCCB49430]
+# Tap one%sTap outside to go back
+Touchez-en un%sTouchez à côté pour revenir
+
+[P9413AA79]
+# %s open%sUp / Down choose%s%s back
+%s ouvrir%sHaut / Bas choisir%s%s retour
+
+[P0E61FA66]
+# Enter open%sUp / Down choose%sEsc back
+Enter ouvrir%sHaut / Bas choisir%sEsc retour
+
+[P85694DBA]
+# Tap to choose%sTap outside to go back
+Touchez pour choisir%sTouchez à côté pour revenir
+
+[PD8694CB7]
+# %s choose a run%sUp / Down%s%s next page%s%s back
+%s choisir une partie%sHaut / Bas%s%s page suivante%s%s retour
+
+[P5D64684A]
+# Arrows move%s%s pick or drop%s%s back
+Flèches déplacer%s%s prendre ou poser%s%s retour
+
+[PABE0E28D]
+# Left / Right choose%s%s do it%s%s back
+Gauche / Droite choisir%s%s valider%s%s retour
+
+[P2A5E96CA]
+# more saves
+autres sauvegardes
+
+[PE9F6E49F]
+# Tap a save to play on from it%sTap outside to go back
+Touchez une sauvegarde pour la reprendre%sTouchez à côté pour revenir
+
+[P905B9BCE]
+# %s load%s%s%s%s%s back
+%s charger%s%s%s%s%s retour
+
+[P677EE369]
+# Left / Right 
+Gauche / Droite 
+
+[P4B5819FF]
+# Enter load%s%s%s%sEsc back
+Enter charger%s%s%s%sEsc retour
+
+[P49879D4B]
+# %s%sTap outside to go back
+%s%sTouchez à côté pour revenir
+
+[P08BB3853]
+# Tap a setting to change it
+Touchez un paramètre pour le changer
+
+[P098E2F54]
+# Tap to choose
+Touchez pour choisir
+
+[P0059324B]
+# Up / Down page%sRight open%s%s back
+Haut / Bas page%sDroite ouvrir%s%s retour
+
+[P61AADCCB]
+# Left / Right change%s%s page%s%s back
+Gauche / Droite changer%s%s page%s%s retour
+
+[P5BA57B19]
+# %s choose%s%s back
+%s choisir%s%s retour
+
+[PC186F1C4]
+# Up / Down page%sRight open%sEsc back
+Haut / Bas page%sDroite ouvrir%sEsc retour
+
+[PA91301F7]
+# Left / Right change%sTab page%sEsc back
+Gauche / Droite changer%sTab page%sEsc retour
+
+[PC7C77BE6]
+# Enter choose%sEsc back
+Enter choisir%sEsc retour
+
+[PDC42A180]
+# --depth 1:1 --fog 1 --fx 1 --weather 0
+--depth 1:1 --fog 1 --fx 1 --weather 0
+
+[P728A859D]
+# --depth 0:1 --fog 1 --fx 1 --weather 0
+--depth 0:1 --fog 1 --fx 1 --weather 0
+
+[P1454C38B]
+# --depth 2:1 --fog 1 --fx 1 --weather 0
+--depth 2:1 --fog 1 --fx 1 --weather 0
+
+[P86B6ECBD]
+# --depth 1:1 --fog 0 --fx 1 --weather 0
+--depth 1:1 --fog 0 --fx 1 --weather 0
+
+[P587F37BB]
+# --depth 1:1 --fog 2 --fx 1 --weather 0
+--depth 1:1 --fog 2 --fx 1 --weather 0
+
+[P7805BB37]
+# --depth 1:1 --fog 1 --fx 0 --weather 0
+--depth 1:1 --fog 1 --fx 0 --weather 0
+
+[PCB923221]
+# --depth 1:1 --fog 1 --fx 2 --weather 0
+--depth 1:1 --fog 1 --fx 2 --weather 0
+
+[P61802827]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
+
+[PDD42A313]
+# --depth 1:1 --fog 1 --fx 1 --weather 1
+--depth 1:1 --fog 1 --fx 1 --weather 1
+
+[PDE42A4A6]
+# --depth 1:1 --fog 1 --fx 1 --weather 2
+--depth 1:1 --fog 1 --fx 1 --weather 2
+
+[PBB420211]
+# --water 1
+--water 1
+
+[P89188260]
+# --water 1 --no-water
+--water 1 --no-water
+
+[P8E0B9AE2]
+# --water 1 --no-trees
+--water 1 --no-trees
+
+[PBC8FD06A]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
+
+[PB0450252]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
+
+[P102EDDCF]
+# --depth 1:2 --fog 1 --fx 1 --weather 0
+--depth 1:2 --fog 1 --fx 1 --weather 0
+
+[P7B591BBE]
+# --depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+
+[PA546E513]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
+
+[PB8A13FEA]
+# --water 1 --wide 40
+--water 1 --wide 40
+
+[P2C79BBFB]
+# --water 1 --wide 40 --panels
+--water 1 --wide 40 --panels
+
+[P347B5920]
+# --water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 0 --map-pic 0:whole
+
+[P13851827]
+# --water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 1 --map-pic 0:whole
+
+[P9BD71156]
+# --water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+--water 1 --wide 40 --walk-world 2 --map-pic 0:whole
+
+[PFDDA4CF7]
+# Preview
+Aperçu
+
+[P1AC58893]
+# No preview for this one.
+Pas d'aperçu pour celui-ci.
+
+[P38A3D0FE]
+# Previews aren't made on phones yet.
+Les aperçus ne sont pas encore créés sur téléphone.
+
+[PB39416FA]
+# The previews couldn't be made (psiv.log says why).
+Les aperçus n'ont pas pu être créés (psiv.log explique pourquoi).
+
+[PF442A923]
+# Made from your ROM once it's installed.
+Créé depuis votre ROM une fois celle-ci installée.
+
+[P558E1128]
+# Making the previews from your ROM: %d of %d
+Création des aperçus depuis votre ROM : %d sur %d
+
+[P9F565860]
+# Off in the Boss Arena: every fight is fought fair.
+Désactivé dans l'Arène des boss : chaque combat se livre à la loyale.
+
+[PB3E29F1A]
+# South
+Sud
+
+[P6733095C]
+# East
+Est
+
+[P6B1595CE]
+# West
+Ouest
+
+[P675E4FA4]
+# North
+Nord
+
+[P66E248CB]
+# LB
+LB
+
+[P7F0500D5]
+# RB
+RB
+
+[P353E0D45]
+# Options
+Options
+
+[P990DE47D]
+# Create
+Créer
+
+[P4F856DD8]
+# Share
+Share
+
+[P5E4BAA18]
+# View
+Affichage
+
+[P3E892B4D]
+# Select
+Select
+
+[P9F8D355A]
+# D-pad, left stick
+Croix, stick gauche
+
+[P2DC66DD6]
+# On-screen pad
+Manette à l'écran
+
+[P745FA12D]
+# Arrow keys, WASD
+Flèches, WASD
+
+[P3683F91E]
+# Arrow keys
+Flèches
+
+[P8CF00FA3]
+# Two-finger tap (hold: menu)
+Toucher à deux doigts (maintenu : menu)
+
+[PE40AAFA0]
+# Settings, Cheats
+Paramètres, Triches
+
+[P5B1D1C5C]
+# Tap the small map
+Toucher la petite carte
+
+[PB8486BB1]
+# Top-left button, Back
+Bouton en haut à gauche, Back
+
+[PA8669D6C]
+# Pause, fullscreen, screenshot
+Pause, plein écran, capture d'écran
+
+[P4AC0E87D]
+# Reset to defaults
+Réinitialiser
+
+[P9A8B3048]
+# Gamepad
+Manette
+
+[P0F44FB78]
+# Touch
+Tactile
+
+[P27D1A714]
+# Keyboard
+Clavier
+
+[P13C50D61]
+# Press up
+Appuyez sur haut
+
+[P219B38C8]
+# Press down
+Appuyez sur bas
+
+[P1144480D]
+# Press left
+Appuyez sur gauche
+
+[PCED074C6]
+# Press right
+Appuyez sur droite
+
+[P3B483C4C]
+# Press a key
+Appuyez sur une touche
+
+[P85960BD1]
+# Press a button
+Appuyez sur un bouton
+
+[P56A2C4C8]
+# Pick a gamepad button and press the new one; one already doing something else swaps with it. Tap the field to walk there; touch the screen to bring the on-screen pad back.
+Choisissez un bouton de manette et appuyez sur le nouveau ; s'il a déjà un autre rôle, les deux sont échangés. Touchez le terrain pour y aller ; touchez l'écran pour faire revenir la manette à l'écran.
+
+[P7B96B3DF]
+# Pick a key or button (or click it), then press the new one; one already doing something else swaps with it. Mouse: click the field to walk there, or a person to talk; a right click is Cancel.
+Choisissez une touche ou un bouton (ou cliquez dessus), puis appuyez sur le nouveau ; s'il a déjà un autre rôle, les deux sont échangés. Souris : cliquez sur le terrain pour y aller, ou sur une personne pour lui parler ; un clic droit vaut Annuler.
+
+[P8B3DC597]
+# Now
+À présent
+
+[PE2688071]
+# Story so far
+L'histoire jusqu'ici
+
+[P189FB182]
+# Hunters' Guild
+Guilde des chasseurs
+
+[PA7490B3A]
+# The journal fills in as the story goes on: start a new game, or continue one.
+Le journal se remplit au fil de l'histoire : commencez une nouvelle partie, ou continuez-en une.
+
+[P891A3EB8]
+# HINT
+INDICE
+
+[P19C40A00]
+# Show a hint
+Afficher un indice
+
+[PD1D31328]
+# Where to go and what to do, if you're stuck
+Où aller et quoi faire, si vous êtes bloqué
+
+[P24A573B5]
+# Nothing yet: the story is just beginning.
+Rien pour l'instant : l'histoire ne fait que commencer.
+
+[P2BD643C4]
+# Offered
+Proposée
+
+[PF9D8FCBE]
+# Under way
+En cours
+
+[P53F82B3E]
+# Report back
+À rapporter
+
+[P8DD31791]
+# Done
+Terminée
+
+[PC5CBC698]
+# No jobs on the board yet. The Hunters' Guild in Aiedo posts new work as the story goes on.
+Aucune mission au tableau pour l'instant. La Guilde des chasseurs d'Aiedo en publie de nouvelles au fil de l'histoire.
+
+[PBB66EC12]
+# Hint: %s
+Indice : %s
+
+[PC8580271]
+# %s's %s, on in Mods: their whole game, with its own saves.
+%s : %s, activé dans Mods : leur jeu complet, avec ses propres sauvegardes.
+
+[P28AAA786]
+# Its translators
+Ses traducteurs
+
+[P02E22C5D]
+# The menus in English. A translation of the game in another language is switched off.
+Les menus en anglais. Une traduction du jeu dans une autre langue est désactivée.
+
+[P0AE885D4]
+# The menus only: no translation of the game in it is installed (Mods > Translations).
+Les menus seulement : aucune traduction du jeu dans cette langue n’est installée (Mods > Traductions).
+
+[PF52485DF]
+# A draft: corrections welcome on Discord.
+Brouillon : corrections bienvenues sur Discord.
+
+[P4545EBF7]
+# Choose your language
+Choisissez votre langue
+
+[P130F9BA1]
+# You can change it later: the flag at the top of the main menu.
+Vous pourrez le changer plus tard : le drapeau en haut du menu principal.
+
+[P8FAD2F27]
+# Your copy of the game
+Votre exemplaire du jeu
+
+[P61C17FA9]
+# This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.
+Ce portage utilise votre propre exemplaire de Phantasy Star IV, la cartouche Mega Drive / Genesis (l'américaine ou l'originale japonaise), et ne contient rien du jeu.
+
+[P05EC4025]
+# Choose your ROM file: a .bin, .md, .gen or .smd file, or the .zip or .7z it came in. It's checked, then kept with your saves in:
+Choisissez votre fichier ROM : un fichier .bin, .md, .gen ou .smd, ou le .zip ou .7z qui le contient. Il est vérifié, puis conservé avec vos sauvegardes dans :
+
+[P3BB5A2C9]
+# Choose the ROM file
+Choisir le fichier ROM
+
+[PF7F62B49]
+# Later
+Plus tard
+
+[P5EC8F1DA]
+# A native port of Phantasy Star IV
+Un port natif de Phantasy Star IV
+
+[P966BD5C8]
+# USA
+USA
+
+[PA28F44FB]
+# Japan
+Japon
+
+[P4A2CEC93]
+# Choose which of your saves to play on.
+Choisissez la sauvegarde à reprendre.
+
+[PCF1FA867]
+# Translations, sprites, music and voice packs, game patches: add them here, switch them on or off. Enhanced only.
+Traductions, sprites, packs musicaux et de voix, patchs de jeu : ajoutez-les ici, activez-les ou non. Amélioré uniquement.
+
+[P79DB30D4]
+# The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched.
+L'Arène des boss et le Mode Vagues : les boss du jeu à nouveau, ou cinq combats d'affilée contre la montre. Vos sauvegardes ne sont jamais touchées.
+
+[P142B2307]
+# The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves.
+L'original japonais, Phantasy Star: Sennenki no Owari ni, avec ses propres sauvegardes.
+
+[P89600DD8]
+# Your Phantasy Star IV (USA), checked and ready.
+Votre Phantasy Star IV (USA), vérifié et prêt.
+
+[P9D405F39]
+# The ROM that's installed can't be used: Start game says why, then asks for another.
+La ROM installée est inutilisable : Lancer le jeu explique pourquoi, puis en demande une autre.
+
+[P4F3DBCC7]
+# Start game asks for your copy of Phantasy Star IV (USA, or the Japanese original): a .bin, .md, .gen or .smd file, or the .zip or .7z it came in.
+Lancer le jeu demande votre copie de Phantasy Star IV (USA, ou l'original japonais) : un fichier .bin, .md, .gen ou .smd, ou le .zip ou .7z d'origine.
+
+[P36E8583B]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Each has its own saves.
+La cartouche jouée : Phantasy Star IV (USA), ou l'original japonais, Phantasy Star: Sennenki no Owari ni. Chacune a ses propres sauvegardes.
+
+[P1F26AFBF]
+# The cartridge you play: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. Japan asks for its ROM the first time.
+La cartouche jouée : Phantasy Star IV (USA), ou l'original japonais, Phantasy Star: Sennenki no Owari ni. Japon demande sa ROM la première fois.
+
+[PEBCBC752]
+# Classic: the original game, unchanged. Every addition is off.
+Classique : le jeu d'origine, intact. Tous les ajouts sont désactivés.
+
+[P21508EE1]
+# Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.
+Amélioré : texte et menus de combat modernes, écran large, profondeur et effets en combat, et les autres ajouts du port.
+
+[PC9A041F2]
+# The display, sound, battles and controls, and what each button does.
+L'affichage, le son, les combats, les commandes, et le rôle de chaque bouton.
+
+[P551224DF]
+# Leave the game.
+Quitter le jeu.
+
+[P8989663B]
+# The game saves here for you as you play: each time you come to a new place, and every few minutes on the way. It is one save, made over each time; your own saves are never touched. Settings > Game > Auto save turns it off.
+Le jeu sauvegarde ici pour vous pendant que vous jouez : à chaque nouveau lieu atteint, et toutes les quelques minutes en chemin. C'est une seule sauvegarde, refaite à chaque fois ; vos propres sauvegardes ne sont jamais touchées. Paramètres > Jeu > Sauvegarde auto la désactive.
+
+[P126BEFB6]
+# Auto
+Auto
+
+[PC26CA75A]
+#  meseta
+ meseta
+
+[PFFB9C9E2]
+# WAVE MODE   ·   %s
+MODE VAGUES   ·   %s
+
+[P06D4B4AE]
+# Run cleared
+Série réussie
+
+[PFCAA12A4]
+# Run over
+Série terminée
+
+[P1367E77E]
+# All %d battles won
+Les %d combats gagnés
+
+[PF7B3F654]
+# Defeated in battle %d, at %s
+Vaincu au combat %d, à %s
+
+[P9704561E]
+# Battle %d of %d
+Combat %d sur %d
+
+[P93A8938A]
+# Time in battle so far  %s
+Temps en combat jusqu'ici  %s
+
+[PDE869819]
+# Press any button for Wave Mode
+Appuyez sur un bouton pour le Mode Vagues
+
+[PEAF27A69]
+# BOSS ARENA   ·   %d of %d
+ARÈNE DES BOSS   ·   %d sur %d
+
+[P51BA8399]
+# Best %d:%02d
+Record %d:%02d
+
+[PF3B7B573]
+# Not beaten yet
+Pas encore vaincu
+
+[P8DCE1B30]
+# Press any button for the Boss Arena
+Appuyez sur un bouton pour l'Arène des boss
+
+[P550DD0E4]
+# BATTLE %d/%d  %s
+COMBAT %d/%d  %s
+
+[P0DD31C84]
+# Install mod
+Installer un mod
+
+[P6DED6199]
+# No translations yet. Add one with the row below.
+Aucune traduction. Ajoutez-en une avec la ligne ci-dessous.
+
+[PBF4C546E]
+# No sprites yet. Add a mod the Sprite Workshop made with the row below.
+Aucun sprite. Ajoutez un mod créé par le Sprite Workshop avec la ligne ci-dessous.
+
+[P74FF74D3]
+# No game patches yet: a fan's changes to the game's own numbers and names. Add one with the row below.
+Aucun patch de jeu : des modifications de fans aux valeurs et aux noms du jeu. Ajoutez-en un avec la ligne ci-dessous.
+
+[P89642FB4]
+# Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:
+Rien d'autre pour l'instant. Un mod peut aussi être un dossier placé dans le dossier mods, à côté de vos sauvegardes :
+
+[P066AD9CC]
+# Add a translation
+Ajouter une traduction
+
+[P9D2A31A2]
+# Add sprites
+Ajouter des sprites
+
+[P842B1650]
+# Add a music or voice pack
+Ajouter un pack musical ou de voix
+
+[PF4B78FE9]
+# Add a game patch
+Ajouter un patch de jeu
+
+[P842EFC23]
+# Add a mod
+Ajouter un mod
+
+[P415A8338]
+# Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, .bps, or the .zip or .7z it came in). It goes in here, switched on.
+Choisissez le fichier téléchargé : un pack de traduction (.zip, .7z, .txt) ou le patch d'une traduction de fans (.ips, .bps, ou le .zip ou .7z d'origine). Il est ajouté ici, activé.
+
+[PEC423BF6]
+# Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.
+Choisissez le .zip (ou .7z) d'un mod, tel que l'exporte le Sprite Workshop. Il est ajouté ici, activé.
+
+[P47AD19F5]
+# Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.
+Choisissez le .zip ou .7z du pack : un pack musical va dans le dossier music, le pack de voix dans voices. Activé.
+
+[PB43D09FB]
+# Pick the patch you downloaded (.ips, .bps, or the .zip or .7z it came in). It is applied to your ROM in memory, never to its file, and the game it makes keeps saves of its own. One at a time.
+Choisissez le patch téléchargé (.ips, .bps, ou le .zip ou .7z d'origine). Il est appliqué à votre ROM en mémoire, jamais à son fichier, et le jeu obtenu a ses propres sauvegardes. Un seul à la fois.
+
+[PD7CF572D]
+# Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to.
+Choisissez le .zip ou .7z d'un mod. Il va dans le dossier mods, activé, et apparaît dans les sections qui le concernent.
+
+[PA5F5FD98]
+# by %s
+par %s
+
+[P560794A9]
+# %s%d sprite file%s
+%s%d fichier%s de sprites
+
+[P33F5844A]
+# %s%d face%s for the game's letters%s
+%s%d police%s pour les lettres du jeu%s
+
+[PA59C233A]
+# %sa translation: %d line%s%s
+%sune traduction : %d ligne%s%s
+
+[P3A7122FA]
+# %stheir whole game, with its own saves
+%sleur jeu complet, avec ses propres sauvegardes
+
+[P4AD6974B]
+# %s%d sound file%s
+%s%d fichier%s son
+
+[P16067F00]
+# %sa game patch%s
+%sun patch de jeu%s
+
+[P3DAD1685]
+# , in force: its saves are its own
+, actif : ses sauvegardes lui sont propres
+
+[P41327E3A]
+# , with saves of its own
+, avec ses propres sauvegardes
+
+[P2A696A0F]
+# nothing in it this version can use
+rien d'utilisable par cette version
+
+[P5233281C]
+# %d of the game's songs from the music folder
+%d morceaux du jeu depuis le dossier music
+
+[P3DCDCF50]
+# None in the music folder: add a pack with the last row
+Rien dans le dossier music : ajoutez un pack avec la dernière ligne
+
+[P45E42BFE]
+# A music pack, or files of your own, playing in place of the game's songs.
+Un pack musical, ou vos propres fichiers, joués à la place des morceaux du jeu.
+
+[P139B37AE]
+# %d takes: the party's shouts, grunts and breaths
+%d prises : cris, grognements et souffles de l'équipe
+
+[PEC6FA23D]
+# None yet: add the voice pack with the last row
+Rien pour l'instant : ajoutez le pack de voix avec la dernière ligne
+
+[P2D6B9727]
+# The party shout as they attack, grunt when hit, draw breath as they cast.
+L'équipe crie en attaquant, grogne sous les coups et inspire en lançant une technique.
+
+[P0C506119]
+# %d pages of the story voiced, %d of them in your own takes
+%d pages de l'histoire doublées, dont %d avec vos propres prises
+
+[PA34F636B]
+# %d pages of the story voiced
+%d pages de l'histoire doublées
+
+[PE3EE7DA6]
+# The story's scenes spoken aloud. Off: they're read, as ever.
+Les scènes de l'histoire lues à voix haute. Désactivé : elles se lisent, comme toujours.
+
+[P304FF7FB]
+# None
+Aucun
+
+[P42BE5FC8]
+# Mods are off in Classic. Set Mode to Enhanced to use them.
+Les mods sont désactivés en Classique. Réglez Mode sur Amélioré pour les utiliser.
+
+[PAF128400]
+# Original title
+Titre d'origine
+
+[P598B290E]
+# Cinematic opening
+Ouverture cinématique
+
+[PDFC5F1C8]
+# The game as it starts by itself: the title screen, its story and its own menu.
+Le jeu tel qu'il démarre de lui-même : l'écran titre, son histoire et son propre menu.
+
+[P5E2E73DD]
+# The story told as a film. A new game begins as it ends.
+L'histoire racontée comme un film. Une nouvelle partie commence à la fin.
+
+[P16663E2F]
+# Chip
+Puce
+
+[PDF450AD5]
+# Playing
+Lecture
+
+[PDF9244B1]
+# Launcher
+Lanceur
+
+[PB524972B]
+# Playing: %s, %s
+Lecture : %s, %s
+
+[P53CECF6D]
+# on Algol
+sur Algol
+
+[PDCDAF41B]
+# on Proto Algol
+sur Proto Algol
+
+[P35AD7AA8]
+# from your music pack
+depuis votre pack musical
+
+[PD6C70974]
+# on the chip (no file for it in your pack)
+sur la puce (aucun fichier dans votre pack)
+
+[P3036F4FB]
+# on the chip
+sur la puce
+
+[P412B4294]
+# Playing the launcher's own song: choose one to hear it instead
+Le morceau du lanceur est en lecture : choisissez-en un pour l'écouter à la place
+
+[PAA8E0E70]
+# Choose a song to hear it
+Choisissez un morceau pour l'écouter
+
+[PBFCB0083]
+# The launcher's song
+Le morceau du lanceur
+
+[PF5924348]
+# Set as launcher song
+Définir comme morceau du lanceur
+
+[P38D91C42]
+# Won: %s in %d:%02d
+Victoire : %s en %d:%02d
+
+[P9E6BAF40]
+# Defeated by %s
+Vaincu par %s
+
+[P786B0BE7]
+# Boss %d of %d%s%s
+Boss %d sur %d%s%s
+
+[P90769D5A]
+# Its picture is gathered from your ROM when you start your first fight here.
+Son image est récupérée depuis votre ROM à votre premier combat ici.
+
+[P4E30EAC0]
+# No picture yet.
+Pas encore d'image.
+
+[PF383876C]
+# LV %d
+NV %d
+
+[P027C0CB3]
+# Tech: %s
+Tech : %s
+
+[PB979AB8C]
+# %c-Macro%s
+Macro %c%s
+
+[P873CD644]
+# : empty
+: vide
+
+[PCD184169]
+# Fight
+Combattre
+
+[P43CAFB88]
+# Templates
+Modèles
+
+[P658F3664]
+# Copy
+Copier
+
+[P618DBFAA]
+# Clear macro
+Effacer la macro
+
+[PD337B9D7]
+# Copy: choose the letter to copy to
+Copier : choisissez la lettre de destination
+
+[P427E4D26]
+# These macros are locked for the whole run once it starts.
+Ces macros sont verrouillées pour toute la série une fois lancée.
+
+[P4D18EB0F]
+# Kept for a rematch when you fight; macros set in battle are kept too.
+Conservées pour une revanche quand vous combattez ; les macros définies en combat sont aussi conservées.
+
+[P5D6EC43B]
+# %s's turn %d
+%s : tour %d
+
+[P5D8E2DCE]
+# %d of %d
+%d sur %d
+
+[P60FBF133]
+# Move this turn up or down
+Monter ou descendre ce tour
+
+[P9EC1411F]
+# Then Up / Down moves it through the order
+Puis Haut / Bas le déplace dans l'ordre
+
+[PD8AC8794]
+# Macro templates
+Modèles de macros
+
+[P68AFA209]
+# Load
+Charger
+
+[PA18717A4]
+# A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
+Un modèle s'adapte à tout combat : chaque tour est associé par personnage, et ce qu'un personnage ne peut pas faire devient une attaque.
+
+[P2349AA29]
+# Five battles in a row. The party and its macros stay the same for all five; after each win the party gets some HP and TP back, and anyone who fell gets up. The clock runs only in battle.
+Cinq combats d'affilée. L'équipe et ses macros restent les mêmes pour les cinq ; après chaque victoire, l'équipe récupère des PV et des PT, et ceux qui sont tombés se relèvent. Le chrono ne tourne qu'en combat.
+
+[P5999DE19]
+# Level %d%s%d battles%s%d to pick from
+Niveau %d%s%d combats%s%d au choix
+
+[P407E51A1]
+# Items: %s
+Objets : %s
+
+[P25CA8BB5]
+# Best %s%s
+Record %s%s
+
+[P72D8FA90]
+# Not cleared yet
+Pas encore réussi
+
+[PE84AC5F5]
+# Party: 
+Équipe : 
+
+[P019A03AA]
+# none yet (up to five)
+personne (jusqu'à cinq)
+
+[P61F3FD52]
+# Start run
+Lancer la série
+
+[PB39FC760]
+# Macros 
+Macros 
+
+[P7B78D5D6]
+# No macros: A will be everyone attacking
+Pas de macros : A fera attaquer tout le monde
+
+[PB0867A25]
+#  set
+ définies
+
+[P69EB06D6]
+# Once the run starts, the party and its macros can't be changed.
+Une fois la série lancée, l'équipe et ses macros ne peuvent plus changer.
+
+[P5D0D05DA]
+# Time in battle%sa new best
+Temps en combat%snouveau record
+
+[PC558A66F]
+# Time in battle%sbest %s
+Temps en combat%srecord %s
+
+[P15704176]
+# Defeated in battle %d of %d, at %s
+Vaincu au combat %d sur %d, à %s
+
+[P2D72FE8C]
+# Fell
+Tombés
+
+[P77F588CA]
+# Flawless
+Sans faute
+
+[P5A062A15]
+# Standing
+Debout
+
+[PE4927D4E]
+# Nobody fell: a flawless run
+Personne n'est tombé : une série sans faute
+
+[PB25011DD]
+# Flawless: those who never fell in the run
+Sans faute : ceux qui ne sont jamais tombés pendant la série
+
+[P2F16C474]
+# Everyone fell at least once
+Tout le monde est tombé au moins une fois
+
+[P7E879B86]
+# Run again
+Recommencer
+
+[P24C3BF7F]
+# Wave Mode
+Mode Vagues
+
+[P4D03C72C]
+# %d seconds ago
+il y a %d secondes
+
+[PC2270E4C]
+# %d:%02d ago
+il y a %d:%02d
+
+[P628E5A9E]
+# Go back
+Revenir
+
+[PF155A7D0]
+# How far? The game waits.
+Jusqu'où ? Le jeu attend.
+
+[P3C29CCCD]
+# a fan project by
+un projet de fans par
+
+[PA6EE05D0]
+# MotaviaWorks
+MotaviaWorks
+
+[P9CA46448]
+# and fans
+et des fans
+
+[PC535D401]
+# Not affiliated with or endorsed by SEGA.
+Ni affilié à SEGA, ni approuvé par SEGA.
+
+[PAD1593AA]
+# Tap again to skip
+Touchez encore pour passer
+
+[PF3D52400]
+# Press again to skip
+Appuyez encore pour passer
+
+[PE943DE2B]
+# Boss Arena
+Arène des boss
+
+[P0817A44D]
+# Jukebox
+Juke-box
+
+[P13EF3B14]
+# Saves %d-%d
+Sauvegardes %d-%d
+
+[PDE281FEB]
+# Paused
+Pause
+
+[P6C4432EB]
+# Yes, quit
+Oui, quitter
+
+[P88B03DA1]
+# No, keep playing
+Non, continuer
+
+[P03E57931]
+# Yes, to the menu
+Oui, retour au menu
+
+[PF84E149F]
+# Return to the menu?
+Revenir au menu ?
+
+[PF165E3FA]
+# Quit the game?
+Quitter le jeu ?
+
+[PEF6D0D25]
+# Anything since you last saved in the game is lost.
+Toute progression depuis votre dernière sauvegarde en jeu sera perdue.
+
+[PB50E71FB]
+# ran dry
+épuisé
+
+[PD1D5960A]
+# World map: off (Settings, Game)
+Carte du monde : désactivée (Paramètres, Jeu)
+
+[P05949F06]
+# No map here
+Pas de carte ici
+
+[PA5C57024]
+# The party can't walk from here now
+L'équipe ne peut pas partir d'ici pour l'instant
+
+[P565A1968]
+# No way there by %s
+Aucun chemin en %s
+
+[P55293D84]
+# No way there on foot
+Aucun chemin à pied
+
+[PD0EF9EAA]
+# Driving there
+En route en véhicule
+
+[PDFCE55F2]
+# Walking there
+En route à pied
+
+[P6DF33602]
+# D-pad or stick: move      LB / RB: zoom      %s: walk there      %s: close
+Croix ou stick : déplacer      LB / RB : zoom      %s : y aller      %s : fermer
+
+[PB2F92987]
+# Drag: move      Pinch: zoom      Tap a place: walk there
+Glisser : déplacer      Pincer : zoom      Toucher un lieu : y aller
+
+[P40E56B02]
+# Drag or arrows: move      Wheel or + / -: zoom      Click or Enter: walk there      M or Esc: close
+Glisser ou flèches : déplacer      Molette ou + / - : zoom      Clic ou Enter : y aller      M ou Esc : fermer
+
+[P088145B7]
+# Journal updated
+Journal mis à jour
+
+[PAE5B36DB]
+#  (no voice)
+ (pas de voix)
+
+[P4D47F0F4]
+# PSIV test pad
+Manette de test PSIV
+

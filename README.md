@@ -93,9 +93,17 @@ headings.
   `psiv --play` skips it (for frontends and shortcuts); the game-frame
   testing hooks (`--menu`, `--test-keys`, `--test-click`, `--test-rumble`,
   `--capture`) skip it too, unless a `--menu-script` drives the launcher.
-- **First run:** with no `rom/psiv.bin`, a dump in the home folder or `rom/`
-  installs itself at startup; otherwise Start game asks for it in a file
-  dialog (Android: the system picker), and cancelling returns to the launcher.
+- **First run:** the launcher opens on a screen of its own (since 0.9.1):
+  the menus' language first (English, Español, Português (Brasil), Français,
+  日本語, 中文; the system's own is highlighted, and the screen changes
+  language as the highlight moves), then, with no ROM installed, what the ROM
+  is and **Choose the ROM file** or **Later**. It shows while `ui.language` in
+  `psiv.ini` is empty and no ROM is installed (`rom/psiv.bin`,
+  `rom/psiv-jp.bin`), so a player who already has one never sees it. A dump
+  in the home folder or `rom/` installs itself at startup (the ROM step is
+  then skipped); otherwise the ROM step, or later Start game, asks for it in
+  a file dialog (Android: the system picker), and cancelling returns to the
+  launcher.
   `.smd`, raw, or either inside a `.zip` or `.7z` (`runtime/unzip.c`, `un7z.c`); checked by
   SHA-256 and kept as `rom/psiv.bin`. Testing hooks: `--test-pick FILE`
   answers the dialog, `--no-dialogs` sends message boxes to the log.
@@ -288,6 +296,20 @@ place of the walk). The scenes: `scene_open` and `scene_start` in
 save starts as it always did. On Android the opening plays, but the maps
 can't be made there yet (it can't start a second program), so a save starts
 as it always did.
+
+**The opening film** (a download of its own since 0.9.1,
+`PSIV-Opening-Film-Her-Last-Breath-0.9.1.zip`; Mods > Install mod takes it,
+or unzip it into the home folder so `opening/` sits beside `psiv.ini`): a
+drawn film in place of the title's narration, to PsiLok's arrangement of
+"Her Last Breath". With it installed, Start game asks for the **Original
+title** or the **Cinematic opening** (which ends in the new game's first
+scene), and the launcher plays it when left alone for 30 seconds (any press
+ends it). The prologue's words are read from your ROM and drawn in the
+frame (a translation mod's, if it has them), the voice pack's narrator
+speaks them when Scene voices is on, and the logo, the title cards, the
+townspeople and Professor Holt are drawn from your ROM: the pack holds none
+of the game's art. The player: `film_play` in `runtime/main_sdl.c`, the
+ROM's pictures `runtime/filmart.c`.
 
 The additions:
 
@@ -596,9 +618,9 @@ file and puts it where it belongs; one that shows nothing the launcher knows
 and writes that in its `mod.txt`. Each section's last row adds one too (an
 unknown one goes in that section):
   a mod's `.zip` (its folder, as in `mods/`), a translation pack (`.txt`), a
-  fan translation's patch (`.ips`, `.bps`), the music pack, the voice pack or
-  a voice actor's takes (each unpacked where it is read from: `music/`,
-  `voices/scenes/`, `voices/takes/<name>/`). Any of those archives may be a
+  fan translation's patch (`.ips`, `.bps`), the music pack, the voice pack,
+  a voice actor's takes or the opening film (each unpacked where it is read
+  from: `music/`, `voices/scenes/`, `voices/takes/<name>/`, `opening/`). Any of those archives may be a
   `.7z` instead of a `.zip` (`runtime/un7z.c`, with the LZMA SDK's decoder:
   LZMA, LZMA2, PPMd and 7-Zip's filters, solid or not; not an encrypted one,
   and a solid block of at most 1 GiB, as it is unpacked in memory). Added
