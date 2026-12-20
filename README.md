@@ -334,10 +334,10 @@ its words alight, lights running round it and sparks flying off; and the main me
 another when it appears (`ui.menu_sequence = off` to have them all at once).
 
 **The opening film** (a download of its own since 0.9.1,
-`PSIV-Opening-Film-Her-Last-Breath-0.9.1.zip`; Mods > Install mod takes it,
+`PSIV-Opening-Film-0.9.1.zip`; Mods > Install mod takes it,
 or unzip it into the home folder so `opening/` sits beside `psiv.ini`): a
 drawn film in place of the title's narration, to PsiLok's arrangement of
-"Her Last Breath". With it installed, Start game asks for the **Original
+the game's title theme. With it installed, Start game asks for the **Original
 title** or the **Cinematic opening** (which ends in the new game's first
 scene), and the launcher plays it when left alone for 30 seconds (any press
 ends it). The prologue's words are read from your ROM and drawn in the
