@@ -417,7 +417,6 @@ Launcher and Settings|P4991B2CA|%s can't be used: %s.
 Launcher and Settings|P039E73B3|%s is not a Phantasy Star IV cartridge this port can play (it's far too big).
 Launcher and Settings|P1595748F|%s is not a Phantasy Star IV cartridge this port can play.\\n\\nIt needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.\\n\\n(%u bytes, SHA-256 %.16s...)
 Launcher and Settings|P879ADBB6|%s is %s, but this build of the port carries only the program for %s.
-Launcher and Settings|P50CE4728|English Retranslation v1.06
 Launcher and Settings|PEBED028C|Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\\n%srom/psiv-jp.bin
 Launcher and Settings|P9CA7CB78|Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\\n%srom/psiv.bin
 Launcher and Settings|P9645366A|Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.\\n\\nChoose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:\\n%srom/psiv.bin\\n\\nYou can also put the file in that folder before starting the game.
@@ -429,6 +428,8 @@ Launcher and Settings|PB3BC3F62|That file is %s: a patched ROM. Choose Phantasy 
 Launcher and Settings|P6C075627|That file is %s. Choose %s.
 Launcher and Settings|PF891319B|the Japanese original, Phantasy Star: Sennenki no Owari ni
 Launcher and Settings|P0B9C34BC|Phantasy Star IV (USA)
+Launcher and Settings|P88FCBE8C|DXIL
+Launcher and Settings|PCFF0625E|DXBC
 Launcher and Settings|PBF98B0B1|No going back in the Boss Arena
 Launcher and Settings|P35113731|Nothing to go back to yet
 Launcher and Settings|P5CE78BFF|Rewind is off (Settings, Game)
@@ -485,10 +486,6 @@ Launcher and Settings|P95245661|Side panels
 Launcher and Settings|P7DA4A646|Natural: more of the world on either side. Side panels: the party's cards in the margins while exploring. Battles are wide either way.
 Launcher and Settings|PA481F0DB|Wide shape
 Launcher and Settings|P5DD83A89|16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-Launcher and Settings|PFB75EBA2|Towns
-Launcher and Settings|P4F170FBA|Flat
-Launcher and Settings|P5030F85B|Pop-up book
-Launcher and Settings|PDAA5E658|Pop-up book: a town opens like a pop-up book, its walls and trees standing up, the view tilted. Needs the towns' files in the popup folder (a test: Piata and Zema so far).
 Launcher and Settings|P21659476|Pixel shape
 Launcher and Settings|PFAC98C66|Square
 Launcher and Settings|P77EDCCA6|4:3 TV
@@ -503,14 +500,19 @@ Launcher and Settings|PD63556B0|Water
 Launcher and Settings|P7EC4C3D0|The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
 Launcher and Settings|PBDDF52F2|Trees
 Launcher and Settings|P58A82E39|Trees sway in the breeze, more at their tops, with light flickering through the leaves.
-Launcher and Settings|P2275D4AB|Portraits
-Launcher and Settings|P01111BA6|Alive
-Launcher and Settings|P6DBF9171|Still
-Launcher and Settings|PF7DEA046|The party's faces blink, glance about, and wince when they are hit: in the menus, the dialogue and the battle bar. Portraits from a mod stay as the mod has them.
 Launcher and Settings|PD3DFD292|Menu transitions
 Launcher and Settings|PA5B8C207|Plain
 Launcher and Settings|PC398D1E4|Dramatic
 Launcher and Settings|PE0792932|Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to where it was made. Any button skips them.
+Launcher and Settings|PA8519049|Menu particles
+Launcher and Settings|P95DD8483|Motes
+Launcher and Settings|P7B041120|Streaks
+Launcher and Settings|P69FE54B5|Embers
+Launcher and Settings|P3F1B30E1|Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+Launcher and Settings|P8545FA92|Menu highlight
+Launcher and Settings|P730B30C6|Gold bar
+Launcher and Settings|PD8D9E45D|Glowing box
+Launcher and Settings|P8465E444|The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
 Launcher and Settings|P74F576AF|Volume
 Launcher and Settings|PD151EC4B|Everything together: the music, the sound effects and the voices.
 Launcher and Settings|P9E94B6FE|Music volume
@@ -549,6 +551,11 @@ Launcher and Settings|PF2A81B00|When an enemy attacks someone, the view turns to
 Launcher and Settings|P015825B7|Opening
 Launcher and Settings|PB1B71BC7|Close-up
 Launcher and Settings|P0100953C|A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.
+Launcher and Settings|PDF07621A|Encounter
+Launcher and Settings|P3A0F39AE|Shatter
+Launcher and Settings|P712F5A8A|Slash
+Launcher and Settings|P3EBC0FE4|Swirl
+Launcher and Settings|P9273E234|An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
 Launcher and Settings|P76AB102A|Strike zoom
 Launcher and Settings|P48ABC20F|An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
 Launcher and Settings|PFB21576C|Backdrops
@@ -602,6 +609,8 @@ Launcher and Settings|PC57EAC78|Walking, clicks and taps, rumble, and the on-scr
 Launcher and Settings|P2BC5074D|Cheats
 Launcher and Settings|P8141EC70|Make the game easier. All off unless you turn them on.
 Launcher and Settings|PE7BDF9A7|What each button and key does, and yours to change.
+Launcher and Settings|P15C8D67A|CRT-GDV-Mini
+Launcher and Settings|P8A72A420|CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
 Launcher and Settings|P454D1D8A|Resume
 Launcher and Settings|PF49201A6|Go back 10 seconds
 Launcher and Settings|P2EDB7F18|Journal
@@ -618,6 +627,7 @@ Launcher and Settings|P56A06349|Load game
 Launcher and Settings|PF9A39ABF|Start game
 Launcher and Settings|P5D4E86F0|Mods
 Launcher and Settings|PC7B3D356|Quit
+Launcher and Settings|P16663E2F|Chip
 Launcher and Settings|P801D25A3|one enemy
 Launcher and Settings|P1D43ECD4|all enemies
 Launcher and Settings|P9BA42C97|the user
@@ -679,20 +689,14 @@ Launcher and Settings|P826B5E85|Template %d loaded
 Launcher and Settings|P7D762C1B|Saved as template %d
 Launcher and Settings|P22173C3D|clear %d %u %31s %u
 Launcher and Settings|PF2C39974|Translation read again: %d lines
-Launcher and Settings|P4EE0E01F|Not in force: it is for the USA cartridge. Switch Start game to USA to play it.
-Launcher and Settings|PC6524060|Not in force: its patch can't be read.
-Launcher and Settings|P43DA5756|Not in force: it changes the game's program, which the port can't follow yet.
-Launcher and Settings|PB6759DBC|Not in force: %.200s
 Launcher and Settings|PF0EF566C|The mod's sprites read again
 Launcher and Settings|PED833AFA|Your takes read again
 Launcher and Settings|P5901BCAD|Translations
 Launcher and Settings|P3391C15E|Visuals
 Launcher and Settings|P88971439|Audio
-Launcher and Settings|PA7446715|Gameplay
 Launcher and Settings|PDF71CA29|Misc
 Launcher and Settings|P33E69694|Where does %s go?\\n\\nIt holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
-Launcher and Settings|P532DBC0F|\\n\\n%s is off now: one %s at a time.
-Launcher and Settings|P706CAAC9|game patch
+Launcher and Settings|P0F36D55E|\\n\\n%s is off now: one translation at a time.
 Launcher and Settings|PF2B75A75|\\n\\nMods are off in Classic: set Mode to Enhanced to see it.
 Launcher and Settings|P7F9A71B2|\\n\\nIt shows with Text: Modern (Settings).
 Launcher and Settings|P2782C905|\\n\\nIt's for the USA cartridge: switch Start game to USA to see it.
@@ -704,10 +708,6 @@ Launcher and Settings|P877553A8|%s makes the %s, but it couldn't be written to:\
 Launcher and Settings|P3E43AA08|Its mod couldn't be written to %s.
 Launcher and Settings|P9899E99B|is installed and on
 Launcher and Settings|P10A1B65D|\\n\\nStart game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.\\n\\nTheirs: yours to play, not to share.
-Launcher and Settings|P07786E3F|BPS1
-Launcher and Settings|PC8ABB385|The patch couldn't be written to %s.
-Launcher and Settings|PC70D10B6|\\n\\n%s\\n\\nIt is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
-Launcher and Settings|P37A7C942|is in and on
 Launcher and Settings|P88F3C535|Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
 Launcher and Settings|PF36BE704|The pack couldn't be written to %s.
 Launcher and Settings|P394E3026|\\n\\n%s\\n\\nIts translators' words: yours to play, not to share.
@@ -716,6 +716,7 @@ Launcher and Settings|P7E6DC7B3|There's nothing in it the launcher can add: a tr
 Launcher and Settings|P11E700A2|%s\\n\\nThis isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
 Launcher and Settings|PEEBEC3E1|%s couldn't be put in %s (%s).
 Launcher and Settings|P7C77CDBC|is updated and on
+Launcher and Settings|P37A7C942|is in and on
 Launcher and Settings|P2DB98981|The music pack holds a file too big to unpack (over 1 GB).
 Launcher and Settings|P020A887C|There isn't the memory free to unpack the music pack.
 Launcher and Settings|P4D6DD548|The music pack couldn't be put in %s (%s).
@@ -732,14 +733,13 @@ Launcher and Settings|P568FF4E6|The opening film is in. Start game asks for the 
 Launcher and Settings|P64C381B1|A translation (.zip, .7z, .txt, .ips, .bps)
 Launcher and Settings|P0D4306DA|A music pack or the voice pack (.zip, .7z)
 Launcher and Settings|P22284CA3|A mod (.zip, .7z)
-Launcher and Settings|PAF83509A|A game patch (.ips, .bps, .zip, .7z)
 Launcher and Settings|P26D4891A|A mod (.zip, .7z, .txt, .ips, .bps)
 Launcher and Settings|PB3DBC9BD|A file picker couldn't open (%s).
 Launcher and Settings|P8CAD163E|That file can't be read: %s
 Launcher and Settings|PD08BBE49|PATCH
+Launcher and Settings|P07786E3F|BPS1
 Launcher and Settings|P6F9F3A68|Delete %s?\\n\\nIts folder goes from the mods folder, and the game it made:\\n%s\\n%s\\n\\nIts saves stay. It can't be undone.
-Launcher and Settings|P35D740E2|Delete %s?\\n\\nIts folder goes from the mods folder, with everything in it:\\n%s\\n\\n%sIt can't be undone.
-Launcher and Settings|P4B9BC553|The saves of the game it made stay. 
+Launcher and Settings|PC82C7546|Delete %s?\\n\\nIts folder goes from the mods folder, with everything in it:\\n%s\\n\\nIt can't be undone.
 Launcher and Settings|P5797EA6A|Delete
 Launcher and Settings|PADA55C3C|Some of %s couldn't be removed (%d file%s): it may be open elsewhere.\\n%s
 Launcher and Settings|PFFA01FAC|Delete the music pack?\\n\\nThe music folder's songs go (%d of the game's songs, and music.ini):\\n%s\\n\\nIt can't be undone.
@@ -923,7 +923,7 @@ Launcher and Settings|P5EC8F1DA|A native port of Phantasy Star IV
 Launcher and Settings|P966BD5C8|USA
 Launcher and Settings|PA28F44FB|Japan
 Launcher and Settings|P4A2CEC93|Choose which of your saves to play on.
-Launcher and Settings|PCF1FA867|Translations, sprites, music and voice packs, game patches: add them here, switch them on or off. Enhanced only.
+Launcher and Settings|PB002A99B|Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
 Launcher and Settings|P79DB30D4|The Boss Arena and Wave Mode: the game's bosses again, or five battles in a row against the clock. Your saves are never touched.
 Launcher and Settings|P142B2307|The Japanese original, Phantasy Star: Sennenki no Owari ni, with its own saves.
 Launcher and Settings|P89600DD8|Your Phantasy Star IV (USA), checked and ready.
@@ -935,6 +935,8 @@ Launcher and Settings|PEBCBC752|Classic: the original game, unchanged. Every add
 Launcher and Settings|P21508EE1|Enhanced: modern text and battle menus, widescreen, battle depth and effects, and the port's other additions.
 Launcher and Settings|PC9A041F2|The display, sound, battles and controls, and what each button does.
 Launcher and Settings|P551224DF|Leave the game.
+Launcher and Settings|PE78FDE99| -- Active music pack: %s
+Launcher and Settings|P8C64CFBE| -- Custom music pack active
 Launcher and Settings|P8989663B|The game saves here for you as you play: each time you come to a new place, and every few minutes on the way. It is one save, made over each time; your own saves are never touched. Settings > Game > Auto save turns it off.
 Launcher and Settings|P126BEFB6|Auto
 Launcher and Settings|PC26CA75A| meseta
@@ -954,17 +956,14 @@ Launcher and Settings|P550DD0E4|BATTLE %d/%d  %s
 Launcher and Settings|P0DD31C84|Install mod
 Launcher and Settings|P6DED6199|No translations yet. Add one with the row below.
 Launcher and Settings|PBF4C546E|No sprites yet. Add a mod the Sprite Workshop made with the row below.
-Launcher and Settings|P74FF74D3|No game patches yet: a fan's changes to the game's own numbers and names. Add one with the row below.
 Launcher and Settings|P89642FB4|Nothing else yet. A mod is also a folder you put in the mods folder, beside your saves:
 Launcher and Settings|P066AD9CC|Add a translation
 Launcher and Settings|P9D2A31A2|Add sprites
 Launcher and Settings|P842B1650|Add a music or voice pack
-Launcher and Settings|PF4B78FE9|Add a game patch
 Launcher and Settings|P842EFC23|Add a mod
 Launcher and Settings|P415A8338|Pick the file you downloaded: a translation pack (.zip, .7z, .txt) or a fan translation's patch (.ips, .bps, or the .zip or .7z it came in). It goes in here, switched on.
 Launcher and Settings|PEC423BF6|Pick a mod's .zip (or .7z), as the Sprite Workshop exports it. It goes in here, switched on.
 Launcher and Settings|P47AD19F5|Pick the pack's .zip or .7z: a music pack goes in the music folder, the voice pack in voices. Switched on.
-Launcher and Settings|PB43D09FB|Pick the patch you downloaded (.ips, .bps, or the .zip or .7z it came in). It is applied to your ROM in memory, never to its file, and the game it makes keeps saves of its own. One at a time.
 Launcher and Settings|PD7CF572D|Pick a mod's .zip or .7z. It goes in the mods folder, switched on, and shows in the sections it belongs to.
 Launcher and Settings|PA5F5FD98|by %s
 Launcher and Settings|P560794A9|%s%d sprite file%s
@@ -972,10 +971,8 @@ Launcher and Settings|P33F5844A|%s%d face%s for the game's letters%s
 Launcher and Settings|PA59C233A|%sa translation: %d line%s%s
 Launcher and Settings|P3A7122FA|%stheir whole game, with its own saves
 Launcher and Settings|P4AD6974B|%s%d sound file%s
-Launcher and Settings|P16067F00|%sa game patch%s
-Launcher and Settings|P3DAD1685|, in force: its saves are its own
-Launcher and Settings|P41327E3A|, with saves of its own
 Launcher and Settings|P2A696A0F|nothing in it this version can use
+Launcher and Settings|P78DD1956|Active: %s -- %d of the game's songs from the music folder
 Launcher and Settings|P5233281C|%d of the game's songs from the music folder
 Launcher and Settings|P3DCDCF50|None in the music folder: add a pack with the last row
 Launcher and Settings|P45E42BFE|A music pack, or files of your own, playing in place of the game's songs.
@@ -991,7 +988,6 @@ Launcher and Settings|PAF128400|Original title
 Launcher and Settings|P598B290E|Cinematic opening
 Launcher and Settings|PDFC5F1C8|The game as it starts by itself: the title screen, its story and its own menu.
 Launcher and Settings|P5E2E73DD|The story told as a film. A new game begins as it ends.
-Launcher and Settings|P16663E2F|Chip
 Launcher and Settings|PDF450AD5|Playing
 Launcher and Settings|PDF9244B1|Launcher
 Launcher and Settings|PB524972B|Playing: %s, %s

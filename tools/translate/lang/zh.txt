@@ -4109,3 +4109,103 @@ MotaviaWorks
 # PSIV test pad
 PSIV 测试手柄
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+菜单粒子
+
+[P95DD8483]
+# Motes
+光尘
+
+[P7B041120]
+# Streaks
+流光
+
+[P69FE54B5]
+# Embers
+火星
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+光点从启动器菜单后方的天空飞过：飘浮的光尘、划过的流光或升起的火星。实验功能。
+
+[P8545FA92]
+# Menu highlight
+菜单高亮
+
+[P730B30C6]
+# Gold bar
+金色条
+
+[PD8D9E45D]
+# Glowing box
+发光框
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+启动器中高亮的选项：金色条，或带边框的方框，文字发光，光点绕框流动并迸出火花。实验功能：目前仅限主菜单。
+
+[PDF07621A]
+# Encounter
+遇敌
+
+[P3A0F39AE]
+# Shatter
+碎裂
+
+[P712F5A8A]
+# Slash
+斩击
+
+[P3EBC0FE4]
+# Swirl
+漩涡
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+实验功能：野外如何转入随机遇敌。游戏自带的白色条，或画面像玻璃一样碎裂、被三道斩击切开、或向中心卷入。
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini 加入扫描线、荧光粉遮罩和 CRT 风格的横向混合。移植版的菜单保持清晰。
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%s现已关闭：一次只能使用一个翻译。
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+删除%s？
+
+其文件夹将连同全部内容从 mods 文件夹中移除：
+%s
+
+此操作无法撤销。
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+翻译、精灵图、音乐包和语音包：在此添加，并开启或关闭。仅限增强模式。
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- 当前音乐包：%s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- 自定义音乐包已启用
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+已启用：%s -- music 文件夹中的%d首游戏曲子
+

@@ -4109,3 +4109,103 @@ Diário atualizado
 # PSIV test pad
 PSIV test pad
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+Partículas do menu
+
+[P95DD8483]
+# Motes
+Poeira
+
+[P7B041120]
+# Streaks
+Riscos
+
+[P69FE54B5]
+# Embers
+Brasas
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+Luzes cruzando o céu atrás dos menus do inicializador: poeira à deriva, riscos de estrela cadente ou brasas subindo. Um experimento.
+
+[P8545FA92]
+# Menu highlight
+Destaque do menu
+
+[P730B30C6]
+# Gold bar
+Barra dourada
+
+[PD8D9E45D]
+# Glowing box
+Caixa brilhante
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+A opção destacada do inicializador: a barra dourada, ou uma caixa com moldura e letras brilhando, luzes correndo em volta e faíscas saltando. Um experimento: por enquanto só o menu principal.
+
+[PDF07621A]
+# Encounter
+Encontro
+
+[P3A0F39AE]
+# Shatter
+Estilhaços
+
+[P712F5A8A]
+# Slash
+Cortes
+
+[P3EBC0FE4]
+# Swirl
+Redemoinho
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+Um experimento: como o campo dá lugar a uma batalha aleatória. As barras brancas do jogo, ou a imagem quebrando como vidro, cortada por três golpes, ou girando para o centro.
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini adiciona scanlines, uma máscara de fósforo e mistura horizontal no estilo CRT. Os menus do port continuam nítidos.
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%s foi desligado: uma tradução por vez.
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+Apagar %s?
+
+A pasta dele sai da pasta mods, com tudo o que tem dentro:
+%s
+
+Não dá para desfazer.
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+Traduções, sprites, pacotes de músicas e de vozes: adicione aqui, ligue ou desligue. Só no Aprimorado.
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- Pacote de músicas ativo: %s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- Pacote de músicas próprio ativo
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+Ativo: %s -- %d das músicas do jogo da pasta music
+

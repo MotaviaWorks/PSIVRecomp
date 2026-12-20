@@ -4109,3 +4109,103 @@ MotaviaWorks
 # PSIV test pad
 PSIV test pad
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+Частицы в меню
+
+[P95DD8483]
+# Motes
+Пылинки
+
+[P7B041120]
+# Streaks
+Росчерки
+
+[P69FE54B5]
+# Embers
+Искры
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+Огоньки летят по небу за меню лаунчера: плывущие пылинки, падающие звёзды или взлетающие искры. Эксперимент.
+
+[P8545FA92]
+# Menu highlight
+Выделение в меню
+
+[P730B30C6]
+# Gold bar
+Золотая полоса
+
+[PD8D9E45D]
+# Glowing box
+Светящаяся рамка
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+Выбранный пункт лаунчера: золотая полоса или рамка со светящимися словами, огоньками по контуру и искрами. Эксперимент: пока только главное меню.
+
+[PDF07621A]
+# Encounter
+Переход в бой
+
+[P3A0F39AE]
+# Shatter
+Осколки
+
+[P712F5A8A]
+# Slash
+Разрезы
+
+[P3EBC0FE4]
+# Swirl
+Вихрь
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+Эксперимент: как поле сменяется случайным боем. Белые полосы самой игры, или картинка бьётся как стекло, рассекается тремя ударами или закручивается к центру.
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini добавляет строки развёртки, маску люминофора и горизонтальное смешение в духе ЭЛТ. Меню порта остаются чёткими.
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%s теперь отключён: только один перевод за раз.
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+Удалить %s?
+
+Из папки mods исчезнет его папка со всем содержимым:
+%s
+
+Отменить это нельзя.
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+Переводы, спрайты, наборы музыки и голосов: добавляйте, включайте и отключайте их здесь. Только в улучшенном режиме.
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- Активный набор музыки: %s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- Свой набор музыки активен
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+Активно: %s -- песен игры из папки music: %d
+

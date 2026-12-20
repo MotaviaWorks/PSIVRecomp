@@ -4109,3 +4109,103 @@ Diario actualizado
 # PSIV test pad
 Control de prueba PSIV
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+Partículas del menú
+
+[P95DD8483]
+# Motes
+Motas
+
+[P7B041120]
+# Streaks
+Estelas
+
+[P69FE54B5]
+# Embers
+Brasas
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+Luces que cruzan el cielo detrás de los menús del lanzador: motas a la deriva, estelas fugaces o brasas que suben. Un experimento.
+
+[P8545FA92]
+# Menu highlight
+Resaltado del menú
+
+[P730B30C6]
+# Gold bar
+Barra dorada
+
+[PD8D9E45D]
+# Glowing box
+Caja brillante
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+La opción resaltada del lanzador: la barra dorada, o una caja con marco y letras que brillan, luces que la recorren y chispas que saltan. Un experimento: por ahora solo el menú principal.
+
+[PDF07621A]
+# Encounter
+Encuentro
+
+[P3A0F39AE]
+# Shatter
+Añicos
+
+[P712F5A8A]
+# Slash
+Tajos
+
+[P3EBC0FE4]
+# Swirl
+Remolino
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+Un experimento: cómo el campo da paso a una batalla aleatoria. Las barras blancas del juego, o la imagen que se rompe como vidrio, cortada por tres tajos, o que gira hacia su centro.
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini añade líneas de barrido, una máscara de fósforo y mezcla horizontal al estilo CRT. Los menús del port siguen nítidos.
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%s ahora está desactivado: una traducción a la vez.
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+¿Borrar %s?
+
+Se quita su carpeta de la carpeta mods, con todo su contenido:
+%s
+
+No se puede deshacer.
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+Traducciones, sprites, paquetes de música y de voces: agrégalos aquí y actívalos o desactívalos. Solo en Mejorado.
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- Paquete de música activo: %s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- Paquete de música propio activo
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+Activo: %s -- %d canciones del juego desde la carpeta music
+

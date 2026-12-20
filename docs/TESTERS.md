@@ -125,6 +125,18 @@ Android yet). **Wide shape: 21:9** (Display page) fills an ultrawide monitor wit
 world, in battles too. **Text: Modern bold** (Game page) draws the game's text in a bold face,
 and with either Modern the dialogue's letters roll in as the game types them.
 
+New in 0.9.1: the menus come in **seven languages**. The flag at the top of the launcher (or L)
+picks English, Español, Português (Brasil), Français, 日本語, 中文 or Русский, and switches on a
+translation of the game in that language if you have one installed; a first start asks for your
+language, then for your ROM. They are drafts: corrections are welcome. The launcher's logo is the
+game's own, read from your ROM. **Continue** brings the planet up as a globe and falls to the spot
+where you saved while the music of that place comes up (on Android too now). **Menu font: The
+game's own** (Game page) draws the port's menus in the game's letters, and **Text roll-in** has a
+row there. On the Battles page, **Encounter** is an experiment: other ways for the field to give
+way to a random battle. The Cheats page has **Half the random battles** and **Meseta from
+battles**. The opening film, a drawn opening in place of the title's narration, is a download of
+its own: Mods > Install mod takes its zip.
+
 New in battles (Battles page): a battle **opens** on a close-up of the
 enemies and the view draws back to the party; **Strike zoom**, an experiment,
 cuts in close when one of the party goes up to an enemy; Zio's stage has a

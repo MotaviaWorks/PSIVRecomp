@@ -4109,3 +4109,103 @@ SEGAとは関係がなく、SEGAの承認を受けたものでもありません
 # PSIV test pad
 PSIV test pad
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+メニューの粒子
+
+[P95DD8483]
+# Motes
+光の粒
+
+[P7B041120]
+# Streaks
+流れ星
+
+[P69FE54B5]
+# Embers
+火の粉
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+ランチャーのメニューの奥の空を光が飛びます。漂う光の粒、流れ星、舞い上がる火の粉。実験的な機能です。
+
+[P8545FA92]
+# Menu highlight
+メニューの強調
+
+[P730B30C6]
+# Gold bar
+金色のバー
+
+[PD8D9E45D]
+# Glowing box
+光る枠
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+ランチャーで選択中の項目：金色のバー、または枠で囲み、文字が光り、光が枠を巡って火花が散ります。実験的な機能：今のところメインメニューのみ。
+
+[PDF07621A]
+# Encounter
+エンカウント
+
+[P3A0F39AE]
+# Shatter
+破砕
+
+[P712F5A8A]
+# Slash
+斬撃
+
+[P3EBC0FE4]
+# Swirl
+渦
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+実験的な機能：フィールドからランダム戦闘への切り替わり方。ゲーム本来の白い帯、または画面がガラスのように割れる、三本の斬撃で切り裂かれる、中央へ渦を巻く。
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini は走査線、蛍光体マスク、ブラウン管風の横方向のにじみを加えます。移植版のメニューはくっきりしたままです。
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%sはオフになりました：翻訳は一度にひとつです。
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+%sを削除しますか？
+
+mods フォルダーから、そのフォルダーが中身ごと消えます：
+%s
+
+元には戻せません。
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+翻訳、スプライト、ミュージックパックとボイスパック：ここで追加し、オン・オフを切り替えます。エンハンスのみ。
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- 使用中のミュージックパック：%s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- カスタムミュージックパック使用中
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+使用中：%s -- music フォルダーから、ゲームの曲%d曲
+

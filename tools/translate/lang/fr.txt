@@ -4109,3 +4109,103 @@ Journal mis à jour
 # PSIV test pad
 Manette de test PSIV
 
+# ---- Added for 0.9.1 (2026-12-20)
+
+[PA8519049]
+# Menu particles
+Particules du menu
+
+[P95DD8483]
+# Motes
+Poussières
+
+[P7B041120]
+# Streaks
+Traînées
+
+[P69FE54B5]
+# Embers
+Braises
+
+[P3F1B30E1]
+# Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. An experiment.
+Des lumières traversent le ciel derrière les menus du lanceur : poussières à la dérive, traînées filantes ou braises qui montent. Une expérience.
+
+[P8545FA92]
+# Menu highlight
+Surbrillance du menu
+
+[P730B30C6]
+# Gold bar
+Barre dorée
+
+[PD8D9E45D]
+# Glowing box
+Cadre lumineux
+
+[P8465E444]
+# The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it and sparks flying off. An experiment: the main menu only so far.
+Le choix en surbrillance du lanceur : la barre dorée, ou un cadre aux lettres lumineuses, des lumières qui en font le tour et des étincelles. Une expérience : le menu principal seulement pour l'instant.
+
+[PDF07621A]
+# Encounter
+Rencontre
+
+[P3A0F39AE]
+# Shatter
+Éclats
+
+[P712F5A8A]
+# Slash
+Entailles
+
+[P3EBC0FE4]
+# Swirl
+Tourbillon
+
+[P9273E234]
+# An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
+Une expérience : comment le terrain laisse place à un combat aléatoire. Les barres blanches du jeu, ou l'image qui se brise comme du verre, tranchée par trois entailles, ou qui s'enroule vers son centre.
+
+[P8A72A420]
+# CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.
+CRT-GDV-Mini ajoute des lignes de balayage, un masque de phosphore et un fondu horizontal façon CRT. Les menus du portage restent nets.
+
+[P0F36D55E]
+# 
+# 
+# %s is off now: one translation at a time.
+
+
+%s est maintenant désactivé : une seule traduction à la fois.
+
+[PC82C7546]
+# Delete %s?
+# 
+# Its folder goes from the mods folder, with everything in it:
+# %s
+# 
+# It can't be undone.
+Supprimer %s ?
+
+Son dossier est retiré du dossier mods, avec tout son contenu :
+%s
+
+Action irréversible.
+
+[PB002A99B]
+# Translations, sprites, music and voice packs: add them here, switch them on or off. Enhanced only.
+Traductions, sprites, packs musicaux et de voix : ajoutez-les ici, activez-les ou non. Amélioré uniquement.
+
+[PE78FDE99]
+#  -- Active music pack: %s
+ -- Pack musical actif : %s
+
+[P8C64CFBE]
+#  -- Custom music pack active
+ -- Pack musical personnalisé actif
+
+[P78DD1956]
+# Active: %s -- %d of the game's songs from the music folder
+Actif : %s -- %d morceaux du jeu depuis le dossier music
+
