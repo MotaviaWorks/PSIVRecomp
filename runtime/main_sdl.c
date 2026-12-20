@@ -734,6 +734,7 @@ static Setting settings[] = {
     {"ui.language", "", "the menus' language (empty: not chosen yet, English; the first start asks) -- the launcher's, its Settings', the game's own menus' (the flag at the launcher's top right, or L): en, es, pt-BR, fr, ja, zh, ru. A translation of the game in that language, installed in Mods, is switched on with it. A file of your own, lang/<code>.txt in this folder, takes the place of the one built in (tools/translate makes one)"},
     {"ui.particles", "off", "an experiment: lights flying across the launcher's sky, behind its menus -- off, motes (soft dust drifting), streaks (shooting stars), embers (sparks rising)"},
     {"enhance.save_dive", "globe", "a save's dive (Menu transitions: dramatic): globe = the planet comes up from under the screen as a ball turning under the stars, the save's spot marked on it, then the view falls on the spot and the ball opens out into the map; map = straight down the flat map, through clouds"},
+    {"enhance.dive_music", "zone", "what sounds under a save's dive (Menu transitions: dramatic): zone = the music of the place the save was made in, rising from nothing as the planet comes up, and going on into the game; menu = the launcher's song, fading as the leader lands"},
     {"ui.logo", "game", "the launcher's logo: game (the game's own, from the title screen of your ROM, with the port's IV and RECOMP beside it; the port's artwork until a ROM is installed), or art (the port's artwork always)"},
     {"ui.menu_sequence", "on", "the launcher's menu, when it appears: its words come in one after another, each fading in as it slides to its place: on / off"},
     {"ui.highlight", "bar", "the launcher's highlighted choice: bar (the gold bar), or glow, an experiment -- a framed box, its words alight, lights running round it and sparks leaving it"},
@@ -992,8 +993,11 @@ static int classic_mode(void);
 static struct { int ok, page, slot, level; uint32_t meseta; } cont;
 static int launch_continue;                /* Continue was chosen: the game goes straight to that save */
 static int continuing_now;                 /* ... and is on its way there, unseen (savepages_continuing) */
+static int dive_wait;                      /* a save's dive with the place's own music: 1 it waits, the game unseen and
+                                            * unheard, till the save is loaded and asks for its song; 2 it plays (scene_play) */
 static SDL_Texture *scene_hold;            /* Menu transitions: a save's dive's last picture, shown while it is (scene_start) */
 static void scene_release(void);           /* ... let go as the game shows: in a flash, or dissolving into the place */
+static void dive_watch(void);
 static void scene_hold_draw(int ow, int oh);
 static void scene_flash_draw(int ow, int oh);
 
@@ -2148,7 +2152,7 @@ static uint64_t present_ns;           /* how long the last picture took to show:
 static void vsync_update(void) {
     static uint64_t checked;
     static int slow = -1;
-    int want = !SDL_strcasecmp(setting("video.vsync"), "on") && !held(IN_FF) && !continuing_now && !arena_scanning;
+    int want = !SDL_strcasecmp(setting("video.vsync"), "on") && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning;
     if (want) {
         uint64_t now = SDL_GetTicksNS();
         if (slow < 0 || now - checked > 2000000000ull) {     /* (the window may have moved to another display) */
@@ -2410,7 +2414,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
         if ((skipped++ & 15) == 0) arena_scan_screen();
         return;
     }
-    if (continuing_now) {                                /* Continue: the title goes by unseen, in black */
+    if (continuing_now || dive_wait == 1) {              /* Continue: the title goes by unseen, in black */
         static unsigned skipped;
         if ((skipped++ & 7) == 0) {
             int cw, ch;
@@ -9884,7 +9888,7 @@ static void audio_prime(int queued) {
 
 void platform_audio(const int16_t *samples, int count) {
     if (headless_mode) { headless_platform_audio(samples, count); return; }
-    if (!audio || count <= 0 || paused || continuing_now || arena_scanning) return;   /* (Continue's way in: unheard) */
+    if (!audio || count <= 0 || paused || continuing_now || dive_wait == 1 || arena_scanning) return;   /* (Continue's way in: unheard) */
     if (arena_behind_card()) return;                      /* (nor the field's music under the arena's card) */
     static int16_t faded[2 * 8192];
     float vol = rewind_volume();
@@ -11294,6 +11298,7 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             auto_swap_out();                             /* (the auto save: the page of saves back in the cartridge) */
             autosave_reset();
         }
+        if (dive_wait == 1) dive_watch();                /* the dive, as the save's place asks for its song */
         if (scene_hold && !continuing_now) {             /* the dive's picture gives way to the game, in a flash -- once
                                                           * the field is up (the title's window stays while the map loads) */
             static unsigned waited, lit;
@@ -11344,7 +11349,7 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (now - last > 8000000000ull) { explored_store(); last = now; }
         }
     }
-    if (held(IN_FF) || continuing_now || arena_scanning) {                 /* fast forward (or Continue's way in): no pacing */
+    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
         next_deadline = now;
         work_start = SDL_GetTicksNS();
         perf_frame_start();
@@ -13261,6 +13266,7 @@ typedef struct {
     float sx, sy;                          /* the leader's top left on it */
     Even even;
     int world, globe;                      /* 0 Motavia, 1 Dezolis, 2 Rykros; the dive as a globe (globe_draw) */
+    int ingame;                            /* shown over the game, at its save: out of black, no launcher under it */
 } StartScene;
 
 static void launcher_paint(uint64_t t0, float shade);
@@ -13298,7 +13304,8 @@ static void globe_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int
     if (hold || edge * edge > fcx * fcx + fcy * fcy) {   /* (it fills the view) */
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-    } else if (t < 0.25f) {                          /* the launcher goes down ... */
+    } else if (S->ingame) launcher_paint(lt0, 1.0f - clamp01(t / 0.45f));   /* (over the game: the sky out of black) */
+    else if (t < 0.25f) {                            /* the launcher goes down ... */
         int was = menu_screen;
         menu_screen = MENU_LAUNCHER;
         launcher_paint(lt0, t / 0.25f);
@@ -13436,7 +13443,7 @@ static void start_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int
     float mx = (float)S->W / 2.0f + (tx - (float)S->W / 2.0f) * ep;   /* the middle of the view: the planet's, then the spot */
     float my = (float)S->H / 2.0f + (ty - (float)S->H / 2.0f) * ep;
     float a_in = clamp01(t / START_IN);
-    if (a_in < 1.0f) {                               /* the launcher under it, going */
+    if (a_in < 1.0f && !S->ingame) {                 /* the launcher under it, going */
         int was = menu_screen;
         menu_screen = MENU_LAUNCHER;
         launcher_paint(lt0, 0.0f);
@@ -13489,48 +13496,67 @@ static void start_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int
 }
 
 static const char *const START_CLIPS[3] = {"lmota", "ldezo", "lryk"};
-/* Continue, or a save picked in Load game: its dive. 1: shown, its last picture held (scene_hold) till the game shows,
+/* Continue, or a save picked in Load game: its dive. 1: shown, its last picture held (scene_hold) till the game shows
+ * (2: it will be, over the game at its save: scene_start),
  * the launcher's picture gone under it; 0: the option off, the maps not made yet, the save made in space -- the
  * launcher goes down to black as ever */
-static int scene_start(uint64_t lt0) {
+static StartScene dive_S;                  /* the dive, ready (dive_textures) */
+static int dive_world, dive_sx, dive_sy, dive_place;
+static uint64_t dive_lt0;
+static int dive_seen, dive_frames, dive_song;
+/* a save's dive made ready, in three steps: what to show (dive_find), the planet's map read and made small for the
+ * far view (dive_unpack: the slow one, a third of a second, and nothing of the renderer's in it -- with the place's
+ * music it runs beside the launcher's fade and the game's way to the save), the textures (dive_textures) */
+static struct { SDL_Thread *th; char path[1200]; Clip map; uint32_t *far; int leader; } dive_bg;
+static int dive_find(void) {
     if (!transitions_on() || !rom_ready || !cont.ok) return 0;
     const uint8_t *d = cont.page == AUTO_PAGE ? &auto_page[0x100] : &save_pages[cont.page][0x100 + cont.slot * 0xA00];
+    return save_place(d, &dive_world, &dive_sx, &dive_sy, &dive_bg.leader, &dive_place)
+           && transition_clip(START_CLIPS[dive_world], dive_bg.path, sizeof dive_bg.path);
+}
+static int SDLCALL dive_unpack(void *unused) {
+    (void)unused;
+    Clip *map = &dive_bg.map;
+    dive_bg.far = NULL;
+    if (!clip_load(dive_bg.path, map) || map->n < 1 || map->w < 4 || map->h < 4) { clip_free(map); return 0; }
+    int fw = map->w / 4, fh = map->h / 4;            /* the planet at a quarter: the far view, smooth as it shrinks */
+    uint32_t *far = malloc((size_t)fw * (size_t)fh * 4);
+    if (!far) { clip_free(map); return 0; }
+    for (int j = 0; j < fh; j++)
+        for (int i = 0; i < fw; i++) {
+            unsigned r = 0, g = 0, b = 0;
+            for (int v = 0; v < 4; v++)
+                for (int u = 0; u < 4; u++) {
+                    unsigned c = map->px[(size_t)(j * 4 + v) * (size_t)map->w + (size_t)(i * 4 + u)];
+                    r += c >> 11;
+                    g += c >> 5 & 63;
+                    b += c & 31;
+                }
+            far[(size_t)j * (size_t)fw + (size_t)i] = 0xFF000000u | (r * 255 / 496) << 16 | (g * 255 / 1008) << 8 | (b * 255 / 496);
+        }
+    dive_bg.far = far;
+    return 1;
+}
+static int dive_textures(int unpacked) {
     StartScene S = {0};
-    int world, sx, sy, leader, place;
-    char p[1200];
-    if (!save_place(d, &world, &sx, &sy, &leader, &place) || !transition_clip(START_CLIPS[world], p, sizeof p)) return 0;
-    Clip map = {0};
-    if (!clip_load(p, &map) || map.n < 1 || map.w < 4 || map.h < 4) { clip_free(&map); return 0; }
-    S.W = map.w;
-    S.H = map.h;
+    Clip *map = &dive_bg.map;
+    int world = dive_world, leader = dive_bg.leader;
+    if (!unpacked) return 0;
+    S.W = map->w;
+    S.H = map->h;
     S.wrap_x = world < 2;                            /* Motavia and Dezolis go round; Motavia both ways */
     S.wrap_y = world == 0;
     S.world = world;
     S.globe = SDL_strcasecmp(setting("enhance.save_dive"), "map") != 0;
-    S.sx = (float)sx;
-    S.sy = (float)sy;
-    int fw = map.w / 4, fh = map.h / 4;              /* the planet at a quarter: the far view, smooth as it shrinks */
-    uint32_t *far = malloc((size_t)fw * (size_t)fh * 4);
-    if (far) {
-        for (int j = 0; j < fh; j++)
-            for (int i = 0; i < fw; i++) {
-                unsigned r = 0, g = 0, b = 0;
-                for (int v = 0; v < 4; v++)
-                    for (int u = 0; u < 4; u++) {
-                        unsigned c = map.px[(size_t)(j * 4 + v) * (size_t)map.w + (size_t)(i * 4 + u)];
-                        r += c >> 11;
-                        g += c >> 5 & 63;
-                        b += c & 31;
-                    }
-                far[(size_t)j * (size_t)fw + (size_t)i] = 0xFF000000u | (r * 255 / 496) << 16 | (g * 255 / 1008) << 8 | (b * 255 / 496);
-            }
-        S.far = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, fw, fh);
-        if (S.far) SDL_UpdateTexture(S.far, NULL, far, fw * 4);
-        free(far);
-    }
-    S.near = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STATIC, map.w, map.h);   /* (NULL: too big) */
-    if (S.near) SDL_UpdateTexture(S.near, NULL, map.px, map.w * 2);
-    clip_free(&map);
+    S.sx = (float)dive_sx;
+    S.sy = (float)dive_sy;
+    S.far = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, map->w / 4, map->h / 4);
+    if (S.far) SDL_UpdateTexture(S.far, NULL, dive_bg.far, map->w / 4 * 4);
+    free(dive_bg.far);
+    dive_bg.far = NULL;
+    S.near = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STATIC, map->w, map->h);   /* (NULL: too big) */
+    if (S.near) SDL_UpdateTexture(S.near, NULL, map->px, map->w * 2);
+    clip_free(map);
     if (!S.far) {
         SDL_Log("menu transitions: the save's dive can't be shown");
         if (S.near) SDL_DestroyTexture(S.near);
@@ -13548,20 +13574,51 @@ static int scene_start(uint64_t lt0) {
             SDL_SetTextureScaleMode(S.spr, SDL_SCALEMODE_NEAREST);
         }
     }
+    dive_S = S;
+    return 1;
+}
+
+/* The dive with the music of the save's place (PsiLok, 2026-12-20: "when a continue is engaged, could it fade in the
+ * music from the zone the player is in?"; enhance.dive_music = zone, the default): the launcher goes to black as
+ * without a dive, the game goes through its title to the save unseen and unheard (dive_wait 1), and as the place
+ * asks the driver for its song (dive_watch) the game is held there and the dive is shown over it, the game's sound
+ * driver alone running on -- as when the game is too busy for a frame -- its sound rising from nothing. Then the
+ * game goes on under the dive's last picture, the song with it: it never starts twice. */
+static void dive_sound(float k) {
+    static uint64_t at;
+    uint64_t now = SDL_GetTicksNS();
+    if (audio) SDL_SetAudioStreamGain(audio, (float)setting_int("audio.volume") / 100.0f * k);
+    if (dive_wait != 2) { dive_wait = 2; at = now; }
+    if (test_menu_script || backgrounded || now > at + 8 * NTSC_FRAME_NS) at = now;   /* (a test's script: a tick a pass) */
+    for (int n = 0; now >= at && n < 4; n++) {
+        M68KState keep = m68k;                       /* (the game's own registers, where it waits) */
+        frame_song_tick();
+        m68k = keep;
+        at += NTSC_FRAME_NS;
+    }
+}
+
+static void scene_play(void) {
+    StartScene S = dive_S;
+    int world = dive_world, sx = dive_sx, sy = dive_sy, place = dive_place, ow, oh;
+    uint64_t lt0 = dive_lt0;
     int was = menu_screen, was_sel = menu_sel;
     menu_screen = MENU_SCENE;
     n_menu_hits = 0;
     scene_skip = 0;
     float end = (S.globe ? GLOBE_T : START_DIVE) + START_HOLD;
     uint64_t t0 = SDL_GetTicksNS(), passes = 0;
-    int shown = 0, ow, oh;
+    int shown = 0;
     for (;;) {
         handle_events(NULL, 0, 0);
         if (test_menu_script) menu_script_step();
         float t = (float)scene_time(t0, &passes);
         if (scene_skip || t >= end) break;
-        launcher_music_fade(1.0f - clamp01((t - (end - 0.7f)) / 0.7f));   /* the music goes as the leader lands */
-        launcher_music_run();
+        if (S.ingame) dive_sound(sstep(0.10f, 2.10f, t));   /* the place's song comes up */
+        else {
+            launcher_music_fade(1.0f - clamp01((t - (end - 0.7f)) / 0.7f));   /* the music goes as the leader lands */
+            launcher_music_run();
+        }
         SDL_GetRenderOutputSize(renderer, &ow, &oh);
         start_draw(&S, t, lt0, ow, oh, 0);
         test_shots();
@@ -13570,6 +13627,7 @@ static int scene_start(uint64_t lt0) {
     }
     SDL_Log("menu transitions: the save's dive %s after %.1f s (%s, %d,%d)", scene_skip ? "skipped" : "over",
             (double)(SDL_GetTicksNS() - t0) / 1e9, START_CLIPS[world], sx, sy);
+    if (S.ingame) apply_audio();                     /* (the sound whole again, should a press have cut it short) */
     menu_screen = was;
     menu_sel = was_sel;
     scene_hold_drop();
@@ -13591,6 +13649,48 @@ static int scene_start(uint64_t lt0) {
     if (S.near) SDL_DestroyTexture(S.near);
     if (S.spr) SDL_DestroyTexture(S.spr);
     if (S.cloud) SDL_DestroyTexture(S.cloud);
+    memset(&dive_S, 0, sizeof dive_S);
+}
+
+/* the game on its way to the save, unseen (platform_frame, before the frame's interrupt takes the requests): a song
+ * asked for once the save is loaded is the place's; with none in a while, or should Continue not have got there, the
+ * dive is shown all the same, over what sounds */
+static void dive_watch(void) {
+    unsigned mode = (unsigned)(m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]);
+    int song = 0;
+    if (continuing_now) { dive_seen = 1; return; }
+    dive_frames++;
+    if (!dive_seen && dive_frames < 30) return;
+    for (int i = 0; i < 4; i++) {                    /* Sound_Index and its queue: a song ($81-$B4) */
+        uint8_t id = m68k_ram[0x500A + i];
+        if (id >= 0x81 && id <= 0xB4) song = id;
+    }
+    if (!song && dive_frames < 180) return;
+    dive_song = song;
+    int unpacked = 0;
+    uint64_t w0 = SDL_GetTicksNS();
+    if (dive_bg.th) SDL_WaitThread(dive_bg.th, &unpacked);   /* (the map: read by now, or nearly) */
+    dive_bg.th = NULL;
+    SDL_Log("menu transitions: the dive over the game at its save (mode %02X, %d frames on, song %02X; %d ms more for its map)",
+            mode, dive_frames, song, (int)((SDL_GetTicksNS() - w0) / 1000000ull));
+    if (dive_textures(unpacked)) {
+        dive_S.ingame = 1;
+        scene_play();
+    }
+    dive_wait = 0;
+}
+
+static int scene_start(uint64_t lt0) {
+    if (!dive_find()) return 0;
+    dive_lt0 = lt0;
+    if (SDL_strcasecmp(setting("enhance.dive_music"), "menu")) {   /* over the game, with its place's song: the map
+                                                      * read meanwhile (the launcher sets dive_wait as it ends) */
+        dive_seen = dive_frames = dive_song = 0;
+        dive_bg.th = SDL_CreateThread(dive_unpack, "psiv-dive-map", NULL);
+        if (dive_bg.th) return 2;
+    }
+    if (!dive_textures(dive_unpack(NULL))) return 0;
+    scene_play();
     return 1;
 }
 
@@ -13693,7 +13793,8 @@ static void launcher(void) {
     float out_ms = 260.0f;
     if (launcher_sfx_until > SDL_GetTicksNS())
         out_ms = fmaxf(out_ms, (float)(launcher_sfx_until - SDL_GetTicksNS()) / 1e6f + 60.0f);
-    if (launch_continue && scene_start(t0)) out_ms = 0.0f;
+    int dive = launch_continue ? scene_start(t0) : 0;
+    if (dive == 1) out_ms = 0.0f;                    /* (2: the dive comes over the game, at its save) */
     for (uint64_t f0 = SDL_GetTicks(); out_ms > 0.0f && (!test_menu_script || out_ms > 260.0f);) {   /* (a test's script: at once, but for that sound) */
         float ms = (float)(SDL_GetTicks() - f0), k = ms / out_ms;
         if (k >= 1.0f) break;
@@ -13703,6 +13804,7 @@ static void launcher(void) {
         SDL_Delay(launcher_music ? 12 : 16);
     }
     launcher_music_stop();
+    if (dive == 2) dive_wait = 1;                    /* the game unseen and unheard till its save asks for its song */
     if (launch_new) film_play();                     /* the opening film, then the game's first scene */
     touch_suspend(0);
     in_launcher = 0;

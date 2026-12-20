@@ -312,7 +312,11 @@ made like the previews, only once the option is on (three clips, about
 place of the walk). The scenes: `scene_open` and `scene_start` in
 `runtime/main_sdl.c` (the save's spot: `save_place`; the dive is a globe by default, `globe_draw`: the planet comes up
 from under the screen as a lit ball, the spot marked on it, and opens out into the flat map as the view falls on
-the spot -- `save_dive = map` in `psiv.ini` for the flat dive through clouds); until the maps are made, and for a save made in space, a
+the spot -- `save_dive = map` in `psiv.ini` for the flat dive through clouds). The dive is shown over the game
+itself: the launcher goes to black, the game goes through its title to the save unseen and unheard, and as the
+save's place asks for its song the game is held and the dive plays with only the game's sound driver running, the
+place's music rising from nothing and going on into the game without starting twice (`dive_watch`, `scene_play`;
+`dive_music = menu` for the launcher's song over a dive shown before the game starts). Until the maps are made, and for a save made in space, a
 save starts as it always did. On Android the game is a library and can't run
 itself a second time, so the headless front end ships as a program of its
 own among the app's libraries (`lib/arm64-v8a/libpsivmaker.so`, from
