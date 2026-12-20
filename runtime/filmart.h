@@ -29,6 +29,9 @@ void filmart_free(void);
 /* one of the title's four cards (rune, wren, rika, chaz) on its own, from the ROM set: RGBA, *w by *h, opaque
  * (the launcher's opening slides them in); NULL if it can't be made. free() it. */
 uint8_t *filmart_card(const char *name, int *w, int *h);
+/* the title's logo and the line under it, from the cartridge playing, cut to its edges and clear round it; own: the
+ * port's own beside it, as on its title screen (1 its IV, 2 its RECOMP, 3 both): the same (the launcher's logo) */
+uint8_t *filmart_logo(int own, int *w, int *h);
 /* an enemy as it stands in battle (its first pose, its own colours; clear round it), by the game's number: the same */
 uint8_t *filmart_enemy(int id, int *w, int *h);
 /* ... one of its standing poses (0 the first; see enemyart.h), and how many it has (0: no such enemy) */

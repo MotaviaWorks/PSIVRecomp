@@ -107,6 +107,20 @@
 #else
 #include <unistd.h>                   /* fsync, the same */
 #endif
+/* Android can't run the game's own program a second time (it is a library under SDL's activity), and SDL starts no
+ * programs there: the headless front end is a program of its own among the app's libraries (lib/<abi>/libpsivmaker.so,
+ * the one place an app may run a program from; tools/build_android.sh), started here by hand. It makes the planets'
+ * maps for a save's dive (PsiLok, 2026-12-20: "The Odin isn't doing the special map transition when a continue is
+ * started"). PSIV_MAKER_EXEC: the same way on Linux, with psiv_headless beside the game (to test it) */
+#if defined(SDL_PLATFORM_ANDROID) || defined(PSIV_MAKER_EXEC)
+#define MAKER_OWN 1
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#else
+#define MAKER_OWN 0
+#endif
 
 /* The launcher's lines made with numbers or names in them ("Page %d of %d", "Delete %s?"): their words in the player's
  * language too, where it has that line (translate_format takes one only with the same %d and %s, in the same order).
@@ -670,6 +684,7 @@ static Setting settings[] = {
     {"enhance.scene_voices", "on", "the voiced story scenes, from the optional voice pack once it is installed: on / off"},
     {"enhance.battle_camera", "on", "when an enemy attacks someone, the view turns to face them: the party slides along instead of overlapping (needs battle depth); off: the one in the action steps forward, the rest step back: on / off"},
     {"enhance.battle_backdrops", "on", "backdrops the port draws itself in place of the game's battle background, where it has one (Zio's stage: a sea of blue fog flowing from his feet, to every edge of the view; the Hydrofoil's battles: the open sea and sky, wherever it is; the last battle: the game's rings as a slow tunnel; with battle depth, fog, effects or widescreen on): on / off"},
+    {"enhance.battle_transition", "original", "an experiment: how the field gives way to a random battle: original (the game's white bars), shatter (the picture breaks like glass), slash (three cuts, and it slides apart), swirl (it winds into its middle), rush (it streaks out from its middle); about 0.8 s, the game runs on under it"},
     {"enhance.battle_strike", "on", "an experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them for as long as they are there, and back (with the modern battle menus, and battle depth, fog, effects or widescreen on): on / off"},
     {"enhance.battle_intro", "on", "a battle opens on a close-up of the enemies, in a flash, then the view draws back to the party (about a second; with battle depth, fog, effects or widescreen on): on / off"},
     {"enhance.battle_weather", "1", "battle weather by place: rain and storms on Motavia's grass, beaches and sea, snow on Dezolis, mist clouds on Rykros, debris in space: 0 off, 1 light, 2 heavy"},
@@ -717,6 +732,12 @@ static Setting settings[] = {
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
     {"ui.language", "", "the menus' language (empty: not chosen yet, English; the first start asks) -- the launcher's, its Settings', the game's own menus' (the flag at the launcher's top right, or L): en, es, pt-BR, fr, ja, zh, ru. A translation of the game in that language, installed in Mods, is switched on with it. A file of your own, lang/<code>.txt in this folder, takes the place of the one built in (tools/translate makes one)"},
+    {"ui.particles", "off", "an experiment: lights flying across the launcher's sky, behind its menus -- off, motes (soft dust drifting), streaks (shooting stars), embers (sparks rising)"},
+    {"enhance.save_dive", "globe", "a save's dive (Menu transitions: dramatic): globe = the planet comes up from under the screen as a ball turning under the stars, the save's spot marked on it, then the view falls on the spot and the ball opens out into the map; map = straight down the flat map, through clouds"},
+    {"ui.logo", "game", "the launcher's logo: game (the game's own, from the title screen of your ROM, with the port's IV and RECOMP beside it; the port's artwork until a ROM is installed), or art (the port's artwork always)"},
+    {"ui.menu_sequence", "on", "the launcher's menu, when it appears: its words come in one after another, each fading in as it slides to its place: on / off"},
+    {"ui.highlight", "bar", "the launcher's highlighted choice: bar (the gold bar), or glow, an experiment -- a framed box, its words alight, lights running round it and sparks leaving it"},
+    {"ui.particle_angle", "", "... and the way they fly, in degrees: 0 to the right, 90 up, 180 to the left (empty: each kind's own)"},
 };
 #define NSETTINGS (int)(sizeof settings / sizeof settings[0])
 
@@ -2155,6 +2176,233 @@ static void vsync_update(void) {
     if (want && !said) { SDL_Log("v-sync: on"); said = 1; }
 }
 
+/* ------------------------------------------------------------------ a random battle's way in (an experiment)
+ * PsiLok, 2026-12-20: "I'd like to explore random battle encounter transitions". The game's own: white bars close
+ * over the field in a quarter of a second while its colours rise to white, then the battle fades in from white
+ * (FieldRoutine_Battle2). Here the field's last picture is kept as the game starts that (enc_watch), and for ENC_T
+ * seconds it is what the player sees, coming apart over white in one of four ways; then the white lifts off the
+ * battle, already fading in under it. The game runs on beneath, untouched. enhance.battle_transition. */
+static SDL_Texture *enc_tex;                         /* the field as the battle struck, at the output's size */
+static int enc_tw, enc_th;
+static int enc_kind;                                 /* running: 1 shatter, 2 slash, 3 swirl, 4 rush; 0 none */
+static int enc_grab;                                 /* (its picture to be taken at the next present) */
+static uint64_t enc_f0;
+static uint32_t enc_seed;
+#define ENC_T 0.80f                                  /* the picture coming apart */
+#define ENC_OUT 0.22f                                /* the white lifting */
+
+static int enc_style(void) {
+    const char *v = setting("enhance.battle_transition");
+    if (classic_mode()) return 0;
+    return !SDL_strcasecmp(v, "shatter") ? 1 : !SDL_strcasecmp(v, "slash") ? 2 : !SDL_strcasecmp(v, "swirl") ? 3
+         : !SDL_strcasecmp(v, "rush") ? 4 : 0;
+}
+static float enc_rnd(uint32_t a, uint32_t b) {
+    uint32_t h = enc_seed ^ (a * 0x9E3779B1u) ^ (b * 0x85EBCA77u);
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+    return (float)(h & 0xFFFFFF) / 16777216.0f;
+}
+static float enc_ss(float a, float b, float x) {
+    x = (x - a) / (b - a);
+    x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
+    return x * x * (3.0f - 2.0f * x);
+}
+static void enc_vert(SDL_Vertex *v, float x, float y, float tx, float ty, float a) {
+    v->position.x = x; v->position.y = y;
+    v->tex_coord.x = tx; v->tex_coord.y = ty;
+    v->color.r = v->color.g = v->color.b = 1.0f; v->color.a = a;
+}
+
+/* glass: the picture cracks from the middle outwards and its pieces fly off, turning, and fall */
+#define ENC_NX 14
+#define ENC_NY 8
+static void enc_shatter(float u, float W, float H) {
+    static SDL_FPoint g[(ENC_NY + 1) * (ENC_NX + 1)];
+    static SDL_Vertex v[ENC_NX * ENC_NY * 6];
+    for (int iy = 0; iy <= ENC_NY; iy++)
+        for (int ix = 0; ix <= ENC_NX; ix++) {
+            float fx = (float)ix / ENC_NX, fy = (float)iy / ENC_NY;
+            if (ix > 0 && ix < ENC_NX) fx += (enc_rnd((uint32_t)ix, (uint32_t)iy * 2) - 0.5f) * 0.72f / ENC_NX;
+            if (iy > 0 && iy < ENC_NY) fy += (enc_rnd((uint32_t)ix, (uint32_t)iy * 2 + 1) - 0.5f) * 0.72f / ENC_NY;
+            g[iy * (ENC_NX + 1) + ix].x = fx * W;
+            g[iy * (ENC_NX + 1) + ix].y = fy * H;
+        }
+    float fcx = W * 0.5f, fcy = H * 0.52f, far = sqrtf(W * W + H * H) * 0.5f;
+    int n = 0;
+    for (int iy = 0; iy < ENC_NY; iy++)
+        for (int ix = 0; ix < ENC_NX; ix++) {
+            const SDL_FPoint q[4] = {g[iy * (ENC_NX + 1) + ix], g[iy * (ENC_NX + 1) + ix + 1],
+                                     g[(iy + 1) * (ENC_NX + 1) + ix + 1], g[(iy + 1) * (ENC_NX + 1) + ix]};
+            uint32_t cell = (uint32_t)(iy * ENC_NX + ix);
+            int flip = enc_rnd(cell, 900) < 0.5f;
+            const int T[2][2][3] = {{{0, 1, 2}, {0, 2, 3}}, {{0, 1, 3}, {1, 2, 3}}};
+            for (int k = 0; k < 2; k++) {
+                uint32_t id = cell * 2 + (uint32_t)k + 5000;
+                const int *t = T[flip][k];
+                float cx = (q[t[0]].x + q[t[1]].x + q[t[2]].x) / 3.0f, cy = (q[t[0]].y + q[t[1]].y + q[t[2]].y) / 3.0f;
+                float dx = cx - fcx, dy = cy - fcy, d = sqrtf(dx * dx + dy * dy);
+                float wait = 0.34f * d / far + 0.07f * enc_rnd(id, 11);
+                float s = (u - wait) / (1.0f - wait);
+                s = s < 0.0f ? 0.0f : s > 1.0f ? 1.0f : s;
+                float e = s * s;
+                float ox = (dx / (d + 1.0f) + (enc_rnd(id, 12) - 0.5f) * 0.9f) * e * W * 0.80f;
+                float oy = (dy / (d + 1.0f) + (enc_rnd(id, 13) - 0.5f) * 0.9f) * e * W * 0.80f + e * s * H * 0.55f;
+                float ang = (enc_rnd(id, 14) - 0.5f) * 8.0f * e, ca = cosf(ang), sa = sinf(ang);
+                float tip = cosf((enc_rnd(id, 15) - 0.5f) * 11.0f * e);      /* (turning over, edge on and back) */
+                float sc = 1.0f - 0.45f * e, a = 1.0f - enc_ss(0.60f, 1.0f, s);
+                for (int j = 0; j < 3; j++) {
+                    float rx = (q[t[j]].x - cx) * sc * tip, ry = (q[t[j]].y - cy) * sc;
+                    enc_vert(&v[n++], cx + rx * ca - ry * sa + ox, cy + rx * sa + ry * ca + oy, q[t[j]].x / W, q[t[j]].y / H, a);
+                }
+            }
+        }
+    SDL_RenderGeometry(renderer, enc_tex, v, n, NULL, 0);
+}
+
+/* blades: three cuts flash across, one after another, and the picture slides apart along them */
+static void enc_slash(float u, float W, float H) {
+    static const float L[3] = {0.34f, 0.50f, 0.82f}, R[3] = {0.14f, 0.58f, 0.66f};   /* each cut's height at the left
+                                                                                       * edge and at the right */
+    SDL_Vertex v[4 * 6];
+    int n = 0;
+    float s = u < 0.46f ? 0.0f : (u - 0.46f) / 0.54f, e = s * s * (0.4f + 0.6f * s);
+    for (int j = 0; j < 4; j++) {
+        float tl = j ? L[j - 1] : 0.0f, tr = j ? R[j - 1] : 0.0f, bl = j < 3 ? L[j] : 1.0f, br = j < 3 ? R[j] : 1.0f;
+        int c = j < 3 ? j : 2;                                       /* the cut it slides along */
+        float sx = W, sy = (R[c] - L[c]) * H, len = sqrtf(sx * sx + sy * sy), sign = j & 1 ? -1.0f : 1.0f;
+        float ox = sign * e * 1.15f * W * sx / len, oy = sign * e * 1.15f * W * sy / len;
+        for (int k = 0; k < 3; k++)                                 /* a cut made: its two sides a hair apart */
+            oy += (j > k ? 1.0f : -1.0f) * H * 0.005f * enc_ss(0.09f + 0.13f * (float)k, 0.14f + 0.13f * (float)k, u);
+        float a = 1.0f - enc_ss(0.70f, 1.0f, s);
+        const float px[4] = {0.0f, 1.0f, 1.0f, 0.0f}, py[4] = {tl, tr, br, bl};
+        const int Q[6] = {0, 1, 2, 0, 2, 3};
+        for (int k = 0; k < 6; k++)
+            enc_vert(&v[n++], px[Q[k]] * W + ox, py[Q[k]] * H + oy, px[Q[k]], py[Q[k]], a);
+    }
+    SDL_RenderGeometry(renderer, enc_tex, v, n, NULL, 0);
+    for (int k = 0; k < 3; k++) {                                   /* the blades' light */
+        float t = u - (0.04f + 0.13f * (float)k);
+        if (t <= 0.0f || t > 0.34f) continue;
+        float head = t / 0.07f > 1.0f ? 1.0f : t / 0.07f, glow = 1.0f - enc_ss(0.07f, 0.34f, t);
+        float x0 = k & 1 ? W : 0.0f, y0 = (k & 1 ? R[k] : L[k]) * H, x1 = k & 1 ? 0.0f : W, y1 = (k & 1 ? L[k] : R[k]) * H;
+        x1 = x0 + (x1 - x0) * head;
+        y1 = y0 + (y1 - y0) * head;
+        float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy) + 0.001f, nx = -dy / len, ny = dx / len;
+        for (int pass = 0; pass < 2; pass++) {
+            float th = H * (pass ? 0.012f : 0.050f) * (0.35f + 0.65f * glow), a = (pass ? 1.0f : 0.38f) * glow;
+            SDL_Vertex b[6];
+            const float bx[4] = {x0, x1 + nx * th, x1 - nx * th, x0}, by[4] = {y0, y1 + ny * th, y1 - ny * th, y0};
+            const float mx = (x0 + x1) / 2.0f, my = (y0 + y1) / 2.0f;   /* a lens: thin at its ends, full in the middle */
+            enc_vert(&b[0], bx[0], by[0], 0, 0, a); enc_vert(&b[1], mx + nx * th, my + ny * th, 0, 0, a);
+            enc_vert(&b[2], mx - nx * th, my - ny * th, 0, 0, a); enc_vert(&b[3], x1, y1, 0, 0, a);
+            enc_vert(&b[4], mx + nx * th, my + ny * th, 0, 0, a); enc_vert(&b[5], mx - nx * th, my - ny * th, 0, 0, a);
+            (void)bx; (void)by;
+            SDL_RenderGeometry(renderer, NULL, b, 6, NULL, 0);
+        }
+    }
+}
+
+/* a whirlpool: the picture winds round its middle, tighter and nearer, into the white */
+#define ENC_SX 28
+#define ENC_SY 16
+static void enc_swirl(float u, float W, float H) {
+    static SDL_Vertex v[(ENC_SY + 1) * (ENC_SX + 1)];
+    static int ix[ENC_SX * ENC_SY * 6];
+    float cx = W * 0.5f, cy = H * 0.5f, far = sqrtf(W * W + H * H) * 0.5f, e = u * u;
+    float zoom = 1.0f + 1.5f * e * u, a = 1.0f - enc_ss(0.50f, 1.0f, u);
+    for (int y = 0; y <= ENC_SY; y++)
+        for (int x = 0; x <= ENC_SX; x++) {
+            float fx = (float)x / ENC_SX, fy = (float)y / ENC_SY, dx = fx * W - cx, dy = fy * H - cy;
+            float r = sqrtf(dx * dx + dy * dy) / far, k = 1.0f - r;
+            float ang = e * (6.0f * k * k + 0.7f), ca = cosf(ang), sa = sinf(ang);
+            enc_vert(&v[y * (ENC_SX + 1) + x], cx + (dx * ca - dy * sa) * zoom, cy + (dx * sa + dy * ca) * zoom, fx, fy, a);
+        }
+    int n = 0;
+    for (int y = 0; y < ENC_SY; y++)
+        for (int x = 0; x < ENC_SX; x++) {
+            int p = y * (ENC_SX + 1) + x;
+            ix[n++] = p; ix[n++] = p + 1; ix[n++] = p + ENC_SX + 2;
+            ix[n++] = p; ix[n++] = p + ENC_SX + 2; ix[n++] = p + ENC_SX + 1;
+        }
+    SDL_RenderGeometry(renderer, enc_tex, v, (ENC_SY + 1) * (ENC_SX + 1), ix, n);
+}
+
+/* a rush: the picture streaks out from its middle, as if the party were flung into the fight */
+static void enc_rush(float u, float W, float H) {
+    float gone = 1.0f - enc_ss(0.52f, 1.0f, u), push = powf(u, 1.4f) * 2.6f;
+    for (int i = 0; i <= 12; i++) {
+        float sc = 1.0f + push * (float)i / 12.0f, a = i ? 0.20f * gone * (u < 0.06f ? u / 0.06f : 1.0f) : gone;
+        SDL_FRect d = {W * 0.5f - W * sc * 0.5f, H * 0.5f - H * sc * 0.5f, W * sc, H * sc};
+        SDL_SetTextureAlphaModFloat(enc_tex, a);
+        SDL_RenderTexture(renderer, enc_tex, NULL, &d);
+    }
+    SDL_SetTextureAlphaModFloat(enc_tex, 1.0f);
+}
+
+/* over the game's picture (shown at dst; bd: the border's colour), under the port's own layers */
+static void enc_draw(SDL_Texture *shown, const SDL_FRect *dst, int ow, int oh, uint32_t bd) {
+    if (!enc_kind) return;
+    if (enc_grab) {                                  /* the field's last picture, kept */
+        enc_grab = 0;
+        if (enc_tex && (enc_tw != ow || enc_th != oh)) { SDL_DestroyTexture(enc_tex); enc_tex = NULL; }
+        if (!enc_tex) {
+            enc_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh);
+            enc_tw = ow;
+            enc_th = oh;
+        }
+        if (enc_tex) {
+            SDL_SetTextureBlendMode(enc_tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(enc_tex, SDL_SCALEMODE_LINEAR);
+            SDL_SetRenderTarget(renderer, enc_tex);
+            SDL_SetRenderDrawColor(renderer, (Uint8)(bd >> 16), (Uint8)(bd >> 8), (Uint8)bd, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderTexture(renderer, shown, NULL, dst);
+            SDL_SetRenderTarget(renderer, NULL);
+        }
+    }
+    float t = (float)(frame_count - enc_f0) / 60.0f, u = t / ENC_T;
+    if (!enc_tex || t > ENC_T + ENC_OUT) { enc_kind = 0; return; }
+    float white = u < 1.0f ? (t / 0.10f > 1.0f ? 1.0f : t / 0.10f) : 1.0f - (t - ENC_T) / ENC_OUT;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColorFloat(renderer, 1.0f, 1.0f, 1.0f, white);
+    SDL_RenderFillRect(renderer, NULL);
+    if (u >= 1.0f) return;
+    if (enc_kind == 1) enc_shatter(u, (float)ow, (float)oh);
+    else if (enc_kind == 2) enc_slash(u, (float)ow, (float)oh);
+    else if (enc_kind == 3) enc_swirl(u, (float)ow, (float)oh);
+    else enc_rush(u, (float)ow, (float)oh);
+}
+
+/* each frame of the game: a random battle struck (the field's routine $14 just set, Battle_Type 2)? */
+static void enc_watch(void) {
+    static int was;
+    unsigned mode = (unsigned)(m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]), rout = (unsigned)(m68k_ram[0xEC20] << 8 | m68k_ram[0xEC21]);
+    int now = mode == 0x0C && rout == 0x14 && m68k_ram[0xECEE] == 2;
+    if (now && !was && enc_style()) {
+        enc_kind = enc_style();
+        enc_grab = 1;
+        enc_f0 = frame_count;
+        enc_seed = (uint32_t)frame_count * 2654435761u + 12345u;
+    }
+    was = now;
+    if (enc_kind && (float)(frame_count - enc_f0) / 60.0f > ENC_T + ENC_OUT + 0.1f) enc_kind = 0;   /* (never shown) */
+    depth_intro_cover(enc_kind && (float)(frame_count - enc_f0) / 60.0f < ENC_T);   /* the battle's close-up waits */
+    {   /* testing: PSIV_ENC_FORCE=F, a random battle struck at frame F, as RunRandomBattles strikes one */
+        static long force = -2;
+        if (force == -2) { const char *e = SDL_getenv("PSIV_ENC_FORCE"); force = e ? atol(e) : -1; }
+        if (force >= 0 && frame_count >= (uint64_t)force && mode == 0x0C && rout == 0) {
+            m68k_ram[0xEC20] = 0;
+            m68k_ram[0xEC21] = 0x14;
+            force = -1;
+        }
+    }
+    if (SDL_getenv("PSIV_ENC_LOG")) {                /* (testing: when the game's own steps fall) */
+        static unsigned lm = 0xFFFF, lr = 0xFFFF;
+        if (mode != lm || rout != lr) SDL_Log("enc: frame %llu mode %02X routine %02X", (unsigned long long)frame_count, mode, rout);
+        lm = mode; lr = rout;
+    }
+}
+
 static void present(const uint32_t *pixels, int w, int h, int compose) {
     vsync_update();
     if (arena_scanning) {                                /* (unseen: a bar now and then) */
@@ -2320,6 +2568,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     if (crt_active) crt_gdv_mini_end();
 #endif
     draw_walk_marker(&dst, fw, pm, w, h);
+    enc_draw(shown, &dst, ow, oh, bd);                   /* (a random battle's way in, over the game's own) */
     map_draw_mini();                                     /* the world map, small, in the corner */
     if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
     float card = arena_card_alpha();                     /* the Boss Arena: no map, its card */
@@ -2643,6 +2892,13 @@ static MenuItem DISPLAY_ITEMS[] = {
      "Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to "
      "where it was made. Any button skips them.",
      apply_transitions},
+    /* (an experiment, 2026-12-20, PsiLok: "fading particles flying in a direction") */
+    {"Menu particles", "ui.particles", {"off", "motes", "streaks", "embers"}, {"Off", "Motes", "Streaks", "Embers"}, 0, 0, 0, 0,
+     "Lights flying across the sky behind the launcher's menus: drifting motes, shooting streaks or rising embers. "
+     "An experiment.", NULL},
+    {"Menu highlight", "ui.highlight", {"bar", "glow"}, {"Gold bar", "Glowing box"}, 0, 0, 0, 0,
+     "The launcher's highlighted choice: the gold bar, or a framed box with glowing words, lights running round it "
+     "and sparks flying off. An experiment: the main menu only so far.", NULL},
     /* (Integer scaling taken out of the menu, 2026-11-19, PsiLok: "seems to be doing nothing" -- the window is
      * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was. Since 12-04 it applies in a
      * window only: fullscreen fills the screen, GitHub issue 20) */
@@ -2701,6 +2957,10 @@ static const MenuItem BATTLE_ITEMS[] = {
      apply_enhancements},
     {"Opening", "enhance.battle_intro", {"on", "off"}, {"Close-up", "Plain"}, 0, 0, 0, 1,
      "A battle opens on a close-up of the enemies, in a flash, then the view draws back to the party.",
+     apply_enhancements},
+    {"Encounter", "enhance.battle_transition", {"original", "shatter", "slash", "swirl"}, {"Original", "Shatter", "Slash", "Swirl"}, 0, 0, 0, 1,
+     "An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking "
+     "like glass, cut apart by three slashes, or winding into its middle.",
      apply_enhancements},
     {"Strike zoom", "enhance.battle_strike", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.",
@@ -5918,6 +6178,7 @@ static MenuHit menu_hits[64];
 static int n_menu_hits;
 static SDL_FRect menu_panel;                     /* where the panel is, render pixels */
 static SDL_Texture *emblem_tex, *halo_tex;       /* the launcher's emblem (emblem_make) */
+static SDL_Texture *mote_tex;                    /* Menu particles: a round light, soft at its edge (mote_make) */
 static int emblem_n;
 static SDL_Texture *menu_tex;
 static uint32_t *menu_buf;
@@ -5928,12 +6189,14 @@ static int m_ttf;                                /* drawing into menu_buf with t
 static UiCanvas m_cv;
 static float m_S, m_ox, m_oy;                    /* render pixels per unit; the panel's top left */
 static int m_alpha = 255;                        /* m_text's: the film's words fade by it */
+static float m_seq = 1.0f;                       /* m_box's and m_frame's, 0..1: the launcher's words coming in (seq_in) */
 
 static float m_debug_scale(float cap) {          /* SDL's font: capitals 7 of its 8 pixels */
     float k = floorf(cap * m_S / 7.0f + 0.3f);
     return k < 1.0f ? 1.0f : k;
 }
 static void m_box(float x0, float y0, float x1, float y1, float r, uint32_t top, uint32_t bottom, int alpha) {
+    if (m_seq < 1.0f) alpha = (int)((float)alpha * m_seq);
     if (m_ttf) {
         ui_round_rect_v(&m_cv, x0 * m_S, y0 * m_S, x1 * m_S, y1 * m_S, r * m_S, top, bottom, alpha);
         return;
@@ -5943,6 +6206,7 @@ static void m_box(float x0, float y0, float x1, float y1, float r, uint32_t top,
     SDL_RenderFillRect(renderer, &f);
 }
 static void m_frame(float x0, float y0, float x1, float y1, float r, uint32_t c, int alpha) {
+    if (m_seq < 1.0f) alpha = (int)((float)alpha * m_seq);
     if (m_ttf) {
         ui_round_frame(&m_cv, x0 * m_S, y0 * m_S, x1 * m_S, y1 * m_S, r * m_S, fmaxf(1.0f, 0.35f * m_S), c, alpha);
         return;
@@ -5950,6 +6214,33 @@ static void m_frame(float x0, float y0, float x1, float y1, float r, uint32_t c,
     SDL_SetRenderDrawColor(renderer, (Uint8)(c >> 16), (Uint8)(c >> 8), (Uint8)c, (Uint8)alpha);
     SDL_FRect f = {m_ox + x0 * m_S, m_oy + y0 * m_S, (x1 - x0) * m_S, (y1 - y0) * m_S};
     SDL_RenderRect(renderer, &f);
+}
+/* The launcher's words coming in one after another when its menu appears (PsiLok, 2026-12-20: "When the menu appears,
+ * have all the text sequence in"; ui.menu_sequence, on): each fades in and slides to its place, a little after the one
+ * before. seq_in(step) sets the fade for what is drawn next and gives how far it still has to come, in units;
+ * seq_end() puts things back. While it lasts the menu is drawn anew each frame (seq_sig, in menu_signature). */
+#define SEQ_STEP 0.075f                          /* seconds from one to the next */
+#define SEQ_TIME 0.32f                           /* ... and each takes this long */
+static float seq_t0 = -100.0f;                   /* when the menu appeared (menu_time) */
+static int seq_last;                             /* the last step drawn: when that one is in, it is over */
+static float menu_time(void) {                   /* seconds; under a script its steps, so its pictures repeat */
+    return test_menu_script ? (float)menu_script_passes / 60.0f : (float)SDL_GetTicks() / 1000.0f;
+}
+static float seq_in(int step) {
+    float k = (menu_time() - seq_t0 - SEQ_STEP * (float)step) / SEQ_TIME;
+    if (step > seq_last) seq_last = step;
+    k = k <= 0.0f ? 0.0f : k >= 1.0f ? 1.0f : 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k);
+    m_seq = k;
+    m_alpha = (int)(255.0f * k);
+    return (1.0f - k) * 12.0f;
+}
+static void seq_end(void) {
+    m_seq = 1.0f;
+    m_alpha = 255;
+}
+static uint64_t seq_sig(void) {
+    float t = menu_time() - seq_t0;
+    return t < SEQ_STEP * (float)seq_last + SEQ_TIME + 0.05f ? 1u + (uint64_t)(t * 240.0f + 2000.0f) : 0;
 }
 /* The launcher's words are written in English; each is drawn in the player's language (the flag beside the Discord
  * button: translate_ui_load), looked up whole as it is written -- here, before it is measured, so it keeps its size
@@ -6002,6 +6293,41 @@ static void m_head(float x, float base, float cap, const char *s, uint32_t c, ui
                        m_alpha * (HEAD_STEPS + 1 - k) / (HEAD_STEPS + 1) + (k == 1 ? m_alpha / 6 : 0));
     ui_heading(&m_cv, x * m_S, base * m_S, cap * m_S, s, c, m_alpha);
 }
+/* The highlighted choice (ui.highlight): the gold bar; or, an experiment (PsiLok, 2026-12-20: "the text be surrounded
+ * in a bounding box with a particle effects and glowing text when highlighted"), a framed box with its words alight
+ * -- drawn here once, with the rest -- and lights round it that move, drawn over the menu each frame (glow_draw). */
+static struct { SDL_FRect box; float r, k; int on; } glow;   /* the box, in the window's pixels */
+static int glow_style(void) { return m_ttf && !SDL_strcasecmp(setting("ui.highlight"), "glow"); }
+/* the highlight behind a choice; 1: its words go in light (m_head_glow), not ink */
+static int m_select(float x0, float y0, float x1, float y1, float r) {
+    if (!glow_style()) {
+        m_box(x0, y0, x1, y1, r, C_GOLD, C_GOLD_LOW, 255);
+        return 0;
+    }
+    m_box(x0, y0, x1, y1, r, C_GOLD, C_GOLD_LOW, 46);
+    m_frame(x0 - 1.0f, y0 - 1.0f, x1 + 1.0f, y1 + 1.0f, r + 1.0f, 0xFFA928, 42);   /* a little light outside it */
+    m_frame(x0 - 0.5f, y0 - 0.5f, x1 + 0.5f, y1 + 0.5f, r + 0.5f, 0xFFA928, 96);
+    m_frame(x0, y0, x1, y1, r, C_GOLD, 255);
+    m_frame(x0 + 0.3f, y0 + 0.3f, x1 - 0.3f, y1 - 0.3f, r - 0.3f, C_GOLD, 255);
+    glow.box = (SDL_FRect){m_ox + x0 * m_S, m_oy + y0 * m_S, (x1 - x0) * m_S, (y1 - y0) * m_S};
+    glow.r = fminf(r, (y1 - y0) / 2.0f) * m_S;
+    glow.k = m_seq;                                  /* (coming in with its words: seq_in) */
+    glow.on = 1;
+    return 1;
+}
+/* a heading alight: the words pale gold over copies of themselves spread round, fainter the further out */
+static void m_head_glow(float x, float base, float cap, const char *s) {
+    static const float DIR[8][2] = {{1, 0}, {0.7f, 0.7f}, {0, 1}, {-0.7f, 0.7f}, {-1, 0}, {-0.7f, -0.7f}, {0, -1}, {0.7f, -0.7f}};
+    s = TR(s);
+    for (int ring = 3; ring >= 1; ring--) {
+        float d = fmaxf(0.09f * cap, 0.5f / m_S) * (float)ring;
+        for (int k = 0; k < 8; k++)
+            ui_heading(&m_cv, (x + DIR[k][0] * d) * m_S, (base + DIR[k][1] * d) * m_S, cap * m_S, s, 0xFFA928,
+                       m_alpha * (ring == 1 ? 72 : ring == 2 ? 38 : 18) / 255);
+    }
+    ui_heading(&m_cv, x * m_S, base * m_S, cap * m_S, s, 0xFFF3D2, m_alpha);
+}
+
 /* word-wrapped to `width` from x, at most `lines` lines; centre: each line
  * centred in the width. The lines it took; c 0: only counted, not drawn. A line breaks at a blank, or between two
  * letters of a script that puts none between its words (Chinese, Japanese), but not before its closing marks */
@@ -6448,7 +6774,8 @@ static int preview_index(const char *name) {
 }
 static int maker_launch;                             /* the Menu transitions' scenes are wanted too (as the maker
                                                       * started: the setting, read on the main thread) */
-static int preview_wanted(int i) { return !PREVIEWS[i].launch || maker_launch; }
+/* (a phone or a handheld makes the planets' maps only: the settings' clips are not shown there) */
+static int preview_wanted(int i) { return PREVIEWS[i].launch ? maker_launch : !MOBILE; }
 static int previews_missing(void) {                  /* wanted, not made yet */
     int n = 0;
     char p[1200];
@@ -6461,7 +6788,17 @@ static int previews_missing(void) {                  /* wanted, not made yet */
 
 /* the program itself, to run windowless */
 static void self_exe(char *out, size_t n) {
-#if defined(_WIN32)
+#if defined(SDL_PLATFORM_ANDROID)
+    Dl_info at;                                      /* beside this library, where the system unpacked both */
+    out[0] = 0;
+    if (dladdr((void *)&previews_made, &at) && at.dli_fname && strchr(at.dli_fname, '/')) {
+        snprintf(out, n, "%s", at.dli_fname);
+        char *cut = strrchr(out, '/');
+        snprintf(cut + 1, n - (size_t)(cut + 1 - out), "libpsivmaker.so");
+    }
+#elif defined(PSIV_MAKER_EXEC)
+    snprintf(out, n, "%spsiv_headless", base_dir);
+#elif defined(_WIN32)
     snprintf(out, n, "%spsiv.exe", base_dir);
 #elif defined(SDL_PLATFORM_MACOS)
     if (strstr(base_dir, ".app/Contents/Resources")) snprintf(out, n, "%s../MacOS/psiv", base_dir);
@@ -6470,6 +6807,25 @@ static void self_exe(char *out, size_t n) {
     snprintf(out, n, "%spsiv", base_dir);
 #endif
 }
+
+#if MAKER_OWN
+/* the maker's program run to its end, nothing going in or coming out: its exit code, -1 if it never started or was
+ * stopped (between fork and exec only what a signal handler may call: other threads are at work here) */
+static int maker_run(const char *const *args) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (!pid) {
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
+        execv(args[0], (char *const *)args);
+        _exit(127);
+    }
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0)
+        if (errno != EINTR) return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+#endif
 
 static char maker_rom[1100], maker_font[1100], maker_exe[1100];
 static int SDLCALL previews_maker(void *ud) {
@@ -6487,7 +6843,9 @@ static int SDLCALL previews_maker(void *ud) {
         const char *args[40];
         int n = 0;
         args[n++] = maker_exe;
+#if !MAKER_OWN                                       /* (the game's own program, windowless) */
         args[n++] = "--headless";
+#endif
         args[n++] = "--nice";
         args[n++] = "--rom";
         args[n++] = maker_rom;
@@ -6508,6 +6866,12 @@ static int SDLCALL previews_maker(void *ud) {
         args[n++] = "--clip";
         args[n++] = part;
         args[n] = NULL;
+        int code = -1;
+#if MAKER_OWN
+        code = maker_run(args);
+        int p = code != -1;
+        if (!p) SDL_SetError("%s: %s", maker_exe, strerror(errno));
+#else
         SDL_PropertiesID pr = SDL_CreateProperties();
         SDL_SetPointerProperty(pr, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
         SDL_SetNumberProperty(pr, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
@@ -6515,13 +6879,14 @@ static int SDLCALL previews_maker(void *ud) {
         SDL_SetNumberProperty(pr, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
         SDL_Process *p = SDL_CreateProcessWithProperties(pr);
         SDL_DestroyProperties(pr);
-        int code = -1;
         if (p) {
             SDL_WaitProcess(p, true, &code);
             SDL_DestroyProcess(p);
         }
+#endif
         if (!p || code != 0 || !SDL_RenamePath(part, path)) {
-            SDL_Log("previews: %s not made (%s)", PREVIEWS[i].name, p ? "it stopped" : SDL_GetError());
+            if (p) SDL_Log("previews: %s not made (the maker stopped with %d)", PREVIEWS[i].name, code);
+            else SDL_Log("previews: %s not made (%s)", PREVIEWS[i].name, SDL_GetError());
             SDL_RemovePath(part);
             previews_failed = 1;
             break;
@@ -6534,10 +6899,11 @@ static int SDLCALL previews_maker(void *ud) {
     return 0;
 }
 
-/* the clips not made yet: made now, in the background (not on phones: one program at a time) */
+/* the clips not made yet: made now, in the background (Android: the planets' maps only, by the maker shipped beside
+ * the game; other phones: none) */
 static void previews_start(void) {
     maker_launch = transitions_on();                 /* (a maker at work sees it too: the scenes are last in its list) */
-    if (MOBILE || !rom_ready || previews_failed || SDL_GetAtomicInt(&previews_busy)) return;
+    if ((MOBILE && !MAKER_OWN) || !rom_ready || previews_failed || SDL_GetAtomicInt(&previews_busy)) return;
     if (!previews_missing()) return;
     if (rom_arg) snprintf(maker_rom, sizeof maker_rom, "%s", rom_arg);
     else path_in_home(maker_rom, sizeof maker_rom, "rom/psiv.bin");
@@ -7257,6 +7623,9 @@ static void draw_journal(float W, float H, const char *hint) {   /* (beside its 
  * upright) the logo stands over the choices, where the star was. Without it
  * (it did not load) the star and the old column. */
 static uint32_t *logo_px;                        /* as stored: 0xAARRGGBB, logo_sw x logo_sh */
+static uint32_t *logo_art_px, *logo_rom_px;      /* ... PsiLok's artwork (logo_load), and the game's own logo (logo_pick) */
+static int logo_art_w, logo_art_h;
+static int logo_from;                            /* what logo_px is: 1 the artwork, 2 + the cartridge: its own logo */
 static int logo_sw, logo_sh;                     /* 0: not loaded */
 static SDL_Texture *logo_tex, *logo_glow_tex;    /* at the window's size, and its backlight (logo_make) */
 static int logo_tw;                              /* the width they were made for */
@@ -7580,7 +7949,9 @@ static void draw_launcher(float W, float H, const char *hint) {
     LaunchLayout L = launch_layout(W, H);
     float cx = L.menu_cx;
     if (L.logo_w > 0.0f) {                           /* the logo is the title: one line under it */
+        seq_in(1);
         m_text(L.logo_cx, L.title_y, 4.2f, "A native port of Phantasy Star IV", C_SOFT, 2);
+        seq_end();
         int ids[5], n = L.side && m_ttf ? launch_party(ids) : 0;
         launch_party_shown = 0;
         if (n && launch_sprites_ready()) {
@@ -7601,7 +7972,9 @@ static void draw_launcher(float W, float H, const char *hint) {
         }
     } else {                                         /* no logo (it did not load): the port's name under the star */
         m_text(L.logo_cx, L.title_y, 12.5f, "PSIV Recomp", C_GOLD, 2);
+        seq_in(1);
         m_text(L.logo_cx, L.title_y + 10.5f, 4.2f, "A native port of Phantasy Star IV", C_SOFT, 2);
+        seq_end();
     }
     int classic = classic_mode();
     {   /* the switches, side by side under the line: the cartridge (both installed), then the mode */
@@ -7609,9 +7982,11 @@ static void draw_launcher(float W, float H, const char *hint) {
         int both = rom_both();
         float gap = 7.0f, w = launch_switch(0, 0, MODES, 0, 0, 0, 0) + (both ? launch_switch(0, 0, CARTS, 0, 0, 0, 0) + gap : 0.0f);
         float x = L.logo_cx - w / 2.0f, y = L.logo_w > 0.0f ? L.switch_y : L.title_y + 21.0f;
+        seq_in(2);
         if (both)   /* (an edition: in the USA one's place) */
             x += launch_switch(x, y, CARTS, psiv_cart == CART_JAPAN, menu_sel == L_CART, HIT_CART, 1) + gap;
         launch_switch(x, y, MODES, classic, menu_sel == L_MODE, HIT_MODE, 1);
+        seq_end();
     }
 
     float pw = LAUNCH_PANEL_W, x0 = cx - pw / 2.0f, x1 = cx + pw / 2.0f, y0 = L.menu_y0;
@@ -7622,8 +7997,10 @@ static void draw_launcher(float W, float H, const char *hint) {
     for (int i = launch_first(); i <= L_QUIT; i++) {
         float a = y0 + 3.0f + row * (float)(i - launch_first()), b = a + row - 2.0f;
         int sel = i == menu_sel;
-        if (sel) m_box(x0 + 3.0f, a, x1 - 3.0f, b, 7.0f, C_GOLD, C_GOLD_LOW, 255);
-        m_head(x0 + 11.0f, a + 9.4f, 5.0f, LAUNCHER_LABELS[i], sel ? C_INK : C_TEXT, sel ? 0xB0640E : 0x4A68D8, 0);
+        float in = seq_in(i - launch_first());       /* (one after another, each from a little to the right) */
+        if (sel && m_select(x0 + 3.0f, a, x1 - 3.0f, b, 7.0f)) m_head_glow(x0 + 11.0f + in, a + 9.4f, 5.0f, LAUNCHER_LABELS[i]);
+        else m_head(x0 + 11.0f + in, a + 9.4f, 5.0f, LAUNCHER_LABELS[i], sel ? C_INK : C_TEXT, sel ? 0xB0640E : 0x4A68D8, 0);
+        seq_end();
         m_hit(x0 + 3.0f, a, x1 - 3.0f, b, HIT_ROW, i);
     }
 
@@ -7646,8 +8023,10 @@ static void draw_launcher(float W, float H, const char *hint) {
         : menu_sel == L_SETTINGS ? "The display, sound, battles and controls, and what each button does."
         : "Leave the game.";
     float ab = y0 + 6.0f + row * rows + 9.5f;
+    seq_in((int)rows + 1);
     if (L.side) m_wrap(cx - pw / 2.0f, ab, pw, 7.6f, 3, 3.8f, about, C_VALUE, 1);   /* under the panel, as wide */
     else m_wrap(cx - 95.0f, ab, 190.0f, 7.6f, 2, 3.8f, about, C_VALUE, 1);
+    seq_end();
 
     {   /* the music's switch: a pair of notes at the top right, struck through when it is off */
         int on = SDL_strcasecmp(setting("audio.launcher_music"), "off") != 0;
@@ -9043,7 +9422,7 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)(prep_boss + 2), (uint64_t)prep_slot, (uint64_t)(prep_row + 2), (uint64_t)prep_btn,
                         (uint64_t)(prep_grab + 2), (uint64_t)tpl_btn, prep_sig(), wave_menu_sig(),
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
-                        (uint64_t)jukebox_files, jukebox_pack_marquee_signature(),
+                        (uint64_t)jukebox_files, jukebox_pack_marquee_signature(), seq_sig(), (uint64_t)logo_from,
                         (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
                         launch_party_sig(), bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
@@ -9055,9 +9434,21 @@ static uint64_t menu_signature(int ow, int oh) {
     return h;
 }
 
+static void glow_draw(float fade);
+static uint64_t scene_flash_ns;
 static void menu_draw(void) {
     int ow, oh;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    {   /* the launcher's menu appearing: its words come in one after another (seq_in), after a scene's flash */
+        static int shown = -1;
+        if (menu_screen != shown) {
+            shown = menu_screen;
+            if (menu_screen == MENU_LAUNCHER && SDL_strcasecmp(setting("ui.menu_sequence"), "off") != 0) {
+                seq_t0 = menu_time() + (scene_flash_ns ? 0.20f : 0.0f);
+                seq_last = 0;
+            }
+        }
+    }
     if (touch_editing()) {                           /* the on-screen buttons being arranged: only them */
         touch_draw(renderer, ow, oh);
         return;
@@ -9134,6 +9525,7 @@ static void menu_draw(void) {
     if (!m_ttf || !menu_tex || !menu_buf) {          /* no font: straight to the window, each frame */
         m_ttf = 0;
         n_menu_hits = 0;
+        glow.on = 0;
         menu_layout(W, H);
         previews_render();
         return;
@@ -9147,6 +9539,7 @@ static void menu_draw(void) {
         m_cv.x1 = tw;
         m_cv.y1 = th;
         n_menu_hits = 0;
+        glow.on = 0;
         ui_set_straight_alpha(1);
         menu_layout(W, H);
         ui_set_straight_alpha(0);
@@ -9156,6 +9549,7 @@ static void menu_draw(void) {
     SDL_SetTextureAlphaModFloat(menu_tex, fade);
     SDL_FRect dst = {m_ox, m_oy, (float)tw, (float)th};
     SDL_RenderTexture(renderer, menu_tex, NULL, &dst);
+    glow_draw(fade);                                 /* the glowing highlight's lights, moving */
     previews_render();                               /* the settings' previews, moving */
 }
 
@@ -10500,7 +10894,8 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             if (halo_tex) SDL_DestroyTexture(halo_tex);
             if (logo_tex) SDL_DestroyTexture(logo_tex);
             if (logo_glow_tex) SDL_DestroyTexture(logo_glow_tex);
-            menu_tex = texture = depth_texture = emblem_tex = halo_tex = logo_tex = logo_glow_tex = NULL;
+            if (mote_tex) SDL_DestroyTexture(mote_tex);
+            menu_tex = texture = depth_texture = emblem_tex = halo_tex = logo_tex = logo_glow_tex = mote_tex = NULL;
             menu_tex_w = tex_w = depth_tex_w = emblem_n = logo_tw = 0;
             map_textures_lost();
             break;
@@ -10907,6 +11302,7 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (lit > 28 || ++waited > 360) { scene_release(); waited = lit = 0; }
         }
     }
+    enc_watch();                                         /* a random battle struck: its way in */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
     if (!continuing_now && !auto_loading && !arena_mode) {   /* the auto save, when one is due and can be made */
@@ -11276,8 +11672,10 @@ static void logo_load(void) {
     }
     for (int y = 0; y < c->h; y++)
         memcpy(logo_px + (size_t)y * (size_t)c->w, (const uint8_t *)c->pixels + (size_t)y * (size_t)c->pitch, (size_t)c->w * 4);
-    logo_sw = c->w;
-    logo_sh = c->h;
+    logo_sw = logo_art_w = c->w;
+    logo_sh = logo_art_h = c->h;
+    logo_art_px = logo_px;
+    logo_from = 1;
     SDL_DestroySurface(c);
 }
 
@@ -11437,6 +11835,186 @@ static void corner_make(int w) {
     free(px);
 }
 
+/* Menu particles (ui.particles): an experiment (PsiLok, 2026-12-20: "fading particles flying in a direction").
+ * Lights over the stars, under the logo and the menus, each a soft round texture added to the sky: motes (dust
+ * drifting), streaks (shooting stars), embers (sparks rising). Nothing is kept from one frame to the next: where
+ * each one is follows from the time, as the stars do, so a script's pictures come out the same every run. */
+static void mote_make(void) {
+    enum { N = 48 };
+    static uint32_t px[N * N];
+    if (mote_tex) return;
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {
+            float dx = ((float)x + 0.5f) / N * 2.0f - 1.0f, dy = ((float)y + 0.5f) / N * 2.0f - 1.0f;
+            float a = fmaxf(0.0f, 1.0f - sqrtf(dx * dx + dy * dy));
+            px[y * N + x] = (uint32_t)(powf(a, 2.2f) * 255.0f + 0.5f) << 24 | 0xFFFFFF;
+        }
+    mote_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, N, N);
+    if (!mote_tex) return;
+    SDL_UpdateTexture(mote_tex, NULL, px, N * 4);
+    SDL_SetTextureBlendMode(mote_tex, SDL_BLENDMODE_ADD);
+    SDL_SetTextureScaleMode(mote_tex, SDL_SCALEMODE_LINEAR);
+}
+/* a number 0..1 of particle i's life k (salt: which of its numbers) */
+static float p_rand(uint32_t i, uint32_t k, uint32_t salt) {
+    uint32_t h = (i + 1u) * 0x9E3779B1u ^ (k + 1u) * 0x85EBCA77u ^ (salt + 1u) * 0xC2B2AE3Du;
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+    return (float)(h & 0xFFFFFF) / 16777216.0f;
+}
+/* the texture at (cx, cy), reaching (ax, ay) ahead and behind and (bx, by) to each side; u0..u1: the part of it,
+ * behind to ahead (0.5, 0.5: its middle column, a line soft at its sides) */
+static void p_sprite(SDL_Vertex *v, int *ix, int *nv, int *ni, float cx, float cy, float ax, float ay, float bx, float by,
+                     SDL_FColor head, SDL_FColor tail, float u0, float u1) {
+    static const int Q[6] = {0, 1, 2, 0, 2, 3};
+    const float sa[4] = {-1, 1, 1, -1}, sb[4] = {-1, -1, 1, 1};
+    for (int k = 0; k < 4; k++) {
+        SDL_Vertex *p = &v[*nv + k];
+        p->position.x = cx + sa[k] * ax + sb[k] * bx;
+        p->position.y = cy + sa[k] * ay + sb[k] * by;
+        p->color = sa[k] > 0 ? head : tail;
+        p->tex_coord.x = sa[k] > 0 ? u1 : u0;
+        p->tex_coord.y = sb[k] > 0 ? 1.0f : 0.0f;
+    }
+    for (int k = 0; k < 6; k++) ix[*ni + k] = *nv + Q[k];
+    *nv += 4;
+    *ni += 6;
+}
+static void particles_draw(int ow, int oh, float S, float t) {
+    enum { P_MOTES = 1, P_STREAKS, P_EMBERS, MAX = 120 };
+    static const float OWN[4] = {0.0f, 35.0f, 205.0f, 84.0f};   /* each kind's own direction, degrees (90: up) */
+    static const SDL_FColor COOL[3] = {{1.0f, 0.84f, 0.46f, 1.0f}, {0.46f, 0.95f, 0.90f, 1.0f}, {0.76f, 0.86f, 1.0f, 1.0f}};
+    static SDL_Vertex v[MAX * 8];
+    static int ix[MAX * 12];
+    const char *kind = setting("ui.particles"), *turn = setting("ui.particle_angle");
+    int k = !SDL_strcasecmp(kind, "motes") ? P_MOTES : !SDL_strcasecmp(kind, "streaks") ? P_STREAKS
+          : !SDL_strcasecmp(kind, "embers") ? P_EMBERS : 0;
+    if (!k) return;
+    mote_make();
+    if (!mote_tex) return;
+    float W = (float)ow / S, H = (float)oh / S;      /* the sky, in the launcher's units */
+    float deg = *turn ? (float)SDL_atof(turn) : OWN[k];
+    float dx = cosf(deg * 0.0174533f), dy = -sinf(deg * 0.0174533f), sx = -dy, sy = dx;   /* ahead, and to its side */
+    float deep = (fabsf(dx) * W + fabsf(dy) * H) / 2.0f, wide = fabsf(sx) * W + fabsf(sy) * H;
+    int n = k == P_MOTES ? 120 : k == P_STREAKS ? 14 : 90, nv = 0, ni = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t id = (uint32_t)i;
+        float r1 = p_rand(id, 0, 1), life = k == P_MOTES ? 7.0f + 9.0f * r1 : k == P_STREAKS ? 3.0f + 5.0f * r1 : 4.0f + 5.0f * r1;
+        float at = t / life + p_rand(id, 0, 2), u = at - floorf(at);
+        uint32_t c = (uint32_t)floorf(at);
+        float near = p_rand(id, c, 3), ph = p_rand(id, c, 4) * 6.2831853f, r5 = p_rand(id, c, 5), r6 = p_rand(id, c, 6);
+        float x, y, a;
+        SDL_FColor col;
+        if (k == P_MOTES) {
+            float go = (5.0f + 16.0f * near) * life * (u - 0.5f), sway = sinf(t * (0.4f + 0.8f * r5) + ph) * (1.5f + 3.0f * near);
+            x = (r5 * 1.2f - 0.1f) * W + dx * go + sx * sway;
+            y = (r6 * 1.2f - 0.1f) * H + dy * go + sy * sway;
+            a = sinf(3.1415927f * u);
+            a = a * a * (0.40f + 0.60f * near) * (0.75f + 0.25f * sinf(t * (1.0f + 2.0f * r6) + ph));
+            col = COOL[(int)(p_rand(id, c, 7) * 2.999f)];
+            col.a = a;
+            float r = (2.0f + 5.0f * near * near) * S;
+            p_sprite(v, ix, &nv, &ni, x * S, y * S, r, 0, 0, r, col, col, 0.0f, 1.0f);
+        } else if (k == P_STREAKS) {
+            float uu = u * life / (0.7f + 0.6f * r5);                  /* it flies for about a second of its life */
+            if (uu >= 1.0f) continue;
+            float go = (0.40f + 0.40f * r6) * W * (uu - 0.5f);
+            x = (r5 * 0.9f + 0.05f) * W + dx * go;
+            y = (r6 * 0.9f + 0.05f) * H + dy * go;
+            a = fminf(1.0f, uu * 6.0f) * powf(1.0f - uu, 1.2f) * (0.60f + 0.40f * near);
+            col = p_rand(id, c, 7) < 0.25f ? COOL[0] : COOL[2];
+            col.a = a;
+            SDL_FColor end = col;
+            end.a = 0.0f;
+            float tail = (28.0f + 44.0f * near) * fminf(1.0f, uu * 4.0f) * S / 2.0f, w = (1.3f + 1.5f * near) * S;
+            p_sprite(v, ix, &nv, &ni, x * S - dx * tail, y * S - dy * tail, dx * tail, dy * tail, sx * w, sy * w, col, end, 0.5f, 0.5f);
+            p_sprite(v, ix, &nv, &ni, x * S, y * S, w * 2.6f, 0, 0, w * 2.6f, col, col, 0.0f, 1.0f);
+        } else {
+            float rise = 1.0f - powf(1.0f - u, 1.6f), sway = sinf(t * (0.9f + 1.2f * r5) + ph) * (2.0f + 5.0f * near) * u;
+            float go = (0.35f + 0.60f * r6) * 2.0f * deep * rise - deep - 4.0f;   /* from under the edge it leaves */
+            x = W / 2.0f + sx * ((r5 - 0.5f) * wide + sway) + dx * go;
+            y = H / 2.0f + sy * ((r5 - 0.5f) * wide + sway) + dy * go;
+            a = fminf(1.0f, u * 8.0f) * powf(1.0f - u, 1.1f) * (0.60f + 0.40f * near)
+              * (0.65f + 0.35f * sinf(t * (6.0f + 8.0f * r6) + ph));
+            col = (SDL_FColor){1.0f, 0.52f + 0.32f * r6, 0.18f + 0.22f * r5, a};
+            float r = (1.8f + 3.0f * near) * (1.0f - 0.5f * u) * S;
+            p_sprite(v, ix, &nv, &ni, x * S, y * S, r, 0, 0, r, col, col, 0.0f, 1.0f);
+        }
+    }
+    if (ni) SDL_RenderGeometry(renderer, mote_tex, v, nv, ix, ni);
+}
+
+/* The glowing highlight's moving part (m_select): a breath of light over the box, brighter for a moment when the
+ * highlight lands on it; two lights running round its edge, each with a tail; and sparks leaving the edge the way
+ * the Menu particles fly. As those, nothing is kept: all of it follows from the time. */
+static void box_point(const SDL_FRect *b, float r, float s, float *x, float *y) {   /* s 0..1 round the edge, clockwise */
+    float lh = b->w - 2.0f * r, lv = b->h - 2.0f * r, arc = 1.5707963f * r;
+    float d = (s - floorf(s)) * (2.0f * (lh + lv) + 4.0f * arc);
+    const float cx[4] = {b->x + b->w - r, b->x + b->w - r, b->x + r, b->x + r};
+    const float cy[4] = {b->y + r, b->y + b->h - r, b->y + b->h - r, b->y + r};
+    for (int k = 0; k < 4; k++) {
+        float line = k & 1 ? lv : lh;
+        if (d < line) {
+            *x = k == 0 ? b->x + r + d : k == 1 ? b->x + b->w : k == 2 ? b->x + b->w - r - d : b->x;
+            *y = k == 0 ? b->y : k == 1 ? b->y + r + d : k == 2 ? b->y + b->h : b->y + b->h - r - d;
+            return;
+        }
+        d -= line;
+        if (d < arc) {
+            float a = 1.5707963f * (float)(k - 1) + d / r;
+            *x = cx[k] + r * cosf(a);
+            *y = cy[k] + r * sinf(a);
+            return;
+        }
+        d -= arc;
+    }
+    *x = b->x + r;
+    *y = b->y;
+}
+static void glow_draw(float fade) {
+    enum { RUNNERS = 2, TAIL = 48, SPARKS = 64, MAX = 1 + RUNNERS * TAIL + SPARKS };
+    static SDL_Vertex v[MAX * 4];
+    static int ix[MAX * 6];
+    static SDL_FRect was;
+    static float since = -10.0f;
+    if (!glow.on) return;
+    fade *= glow.k;
+    mote_make();
+    if (!mote_tex) return;
+    float t = test_menu_script ? (float)menu_script_passes / 60.0f : (float)SDL_GetTicks() / 1000.0f, S = m_S;
+    const SDL_FRect *b = &glow.box;
+    if (b->x != was.x || b->y != was.y || b->w != was.w) { was = *b; since = t; }
+    float flash = fmaxf(0.0f, 1.0f - (t - since) / 0.40f);
+    int nv = 0, ni = 0;
+    const SDL_FColor gold = {1.0f, 0.80f, 0.36f, 1.0f}, pale = {1.0f, 0.96f, 0.82f, 1.0f}, teal = {0.50f, 0.95f, 0.90f, 1.0f};
+    SDL_FColor c = gold;
+    c.a = (0.13f + 0.07f * sinf(t * 2.2f) + 0.40f * flash * flash) * fade;      /* the breath */
+    p_sprite(v, ix, &nv, &ni, b->x + b->w / 2.0f, b->y + b->h / 2.0f, b->w * 0.66f, 0, 0, b->h * 1.9f, c, c, 0.0f, 1.0f);
+    for (int j = 0; j < RUNNERS; j++)                                           /* round the edge */
+        for (int q = 0; q < TAIL; q++) {
+            float x, y, k = 1.0f - (float)q / TAIL;
+            box_point(b, glow.r, t / 3.4f + (float)j / RUNNERS - (float)q * 0.0028f, &x, &y);
+            c = q < 4 ? pale : gold;
+            c.a = k * k * 0.55f * fade;
+            float r = (0.9f + 2.1f * k) * S;
+            p_sprite(v, ix, &nv, &ni, x, y, r, 0, 0, r, c, c, 0.0f, 1.0f);
+        }
+    const char *turn = setting("ui.particle_angle");
+    float deg = *turn ? (float)SDL_atof(turn) : 35.0f;
+    for (int i = 0; i < SPARKS; i++) {                                          /* off the edge, and gone */
+        uint32_t id = (uint32_t)i + 500u;
+        float life = 0.9f + 1.3f * p_rand(id, 0, 1), at = t / life + p_rand(id, 0, 2), u = at - floorf(at);
+        uint32_t n = (uint32_t)floorf(at);
+        float x, y, a = (deg + (p_rand(id, n, 4) - 0.5f) * 70.0f) * 0.0174533f, far = (8.0f + 20.0f * p_rand(id, n, 5)) * S;
+        float go = (1.0f - (1.0f - u) * (1.0f - u)) * far, pick = p_rand(id, n, 6);
+        box_point(b, glow.r, p_rand(id, n, 3), &x, &y);
+        c = pick < 0.6f ? gold : pick < 0.85f ? pale : teal;
+        c.a = fminf(1.0f, u * 7.0f) * powf(1.0f - u, 1.2f) * (0.75f + 0.25f * p_rand(id, n, 7)) * fade;
+        float r = (1.4f + 2.4f * p_rand(id, n, 8)) * (1.0f - 0.45f * u) * S;
+        p_sprite(v, ix, &nv, &ni, x + cosf(a) * go, y - sinf(a) * go, r, 0, 0, r, c, c, 0.0f, 1.0f);
+    }
+    SDL_RenderGeometry(renderer, mote_tex, v, nv, ix, ni);
+}
+
 /* deep space, the stars, the logo where the layout has it (or the star emblem);
  * S render pixels per unit, t seconds; hide: another screen is over it (the
  * stars alone behind Settings: the logo would only show round its edges) */
@@ -11466,6 +12044,7 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
         }
     }
     SDL_RenderGeometry(renderer, NULL, v, nv, ix, ni);
+    particles_draw(ow, oh, S, t);
     if (hide) return;
     {   /* PsiLok's mark, bottom right */
         float mh = LAUNCH_MARK_H * S;
@@ -11484,7 +12063,8 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
         if (logo_glow_tex) {                              /* the backlight, breathing a little */
             SDL_FRect d = {ex - lw / 2 - logo_glow_x * lw, ey - lh / 2 - logo_glow_y * lh,
                            lw * (1.0f + 2.0f * logo_glow_x), lh * (1.0f + 2.0f * logo_glow_y)};
-            draw_lit(logo_glow_tex, &d, k * (0.86f + 0.14f * sinf(t * 1.3f + 0.8f)));
+            /* (the game's own logo is gold already: less of the light behind it than the artwork's black letters need) */
+            draw_lit(logo_glow_tex, &d, k * (logo_from > 1 ? 0.55f : 1.0f) * (0.86f + 0.14f * sinf(t * 1.3f + 0.8f)));
         }
         if (logo_tex) {
             SDL_FRect d = {ex - lw / 2, ey - lh / 2, lw, lh};
@@ -11507,6 +12087,51 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
     }
 }
 
+/* Which logo the launcher shows (PsiLok, 2026-12-20: "I'd like to replace the current logo with that" -- the game's
+ * own, from the title screen): the logo of the cartridge installed, read from the player's ROM, with the port's IV
+ * and RECOMP beside it as on its title screen; PsiLok's artwork while there is no ROM, or if it can't be read, or
+ * with ui.logo = art. The game's is kept eight times its size, each pixel a square, so it is made smaller for the
+ * window as the artwork is and its pixels stay sharp. */
+#define LOGO_ROM_UP 8
+static void logo_pick(void) {
+    static int failed;
+    if (!logo_art_px) return;                        /* (no artwork: the star, as ever) */
+    int want = rom_ready && SDL_strcasecmp(setting("ui.logo"), "art") ? 2 + psiv_cart : 1;
+    if (want == failed) want = 1;
+    if (want == logo_from) return;
+    int w = 0, h = 0;
+    if (want > 1 && (!m68k_rom || m68k_rom_size != rom_size))
+        bus_init(rom_buf, rom_size);                 /* (the launcher's music puts the ROM there; without it) */
+    uint8_t *px = want > 1 ? filmart_logo(3, &w, &h) : NULL;
+    uint32_t *up = px ? malloc((size_t)w * (size_t)h * LOGO_ROM_UP * LOGO_ROM_UP * 4) : NULL;
+    if (want > 1 && !up) {
+        SDL_Log("launcher: the game's logo couldn't be read from the ROM: the port's artwork instead");
+        free(px);
+        failed = want;
+        want = 1;
+        if (want == logo_from) return;
+    }
+    free(logo_rom_px);
+    logo_rom_px = up;
+    if (up) {
+        for (int y = 0; y < h * LOGO_ROM_UP; y++)
+            for (int x = 0; x < w * LOGO_ROM_UP; x++) {
+                const uint8_t *s = px + ((size_t)(y / LOGO_ROM_UP) * (size_t)w + (size_t)(x / LOGO_ROM_UP)) * 4;
+                up[(size_t)y * (size_t)w * LOGO_ROM_UP + (size_t)x] = (uint32_t)s[3] << 24 | (uint32_t)s[0] << 16 | (uint32_t)s[1] << 8 | s[2];
+            }
+        free(px);
+        logo_px = up;
+        logo_sw = w * LOGO_ROM_UP;
+        logo_sh = h * LOGO_ROM_UP;
+    } else {
+        logo_px = logo_art_px;
+        logo_sw = logo_art_w;
+        logo_sh = logo_art_h;
+    }
+    logo_from = want;
+    logo_tw = 0;                                     /* (its textures: made again, logo_make) */
+}
+
 /* the launcher's picture, drawn (not shown); shade: black over it, 0..1 (the fades in and out) */
 static uint64_t scene_flash_ns;            /* a Menu transition's flash: when it struck (SDL_GetTicksNS), 0 none */
 #define SCENE_FLASH_MS 560.0f              /* ... the white, fading off the menu */
@@ -11523,6 +12148,7 @@ static void scene_flash_draw(int ow, int oh) {   /* a scene's flash, going: over
 static void launcher_paint(uint64_t t0, float shade) {
     int ow, oh;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    logo_pick();
     float S = launch_scale(ow, oh);
     LaunchLayout L = launch_layout((float)ow / S, (float)oh / S);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -12634,10 +13260,172 @@ typedef struct {
     int W, H, wrap_x, wrap_y;              /* the map's size in its pixels; it goes round (Motavia: both ways) */
     float sx, sy;                          /* the leader's top left on it */
     Even even;
+    int world, globe;                      /* 0 Motavia, 1 Dezolis, 2 Rykros; the dive as a globe (globe_draw) */
 } StartScene;
+
+static void launcher_paint(uint64_t t0, float shade);
+/* The dive as a globe (PsiLok, 2026-12-20: "When continue is selected, could the world pan up the screen as a
+ * hemisphere then zoom in on the player?"): the planet comes up from under the screen as a lit ball turning under
+ * the stars, the save's spot marked on it; then the view falls on the spot and the ball opens out flat into the map
+ * at the game's own scale, where the leader lands as before. One mesh over the map's picture: a point of the map m
+ * pixels from the one in the middle sits at the angle a = m * pi / D round the ball (D: the map across the half that
+ * faces us), R * sin a from the middle on the screen -- and, as the view comes down, R * a: the flat map itself.
+ * enhance.save_dive = globe (this) or map (the flat dive). */
+#define GLOBE_RISE 1.30f                  /* s: the planet up from under the screen */
+#define GLOBE_T    3.30f                  /* ... the dive's end (from the start) */
+#define GLOBE_NR 36
+#define GLOBE_NS 96
+static float globe_ease(float u) { return u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f); }
+static void globe_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int hold) {
+    static SDL_Vertex v[GLOBE_NR * (GLOBE_NS + 1) + 1], b[GLOBE_NR * (GLOBE_NS + 1) + 1], rim[(GLOBE_NS + 1) * 2];
+    static int ix[GLOBE_NR * GLOBE_NS * 6], rix[GLOBE_NS * 6];
+    const float PI = 3.14159265f;
+    float cx = (float)ow / 2.0f, cy = (float)oh / 2.0f, D = (float)(S->W < S->H ? S->W : S->H);
+    float s0 = fminf((float)ow / (float)S->W, (float)oh / (float)S->H) * 0.92f, s1 = fmaxf((float)oh / 224.0f, s0 * 2.0f);
+    float R0 = 0.56f * (float)oh, R1 = s1 * D / PI;
+    float ur = clamp01(t / GLOBE_RISE), er = 1.0f - (1.0f - ur) * (1.0f - ur) * (1.0f - ur);
+    float z0 = GLOBE_RISE * 0.85f, uz = clamp01((t - z0) / (GLOBE_T - z0)), ez = globe_ease(uz);
+    float R = expf(logf(R0) + (logf(R1) - logf(R0)) * ez), f = sstep(0.50f, 1.0f, uz);
+    float tx = S->sx + 8.0f, ty = S->sy + 24.0f;      /* the leader's feet */
+    float mcx = tx - 0.34f * D * (1.0f - globe_ease(clamp01(t / (GLOBE_T * 0.62f))));   /* the map's point in the ball's
+                                                       * middle: turning to the spot, which rides above it at first */
+    float mcy = ty + 0.22f * D * (1.0f - globe_ease(clamp01(uz / 0.55f)));
+    float low = (float)oh + R0 * 1.04f, gy = low + ((float)oh * 0.95f - low) * er;
+    gy += (cy - gy) * globe_ease(clamp01(uz / 0.60f));
+    float gx = cx, k = PI * R / D;                    /* (k: screen pixels a map pixel, in the middle) */
+    float edge = R * (1.0f + (PI / 2.0f - 1.0f) * f); /* the ball's edge on the screen */
+    float fcx = fmaxf(gx, (float)ow - gx), fcy = fmaxf(gy, (float)oh - gy);
+    if (hold || edge * edge > fcx * fcx + fcy * fcy) {   /* (it fills the view) */
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+    } else if (t < 0.25f) {                          /* the launcher goes down ... */
+        int was = menu_screen;
+        menu_screen = MENU_LAUNCHER;
+        launcher_paint(lt0, t / 0.25f);
+        menu_screen = was;
+    } else launcher_paint(lt0, 1.0f - clamp01((t - 0.25f) / 0.35f));   /* ... and its sky comes back alone */
+    static const float CAP[3][3] = {{0.62f, 0.52f, 0.36f}, {0.86f, 0.92f, 0.97f}, {0.10f, 0.07f, 0.16f}};   /* past a map's
+                                                       * edge where it doesn't go round: Dezolis's ice, Rykros's dark */
+    static const float AIR[3][3] = {{1.0f, 0.78f, 0.50f}, {0.70f, 0.88f, 1.0f}, {0.78f, 0.58f, 1.0f}};
+    const float *cap = CAP[S->world], *air = AIR[S->world];
+    const float lx = -0.42f, ly = -0.50f, lz = 0.756f;   /* the sun: up and to the left, before the ball */
+    int nv = 0;
+    for (int i = 0; i <= GLOBE_NR; i++) {
+        float a = PI / 2.0f * (float)i / GLOBE_NR, sa = sinf(a), ca = cosf(a);
+        float rho = R * (sa + (a - sa) * f), m = a * D / PI;
+        for (int j = 0; j <= (i ? GLOBE_NS : 0); j++) {
+            float th = 2.0f * PI * (float)j / GLOBE_NS, c = cosf(th), s = sinf(th);
+            float lit = sa * c * lx + sa * s * ly + ca * lz;
+            float sh = fminf(1.0f, 0.16f + 1.05f * fmaxf(lit, 0.0f)) * (0.60f + 0.40f * ca);
+            sh += (1.0f - sh) * f;
+            float px = mcx + m * c, py = mcy + m * s, al = 1.0f;
+            if (!S->wrap_x) al *= 1.0f - sstep(0.0f, 0.03f * D, fmaxf(-px, px - (float)S->W));
+            if (!S->wrap_y) al *= 1.0f - sstep(0.0f, 0.03f * D, fmaxf(-py, py - (float)S->H));
+            SDL_Vertex *o = &v[nv], *q = &b[nv];
+            nv++;
+            o->position.x = q->position.x = gx + rho * c;
+            o->position.y = q->position.y = gy + rho * s;
+            o->tex_coord.x = px / (float)S->W;
+            o->tex_coord.y = py / (float)S->H;
+            o->color.r = o->color.g = o->color.b = sh;
+            o->color.a = al;
+            q->tex_coord.x = q->tex_coord.y = 0.0f;
+            q->color.r = cap[0] * sh * (1.0f - f); q->color.g = cap[1] * sh * (1.0f - f); q->color.b = cap[2] * sh * (1.0f - f);
+            q->color.a = 1.0f;
+        }
+    }
+    int ni = 0;
+    for (int j = 0; j < GLOBE_NS; j++) { ix[ni++] = 0; ix[ni++] = 1 + j; ix[ni++] = 2 + j; }   /* the middle's fan */
+    for (int i = 1; i < GLOBE_NR; i++)
+        for (int j = 0; j < GLOBE_NS; j++) {
+            int p = 1 + (i - 1) * (GLOBE_NS + 1) + j, q = p + GLOBE_NS + 1;
+            ix[ni++] = p; ix[ni++] = q; ix[ni++] = q + 1;
+            ix[ni++] = p; ix[ni++] = q + 1; ix[ni++] = p + 1;
+        }
+    if (f < 1.0f) {                                  /* its air: a glow round the edge */
+        for (int j = 0; j <= GLOBE_NS; j++) {
+            float th = 2.0f * PI * (float)j / GLOBE_NS, c = cosf(th), s = sinf(th);
+            float lit = 0.45f + 0.55f * fmaxf(0.0f, c * lx + s * ly) / 0.653f;
+            for (int o = 0; o < 2; o++) {
+                SDL_Vertex *r = &rim[j * 2 + o];
+                float e = edge * (o ? 1.085f : 0.985f);
+                r->position.x = gx + e * c; r->position.y = gy + e * s;
+                r->tex_coord.x = r->tex_coord.y = 0.0f;
+                r->color.r = air[0]; r->color.g = air[1]; r->color.b = air[2];
+                r->color.a = o ? 0.0f : 0.62f * lit * (1.0f - f);
+            }
+        }
+        int rn = 0;
+        for (int j = 0; j < GLOBE_NS; j++) {
+            int p = j * 2;
+            rix[rn++] = p; rix[rn++] = p + 1; rix[rn++] = p + 3;
+            rix[rn++] = p; rix[rn++] = p + 3; rix[rn++] = p + 2;
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_RenderGeometry(renderer, NULL, rim, (GLOBE_NS + 1) * 2, rix, rn);
+    }
+    if (!S->wrap_x || !S->wrap_y) SDL_RenderGeometry(renderer, NULL, b, nv, ix, ni);
+    SDL_SetRenderTextureAddressMode(renderer, S->wrap_x ? SDL_TEXTURE_ADDRESS_WRAP : SDL_TEXTURE_ADDRESS_CLAMP,
+                                    S->wrap_y ? SDL_TEXTURE_ADDRESS_WRAP : SDL_TEXTURE_ADDRESS_CLAMP);
+    float na = S->near ? clamp01((k - 0.30f) / 0.35f) : 0.0f;   /* the map whole, sharper, as it nears */
+    SDL_SetTextureAlphaModFloat(S->far, 1.0f);
+    if (na < 1.0f) SDL_RenderGeometry(renderer, S->far, v, nv, ix, ni);
+    if (na > 0.0f) {
+        for (int i = 0; i < nv; i++) v[i].color.a *= na;
+        SDL_SetTextureAlphaModFloat(S->near, 1.0f);
+        SDL_SetTextureScaleMode(S->near, k >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+        SDL_RenderGeometry(renderer, S->near, v, nv, ix, ni);
+    }
+    SDL_SetRenderTextureAddressMode(renderer, SDL_TEXTURE_ADDRESS_AUTO, SDL_TEXTURE_ADDRESS_AUTO);
+    {   /* the spot: two rings going out from it, while it is a ball */
+        float dx = tx - mcx, dy = ty - mcy, m = sqrtf(dx * dx + dy * dy), a = m * PI / D;
+        float show = sstep(0.45f, 0.80f, t) * (1.0f - sstep(0.35f, 0.75f, uz));
+        if (show > 0.0f && a < PI / 2.0f) {
+            float rho = R * (sinf(a) + (a - sinf(a)) * f), sx = gx + (m > 0.01f ? dx / m : 0.0f) * rho, sy = gy + (m > 0.01f ? dy / m : 0.0f) * rho;
+            float squash = fmaxf(0.25f, cosf(a));     /* (lying on the ball: flatter towards its edge) */
+            for (int n = 0; n < 2; n++) {
+                float ph = t * 1.25f + (float)n * 0.5f;
+                ph -= floorf(ph);
+                float rr = (float)oh * (0.006f + 0.034f * ph), w = (float)oh * 0.0035f, al = show * (1.0f - ph) * 0.95f;
+                SDL_Vertex r[25 * 2];
+                int ri[24 * 6], rn = 0;
+                for (int j = 0; j <= 24; j++) {
+                    float th = 2.0f * PI * (float)j / 24.0f, c = cosf(th), s = sinf(th);
+                    for (int o = 0; o < 2; o++) {
+                        SDL_Vertex *q = &r[j * 2 + o];
+                        float e = rr + (o ? w : -w);
+                        /* (squashed along the line from the ball's middle) */
+                        float ex = e * c, ey = e * s, ux = m > 0.01f ? dx / m : 0.0f, uy = m > 0.01f ? dy / m : 1.0f;
+                        float along = ex * ux + ey * uy;
+                        ex -= ux * along * (1.0f - squash); ey -= uy * along * (1.0f - squash);
+                        q->position.x = sx + ex; q->position.y = sy + ey;
+                        q->tex_coord.x = q->tex_coord.y = 0.0f;
+                        q->color.r = 1.0f; q->color.g = 0.86f; q->color.b = 0.42f; q->color.a = al;
+                    }
+                }
+                for (int j = 0; j < 24; j++) {
+                    int p = j * 2;
+                    ri[rn++] = p; ri[rn++] = p + 1; ri[rn++] = p + 3;
+                    ri[rn++] = p; ri[rn++] = p + 3; ri[rn++] = p + 2;
+                }
+                SDL_RenderGeometry(renderer, NULL, r, 50, ri, rn);
+            }
+        }
+    }
+    float la = clamp01((t - (GLOBE_T - START_LAND)) / START_LAND);   /* the leader, on the spot */
+    if (la > 0.0f && S->spr) {
+        SDL_FRect d = {gx + (S->sx - mcx) * k, gy + (S->sy - mcy) * k, (float)ROMART_FIELD_W * k, (float)ROMART_FIELD_H * k};
+        if (hold) {
+            SDL_SetTextureAlphaModFloat(S->spr, la);
+            SDL_RenderTexture(renderer, S->spr, NULL, &d);
+        } else draw_even(&S->even, S->spr, ROMART_FIELD_W, ROMART_FIELD_H, &d, la);
+    }
+}
+
 
 /* the dive at t seconds, over the whole output (hold: its last picture, for scene_hold) */
 static void start_draw(StartScene *S, float t, uint64_t lt0, int ow, int oh, int hold) {
+    if (S->globe) { globe_draw(S, t, lt0, ow, oh, hold); return; }
     float cx = (float)ow / 2.0f, cy = (float)oh / 2.0f;
     float s0 = fminf((float)ow / (float)S->W, (float)oh / (float)S->H) * 0.92f;   /* the planet whole, with a margin */
     float s1 = fmaxf((float)oh / 224.0f, s0 * 2.0f);  /* ... down to the game's own scale: a map pixel a game pixel */
@@ -12717,6 +13505,8 @@ static int scene_start(uint64_t lt0) {
     S.H = map.h;
     S.wrap_x = world < 2;                            /* Motavia and Dezolis go round; Motavia both ways */
     S.wrap_y = world == 0;
+    S.world = world;
+    S.globe = SDL_strcasecmp(setting("enhance.save_dive"), "map") != 0;
     S.sx = (float)sx;
     S.sy = (float)sy;
     int fw = map.w / 4, fh = map.h / 4;              /* the planet at a quarter: the far view, smooth as it shrinks */
@@ -12762,7 +13552,7 @@ static int scene_start(uint64_t lt0) {
     menu_screen = MENU_SCENE;
     n_menu_hits = 0;
     scene_skip = 0;
-    float end = START_DIVE + START_HOLD;
+    float end = (S.globe ? GLOBE_T : START_DIVE) + START_HOLD;
     uint64_t t0 = SDL_GetTicksNS(), passes = 0;
     int shown = 0, ow, oh;
     for (;;) {

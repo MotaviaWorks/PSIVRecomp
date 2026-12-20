@@ -121,29 +121,66 @@ static void cells_draw(uint8_t *px, int w, int x0, int y0, const uint16_t *cell,
 static uint8_t tiles[TILES * 32];
 static uint16_t cell[40 * 28];
 
-static int logo_make(Art *a) {
+/* the title's picture on a screen of 320 x 224, clear round it: the game's logo and the line under it, from the
+ * cartridge playing, and the port's own beside them (own: 1 its IV, 2 its RECOMP, 3 both) */
+static int logo_paint(uint8_t *px, int own_which) {
     uint8_t pal[16][3];
-    a->w = 320; a->h = 224; a->n = 1;
-    if (!(a->px = calloc(320 * 224, 4))) return 0;
-    palette(PAL_TITLE, pal);
-    int have = romart_nemesis(m68k_rom + LOGO_ART, m68k_rom_size - LOGO_ART, tiles, sizeof tiles) / 32;
-    if (have < 1 || romart_enigma(m68k_rom + LOGO_MAP, m68k_rom_size - LOGO_MAP, 0x10, cell, 17 * 13) < 17 * 13) return 0;
-    cells_draw(a->px, 320, 88, 24, cell, 17, 13, 0x10, tiles, have, pal);
-    have = romart_nemesis(m68k_rom + SUB_ART, m68k_rom_size - SUB_ART, tiles, sizeof tiles) / 32;
-    if (have < 1 || romart_enigma(m68k_rom + SUB_MAP, m68k_rom_size - SUB_MAP, 0, cell, 29 * 3) < 29 * 3) return 0;
-    cells_draw(a->px, 320, 40, 136, cell, 29, 3, 0, tiles, have, pal);
+    uint32_t art = RA(LOGO_ART), map = RA(LOGO_MAP), sart = RA(SUB_ART), smap = RA(SUB_MAP), pl = RA(PAL_TITLE);
+    if (!art || !map || !sart || !smap || !pl || art >= m68k_rom_size || map >= m68k_rom_size || sart >= m68k_rom_size
+        || smap >= m68k_rom_size || pl + 32 > m68k_rom_size) return 0;
+    palette(pl, pal);
+    int have = romart_nemesis(m68k_rom + art, m68k_rom_size - art, tiles, sizeof tiles) / 32;
+    if (have < 1 || romart_enigma(m68k_rom + map, m68k_rom_size - map, 0x10, cell, 17 * 13) < 17 * 13) return 0;
+    cells_draw(px, 320, 88, 24, cell, 17, 13, 0x10, tiles, have, pal);
+    have = romart_nemesis(m68k_rom + sart, m68k_rom_size - sart, tiles, sizeof tiles) / 32;
+    if (have < 1 || romart_enigma(m68k_rom + smap, m68k_rom_size - smap, 0, cell, 29 * 3) < 29 * 3) return 0;
+    cells_draw(px, 320, 40, 136, cell, 29, 3, 0, tiles, have, pal);
     const TitleArt *own[2] = {&TITLE_IV, &TITLE_RECOMP};
-    for (int k = 0; k < 2; k++)
+    for (int k = 0; k < 2; k++) {
+        if (!(own_which >> k & 1)) continue;
         for (int y = 0; y < own[k]->h; y++)
             for (int x = 0; x < own[k]->w; x++) {
                 char ch = own[k]->rows[y][x];
                 int c = ch <= '9' ? ch - '0' : ch - 'A' + 10;
                 if (!c) continue;
-                uint8_t *o = &a->px[((own[k]->y + y) * 320 + own[k]->x + x) * 4];
+                uint8_t *o = &px[((own[k]->y + y) * 320 + own[k]->x + x) * 4];
                 memcpy(o, pal[c], 3);
                 o[3] = 255;
             }
+    }
     return 1;
+}
+
+static int logo_make(Art *a) {
+    a->w = 320; a->h = 224; a->n = 1;
+    if (!(a->px = calloc(320 * 224, 4))) return 0;
+    return logo_paint(a->px, 3);
+}
+
+uint8_t *filmart_logo(int own, int *w, int *h) {
+    if (!m68k_rom || m68k_rom_size < 0x2F5000u) return NULL;
+    uint8_t *all = calloc(320 * 224, 4);
+    if (!all) return NULL;
+    int x0 = 320, y0 = 224, x1 = -1, y1 = -1;
+    if (logo_paint(all, own))
+        for (int y = 0; y < 224; y++)
+            for (int x = 0; x < 320; x++)
+                if (all[(y * 320 + x) * 4 + 3]) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+    if (x1 < 0) { free(all); return NULL; }
+    int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    uint8_t *px = malloc((size_t)cw * (size_t)ch * 4);
+    if (px) {
+        for (int y = 0; y < ch; y++) memcpy(px + (size_t)y * (size_t)cw * 4, all + ((y0 + y) * 320 + x0) * 4, (size_t)cw * 4);
+        *w = cw;
+        *h = ch;
+    }
+    free(all);
+    return px;
 }
 
 static int card_make(Art *a, int c) {

@@ -83,10 +83,13 @@ headings.
   as the launcher's music is: `$F3` as the panel opens, `$CC` as a save is
   chosen, the fade to black waiting for it), Start game, the mode (Enhanced /
   Classic, a switch), Settings (the same seven pages as in the game), Quit --
-  over a drifting field of stars: the logo on the left (PsiLok's own
-  artwork, `res/launcher/logo.png`, built into the program by
-  `tools/make_launcher_logo.py`; a warm backlight behind it, its letters
-  being black) with the port's name under it, the choices on the right;
+  over a drifting field of stars: the logo on the left (the game's own,
+  read from the title screen of your ROM, with the port's IV and RECOMP
+  beside it as on its title screen, each pixel kept sharp; until a ROM is
+  installed, and with `ui.logo = art`, PsiLok's own artwork,
+  `res/launcher/logo.png`, built into the program by
+  `tools/make_launcher_logo.py`; a warm backlight behind either) with the
+  port's name under it, the choices on the right;
   in a window taller than it is wide the logo stands over the choices
   (`launcher()` in `runtime/main_sdl.c`). The game boots only when Start
   game is chosen. The launcher's music is Her Last Breath (the game's song
@@ -280,7 +283,7 @@ background at a low priority, and keeps them in `previews/` (13 clips,
 about 25 MB; `runtime/clip.h`: RGB565, each frame against the last,
 deflated). The battle is the Boss Arena's tenth party on Uzo's grass,
 Motavia, fighting a random battle; the field is Uzo's coast. Not on Android
-yet (it can't start a second program).
+yet (only the planets' maps are made there, see Menu transitions).
 
 **Menu transitions** (Display: Dramatic, the default, or Plain). The
 launcher opens on a montage, a nod to the comics before a superhero film:
@@ -307,10 +310,24 @@ made like the previews, only once the option is on (three clips, about
 3.5 MB, in a few seconds): `--preview-scene walk --walk-world N --map-pic 0:whole`
 (the walk set down on planet N, and the whole of its world map recorded in
 place of the walk). The scenes: `scene_open` and `scene_start` in
-`runtime/main_sdl.c` (the save's spot: `save_place`); until the maps are made, and for a save made in space, a
-save starts as it always did. On Android the opening plays, but the maps
-can't be made there yet (it can't start a second program), so a save starts
-as it always did.
+`runtime/main_sdl.c` (the save's spot: `save_place`; the dive is a globe by default, `globe_draw`: the planet comes up
+from under the screen as a lit ball, the spot marked on it, and opens out into the flat map as the view falls on
+the spot -- `save_dive = map` in `psiv.ini` for the flat dive through clouds); until the maps are made, and for a save made in space, a
+save starts as it always did. On Android the game is a library and can't run
+itself a second time, so the headless front end ships as a program of its
+own among the app's libraries (`lib/arm64-v8a/libpsivmaker.so`, from
+`tools/build_android.sh`) and the game starts that to make the maps.
+
+**Experiments of 2026-12-20** (each a setting; say what you think of them).
+*Encounter* (Battles: Original, the default, Shatter, Slash or Swirl; `battle_transition = rush` in `psiv.ini` for a
+fifth): how the field gives way to a random battle. The game's own white bars, or the field's last picture
+breaking like glass, cut apart by three slashes, winding into its middle, or streaking out from it, over white,
+for 0.8 s; the game runs on under it and the battle's close-up waits for it (`enc_watch`, `enc_draw` in
+`runtime/main_sdl.c`; `depth_intro_cover`). Random battles only. In the launcher: *Menu particles* (Display: Off,
+Motes, Streaks, Embers; `ui.particle_angle` for their direction) are lights flying across the sky behind the menus;
+*Menu highlight* (Display: Gold bar, or Glowing box) frames the highlighted choice of the main menu in a box with
+its words alight, lights running round it and sparks flying off; and the main menu's words come in one after
+another when it appears (`ui.menu_sequence = off` to have them all at once).
 
 **The opening film** (a download of its own since 0.9.1,
 `PSIV-Opening-Film-Her-Last-Breath-0.9.1.zip`; Mods > Install mod takes it,

@@ -32,6 +32,7 @@ float       depth_intro(void);
 /* ... and 1 while an opening holds on an enemy's cast (Zio at Nurvus, his Magic Barrier): the cast's name, in the
  * window at the top, stays up through the close-up */
 int         depth_intro_cast(void);
+void        depth_intro_cover(int on);   /* a transition still hides the battle: the close-up waits for it */
 /* Backdrops the port draws itself in place of the game's battle background, where it has one: Zio's stage (both
  * of his fights) as a sea of blue fog under a black sky, welling up at his feet and flowing out from them. */
 void        depth_set_backdrops(int on);

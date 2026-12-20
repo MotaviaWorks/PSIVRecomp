@@ -209,6 +209,11 @@ static int intro_cast;
 static float intro_cast_t, intro_push;
 void depth_set_intro(int on) { intro_on = on != 0; }
 float depth_intro(void) { return frame_logical - intro_stamp <= 3 ? intro_k : 0.0f; }
+/* a transition still hides the battle (main_sdl.c: a random battle's way in): the close-up waits for it, keeping
+ * INTRO_SEEN of its hold for when the picture can be seen */
+#define INTRO_SEEN 0.25f
+static int intro_cover;
+void depth_intro_cover(int on) { intro_cover = on; }
 int depth_intro_cast(void) { return frame_logical - intro_stamp <= 3 && intro_cast; }
 static int last_popups;
 
@@ -1426,7 +1431,7 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
         if (intro_cast && intro_t + dt >= INTRO_HOLD) {
             intro_cast_t += dt;
             intro_push = fminf(0.12f, intro_push + 0.035f * dt);
-        } else {
+        } else if (!(intro_cover && intro_t < INTRO_HOLD && intro_t + dt > INTRO_HOLD - INTRO_SEEN)) {
             intro_t += dt;
         }
         if (intro_t >= INTRO_HOLD + INTRO_BACK) { intro_state = INTRO_DONE; intro_cast = 0; }

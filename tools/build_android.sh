@@ -51,10 +51,13 @@ for abi in $ABIS; do
   cmake -S "$ROOT" -B "$OUT/psiv-$abi" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DANDROID_ABI="$abi" -DANDROID_PLATFORM="android-$MIN_API" \
     -DANDROID_STL=c++_static -DSDL3_DIR="$OUT/sdl3-$abi-install/lib/cmake/SDL3" \
-    -DCMAKE_FIND_ROOT_PATH="$OUT/sdl3-$abi-install" -DPSIV_VERSION="$VERSION" > "$OUT/psiv-$abi.log"
-  ninja -C "$OUT/psiv-$abi" psiv >> "$OUT/psiv-$abi.log" || { grep -E "error|FAILED" "$OUT/psiv-$abi.log" | head -30; exit 1; }
+    -DCMAKE_FIND_ROOT_PATH="$OUT/sdl3-$abi-install" -DPSIV_VERSION="$VERSION" -DPSIV_TOOLS=ON > "$OUT/psiv-$abi.log"
+  ninja -C "$OUT/psiv-$abi" psiv psiv_headless >> "$OUT/psiv-$abi.log" || { grep -E "error|FAILED" "$OUT/psiv-$abi.log" | head -30; exit 1; }
   mkdir -p "$OUT/apk/lib/$abi"
   cp "$OUT/sdl3-$abi-install/lib/libSDL3.so" "$OUT/psiv-$abi/libmain.so" "$OUT/apk/lib/$abi/"
+  # the headless front end, a program: it makes the planets' maps for a save's dive (runtime/main_sdl.c, MAKER_OWN).
+  # Among the libraries and named as one, since that is the only place an app may run a program from
+  cp "$OUT/psiv-$abi/psiv_headless" "$OUT/apk/lib/$abi/libpsivmaker.so"
   "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$OUT/apk/lib/$abi/"*.so
 done
 
