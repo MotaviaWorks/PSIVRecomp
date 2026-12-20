@@ -646,8 +646,10 @@ static Setting settings[] = {
     {"cheat.hp", "off", "cheat: everyone's HP kept full: on / off"},
     {"cheat.tp", "off", "cheat: everyone's TP kept full: on / off"},
     {"cheat.no_battles", "off", "cheat: no random battles (set battles still happen): on / off"},
+    {"cheat.half_battles", "off", "cheat: half as many random battles (set battles still happen): on / off"},
     {"cheat.money", "off", "cheat: meseta kept at 999,999: on / off"},
     {"cheat.exp", "1", "cheat: experience from battles: 1 normal, 2 double, 4 quadruple"},
+    {"cheat.meseta", "1", "cheat: meseta from battles: 1 normal, 2 double, 4 quadruple"},
     {"cheat.weak", "off", "cheat: enemies have 1 HP: on / off"},
     {"touch.size", "100", "the on-screen buttons' size, percent of the usual: 60 to 160"},
     {"touch.opacity", "100", "how strongly the on-screen buttons are drawn, percent of the usual: 0 (unseen, still working) to 250"},
@@ -661,6 +663,7 @@ static Setting settings[] = {
     {"enhance.battle_weather", "1", "battle weather by place: rain and storms on Motavia's grass, beaches and sea, snow on Dezolis, mist clouds on Rykros, debris in space: 0 off, 1 light, 2 heavy"},
     {"enhance.battle_weather_sound", "on", "the rain and thunder heard with the battle weather: on / off"},
     {"enhance.text", "modern", "text: modern = redrawn with the font below at full resolution; bold = the same in a bold face (Segoe UI Bold on Windows, else the bundled Noto Sans Bold); original = the game's pixel font"},
+    {"enhance.menu_font", "modern", "the port's own menus (the launcher, Settings, the battle and field menus, the party bar): modern = the modern font; game = the game's own letters, from your ROM (the USA cartridge), each pixel a whole number of screen pixels"},
     {"enhance.text_roll", "on", "modern text: the dialogue's letters roll in as the game types them (each up from under its line, fading in): on / off"},
     {"enhance.text_font", "", "TrueType/OpenType font file for modern text; empty = Segoe UI on Windows, else the bundled Noto Sans"},
     {"enhance.sfx", "original", "sound effects: what plays the game's own: original = the chip; algol = the chip remastered: clean, in stereo, with room around them"},
@@ -2249,6 +2252,8 @@ static void apply_cheats(void) {
     cheats_set(CHEAT_NO_BATTLES, !SDL_strcasecmp(setting("cheat.no_battles"), "on"));
     cheats_set(CHEAT_MONEY, !SDL_strcasecmp(setting("cheat.money"), "on"));
     cheats_set(CHEAT_EXP, setting_int("cheat.exp"));
+    cheats_set(CHEAT_HALF_BATTLES, !SDL_strcasecmp(setting("cheat.half_battles"), "on"));
+    cheats_set(CHEAT_MESETA, setting_int("cheat.meseta"));
     cheats_set(CHEAT_WEAK, !SDL_strcasecmp(setting("cheat.weak"), "on"));
 }
 
@@ -2286,6 +2291,8 @@ static void apply_enhancements(void) {
     load_cjk_font();                                /* (the Japanese cartridge's letters: a Japanese font) */
     hdtext_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.text"), "original") != 0);
     hdtext_set_bold(!SDL_strcasecmp(setting("enhance.text"), "bold"));   /* (Text: Modern bold) */
+    hdtext_set_pixel(!plain && !SDL_strcasecmp(setting("enhance.menu_font"), "game"),   /* (Menu font: the game's own) */
+                     rom_ready && psiv_cart == CART_USA ? rom_buf : NULL, rom_size);
     hdtext_set_roll(SDL_strcasecmp(setting("enhance.text_roll"), "off") != 0);
     battleui_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.battle_ui"), "original") != 0);
     fieldmenu_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.field_menu"), "original") != 0);
@@ -2403,6 +2410,13 @@ static const MenuItem GAME_ITEMS[] = {
      "Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own "
      "pixel font.",
      apply_enhancements},
+    {"Menu font", "enhance.menu_font", {"modern", "game"}, {"Modern", "The game's own"}, 0, 0, 0, 1,
+     "The port's own menus -- this one, the battle and field menus, the party bar -- in the modern font, or in the "
+     "game's own letters, read from your ROM.",
+     apply_enhancements},
+    {"Text roll-in", "enhance.text_roll", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,   /* (GitHub issue 29) */
+     "Modern text: the dialogue's letters rise into place and fade in as they are typed. Off: they simply appear.",
+     apply_enhancements},
     {"Menu", "enhance.field_menu", {"modern", "original"}, {"Modern", "Original"}, 0, 0, 0, 1,
      "The field menu on the whole screen (the main menu and equipment so far), or the game's own windows.",
      apply_enhancements},
@@ -2413,9 +2427,8 @@ static const MenuItem GAME_ITEMS[] = {
      "Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue "
      "and Load game. Your own saves are never touched.", apply_enhancements},
     {"Save in dungeons", "enhance.save_dungeons", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 1,
-     "The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the "
-     "Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the "
-     "game forbids this so you cannot strand a worn-out party with no way out.", NULL},
+     "The game's own Save works underground too, but for a few places. Save with care: the game forbids this so a "
+     "worn-out party isn't left with no way out.", NULL},
     {"Rewind", "enhance.rewind", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 0,
      "Backspace or the left shoulder goes back about ten seconds: a fade to white and back. Held, it opens a menu "
      "of how far back to go, with a picture of each moment.",
@@ -2458,9 +2471,8 @@ static const MenuItem DISPLAY_ITEMS[] = {
      apply_enhancements},
     /* (2026-12-04, PsiLok: "make navigating the menus more dramatic") */
     {"Menu transitions", "enhance.menu_transitions", {"plain", "dramatic"}, {"Plain", "Dramatic"}, 0, 0, 0, 1,
-     "Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; "
-     "a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was "
-     "made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.",
+     "Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to "
+     "where it was made. Any button skips them.",
      apply_transitions},
     /* (Integer scaling taken out of the menu, 2026-11-19, PsiLok: "seems to be doing nothing" -- the window is
      * already sized in whole steps; video.integer_scaling stays in psiv.ini, as it was. Since 12-04 it applies in a
@@ -2525,8 +2537,8 @@ static const MenuItem BATTLE_ITEMS[] = {
      "An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.",
      apply_enhancements},
     {"Backdrops", "enhance.battle_backdrops", {"on", "off"}, {"New", "Original"}, 0, 0, 0, 1,
-     "Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's "
-     "battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.",
+     "New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for "
+     "one. The game's own everywhere else.",
      apply_enhancements},
     {"Weather", "enhance.battle_weather", {"0", "1", "2"}, {"Off", "Light", "Heavy"}, 0, 0, 0, 1,
      "Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.",
@@ -2562,10 +2574,14 @@ static const MenuItem CHEAT_ITEMS[] = {
      "Everyone's TP stays full: techniques as often as you like.", apply_cheats},
     {"No random battles", "cheat.no_battles", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,
      "Walk anywhere without random battles. The story's own battles and bosses still happen.", apply_cheats},
+    {"Half the random battles", "cheat.half_battles", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,   /* (GitHub issue 23) */
+     "Random battles come half as often. The story's own battles and bosses still happen.", apply_cheats},
     {"Max meseta", "cheat.money", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,
      "Your meseta stays at 999,999: buy anything.", apply_cheats},
     {"Experience", "cheat.exp", {"1", "2", "4"}, {"Normal", "Double", "Quadruple"}, 0, 0, 0, 0,
      "More experience from every battle won.", apply_cheats},
+    {"Meseta from battles", "cheat.meseta", {"1", "2", "4"}, {"Normal", "Double", "Quadruple"}, 0, 0, 0, 0,
+     "More meseta from every battle won.", apply_cheats},
     {"Enemies at 1 HP", "cheat.weak", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,
      "Every enemy falls to a single blow, bosses too.", apply_cheats},
 };
@@ -6135,8 +6151,8 @@ static const PreviewSpec PREVIEWS[] = {
     {"opening0", "opening", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro", 1},
     {"menus", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0", 2},
     {"menus0", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui", 2},
-    {"zio", "zio", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},
-    {"zio0", "zio", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
+    {"sea", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},       /* (was Zio's stage: a spoiler, GitHub issue 27) */
+    {"sea0", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
     {"fieldp", "field", "--water 1 --wide 40 --panels", 1},
     /* the launcher's Menu transitions (2026-12-04; last, so the settings' own come first): the three planets' world
@@ -6170,7 +6186,7 @@ static const PreviewOf PREVIEW_OF[] = {
     {"enhance.battle_ui", {"menus", "menus0"}, 1, 0, 0},
     {"enhance.battle_intro", {"opening", "opening0"}, 1, 0, 0},
     {"enhance.battle_strike", {"battle", "nostrike"}, 1, 0, 0},
-    {"enhance.battle_backdrops", {"zio", "zio0"}, 1, 0, 0},
+    {"enhance.battle_backdrops", {"sea", "sea0"}, 1, 0, 0},
     {"video.widescreen", {"field", "fieldw", "fieldp"}, 0, 1, 0, 0, 0, 0, PK_FIT},
     {"video.vsync", {"field", "field"}, 0, 1, 0, 0, 0, 0, PK_TEAR},
     {"video.fullscreen", {"field", "field"}, 0, 1, 0, 0, 0, 0, PK_SCREEN},
@@ -6588,6 +6604,34 @@ static void previews_render(void) {
     }
 }
 
+/* a setting's description, under the list: two lines, or three a little smaller when it takes them (a translation
+ * runs longer than the English; GitHub issue 28). How many lines it took at which size: --test-help */
+static void settings_help(float x, float rule, float width, const char *about) {
+    if (m_wrap(x, 0, width, 8.6f, 3, 4.0f, about, 0, 0) <= 2) m_wrap(x, rule + 10.5f, width, 8.6f, 2, 4.0f, about, C_VALUE, 0);
+    else m_wrap(x, rule + 9.5f, width, 6.9f, 3, 3.5f, about, C_VALUE, 0);
+}
+/* --test-help: every setting's description, in every language of the menus, measured; those cut short, said */
+static int test_help;
+static void settings_help_check(float width) {
+    int small = 0, cut = 0, all = 0;
+    for (int l = 0; l < N_LANGS; l++) {
+        ui_lang_use(l);
+        for (int p = 0; p < N_PAGES; p++)
+            for (int i = 0; PAGES[p].items && i < PAGES[p].n; i++) {
+                const char *h = PAGES[p].items[i].help;
+                if (!h) continue;
+                all++;
+                if (m_wrap(0, 0, width, 8.6f, 3, 4.0f, h, 0, 0) <= 2) continue;
+                small++;
+                if (m_wrap(0, 0, width, 6.9f, 4, 3.5f, h, 0, 0) <= 3) continue;
+                cut++;
+                SDL_Log("help cut: language %d, %s", l, PAGES[p].items[i].label);
+            }
+    }
+    SDL_Log("help: %d descriptions, %d in three smaller lines, %d cut (width %.1f)", all, small, cut, (double)width);
+    test_help = 0;
+}
+
 static void draw_settings(float W, float H, const char *hint) {
     const float pad = 10.0f;
     const MenuPage *pg = page_now();
@@ -6668,7 +6712,8 @@ static void draw_settings(float W, float H, const char *hint) {
                       : psiv_cart == CART_RT && pg->items[menu_sel].key && !strcmp(pg->items[menu_sel].key, "enhance.text")
                       ? EDITION_TEXT : pg->items[menu_sel].help;
     if (quip_until > SDL_GetTicks() && pg->items == SOUND_ITEMS) about = quip_line;   /* a quip, while it sounds */
-    m_wrap(pad + 2.0f, rule + 10.5f, W - 2 * pad - 4.0f, 8.6f, 2, 4.0f, about, C_VALUE, 0);
+    settings_help(pad + 2.0f, rule, W - 2 * pad - 4.0f, about);
+    if (test_help) settings_help_check(W - 2 * pad - 4.0f);
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
 }
 
@@ -12663,6 +12708,7 @@ int main(int argc, char **argv) {
         /* testing the rumble: --test-rumble F (see test_pad_rumble) */
         else if (!strcmp(argv[i], "--test-rumble") && i + 1 < argc) test_rumble_frame = strtoull(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--test-surprise")) test_surprise = 1;
+        else if (!strcmp(argv[i], "--test-help")) test_help = 1;       /* (settings_help_check, as Settings is drawn) */
         else if (!strcmp(argv[i], "--test-ff") && i + 1 < argc) {   /* F:N: fast forward held N frames from F */
             char *e;
             test_ff_frame = strtoull(argv[++i], &e, 10);

@@ -1463,6 +1463,34 @@ Original
 # Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
 Les dialogues et les fenêtres du jeu dans une police moderne en pleine résolution, la même en gras, ou la police pixel d'origine.
 
+[PA42017AF]
+# Menu font
+Police des menus
+
+[P96BBF648]
+# The game's own
+Celle du jeu
+
+[PEA6F712C]
+# The port's own menus -- this one, the battle and field menus, the party bar -- in the modern font, or in the game's own letters, read from your ROM.
+Les menus du portage (celui-ci, ceux des combats et du terrain, la barre du groupe) avec la police moderne, ou avec les lettres du jeu lui-même, lues dans votre ROM.
+
+[P22F32C47]
+# Text roll-in
+Arrivée du texte
+
+[P60E47DF0]
+# On
+Activé
+
+[P0DC6B4AA]
+# Off
+Désactivé
+
+[P03B9C01F]
+# Modern text: the dialogue's letters rise into place and fade in as they are typed. Off: they simply appear.
+Texte moderne : les lettres du dialogue montent à leur place en fondu à mesure qu'elles s'écrivent. Désactivé : elles apparaissent simplement.
+
 [P00C6075A]
 # Menu
 Menu
@@ -1474,14 +1502,6 @@ Le menu de terrain en plein écran (pour l'instant le menu principal et l'équip
 [PB6B96758]
 # Group items
 Grouper les objets
-
-[P60E47DF0]
-# On
-Activé
-
-[P0DC6B4AA]
-# Off
-Désactivé
 
 [P1D67DCB5]
 # In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
@@ -1499,9 +1519,9 @@ Sauvegarde pour vous en chemin, à chaque nouveau lieu atteint : une sauvegarde 
 # Save in dungeons
 Sauvegarder en donjon
 
-[P05A03FCE]
-# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
-La sauvegarde du jeu, dans son menu Start, fonctionne aussi sous terre. Les quelques lieux que le jeu interdit explicitement – le sous-sol de l'Académie, le deuxième étage de la tour d'Anger, le Sanctuaire intérieur – restent tels quels. Sauvegardez avec prudence : le jeu l'interdit pour éviter de bloquer une équipe épuisée sans issue.
+[P0289BDE1]
+# The game's own Save works underground too, but for a few places. Save with care: the game forbids this so a worn-out party isn't left with no way out.
+La sauvegarde du jeu fonctionne aussi sous terre, sauf en quelques lieux. Prudence : le jeu l'interdit pour qu'un groupe épuisé ne se retrouve pas sans issue.
 
 [P09525CCE]
 # Rewind
@@ -1683,9 +1703,9 @@ Simples
 # Dramatic
 Spectaculaires
 
-[P595D27AC]
-# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
-Spectaculaires : le lanceur s'ouvre sur un montage des planches de l'histoire et un générique, puis bascule sur son menu ; une sauvegarde lancée (Continuer, ou choisie dans Charger une partie) plonge sur la carte de sa planète jusqu'à l'endroit où elle a été faite (les cartes sont créées une fois depuis votre ROM, quelques secondes après ce choix). N'importe quel bouton les passe.
+[PE0792932]
+# Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to where it was made. Any button skips them.
+Spectaculaires : le menu principal s'ouvre sur un montage de l'histoire, et la partie lancée plonge sur la carte de sa planète jusqu'au lieu de la sauvegarde. Un bouton les passe.
 
 [P74F576AF]
 # Volume
@@ -1855,9 +1875,9 @@ Décors
 # New
 Nouveaux
 
-[P4E81B56A]
-# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
-La scène de Zio en mer de brume bleue coulant de ses pieds, la pleine mer sous le ciel dans les combats de l'Hydrofoil, et les anneaux du dernier combat en lent tunnel. Le tout jusqu'aux bords de la vue. Ceux du jeu ailleurs.
+[P3D9F8080]
+# New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
+De nouveaux décors, animés et dessinés jusqu'aux bords de l'image, pour quelques combats particuliers, ceux en mer par exemple. Ailleurs, ceux du jeu.
 
 [P66EAB633]
 # Weather
@@ -1955,6 +1975,14 @@ Pas de combats aléatoires
 # Walk anywhere without random battles. The story's own battles and bosses still happen.
 Allez partout sans combats aléatoires. Les combats et boss de l'histoire ont toujours lieu.
 
+[P1EF3B615]
+# Half the random battles
+Deux fois moins de combats aléatoires
+
+[P57EF6FF9]
+# Random battles come half as often. The story's own battles and bosses still happen.
+Les combats aléatoires sont deux fois moins fréquents. Les combats et boss de l'histoire ont toujours lieu.
+
 [P8047FE26]
 # Max meseta
 Meseta au max
@@ -1974,6 +2002,14 @@ Quadruple
 [PEB6C8763]
 # More experience from every battle won.
 Plus d'expérience à chaque combat gagné.
+
+[P1A79326F]
+# Meseta from battles
+Meseta des combats
+
+[PFA234BA8]
+# More meseta from every battle won.
+Plus de meseta à chaque combat gagné.
 
 [PB3F9206D]
 # Enemies at 1 HP

@@ -402,8 +402,8 @@ The additions:
   `runtime/journal.txt`, made into `journal_data.h` by
   `tools/make_journal.py`; `tools/journal_check.py` checks it).
 - **Cheats** (Cheats page; all off unless chosen): everyone's HP or TP kept
-  full, no random battles, meseta kept at 999,999, double or quadruple
-  experience, enemies at 1 HP. They work on the game's RAM between frames,
+  full, no random battles or half as many, meseta kept at 999,999, double or
+  quadruple experience and meseta from battles, enemies at 1 HP. They work on the game's RAM between frames,
   never on its code (`runtime/cheats.c`; `psiv_headless --cheat NAME`).
 
 - **Music** (original chip / Algol / Proto Algol): *Algol* is the chip,
@@ -738,8 +738,8 @@ unknown one goes in that section):
   headings' own; the port's menus keep the regular one). In the dialogue box
   the letters roll in as the game types them -- each comes up from under its
   line, fading in, and is in place a few frames later; the game's own typing
-  speed and line breaks are untouched (`enhance.text_roll = off` in
-  `psiv.ini` for letters that are there at once). Text is
+  speed and line breaks are untouched (Settings > Game > Text roll-in
+  off for letters that are there at once). Text is
   recognised from what the game draws (its 8x8 window font and the 8x16
   dialogue font, read from the ROM), so the game itself is untouched.
   Needs `third_party/stb/stb_truetype.h` (public domain).

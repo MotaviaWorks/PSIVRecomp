@@ -1440,6 +1440,34 @@ language = (the language)
 # Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
 
 
+[PA42017AF]
+# Menu font
+
+
+[P96BBF648]
+# The game's own
+
+
+[PEA6F712C]
+# The port's own menus -- this one, the battle and field menus, the party bar -- in the modern font, or in the game's own letters, read from your ROM.
+
+
+[P22F32C47]
+# Text roll-in
+
+
+[P60E47DF0]
+# On
+
+
+[P0DC6B4AA]
+# Off
+
+
+[P03B9C01F]
+# Modern text: the dialogue's letters rise into place and fade in as they are typed. Off: they simply appear.
+
+
 [P00C6075A]
 # Menu
 
@@ -1450,14 +1478,6 @@ language = (the language)
 
 [PB6B96758]
 # Group items
-
-
-[P60E47DF0]
-# On
-
-
-[P0DC6B4AA]
-# Off
 
 
 [P1D67DCB5]
@@ -1476,8 +1496,8 @@ language = (the language)
 # Save in dungeons
 
 
-[P05A03FCE]
-# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
+[P0289BDE1]
+# The game's own Save works underground too, but for a few places. Save with care: the game forbids this so a worn-out party isn't left with no way out.
 
 
 [P09525CCE]
@@ -1660,8 +1680,8 @@ language = (the language)
 # Dramatic
 
 
-[P595D27AC]
-# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
+[PE0792932]
+# Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to where it was made. Any button skips them.
 
 
 [P74F576AF]
@@ -1832,8 +1852,8 @@ language = (the language)
 # New
 
 
-[P4E81B56A]
-# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
+[P3D9F8080]
+# New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
 
 
 [P66EAB633]
@@ -1932,6 +1952,14 @@ language = (the language)
 # Walk anywhere without random battles. The story's own battles and bosses still happen.
 
 
+[P1EF3B615]
+# Half the random battles
+
+
+[P57EF6FF9]
+# Random battles come half as often. The story's own battles and bosses still happen.
+
+
 [P8047FE26]
 # Max meseta
 
@@ -1950,6 +1978,14 @@ language = (the language)
 
 [PEB6C8763]
 # More experience from every battle won.
+
+
+[P1A79326F]
+# Meseta from battles
+
+
+[PFA234BA8]
+# More meseta from every battle won.
 
 
 [PB3F9206D]

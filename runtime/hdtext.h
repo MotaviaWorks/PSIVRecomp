@@ -34,6 +34,9 @@ int  hdtext_has_cjk_font(void);
 /* ... or, on the other cartridge, the menus' language's (Chinese, Japanese): asked only for the characters the first
  * font and a translation's have not (one with 中 will do) */
 int  hdtext_ui_cjk_font(void *data, size_t size);
+/* Menu font: the game's own (main_sdl.c): the port's words -- hdtext_string, its width, the headings -- in the game's
+ * dialogue font, read from the ROM (the USA cartridge's; NULL or another: the modern font stays) */
+void hdtext_set_pixel(int on, const uint8_t *rom, size_t size);
 /* a name or word of the Japanese cartridge's tables (its window font's codes, F0 / F1 voicing the next kana, ended by
  * $FE or $FF) as UTF-8: its length */
 int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);

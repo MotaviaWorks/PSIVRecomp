@@ -1213,9 +1213,13 @@ static const char *translated(const char *text, float *cap) {
     return t;
 }
 
+static int px_on;
+static float px_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
+                    float cap_px, const char *text, uint32_t color, int heading);
 float hdtext_string_width(const char *text, float cap_px) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
+    if (px_on) return px_run(NULL, 0, 0, 0, 0, 0, 0.0f, 0.0f, cap_px, text, 0, 0);   /* (Menu font: the game's own) */
     return plain_width(text, cap_px);
 }
 
@@ -1223,6 +1227,7 @@ float hdtext_string(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy
                     float cap_px, const char *text, uint32_t color) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
+    if (px_on) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 0);
     float sc = cap_px / cap_units, pen = x;
     uint32_t prev = 0;
     for (const char *p = text; *p;) {
@@ -1312,6 +1317,191 @@ static uint32_t capital(uint32_t c) {
     return c;
 }
 
+/* ------------------------------------------------------------------ the game's own letters in the port's menus
+ * Settings > Game > Menu font (players asked for the game's font in Enhanced, 2026-12-17): the port's own words --
+ * hdtext_string, the headings -- drawn in the game's dialogue font from the ROM (8 x 16, a bit a pixel: the capitals
+ * on rows 3..12, the small letters from row 7, upright strokes two pixels wide), every pixel of it a whole number of
+ * screen pixels, the letters spaced by their ink as the modern font is. Some it lacks are drawn here in its manner
+ * (/ ( ) + = < > [ ] _ x ... and the accented letters of the menus' languages: a mark over the game's own letter,
+ * the Spanish marks upside down); the rest, from the modern font, at the same height. */
+/* px_on (declared above): asked for, and the font read */
+static uint8_t px_font[128][16];
+static int px_top, px_base, px_xtop;                 /* A's first row and the row under it; x's first row */
+#define PX_SLOTS 192
+#define PX_MAXN 16
+typedef struct { uint32_t cp; uint8_t rows[16]; int l, w; } PxCell;
+static PxCell px_cells[PX_SLOTS];
+static int px_ncells;
+static Glyph px_glyphs[PX_SLOTS][PX_MAXN];
+
+static void px_forget(void) {
+    for (int i = 0; i < PX_SLOTS; i++)
+        for (int n = 0; n < PX_MAXN; n++) { free(px_glyphs[i][n].bmp); px_glyphs[i][n].bmp = NULL; }
+    px_ncells = 0;
+}
+static int px_code(uint32_t cp) {
+    if (cp == ' ') return 0;
+    for (int c = 1; c < 128; c++) if (dlg_char[c] == cp) return c;
+    return -1;
+}
+static void px_set(uint8_t *r, int x, int y) { if (x >= 0 && x < 8 && y >= 0 && y < 16) r[y] |= (uint8_t)(0x80 >> x); }
+static void px_bounds(const uint8_t *r, int *l, int *w) {
+    uint8_t all = 0;
+    for (int y = 0; y < 16; y++) all |= r[y];
+    int a = 8, b = -1;
+    for (int x = 0; x < 8; x++) if (all & (0x80 >> x)) { if (x < a) a = x; b = x; }
+    *l = b < 0 ? 0 : a;
+    *w = b < 0 ? 0 : b - a + 1;
+}
+/* a mark over (or, the cedilla, under) the letter in r: 1 grave, 2 acute, 3 circumflex, 4 tilde, 5 diaeresis, 7 cedilla */
+static void px_mark(uint8_t *r, int mark, int capital_letter) {
+    static const char *const M[8][2] = {{0}, {"##..", ".##."}, {"..##", ".##."}, {".##.", "#..#"}, {".##.#", "#.##."},
+                                        {"##.##", NULL}, {0}, {".##", "##."}};
+    int l, w;
+    px_bounds(r, &l, &w);
+    const char *const *m = M[mark];
+    if (!m[0]) return;
+    int pw = (int)strlen(m[0]), x0 = l + (w - pw + 1) / 2;
+    int y0 = mark == 7 ? px_base : (capital_letter ? px_top : px_xtop) - 3;
+    if (mark == 5) y0++;                             /* (one row, the lower) */
+    for (int k = 0; k < 2 && m[k]; k++)
+        for (int x = 0; m[k][x]; x++) if (m[k][x] == '#') px_set(r, x0 + x, y0 + k);
+}
+/* the letter's rows, 1; 0: neither the game's font nor this has it */
+static int px_rows(uint32_t cp, uint8_t *r) {
+    memset(r, 0, 16);
+    if (cp == '\'') cp = 0x2019;
+    else if (cp == '"') cp = 0x201C;
+    else if (cp == 0x2013 || cp == 0x2014) cp = '-';
+    int c = px_code(cp);
+    if (c >= 0) { memcpy(r, px_font[c], 16); return 1; }
+    int t = px_top, b = px_base - 1;
+    switch (cp) {
+    case '/': for (int y = t; y <= b; y++) { int x = (b - y) * 5 / (b - t); px_set(r, x, y); px_set(r, x + 1, y); } return 1;
+    case '(': px_set(r, 2, t); px_set(r, 3, t); px_set(r, 2, b); px_set(r, 3, b);
+              for (int y = t + 1; y < b; y++) { px_set(r, 1, y); px_set(r, 2, y); } return 1;
+    case ')': px_set(r, 0, t); px_set(r, 1, t); px_set(r, 0, b); px_set(r, 1, b);
+              for (int y = t + 1; y < b; y++) { px_set(r, 1, y); px_set(r, 2, y); } return 1;
+    case '[': case ']': {
+        int s = cp == '[' ? 0 : 2;
+        for (int y = t; y <= b; y++) { px_set(r, s, y); px_set(r, s + 1, y); }
+        for (int x = 0; x < 4; x++) { px_set(r, x, t); px_set(r, x, b); }
+        return 1;
+    }
+    case '+': for (int x = 0; x < 6; x++) px_set(r, x, px_xtop + 1);
+              for (int y = px_xtop - 1; y <= px_xtop + 3; y++) { px_set(r, 2, y); px_set(r, 3, y); } return 1;
+    case '=': for (int x = 0; x < 6; x++) { px_set(r, x, px_xtop); px_set(r, x, px_xtop + 3); } return 1;
+    case '<': case '>':
+        for (int k = 0; k < 7; k++) {
+            int x = k < 3 ? 3 - k : k - 3;           /* 3 2 1 0 1 2 3 */
+            if (cp == '>') x = 3 - x;
+            px_set(r, x + 1, px_xtop - 2 + k); px_set(r, x + 2, px_xtop - 2 + k);
+        }
+        return 1;
+    case '_': for (int x = 0; x < 7; x++) px_set(r, x, px_base); return 1;
+    case 0xD7:                                       /* × */
+        for (int k = 0; k < 5; k++) { px_set(r, k, px_xtop + k); px_set(r, k + 1, px_xtop + k); px_set(r, 4 - k, px_xtop + k); px_set(r, 5 - k, px_xtop + k); }
+        return 1;
+    case 0x2026: {                                   /* … : three of the full stop */
+        int d = px_code('.'), l, w;
+        if (d < 0) return 0;
+        px_bounds(px_font[d], &l, &w);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < w; x++)
+                if (px_font[d][y] & (0x80 >> (l + x))) for (int k = 0; k < 3; k++) px_set(r, k * (w + 1) + x, y);
+        return 1;
+    }
+    case 0xA1: case 0xBF: {                          /* ¡ ¿: the ! and ? turned over, on the line */
+        int s = px_code(cp == 0xA1 ? '!' : '?');
+        if (s < 0) return 0;
+        for (int y = t; y <= b; y++) r[t + b - y] = px_font[s][y];
+        return 1;
+    }
+    }
+    if (cp >= 0xC0 && cp <= 0xFF) {                  /* an accented letter: the game's letter with its mark */
+        static const char BASE[] = "AAAAA..CEEEEIIII.NOOOOO..UUUUY.." "aaaaa..ceeeeiiii.nooooo..uuuuy.y";
+        static const char MARK[] = "12345..712351235.412345..12352.." "12345..712351235.412345..12352.5";
+        int i = (int)cp - 0xC0, base = BASE[i], mark = MARK[i] - '0';
+        if (base == '.' || (c = px_code((uint32_t)base)) < 0) return 0;
+        memcpy(r, px_font[c], 16);
+        if (base == 'i') for (int y = 0; y < px_xtop; y++) r[y] = 0;   /* (its dot gives way to the mark) */
+        px_mark(r, mark, base >= 'A' && base <= 'Z');
+        return 1;
+    }
+    return 0;
+}
+static int px_find(uint32_t cp) {
+    for (int i = 0; i < px_ncells; i++) if (px_cells[i].cp == cp) return i;
+    if (px_ncells >= PX_SLOTS) return -1;
+    PxCell *p = &px_cells[px_ncells];
+    if (!px_rows(cp, p->rows)) return -1;
+    p->cp = cp;
+    px_bounds(p->rows, &p->l, &p->w);
+    return px_ncells++;
+}
+static const Glyph *px_glyph(int i, int n) {
+    Glyph *g = &px_glyphs[i][n - 1];
+    if (g->bmp) return g;
+    const PxCell *p = &px_cells[i];
+    g->w = p->w * n;
+    g->h = 16 * n;
+    g->xoff = 0;
+    g->yoff = -px_base * n;
+    g->bmp = calloc((size_t)(g->w > 0 ? g->w : 1) * (size_t)g->h, 1);
+    if (!g->bmp) return NULL;
+    for (int y = 0; y < g->h; y++)
+        for (int x = 0; x < g->w; x++)
+            if (p->rows[y / n] & (0x80 >> (p->l + x / n))) g->bmp[y * g->w + x] = 255;
+    return g;
+}
+static int px_scale(float cap_px) {
+    int n = (int)floorf(cap_px / (float)(px_base - px_top) + 0.5f);
+    return n < 1 ? 1 : n > PX_MAXN ? PX_MAXN : n;
+}
+/* the words in the game's letters (out NULL: only measured); heading: in capitals, a pixel more between them */
+static float px_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
+                    float cap_px, const char *text, uint32_t color, int heading) {
+    int n = px_scale(cap_px);
+    float sc = (float)((px_base - px_top) * n) / cap_units, pen = x;   /* (a letter it lacks: the modern one, as tall) */
+    for (const char *p = text; *p;) {
+        uint32_t c = next_codepoint(&p);
+        if (heading) c = capital(c);
+        int i = px_find(c);
+        if (i >= 0) {
+            const PxCell *cell = &px_cells[i];
+            if (out && cell->w) {
+                const Glyph *g = px_glyph(i, n);
+                if (g) blit(NULL, 0, out, stride, 1, g, floorf(pen + 0.5f), baseline, color, cx0, cy0, cx1, cy1);
+            }
+            pen += (float)((cell->w ? cell->w + 1 : 4) * n);
+        } else {
+            if (out && c != ' ') {
+                const Glyph *g = glyph(c, sc);
+                if (g) blit(NULL, 0, out, stride, 1, g, pen, baseline, color, cx0, cy0, cx1, cy1);
+            }
+            pen += advance(c, sc);
+        }
+        if (heading && *p) pen += (float)n;
+    }
+    return pen - x;
+}
+
+void hdtext_set_pixel(int on, const uint8_t *rom, size_t size) {
+    px_on = 0;
+    if (!on || !rom || size < DIALOGUE_FONT + sizeof px_font) return;
+    if (!dlg_char[1]) build_tables();
+    memcpy(px_font, rom + DIALOGUE_FONT, sizeof px_font);
+    px_forget();
+    int l, w, A = px_code('A'), X = px_code('x');
+    if (A < 0 || X < 0) return;
+    px_top = -1;
+    for (int y = 0; y < 16; y++) if (px_font[A][y]) { if (px_top < 0) px_top = y; px_base = y + 1; }
+    for (px_xtop = 0; px_xtop < 16 && !px_font[X][px_xtop]; px_xtop++) {}
+    px_bounds(px_font[A], &l, &w);
+    if (px_top < 2 || px_base - px_top < 5 || w < 3) return;    /* (not a font there: another ROM) */
+    px_on = 1;
+}
+
 /* all its letters in the heading font */
 static int heading_whole(const char *text) {
     if (!hfont_data) return 0;
@@ -1326,6 +1516,7 @@ static float heading_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, i
                          float cap_px, const char *text, uint32_t color) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
+    if (px_on) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 1);
     float pen = x, track = HEAD_TRACK * cap_px;
     uint32_t prev = 0;
     if (heading_whole(text)) {

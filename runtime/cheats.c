@@ -9,6 +9,9 @@
 #define GAME_MODE      0xEF00u           /* Game_Mode_Index: / 4 = 5 in a battle */
 #define FIELD_MAP      0xEC28u
 #define RANDOM_BATTLES 0xECE7u           /* Random_Battles_Flag */
+#define FIELD_ROUTINE  0xEC20u           /* Game_Mode_Routine: $14 as a battle is about to start */
+#define QUIET_STEPS    0xECE4u           /* steps before a random battle may come: 10 after each */
+#define EVENT_BATTLE   0xECFCu           /* Event_Battle_Index: $FF, none (a random battle) */
 #define MONEY          0xF438u           /* Current_Money, a longword */
 #define CHAR_STATS     0xF500u           /* $80 a character, 11 of them */
 #define FIGHTERS       0x4400u           /* $40 a fighter: 5 party, then the enemies */
@@ -19,7 +22,11 @@
 #define MAX_TP         0x14
 #define STATUS         0x16              /* bit 2: dead; bit 6: dead (androids) */
 
-static int on[CHEATS] = {0, 0, 0, 0, 1, 0};
+static int on[CHEATS] = {0, 0, 0, 0, 1, 0, 0, 1};
+static unsigned routine_seen;            /* Game_Mode_Routine the frame before */
+static int let_go;                       /* half the battles: the last one rolled was let go */
+static uint32_t money_seen;
+static int battle_seen;                  /* the frame before was in a battle (money_seen is from it) */
 static int battles_saved = -1;           /* Random_Battles_Flag as the map had it */
 static unsigned battles_map;
 static uint32_t exp_seen[11];
@@ -34,7 +41,7 @@ static void w32(unsigned a, uint32_t v) { w16(a, v >> 16); w16(a + 2, v & 0xFFFF
 
 void cheats_set(int c, int v) {
     if (c < 0 || c >= CHEATS) return;
-    if (c == CHEAT_EXP) v = v == 2 || v == 4 ? v : 1;
+    if (c == CHEAT_EXP || c == CHEAT_MESETA) v = v == 2 || v == 4 ? v : 1;
     else v = v != 0;
     if (c == CHEAT_NO_BATTLES && !v && on[c] && battles_saved >= 0) {   /* off again: as the map had it */
         if (r16(FIELD_MAP) == battles_map) w8(RANDOM_BATTLES, (unsigned)battles_saved);
@@ -66,6 +73,26 @@ void cheats_frame(void) {
         exp_seen[id] = e;
     }
     exp_valid = 1;
+    /* meseta: what a battle gave, again (only from one frame of a battle to the next: a rewind into one is no gain) */
+    uint32_t money = r32(MONEY);
+    if (on[CHEAT_MESETA] > 1 && battle && battle_seen && money > money_seen && money - money_seen < 0x100000) {
+        uint32_t more = (money - money_seen) * (uint32_t)(on[CHEAT_MESETA] - 1);
+        money = money + more > 9999999u ? 9999999u : money + more;
+        w32(MONEY, money);
+    }
+    money_seen = money;
+    battle_seen = battle;
+    /* half the battles: every other one rolled is let go, and the quiet steps start again */
+    unsigned routine = r16(FIELD_ROUTINE);
+    if (on[CHEAT_HALF_BATTLES] && !battle && routine == 0x14 && routine_seen != 0x14 && r8(EVENT_BATTLE) == 0xFF) {
+        let_go = !let_go;
+        if (let_go) {
+            routine = routine_seen;
+            w16(FIELD_ROUTINE, routine);
+            w8(QUIET_STEPS, 10);
+        }
+    }
+    routine_seen = routine;
     if (on[CHEAT_MONEY] && r32(MONEY) != 999999u) w32(MONEY, 999999u);   /* exactly: the game shows six digits */
     if (on[CHEAT_NO_BATTLES] && r8(RANDOM_BATTLES)) {
         battles_saved = (int)r8(RANDOM_BATTLES);

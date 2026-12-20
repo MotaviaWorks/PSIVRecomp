@@ -1463,6 +1463,34 @@ Phantasy Star IV - クラシックモード：追加要素はオフです（Esc 
 # Dialogue and the game's windows in a modern font at full resolution, the same in bold, or the game's own pixel font.
 会話とゲームのウィンドウを、高解像度のモダンなフォントか、その太字か、ゲーム本来のドットフォントで表示します。
 
+[PA42017AF]
+# Menu font
+メニューの文字
+
+[P96BBF648]
+# The game's own
+ゲーム本来
+
+[PEA6F712C]
+# The port's own menus -- this one, the battle and field menus, the party bar -- in the modern font, or in the game's own letters, read from your ROM.
+この移植版のメニュー（この画面、戦闘とフィールドのメニュー、パーティーバー）を、モダンなフォントで表示するか、ROMから読み込んだゲーム本来の文字で表示します。
+
+[P22F32C47]
+# Text roll-in
+文字の浮き上がり
+
+[P60E47DF0]
+# On
+オン
+
+[P0DC6B4AA]
+# Off
+オフ
+
+[P03B9C01F]
+# Modern text: the dialogue's letters rise into place and fade in as they are typed. Off: they simply appear.
+モダンなテキスト：セリフの文字が、表示されるたびに浮き上がりながら現れます。オフ：そのまま表示されます。
+
 [P00C6075A]
 # Menu
 メニュー
@@ -1474,14 +1502,6 @@ Phantasy Star IV - クラシックモード：追加要素はオフです（Esc 
 [PB6B96758]
 # Group items
 アイテムをまとめる
-
-[P60E47DF0]
-# On
-オン
-
-[P0DC6B4AA]
-# Off
-オフ
 
 [P1D67DCB5]
 # In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
@@ -1499,9 +1519,9 @@ Phantasy Star IV - クラシックモード：追加要素はオフです（Esc 
 # Save in dungeons
 ダンジョンでセーブ
 
-[P05A03FCE]
-# The game's own Save, on its Start menu, works underground too. The few places the game names outright -- the Academy's basement, Anger Tower's second floor, the Inner Sanctuary -- stay as they are. Save with care: the game forbids this so you cannot strand a worn-out party with no way out.
-ゲーム本来のセーブ（スタートメニュー）が、地下でも使えるようになります。ゲームがはっきり禁じている数か所（アカデミーの地下、怒りの塔の2階、奥の聖域）はそのままです。セーブは慎重に：疲れきった仲間が出口のない場所で行き詰まらないよう、ゲームは禁じているのです。
+[P0289BDE1]
+# The game's own Save works underground too, but for a few places. Save with care: the game forbids this so a worn-out party isn't left with no way out.
+ゲーム本来のセーブが、一部の場所を除いて地下でも使えます。ご注意を：疲れきったパーティーが抜け出せなくならないよう、本来は禁止されています。
 
 [P09525CCE]
 # Rewind
@@ -1683,9 +1703,9 @@ V-Sync
 # Dramatic
 ドラマチック
 
-[P595D27AC]
-# Dramatic: the launcher opens on a montage of the story's panels and a credit, then flashes to its menu; a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at (the planets' maps made once from your ROM, a few seconds after you choose this). Any button skips them.
-ドラマチック：ランチャーは物語のパネルのモンタージュとクレジットで始まり、フラッシュしてメニューになります。セーブから始めると（つづきから、またはロードで選んだもの）、その惑星の地図をセーブした場所まで降りていきます（惑星の地図は、これを選んだ数秒後にROMから一度だけ作られます）。どのボタンでもスキップできます。
+[PE0792932]
+# Dramatic: the launcher opens on a montage of the story, and a save you start dives down its planet's map to where it was made. Any button skips them.
+ドラマチック：メインメニューは物語の名場面で始まり、セーブを開始すると、その惑星の地図をセーブした場所まで降りていきます。どのボタンでも飛ばせます。
 
 [P74F576AF]
 # Volume
@@ -1855,9 +1875,9 @@ V-Sync
 # New
 新しい
 
-[P4E81B56A]
-# Zio's stage as a sea of blue fog flowing from his feet, the open sea under a sky in the Hydrofoil's battles, and the last battle's rings as a slow tunnel. All to every edge of the view. The game's own elsewhere.
-ジオのステージは足元から流れ出る青い霧の海に、フロームーバーの戦闘は空の下の大海原に、最後の戦闘の輪はゆっくり進むトンネルになります。どれも画面の端まで。ほかはゲーム本来の背景です。
+[P3D9F8080]
+# New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
+海の上での戦闘など、いくつかの特別な戦闘に、画面の端まで描かれた動く新しい背景を使います。それ以外はゲーム本来のものです。
 
 [P66EAB633]
 # Weather
@@ -1955,6 +1975,14 @@ TP無限
 # Walk anywhere without random battles. The story's own battles and bosses still happen.
 ランダム戦闘なしで、どこでも歩けます。物語上の戦闘やボス戦は起こります。
 
+[P1EF3B615]
+# Half the random battles
+ランダム戦闘を半分に
+
+[P57EF6FF9]
+# Random battles come half as often. The story's own battles and bosses still happen.
+ランダム戦闘の起こる回数が半分になります。物語上の戦闘やボス戦は起こります。
+
 [P8047FE26]
 # Max meseta
 メセタ最大
@@ -1974,6 +2002,14 @@ TP無限
 [PEB6C8763]
 # More experience from every battle won.
 戦闘に勝つたびに、もらえる経験値が増えます。
+
+[P1A79326F]
+# Meseta from battles
+戦闘でもらえるメセタ
+
+[PFA234BA8]
+# More meseta from every battle won.
+戦闘に勝つたびに、もらえるメセタが増えます。
 
 [PB3F9206D]
 # Enemies at 1 HP

@@ -29,7 +29,8 @@
  *     --title-art        the port's IV and RECOMP on the title screen (titleart.h)
  *     --no-pan           battles: no camera pan to the one attacked (battleui.h)
  *     --field-menu       the field menu redrawn (fieldmenu.h; needs --text FONT)
- *     --cheat NAME[=V]   a cheat (cheats.h): hp, tp, nobattles, money, exp=2|4, weak
+ *     --cheat NAME[=V]   a cheat (cheats.h): hp, tp, nobattles, halfbattles, money,
+ *                        meseta=2|4, exp=2|4, weak
  *     --arena N          the Boss Arena (arena.h): boss N (story order) with its story party, from a
  *                        save made for it (Continued with the usual presses unless --press is given);
  *                        stops when the fight is won or lost
@@ -105,8 +106,8 @@
  *                        Arena's tenth fight: battle (a rainy fight on Uzo's grass, Motavia:
  *                        for Depth, Fog, Camera, Weather, Effects, Strike zoom), opening (its
  *                        start), menus (its first turn, with the menus), field (Uzo's coast:
- *                        Water, Trees, Smoothing, Widescreen ...) or zio (the Arena's fight with
- *                        Zio at Nurvus: Backdrops); the settings as given (--depth L:1 ...)
+ *                        Water, Trees, Smoothing, Widescreen ...), sea (the fight in the
+ *                        Hydrofoil: Backdrops) or zio (the Arena's fight with Zio at Nurvus); the settings as given (--depth L:1 ...)
  *     --no-intro, --no-strike, --no-backdrops, --no-battle-ui
  *                        Settings > Battles' Opening, Strike zoom, Backdrops and Menus off
  *                        ... or the launcher's Menu transitions: walk (the party walking
@@ -1393,7 +1394,9 @@ static int preview_scene(const char *name) {
     static const struct { uint64_t f; const char *k; uint64_t n; } CONT[] = {{290, "S", 4}, {460, "S", 4}, {560, "C", 2}, {620, "C", 2}};
     int opening = !strcmp(name, "opening"), menus = !strcmp(name, "menus"), zio = !strcmp(name, "zio");
     walk_scene = !strcmp(name, "walk");
-    int battle = !strcmp(name, "battle") || opening || menus;
+    int sea = !strcmp(name, "sea");                        /* the same battle, in the Hydrofoil off Uzo's shore: Backdrops
+                                                           * (GitHub issue 27: Zio's gave a moment of the story away) */
+    int battle = !strcmp(name, "battle") || opening || menus || sea;
     if (!battle && !zio && strcmp(name, "field") && !walk_scene) return 0;
     for (int k = 0; k < 4; k++) {                         /* Continue: by frame and by logical frame alike */
         presses[npress].frame = CONT[k].f;
@@ -1433,6 +1436,15 @@ static int preview_scene(const char *name) {
             pokes[npoke].addr = P[k].a;
             pokes[npoke].val = P[k].v;
             npoke++;
+        }
+        if (sea) {
+            teleports[nteleport - 1].x = 0x14;
+            for (int k = 0; k < 2; k++) {                 /* Vehicle_Index: 3 */
+                pokes[npoke].from = pokes[npoke].to = 759;
+                pokes[npoke].addr = 0xF43Cu + (unsigned)k;
+                pokes[npoke].val = k ? 3 : 0;
+                npoke++;
+            }
         }
         for (uint64_t f = 900; f <= 3400; f += 18) movie_add(f, "C", 2);
         clip_from = opening ? 764 : menus ? 840 : 1092;   /* (the battle starts at 784) */
@@ -1595,7 +1607,7 @@ int main(int argc, char **argv) {
             testbot_start(seed, walk, battles, vehicle);
         } else if (!strcmp(argv[i], "--preview-scene") && i + 1 < argc) {
             int s = preview_scene(argv[++i]);
-            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, zio, field or walk\n"); return 2; }
+            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, sea, zio, field or walk\n"); return 2; }
             arena_pick = s == 2 ? 5 : walk_scene && walk_world == 1 ? 13 : 9;   /* (zio: the Arena's fight itself; a walk on
                                                             * Dezolis: a save past Garuberk's storm, which stops the party
                                                             * for a word each time it comes out on the snow) */
@@ -1769,7 +1781,7 @@ int main(int argc, char **argv) {
             const char *c = argv[++i], *eq = strchr(c, '=');      /* cheats.h */
             int v = eq ? atoi(eq + 1) : 1;
             size_t n = eq ? (size_t)(eq - c) : strlen(c);
-            static const char *const NAMES[CHEATS] = {"hp", "tp", "nobattles", "money", "exp", "weak"};
+            static const char *const NAMES[CHEATS] = {"hp", "tp", "nobattles", "money", "exp", "weak", "halfbattles", "meseta"};
             int k = -1;
             for (int j = 0; j < CHEATS; j++) if (strlen(NAMES[j]) == n && !strncmp(c, NAMES[j], n)) k = j;
             if (k < 0) { fprintf(stderr, "no cheat %s\n", c); return 2; }
