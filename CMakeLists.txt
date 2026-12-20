@@ -195,6 +195,43 @@ if(SDL3_FOUND)
   endif()
   target_compile_definitions(psiv PRIVATE PSIV_VERSION="${PSIV_VERSION_STRING}")
   target_compile_options(psiv PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:${WARN}>)
+  # CRT-GDV-Mini is compiled with SDL_shadercross, then embedded in the executable.
+  # DXC alone does not produce the SDL-compatible shader interface used by the GPU renderer.
+  if(WIN32 AND NOT ANDROID)
+    option(PSIV_CRT_GDV_MINI "Build the CRT-GDV-Mini display filter" ON)
+    if(PSIV_CRT_GDV_MINI)
+      find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+      find_program(PSIV_SHADERCROSS_EXECUTABLE
+        NAMES shadercross
+        HINTS "${CMAKE_SOURCE_DIR}/third_party/SDL3_shadercross-3.0.0-windows-VC-x64/bin"
+        DOC "Path to the SDL_shadercross executable")
+
+      if(Python3_Interpreter_FOUND AND PSIV_SHADERCROSS_EXECUTABLE)
+        set(PSIV_CRT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/crt-gdv-mini")
+        set(PSIV_CRT_BINARY "${PSIV_CRT_DIR}/crt_gdv_mini.bin")
+        set(PSIV_CRT_HEADER "${PSIV_CRT_DIR}/crt_gdv_mini_shader.h")
+        file(MAKE_DIRECTORY "${PSIV_CRT_DIR}")
+
+        add_custom_command(OUTPUT "${PSIV_CRT_HEADER}"
+          BYPRODUCTS "${PSIV_CRT_BINARY}"
+          COMMAND "${PSIV_SHADERCROSS_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/res/crt_gdv_mini.hlsl"
+                  -s HLSL -d DXIL -t fragment -e main -o "${PSIV_CRT_BINARY}"
+          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/bin2c.py"
+                  "${PSIV_CRT_BINARY}" "${PSIV_CRT_HEADER}" crt_gdv_mini_shader
+          DEPENDS "${CMAKE_SOURCE_DIR}/res/crt_gdv_mini.hlsl"
+                  "${CMAKE_SOURCE_DIR}/tools/bin2c.py"
+                  "${PSIV_SHADERCROSS_EXECUTABLE}"
+          VERBATIM)
+        target_compile_definitions(psiv PRIVATE PSIV_HAVE_CRT_GDV_MINI=1 PSIV_CRT_GDV_MINI_DXIL=1)
+        message(STATUS "CRT-GDV-Mini: compiling HLSL through SDL_shadercross to DXIL with ${PSIV_SHADERCROSS_EXECUTABLE}")
+        set_source_files_properties("${PSIV_CRT_HEADER}" PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
+        target_sources(psiv PRIVATE "${PSIV_CRT_HEADER}")
+        target_include_directories(psiv PRIVATE "${PSIV_CRT_DIR}")
+      else()
+        message(STATUS "CRT-GDV-Mini disabled: install SDL_shadercross and make Python 3 available to CMake")
+      endif()
+    endif()
+  endif()
   if(WIN32)
     target_sources(psiv PRIVATE res/psiv.rc)           # the icon (tools/make_icon.py)
     add_custom_command(TARGET psiv POST_BUILD

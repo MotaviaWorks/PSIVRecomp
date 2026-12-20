@@ -36,9 +36,24 @@ build\native-Release\psiv.exe                          # play (run from the proj
 | Folder | What | Source |
 |---|---|---|
 | `SDL3-3.4.20/` | Window, input, audio (Windows only; Linux uses the system SDL3) | `SDL3-devel-3.4.20-VC.zip` from github.com/libsdl-org/SDL releases |
+| `third_party/SDL3_shadercross-3.0.0-windows-VC-x64/` | HLSL-to-DXIL compiler for the optional CRT-GDV-Mini filter (Windows only; build-time only) | Latest successful Windows MSVC x64 CI artifact from the [SDL_shadercross workflow](https://nightly.link/libsdl-org/SDL_shadercross/workflows/main/main/SDL3_shadercross-VC-x64.zip), not a tagged release |
 | `ymfm/src/` | YM2612 FM chip (BSD-3) | github.com/aaronsgiles/ymfm, commit in `ymfm/COMMIT`: `src/ymfm.h`, `ymfm_fm.h/.ipp`, `ymfm_opn.h/.cpp`, `ymfm_adpcm.h/.cpp`, `ymfm_ssg.h/.cpp`, `ymfm_misc.h/.cpp` |
 | `chips/` | Z80 CPU (zlib) | `chips/z80.h` from github.com/floooh/chips, commit in `chips/COMMIT` |
 | `lzma/` | Reading a `.7z` (public domain) | LZMA SDK 26.06, `lzma2606.7z` from 7-zip.org/sdk.html (github.com/ip7z/7zip releases): from its `C/`, `7zArcIn.c 7zBuf.c 7zBuf2.c 7zCrc.c 7zCrcOpt.c 7zDec.c 7zStream.c Bcj2.c Bra.c Bra86.c BraIA64.c CpuArch.c Delta.c Lzma2Dec.c LzmaDec.c Ppmd7.c Ppmd7Dec.c` and every `.h`; version in `lzma/VERSION` |
+
+For the optional CRT-GDV-Mini filter on Windows, download the latest successful
+Windows MSVC x64 CI artifact from the [SDL_shadercross workflow](https://nightly.link/libsdl-org/SDL_shadercross/workflows/main/main/SDL3_shadercross-VC-x64.zip),
+not a tagged release. The locally tested package was
+`SDL3_shadercross-3.0.0-windows-VC-x64`. Extract it under `third_party/` so the
+executable is at
+`third_party/SDL3_shadercross-3.0.0-windows-VC-x64/bin/shadercross.exe`. CMake
+looks for Python 3.7+ and this executable when `PSIV_CRT_GDV_MINI` is enabled;
+set `-DPSIV_CRT_GDV_MINI=OFF` to disable the filter explicitly. The HLSL shader
+is compiled to DXIL during the build and embedded in `psiv.exe`, so
+SDL_shadercross is not needed at runtime. The filter currently uses the SDL GPU
+renderer with Direct3D 12. If the build-time tools are unavailable, the filter
+is omitted; if the required GPU renderer or DXIL shader support is unavailable
+at runtime, the game uses its normal renderer and does not offer the filter.
 
 The PSG is implemented in `runtime/sound.c`. Android and the portable Linux
 build also need the SDL3 3.4.20 source (`SDL3-3.4.20.tar.gz`, same releases
@@ -1074,3 +1089,5 @@ affiliated with or endorsed by SEGA, and players supply their own ROM.
 The libraries it builds with keep their own licences (copies ship in each
 package's `LICENSES` folder): SDL3 (zlib), ymfm (BSD-3-Clause), floooh's
 `z80.h` (zlib), stb_truetype (MIT / public domain) and Noto Sans (SIL OFL 1.1).
+The optional CRT-GDV-Mini shader in `res/crt_gdv_mini.hlsl` retains the
+upstream guest(r) copyright notice, DariusG credit and GPL-2.0-or-later terms.

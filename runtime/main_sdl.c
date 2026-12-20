@@ -93,6 +93,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+#include "crt_gdv_mini_shader.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -151,6 +154,15 @@ static int rom_cart;                       /* CART_USA / CART_JAPAN: the one rea
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+static SDL_GPUDevice *crt_gpu_device;
+static SDL_GPUShader *crt_gpu_shader;
+static SDL_GPURenderState *crt_gpu_state;
+static int crt_gdv_mini_init(void);
+static void crt_gdv_mini_quit(void);
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force);
+static void crt_gdv_mini_end(void);
+#endif
 static SDL_Texture *texture;
 static int tex_w, tex_h;
 static SDL_Gamepad *pad;
@@ -1092,6 +1104,9 @@ static void explored_store(void) {
 static void quit(int code) {
     sram_flush();
     explored_store();
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    crt_gdv_mini_quit();
+#endif
     SDL_Quit();
     exit(code);
 }
@@ -1627,6 +1642,154 @@ static int picture_look(void) {
 static SDL_ScaleMode scale_mode(void) {
     return picture_look() == LOOK_SHARP ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR;
 }
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+/* The HLSL cbuffer: three float4 sizes, followed by sixteen scalar parameters. */
+typedef struct {
+    float source_size[4];
+    float original_size[4];
+    float output_size[4];
+    float dest_rect[4];
+    float brightboost;
+    float sat;
+    float scanline;
+    float beam_min;
+    float beam_max;
+    float h_sharp;
+    float shadowMask;
+    float masksize;
+    float mcut;
+    float maskDark;
+    float maskLight;
+    float CGWG;
+    float warpX;
+    float warpY;
+    float gamma_out;
+    float vignette;
+} CRTGdvMiniUniforms;
+
+static int crt_gdv_mini_init(void) {
+    SDL_GPUShaderCreateInfo shader_info;
+    SDL_GPURenderStateCreateInfo state_info;
+    SDL_GPUShaderFormat format;
+
+    crt_gpu_device = SDL_GetGPURendererDevice(renderer);
+    if (!crt_gpu_device) {
+        SDL_Log("CRT-GDV-Mini: GPU renderer unavailable (%s)", SDL_GetError());
+        return 0;
+    }
+#ifdef PSIV_CRT_GDV_MINI_DXIL
+    format = SDL_GPU_SHADERFORMAT_DXIL;
+#else
+    format = SDL_GPU_SHADERFORMAT_DXBC;
+#endif
+    if (!(SDL_GetGPUShaderFormats(crt_gpu_device) & format)) {
+        SDL_Log("CRT-GDV-Mini: renderer does not support the compiled shader format");
+        return 0;
+    }
+
+    SDL_zero(shader_info);
+    shader_info.entrypoint = "main";
+    shader_info.code = crt_gdv_mini_shader;
+    shader_info.code_size = sizeof(crt_gdv_mini_shader);
+    shader_info.format = format;
+    shader_info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    shader_info.num_samplers = 1;
+    shader_info.num_uniform_buffers = 1;
+    crt_gpu_shader = SDL_CreateGPUShader(crt_gpu_device, &shader_info);
+    if (!crt_gpu_shader) {
+        SDL_Log("CRT-GDV-Mini: could not create shader (%s)", SDL_GetError());
+        return 0;
+    }
+
+    SDL_zero(state_info);
+    state_info.fragment_shader = crt_gpu_shader;
+    crt_gpu_state = SDL_CreateGPURenderState(renderer, &state_info);
+    if (!crt_gpu_state) {
+        SDL_Log("CRT-GDV-Mini: could not create render state (%s)", SDL_GetError());
+        SDL_ReleaseGPUShader(crt_gpu_device, crt_gpu_shader);
+        crt_gpu_shader = NULL;
+        return 0;
+    }
+    SDL_Log("CRT-GDV-Mini: ready (%s)",
+#ifdef PSIV_CRT_GDV_MINI_DXIL
+            "DXIL"
+#else
+            "DXBC"
+#endif
+    );
+    return 1;
+}
+
+static void crt_gdv_mini_quit(void) {
+    if (crt_gpu_state) {
+        SDL_SetGPURenderState(renderer, NULL);
+        SDL_DestroyGPURenderState(crt_gpu_state);
+    }
+    if (crt_gpu_shader && crt_gpu_device) SDL_ReleaseGPUShader(crt_gpu_device, crt_gpu_shader);
+    crt_gpu_state = NULL;
+    crt_gpu_shader = NULL;
+    crt_gpu_device = NULL;
+}
+
+static int crt_gdv_mini_begin(int source_w, int source_h, int original_w, int original_h, const SDL_FRect *dst, int force) {
+    static int warned;
+    CRTGdvMiniUniforms uniforms = {0};
+    float sw = (float)source_w, sh = (float)source_h;
+
+    if (!crt_gpu_state || (!force && SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini"))) return 0;
+    if (sw <= 0.0f || sh <= 0.0f || dst->w <= 0.0f || dst->h <= 0.0f) return 0;
+
+    uniforms.source_size[0] = sw;
+    uniforms.source_size[1] = sh;
+    uniforms.source_size[2] = 1.0f / sw;
+    uniforms.source_size[3] = 1.0f / sh;
+    uniforms.original_size[0] = (float)original_w;
+    uniforms.original_size[1] = (float)original_h;
+    uniforms.original_size[2] = original_w > 0 ? 1.0f / (float)original_w : 0.0f;
+    uniforms.original_size[3] = original_h > 0 ? 1.0f / (float)original_h : 0.0f;
+    uniforms.output_size[0] = dst->w;
+    uniforms.output_size[1] = dst->h;
+    uniforms.output_size[2] = 1.0f / dst->w;
+    uniforms.output_size[3] = 1.0f / dst->h;
+    uniforms.dest_rect[0] = dst->x;
+    uniforms.dest_rect[1] = dst->y;
+    uniforms.dest_rect[2] = dst->w;
+    uniforms.dest_rect[3] = dst->h;
+
+    /* CRT-GDV-Mini's published defaults. Curvature and vignette start off. */
+    uniforms.brightboost = 1.0f;
+    uniforms.sat = 1.0f;
+    uniforms.scanline = 8.0f;
+    uniforms.beam_min = 1.35f;
+    uniforms.beam_max = 1.05f;
+    uniforms.h_sharp = 2.0f;
+    uniforms.shadowMask = 0.0f;
+    uniforms.masksize = 1.0f;
+    uniforms.mcut = 0.2f;
+    uniforms.maskDark = 0.5f;
+    uniforms.maskLight = 1.5f;
+    uniforms.CGWG = 0.3f;
+    uniforms.warpX = 0.0f;
+    uniforms.warpY = 0.0f;
+    uniforms.gamma_out = 0.5f;
+    uniforms.vignette = 0.0f;
+
+    if (!SDL_SetGPURenderStateFragmentUniforms(crt_gpu_state, 0, &uniforms, (Uint32)sizeof(uniforms)) ||
+        !SDL_SetGPURenderState(renderer, crt_gpu_state)) {
+        if (!warned) {
+            SDL_Log("CRT-GDV-Mini: could not activate shader (%s)", SDL_GetError());
+            warned = 1;
+        }
+        return 0;
+    }
+    return 1;
+}
+
+static void crt_gdv_mini_end(void) {
+    if (!SDL_SetGPURenderState(renderer, NULL))
+        SDL_Log("CRT-GDV-Mini: could not clear render state (%s)", SDL_GetError());
+}
+#endif
 
 /* the game's own frame at `ds` times its size at out, for the port to draw into and over: as
  * plain blocks, or through Scale2x / Scale3x (scalex.h) */
@@ -2149,7 +2312,13 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     /* (the composed picture, drawn at a scale that is not whole: linear, for even pixels -- see `blend`) */
     SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
                                    ? SDL_SCALEMODE_LINEAR : scale_mode());
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : w, depth_shown ? depth_tex_h : h, w, h, &dst, 0);
+#endif
     SDL_RenderTexture(renderer, shown, NULL, &dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    if (crt_active) crt_gdv_mini_end();
+#endif
     draw_walk_marker(&dst, fw, pm, w, h);
     map_draw_mini();                                     /* the world map, small, in the corner */
     if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
@@ -2444,7 +2613,7 @@ static const MenuItem GAME_ITEMS[] = {
      "R3 or a tap on the small one. Explored shows only where you have been. Click a place and the party walks there.",
      apply_enhancements},
 };
-static const MenuItem DISPLAY_ITEMS[] = {
+static MenuItem DISPLAY_ITEMS[] = {
 #if !MOBILE   /* (a phone or a handheld is always the whole screen: PsiLok, 2026-12-05, "remove fullscreen setting from the
                * android version. its unnecessary") */
     {"Fullscreen", "video.fullscreen", {"0", "1"}, {"Off", "On"}, 0, 0, 0, 0,
@@ -2600,6 +2769,20 @@ static const MenuPage PAGES[] = {
     {"Buttons", "What each button and key does, and yours to change.", NULL, 0, draw_buttons_page},
 };
 #define N_PAGES (int)(sizeof PAGES / sizeof PAGES[0])
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+/* The CRT option is added only after shader and render-state creation succeeds. */
+static void display_items_enable_crt_gdv_mini(void) {
+    for (int i = 0; i < (int)(sizeof DISPLAY_ITEMS / sizeof DISPLAY_ITEMS[0]); i++) {
+        if (!strcmp(DISPLAY_ITEMS[i].key, "video.filter")) {
+            DISPLAY_ITEMS[i].values[3] = "crt-gdv-mini";
+            DISPLAY_ITEMS[i].names[3] = "CRT-GDV-Mini";
+            DISPLAY_ITEMS[i].help =
+                "CRT-GDV-Mini adds scanlines, a phosphor mask and CRT-style horizontal blending. The port's menus stay sharp.";
+            return;
+        }
+    }
+}
+#endif
 #define MAX_ROWS 9                    /* rows a page shows at the usual spacing: the panel keeps its size */
 #define TIGHT_ROWS 10                 /* a page of this many fits too, its rows a little closer */
 #define SETTINGS_H 213.0f             /* the panel: the top, nine rows of 15, the help, the hints */
@@ -2709,9 +2892,12 @@ static int jukebox_top;                    /* the list's first row shown */
  * the Mega Drive had them, Algol (the chip remastered), Proto Algol (the first), or your music pack -- the music folder's
  * files, the chip under any song without one */
 enum { JB_CHIP, JB_ALGOL, JB_PROTO, JB_PACK, JB_N };
+static const char *const JUKEBOX_SOURCES[JB_N] = {"Chip", "Algol", "Proto Algol", "Music pack"};
 static int jukebox_src = -1;               /* -1: not chosen yet (from Settings, the first time) */
 static uint8_t jukebox_file[64];           /* the song has a file in the music folder */
 static int jukebox_files;                  /* how many */
+static char jukebox_pack_name[256], jukebox_pack_author[256];  /* music.ini's pack metadata */
+static uint64_t jukebox_marquee_started;          /* the current Music pack label's animation */
 static int jukebox_applied = -1;           /* the source the sound is set to now (-1: Settings) */
 static void load_enter(void) {
     if (rom_ready) {                                 /* the party's faces, from the ROM: it has to be in the
@@ -4840,12 +5026,34 @@ static void jukebox_pick(int i) {                    /* a song: it plays; the on
     if (i < 0 || i >= JUKEBOX_N) return;
     jukebox_song = jukebox_song == JUKEBOX_FIRST + i ? 0 : JUKEBOX_FIRST + i;
 }
+/* Read a text property from music.ini, trimming surrounding whitespace. */
+static int jukebox_ini_value(char *line, const char *key, char *value, size_t value_n) {
+    char *p = line, *eq, *end;
+    size_t key_n = strlen(key), len;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '#' || *p == ';' || !(eq = strchr(p, '='))) return 0;
+    end = eq;
+    while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--;
+    if ((size_t)(end - p) != key_n || SDL_strncasecmp(p, key, key_n)) return 0;
+    p = eq + 1;
+    while (*p == ' ' || *p == '\t') p++;
+    len = strlen(p);
+    while (len && (p[len - 1] == '\n' || p[len - 1] == '\r' || p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
+    if (value_n) {
+        size_t copy = len < value_n - 1 ? len : value_n - 1;
+        memcpy(value, p, copy);
+        value[copy] = 0;
+    }
+    return 1;
+}
+
 /* the songs your music folder has a file for: music.ini's "8F = file" lines, or 8F.wav (as music.c finds them) */
 static void jukebox_find_files(void) {
     char dir[1100], path[1400], line[700];
     path_in_home(dir, sizeof dir, "music");
     char named[64][300];
     memset(named, 0, sizeof named);
+    jukebox_pack_name[0] = jukebox_pack_author[0] = 0;
     snprintf(path, sizeof path, "%s/music.ini", dir);
     FILE *f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
@@ -4853,7 +5061,10 @@ static void jukebox_find_files(void) {
         unsigned h;
         int used;
         while (*p == ' ' || *p == '\t') p++;
-        if (*p == '#' || *p == ';' || sscanf(p, "%x%n", &h, &used) != 1 || h < JUKEBOX_FIRST || h >= JUKEBOX_FIRST + JUKEBOX_N) continue;
+        if (*p == '#' || *p == ';') continue;
+        if (jukebox_ini_value(p, "name", jukebox_pack_name, sizeof jukebox_pack_name) ||
+            jukebox_ini_value(p, "author", jukebox_pack_author, sizeof jukebox_pack_author)) continue;
+        if (sscanf(p, "%x%n", &h, &used) != 1 || h < JUKEBOX_FIRST || h >= JUKEBOX_FIRST + JUKEBOX_N) continue;
         p += used;
         while (*p == ' ' || *p == '\t') p++;
         if (*p != '=') continue;
@@ -4877,14 +5088,31 @@ static void jukebox_find_files(void) {
         jukebox_files += jukebox_file[i];
     }
 }
+static int jukebox_pack_active(void) {
+    return jukebox_files > 0 && music_enabled();
+}
+/* The author is optional; a name is required to identify a pack in the UI. */
+static int jukebox_pack_label(char *out, size_t out_n) {
+    if (!out_n) return 0;
+    out[0] = 0;
+    if (!jukebox_pack_name[0]) return 0;
+    if (jukebox_pack_author[0])
+        snprintf(out, out_n, "%s's %s", jukebox_pack_author, jukebox_pack_name);
+    else
+        snprintf(out, out_n, "%s", jukebox_pack_name);
+    return out[0] != 0;
+}
 static void jukebox_source(int dir) {                /* the switch: the next source (the pack: if there are files) */
+    int previous = jukebox_src;
     for (int k = 0; k < JB_N; k++) {
         jukebox_src = (jukebox_src + dir + JB_N) % JB_N;
         if (jukebox_src != JB_PACK || jukebox_files) break;
     }
+    if (jukebox_src != previous) jukebox_marquee_started = SDL_GetTicks();
 }
 static void jukebox_enter(void) {
     jukebox_find_files();
+    jukebox_marquee_started = SDL_GetTicks();
     if (jukebox_src < 0)                             /* the first time: as Settings have it */
         jukebox_src = jukebox_files && SDL_strcasecmp(setting("enhance.custom_music"), "off") ? JB_PACK
                     : !SDL_strcasecmp(setting("enhance.music"), "proto") ? JB_PROTO
@@ -6177,10 +6405,10 @@ static const PreviewSpec PREVIEWS[] = {
  * as set) into a picture of their own: PK_TEAR the view panning, torn where V-Sync is off; PK_SCREEN a monitor,
  * the game in a window or filling it. */
 enum { PK_CLIP, PK_FIT, PK_TEAR, PK_SCREEN };
-typedef struct { const char *key; const char *clip[3]; int off, on, smooth; float cx, cy, cw; int kind; } PreviewOf;
+typedef struct { const char *key; const char *clip[4]; int off, on, smooth; float cx, cy, cw; int kind; } PreviewOf;
 /* (cx, cy, cw: a close-up, its centre and width as parts of the clip's; cw 0 = the whole clip) */
 static const PreviewOf PREVIEW_OF[] = {
-    {"video.filter", {"field", "field", "field"}, 0, 1, 1},
+    {"video.filter", {"field", "field", "field", "field"}, 0, 1, 1},
     {"enhance.water", {"field", "nowater"}, 1, 0, 0},
     {"enhance.trees", {"field", "notrees"}, 1, 0, 0, 0.6625f, 0.57f, 0.4f},   /* close on the trees (PsiLok, 2026-11-19) */
     {"enhance.battle_depth", {"depth0", "battle", "depth2"}, 0, 1, 0},
@@ -6486,7 +6714,9 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         prev_show.w = w;
         prev_show.h = h;
         prev_show.kind = kind;
-        prev_show.smooth = !po->smooth ? 0 : !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
+        prev_show.smooth = !po->smooth ? 0 :
+                           !SDL_strcasecmp(it->values[right], "crt-gdv-mini") ? 3 :
+                           !SDL_strcasecmp(it->values[right], "scale2x") ? 2 : 1;
         prev_show.cx = po->cx;
         prev_show.cy = po->cy;
         prev_show.cw = po->cw;
@@ -6547,18 +6777,19 @@ static void previews_render(void) {
         }
         const uint16_t *frame = c[j]->px + (size_t)k * (size_t)c[j]->w * (size_t)c[j]->h;
         SDL_Texture *tex = prev_tex[j];
+        int preview_crt = j && prev_show.smooth == 3;
         float up = 1.0f;                                 /* the texture's size, in the clip's pixels */
         if (j && prev_show.smooth == 2 && (tex = preview_scalex(frame, c[j]->w, c[j]->h)) != NULL) {
             up = 3.0f;
         } else {
             tex = prev_tex[j];
             SDL_UpdateTexture(tex, NULL, frame, c[j]->w * 2);
-            SDL_SetTextureScaleMode(tex, prev_show.smooth && j ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+            SDL_SetTextureScaleMode(tex, prev_show.smooth && j && !preview_crt ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         }
         SDL_FRect dst = {m_ox + prev_show.px[j] * m_S, m_oy + prev_show.py[j] * m_S, prev_show.pw[j] * m_S,
                          prev_show.ph[j] * m_S};
         SDL_FRect src = {0, 0, (float)c[j]->w, (float)c[j]->h};
-        if (up == 1.0f && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
+        if (up == 1.0f && !preview_crt && dst.w < src.w * 0.98f)         /* (made bigger than it's shown: the menus) */
             SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
         if (prev_show.kind == PK_TEAR) {                 /* V-Sync: the view panning; off, torn */
             src.w = (float)c[j]->w * 0.64f;
@@ -6607,7 +6838,14 @@ static void previews_render(void) {
             src.h = sh;
         }
         src.x *= up; src.y *= up; src.w *= up; src.h *= up;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        int crt_active = preview_crt &&
+                         crt_gdv_mini_begin(c[j]->w, c[j]->h, c[j]->w, c[j]->h, &dst, 1);
+#endif
         SDL_RenderTexture(renderer, tex, &src, &dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        if (crt_active) crt_gdv_mini_end();
+#endif
     }
 }
 
@@ -7445,7 +7683,19 @@ static void draw_launcher(float W, float H, const char *hint) {
         m_hit(bx - r - 1.5f, by - r - 1.5f, bx + r + 1.5f, by + r + 1.5f, HIT_DISCORD, 0);
     }
 
-    m_text(6.0f, H - 5.0f, 3.2f, APP_NAME " " PSIV_VERSION, C_DIM, 0);
+    {
+        char footer[720];
+        snprintf(footer, sizeof footer, "%s %s", APP_NAME, PSIV_VERSION);
+        if (jukebox_pack_active()) {
+            size_t used = strlen(footer);
+            char pack_label[520];
+            if (jukebox_pack_label(pack_label, sizeof pack_label))
+                snprintf(footer + used, sizeof footer - used, " -- Active music pack: %s", pack_label);
+            else
+                snprintf(footer + used, sizeof footer - used, " -- Custom music pack active");
+        }
+        m_text(6.0f, H - 5.0f, 3.2f, footer, C_DIM, 0);
+    }
     if (lang_open) draw_lang_list(W);
 }
 
@@ -7743,7 +7993,7 @@ static uint64_t arena_anim_sig(void) {
 /* A section of Mods: its rows -- Audio's switches, the mods, and the row that adds one */
 static void draw_mods_list(float W, float H, const char *hint) {
     const float pad = 10.0f;
-    char t[260];
+    char t[640];
     int classic = classic_mode(), here = 0;
     mods_rows();
     for (int i = 0; i < mod_nrows; i++) here += mod_rows[i].kind == ROW_MOD;
@@ -7826,7 +8076,14 @@ static void draw_mods_list(float W, float H, const char *hint) {
             name = "Music pack";
             has = jukebox_files > 0;
             on = SDL_strcasecmp(setting("enhance.custom_music"), "off") != 0;
-            if (has) snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
+            if (has && jukebox_pack_active()) {
+                char pack_label[520];
+                if (jukebox_pack_label(pack_label, sizeof pack_label))
+                    snprintf(t, sizeof t, "Active: %s -- %d of the game's songs from the music folder",
+                             pack_label, jukebox_files);
+                else
+                    snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
+            } else if (has) snprintf(t, sizeof t, "%d of the game's songs from the music folder", jukebox_files);
             else snprintf(t, sizeof t, "None in the music folder: add a pack with the last row");
             about = "A music pack, or files of your own, playing in place of the game's songs.";
         } else if (r->kind == ROW_BVOX) {
@@ -7925,23 +8182,95 @@ static void jb_icon(int kind, float cx, float cy, float s, uint32_t c, uint32_t 
     }
 }
 
+/* The pack label sits below the source tabs, using the empty space to their right. */
+static void jukebox_pack_label_bounds(float *x0, float *x1) {
+    float x = 10.0f;
+    for (int k = 0; k < JB_PACK; k++) x += 18.0f + m_width(JUKEBOX_SOURCES[k], 4.2f) + 12.0f;
+    float w = 18.0f + m_width(JUKEBOX_SOURCES[JB_PACK], 4.2f) + 8.0f;
+    *x0 = x + 2.0f;
+    *x1 = x + w - 2.0f;
+}
+
+static float jukebox_pack_marquee_offset(float overflow) {
+    const uint64_t pause_ms = 1000;
+    const float speed = 14.0f;                    /* menu units per second */
+    uint64_t travel_ms = (uint64_t)ceilf(overflow * 1000.0f / speed);
+    uint64_t cycle = pause_ms * 2 + travel_ms;
+    uint64_t phase = (SDL_GetTicks() - jukebox_marquee_started) % cycle;
+    if (phase <= pause_ms) return 0.0f;
+    if (phase >= pause_ms + travel_ms) return overflow;
+    return overflow * (float)(phase - pause_ms) / (float)travel_ms;
+}
+
+/* Included in menu_signature so only the small, clipped label is redrawn while it moves. */
+static uint64_t jukebox_pack_marquee_signature(void) {
+    char label[520];
+    float x0, x1;
+    if (menu_screen != MENU_JUKEBOX || jukebox_src != JB_PACK || !jukebox_files ||
+        !jukebox_pack_label(label, sizeof label)) return 0;
+    jukebox_pack_label_bounds(&x0, &x1);
+    float overflow = m_width(label, 2.6f) - (x1 - x0);
+    if (overflow <= 0.0f) return 0;
+    return 1u + (uint64_t)floorf(jukebox_pack_marquee_offset(overflow) * m_S);
+}
+
+static void jukebox_draw_pack_label(void) {
+    char label[520];
+    float x0, x1;
+    const float cap = 2.6f, baseline = 47.2f;
+    if (jukebox_src != JB_PACK || !jukebox_files || !jukebox_pack_label(label, sizeof label)) return;
+    jukebox_pack_label_bounds(&x0, &x1);
+    float view_w = x1 - x0, text_w = m_width(label, cap);
+    if (view_w <= 0.0f) return;
+    if (text_w <= view_w) {
+        m_text((x0 + x1) * 0.5f, baseline, cap, label, C_SOFT, 2);
+        return;
+    }
+    if (!m_ttf) {                                  /* the 8x8 fallback has no clipped text canvas */
+        char short_label[520];
+        size_t len = strlen(label);
+        const char *dots = "...";
+        float dots_w = m_width(dots, cap);
+        while (len) {
+            do { len--; } while (len && ((unsigned char)label[len] & 0xC0) == 0x80);
+            memcpy(short_label, label, len);
+            short_label[len] = 0;
+            if (m_width(short_label, cap) + dots_w <= view_w) break;
+        }
+        if (len) {
+            snprintf(short_label + len, sizeof short_label - len, "%s", dots);
+            m_text((x0 + x1) * 0.5f, baseline, cap, short_label, C_SOFT, 2);
+        }
+        return;
+    }
+
+    UiCanvas clip = m_cv;
+    int cx0 = (int)floorf(x0 * m_S), cx1 = (int)ceilf(x1 * m_S);
+    int cy0 = (int)floorf(44.0f * m_S), cy1 = (int)ceilf(47.8f * m_S);
+    if (clip.x0 < cx0) clip.x0 = cx0;
+    if (clip.x1 > cx1) clip.x1 = cx1;
+    if (clip.y0 < cy0) clip.y0 = cy0;
+    if (clip.y1 > cy1) clip.y1 = cy1;
+    float offset = jukebox_pack_marquee_offset(text_w - view_w);
+    ui_text(&clip, (x0 - offset) * m_S, baseline * m_S, cap * m_S, label, C_SOFT, m_alpha);
+}
+
 /* the Jukebox: what plays (a switch of three), the songs down the list -- the one playing, and a plug
  * by each your music pack has -- and what plays at the foot */
 static void draw_jukebox(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[160];
-    static const char *const SRC[JB_N] = {"Chip", "Algol", "Proto Algol", "Music pack"};
     {   /* the switch */
         float y0 = 29.5f, y1 = 43.5f, x = pad, mid = (y0 + y1) / 2.0f;
         float sx0 = x;
         for (int k = 0; k < JB_N; k++) {
-            float w = 18.0f + m_width(SRC[k], 4.2f) + 8.0f;
+            float w = 18.0f + m_width(JUKEBOX_SOURCES[k], 4.2f) + 8.0f;
             int on = jukebox_src == k, off = k == JB_PACK && !jukebox_files;
             uint32_t top = on ? C_GOLD : 0x26346A, low = on ? C_GOLD_LOW : 0x18214A;
             m_box(x, y0, x + w, y1, 6.0f, top, low, 255);
             uint32_t ink = on ? C_INK : off ? C_DIM : C_TEXT;
             jb_icon(k, x + 10.0f, mid, 0.95f, ink, on ? C_GOLD_LOW : 0x1E2A5C);
-            m_text(x + 18.0f, mid + 1.6f, 4.2f, SRC[k], ink, 0);
+            m_text(x + 18.0f, mid + 1.6f, 4.2f, JUKEBOX_SOURCES[k], ink, 0);
             m_hit(x, y0, x + w, y1, HIT_PAGE, k);
             x += w + 4.0f;
         }
@@ -7951,6 +8280,7 @@ static void draw_jukebox(float W, float H, const char *hint) {
             m_text(W - pad - 2.0f, mid + 1.5f, 3.6f, t, C_SOFT, 1);
             jb_icon(JB_PACK, W - pad - 8.0f - m_width(t, 3.6f), mid, 0.62f, C_SOFT, 0x1A2658);
         }
+        jukebox_draw_pack_label();
     }
     float top = 48.0f, row = 14.0f, x0 = pad, x1 = W - pad - 14.0f, bottom = top + row * JUKEBOX_ROWS - 2.0f;
     for (int r = 0; r < JUKEBOX_ROWS && jukebox_top + r < JUKEBOX_N; r++) {
@@ -8713,7 +9043,8 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)(prep_boss + 2), (uint64_t)prep_slot, (uint64_t)(prep_row + 2), (uint64_t)prep_btn,
                         (uint64_t)(prep_grab + 2), (uint64_t)tpl_btn, prep_sig(), wave_menu_sig(),
                         (uint64_t)jukebox_song, (uint64_t)jukebox_top, (uint64_t)in_launcher, (uint64_t)(jukebox_src + 2),
-                        (uint64_t)jukebox_files, (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
+                        (uint64_t)jukebox_files, jukebox_pack_marquee_signature(),
+                        (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
                         launch_party_sig(), bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
                         (uint64_t)welcome_step, (uint64_t)ui_lang};
@@ -12743,6 +13074,7 @@ int main(int argc, char **argv) {
     open_log();
     SDL_Log("%s %s on %s", APP_NAME, PSIV_VERSION, SDL_GetPlatform());
     load_settings();
+    jukebox_find_files();                       /* the music pack's name and author: also shown on the title screen */
     {
         /* the modern sounds: the library beside the program (or in the APK's assets), else a development
          * build's res/sounds; and yours (sfx/sfx.ini in the home folder), which come first */
@@ -12800,10 +13132,61 @@ int main(int argc, char **argv) {
 #if MOBILE
     wflags |= SDL_WINDOW_FULLSCREEN;                      /* the whole screen, system bars hidden */
 #endif
-    if (!SDL_CreateWindowAndRenderer("Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+    bool renderer_created = false;
+
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    /* The compiled shader uses DXIL, so request its Direct3D 12 backend. */
+    if (SDL_SetHint(SDL_HINT_GPU_DRIVER, "direct3d12") &&
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu")) {
+        renderer_created = SDL_CreateWindowAndRenderer(
+            "Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+            wflags, &window, &renderer);
+    }
+    SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+    SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+#endif
+
+    /* Keep the original renderer as a fallback. */
+    if (!renderer_created &&
+        !SDL_CreateWindowAndRenderer("Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
                                      wflags, &window, &renderer)) {
         message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
         return 1;
+    }
+
+    int crt_gdv_mini_available = 0;
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int renderer_is_gpu = SDL_GetGPURendererDevice(renderer) != NULL;
+    crt_gdv_mini_available = crt_gdv_mini_init();
+    if (renderer_is_gpu && !crt_gdv_mini_available) {
+        SDL_Log("CRT-GDV-Mini: initialization failed; falling back to the original renderer");
+        crt_gdv_mini_quit();
+        SDL_HideWindow(window);
+        SDL_DestroyRenderer(renderer);
+        renderer = SDL_CreateRenderer(window, NULL);
+        if (!renderer) {
+            message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
+            SDL_DestroyWindow(window);
+            return 1;
+        }
+        SDL_ShowWindow(window);
+    }
+    if (crt_gdv_mini_available) display_items_enable_crt_gdv_mini();
+#endif
+
+    SDL_Log("render driver: %s", SDL_GetRendererName(renderer));
+    SDL_GPUDevice *gpu = SDL_GetGPURendererDevice(renderer);
+    SDL_Log("GPU device: %s", gpu ? "available" : "unavailable");
+    if (gpu) {
+        SDL_Log("Shader formats: 0x%x", SDL_GetGPUShaderFormats(gpu));
+        SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(gpu));
+    }
+    /* Accept a saved CRT filter only after the GPU renderer, shader format,
+     * shader and render state have all proved usable. Otherwise restore the
+     * game's actual default rather than duplicating its current value here. */
+    if (!crt_gdv_mini_available && !SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini")) {
+        save_setting_str("video.filter", setting_default("video.filter"));
+        ui_set_image_look(picture_look());
     }
     touch_init(MOBILE && !SDL_HasGamepad());             /* a phone starts with the on-screen pad, a handheld without */
     apply_touch();

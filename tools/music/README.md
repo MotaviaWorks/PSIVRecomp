@@ -13,7 +13,7 @@ your own cartridge as you listen.
 
 ## Making a pack
 
-1. Open the workshop. Write the pack's name at the top (it names the folder and goes in its read-me).
+1. Open the workshop. Write the pack's name and author at the top. The name is used for the ZIP folder and read-me; both fields are recorded in `music.ini`.
 2. **Add my files…**, or drop them on the page. A file whose name says which song it is goes to that song by
    itself: `8F.wav`, `8F my battle theme.mp3`, `meet them head-on (remix).flac`. Otherwise pick the song at the
    left first and drop the file on it. wav, mp3, flac, ogg, m4a — whatever the browser reads; the pack carries
@@ -78,9 +78,12 @@ music-<pack>/8F <name>.wav    your songs, 16-bit WAVs at their own rate (the loo
 music-<pack>/READ ME.txt      what it is and how to put it in
 ```
 
-`music.ini` is the port's own format (`runtime/music.h`):
+`music.ini` begins with the pack's `name` and `author`, followed by the port's song entries (`runtime/music.h`):
 
 ```
+name = My music pack
+author = A. Composer
+
 8F = 8F my battle theme.wav
 8F loop 12.5 98.0      loop back to 12.5 s when it reaches 98.0 s
 8F gain -3             dB
