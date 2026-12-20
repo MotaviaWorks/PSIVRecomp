@@ -409,21 +409,21 @@ Launcher and Settings|PD7F3CADE|The voice pack couldn't be installed: %s.
 Launcher and Settings|P3DD53DE9|The voice pack was unpacked, but its index names no pages.
 Launcher and Settings|PA987C2F5|Keep it
 Launcher and Settings|PF62DBD35|The save could not be written
-Launcher and Settings|P2316252E|The game hit an error the port can't continue from.\n\nA report was saved to:\n%s\n\n%.400s
+Launcher and Settings|P2316252E|The game hit an error the port can't continue from.\\n\\nA report was saved to:\\n%s\\n\\n%.400s
 Launcher and Settings|P519F9071|the game stopped producing frames (hang)
-Launcher and Settings|PD4E17222|The game has stopped responding.\n\nA report was saved to:\n%s
+Launcher and Settings|PD4E17222|The game has stopped responding.\\n\\nA report was saved to:\\n%s
 Launcher and Settings|PFF30CE14|%s can't be opened: %s
 Launcher and Settings|P4991B2CA|%s can't be used: %s.
 Launcher and Settings|P039E73B3|%s is not a Phantasy Star IV cartridge this port can play (it's far too big).
-Launcher and Settings|P1595748F|%s is not a Phantasy Star IV cartridge this port can play.\n\nIt needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.\n\n(%u bytes, SHA-256 %.16s...)
+Launcher and Settings|P1595748F|%s is not a Phantasy Star IV cartridge this port can play.\\n\\nIt needs one of two exact ROMs: Phantasy Star IV (USA), or the Japanese original, Phantasy Star: Sennenki no Owari ni. A raw dump (.bin, .md, .gen) or an .smd. Other releases and modified (hacked or translated) ROMs won't work.\\n\\n(%u bytes, SHA-256 %.16s...)
 Launcher and Settings|P879ADBB6|%s is %s, but this build of the port carries only the program for %s.
 Launcher and Settings|P50CE4728|English Retranslation v1.06
-Launcher and Settings|PEBED028C|Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\n%srom/psiv-jp.bin
-Launcher and Settings|P9CA7CB78|Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\n%srom/psiv.bin
-Launcher and Settings|P9645366A|Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.\n\nChoose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:\n%srom/psiv.bin\n\nYou can also put the file in that folder before starting the game.
+Launcher and Settings|PEBED028C|Choose your copy of the Japanese original, Phantasy Star: Sennenki no Owari ni (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\\n%srom/psiv-jp.bin
+Launcher and Settings|P9CA7CB78|Choose your copy of Phantasy Star IV (USA) (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept beside your other one, with saves of its own:\\n%srom/psiv.bin
+Launcher and Settings|P9645366A|Welcome! This port plays your own copy of Phantasy Star IV, the Mega Drive / Genesis cartridge (the USA one, or the Japanese original), and ships none of the game.\\n\\nChoose your ROM file next (.bin, .md, .gen or .smd, or the .zip or .7z it came in). It's checked, then kept here with your saves:\\n%srom/psiv.bin\\n\\nYou can also put the file in that folder before starting the game.
 Launcher and Settings|P996434F2|Mega Drive / Genesis ROM
 Launcher and Settings|P1ED50FEB|All files
-Launcher and Settings|P28D21A5E|A file picker couldn't open (%s).\n\nPut your ROM file in this folder and start the game again:\n%s
+Launcher and Settings|P28D21A5E|A file picker couldn't open (%s).\\n\\nPut your ROM file in this folder and start the game again:\\n%s
 Launcher and Settings|P9F713DD2|That file
 Launcher and Settings|PB3BC3F62|That file is %s: a patched ROM. Choose Phantasy Star IV (USA). Then add the patch in Mods > Translations, and the port makes it.
 Launcher and Settings|P6C075627|That file is %s. Choose %s.
@@ -690,40 +690,40 @@ Launcher and Settings|P3391C15E|Visuals
 Launcher and Settings|P88971439|Audio
 Launcher and Settings|PA7446715|Gameplay
 Launcher and Settings|PDF71CA29|Misc
-Launcher and Settings|P33E69694|Where does %s go?\n\nIt holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
-Launcher and Settings|P532DBC0F|\n\n%s is off now: one %s at a time.
+Launcher and Settings|P33E69694|Where does %s go?\\n\\nIt holds nothing the launcher knows the section of (a translation, sprites, a face for the game's letters, sounds). Choose one; it can be moved later in its mod.txt (type = ...).
+Launcher and Settings|P532DBC0F|\\n\\n%s is off now: one %s at a time.
 Launcher and Settings|P706CAAC9|game patch
-Launcher and Settings|PF2B75A75|\n\nMods are off in Classic: set Mode to Enhanced to see it.
-Launcher and Settings|P7F9A71B2|\n\nIt shows with Text: Modern (Settings).
-Launcher and Settings|P2782C905|\n\nIt's for the USA cartridge: switch Start game to USA to see it.
+Launcher and Settings|PF2B75A75|\\n\\nMods are off in Classic: set Mode to Enhanced to see it.
+Launcher and Settings|P7F9A71B2|\\n\\nIt shows with Text: Modern (Settings).
+Launcher and Settings|P2782C905|\\n\\nIt's for the USA cartridge: switch Start game to USA to see it.
 Launcher and Settings|P7ADF0114|: %d line%s
 Launcher and Settings|PF1787BB7|: %d sprite file%s
 Launcher and Settings|PC118DA2C|: %d face%s for the game's letters
 Launcher and Settings|P6588C132|%s %s%s, in %s.%s%s
-Launcher and Settings|P877553A8|%s makes the %s, but it couldn't be written to:\n%s
+Launcher and Settings|P877553A8|%s makes the %s, but it couldn't be written to:\\n%s
 Launcher and Settings|P3E43AA08|Its mod couldn't be written to %s.
 Launcher and Settings|P9899E99B|is installed and on
-Launcher and Settings|P10A1B65D|\n\nStart game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.\n\nTheirs: yours to play, not to share.
+Launcher and Settings|P10A1B65D|\\n\\nStart game plays it: their whole game, with its own saves. The port's additions work in it, with their names in the modern menus; their words keep their own letters, and the scene voices and journal notes, made for the USA script, stay off.\\n\\nTheirs: yours to play, not to share.
 Launcher and Settings|P07786E3F|BPS1
 Launcher and Settings|PC8ABB385|The patch couldn't be written to %s.
-Launcher and Settings|PC70D10B6|\n\n%s\n\nIt is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
+Launcher and Settings|PC70D10B6|\\n\\n%s\\n\\nIt is applied to your ROM in memory, never to its file. The game it makes is another game: it keeps saves of its own, apart from your cartridge's.
 Launcher and Settings|P37A7C942|is in and on
 Launcher and Settings|P88F3C535|Translation patches are made for Phantasy Star IV (USA). Install that ROM first: Start game asks for it (with both, its row switches between them).
 Launcher and Settings|PF36BE704|The pack couldn't be written to %s.
-Launcher and Settings|P394E3026|\n\n%s\n\nIts translators' words: yours to play, not to share.
+Launcher and Settings|P394E3026|\\n\\n%s\\n\\nIts translators' words: yours to play, not to share.
 Launcher and Settings|P31B1B957|is made from the patch and on
 Launcher and Settings|P7E6DC7B3|There's nothing in it the launcher can add: a translation pack (a .txt made with the translators' tools), a fan translation's patch (.ips, .bps), sprite files (.spr), a music pack or the voice pack.
-Launcher and Settings|P11E700A2|%s\n\nThis isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
+Launcher and Settings|P11E700A2|%s\\n\\nThis isn't a translation: a pack (.txt, .zip or .7z) or a fan translation's patch (.ips, .bps).
 Launcher and Settings|PEEBEC3E1|%s couldn't be put in %s (%s).
 Launcher and Settings|P7C77CDBC|is updated and on
 Launcher and Settings|P2DB98981|The music pack holds a file too big to unpack (over 1 GB).
 Launcher and Settings|P020A887C|There isn't the memory free to unpack the music pack.
 Launcher and Settings|P4D6DD548|The music pack couldn't be put in %s (%s).
 Launcher and Settings|P03CB25D3|The music pack is in and on: %d of the game's songs play from it.%s
-Launcher and Settings|P8CD1A9E0|\n\nMods are off in Classic: set Mode to Enhanced to hear it.
-Launcher and Settings|P92EAC6A6|Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.\n\nThey play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
-Launcher and Settings|PD99ED59D|\n\nMods are off in Classic: set Mode to Enhanced to hear them.
-Launcher and Settings|P0C5E482D|The voice pack is in and on: %d page%s of the story voiced%s.\n\nBattle voices and Scene voices, here, switch them off and on.%s
+Launcher and Settings|P8CD1A9E0|\\n\\nMods are off in Classic: set Mode to Enhanced to hear it.
+Launcher and Settings|P92EAC6A6|Your takes are in (voices/takes/%s): %d page%s of the story in your voice, %d take%s in battle.\\n\\nThey play where you have a line, the voice pack's placeholders elsewhere. Scene voices and Battle voices, here, switch them off and on.%s
+Launcher and Settings|PD99ED59D|\\n\\nMods are off in Classic: set Mode to Enhanced to hear them.
+Launcher and Settings|P0C5E482D|The voice pack is in and on: %d page%s of the story voiced%s.\\n\\nBattle voices and Scene voices, here, switch them off and on.%s
 Launcher and Settings|P8BB58CB1|, and the party's voices in battle
 Launcher and Settings|P10A3E51F|The opening film holds a file too big to unpack (over 1 GB).
 Launcher and Settings|P9FF95A12|There isn't the memory free to unpack the opening film.
@@ -737,13 +737,13 @@ Launcher and Settings|P26D4891A|A mod (.zip, .7z, .txt, .ips, .bps)
 Launcher and Settings|PB3DBC9BD|A file picker couldn't open (%s).
 Launcher and Settings|P8CAD163E|That file can't be read: %s
 Launcher and Settings|PD08BBE49|PATCH
-Launcher and Settings|P6F9F3A68|Delete %s?\n\nIts folder goes from the mods folder, and the game it made:\n%s\n%s\n\nIts saves stay. It can't be undone.
-Launcher and Settings|P35D740E2|Delete %s?\n\nIts folder goes from the mods folder, with everything in it:\n%s\n\n%sIt can't be undone.
+Launcher and Settings|P6F9F3A68|Delete %s?\\n\\nIts folder goes from the mods folder, and the game it made:\\n%s\\n%s\\n\\nIts saves stay. It can't be undone.
+Launcher and Settings|P35D740E2|Delete %s?\\n\\nIts folder goes from the mods folder, with everything in it:\\n%s\\n\\n%sIt can't be undone.
 Launcher and Settings|P4B9BC553|The saves of the game it made stay. 
 Launcher and Settings|P5797EA6A|Delete
-Launcher and Settings|PADA55C3C|Some of %s couldn't be removed (%d file%s): it may be open elsewhere.\n%s
-Launcher and Settings|PFFA01FAC|Delete the music pack?\n\nThe music folder's songs go (%d of the game's songs, and music.ini):\n%s\n\nIt can't be undone.
-Launcher and Settings|P8376BEB5|Delete the voice pack?\n\nIts files go: the story's voices and the party's in battle:\n%s\n\nVoices and takes of your own (voices, voices/takes) stay. It can't be undone.
+Launcher and Settings|PADA55C3C|Some of %s couldn't be removed (%d file%s): it may be open elsewhere.\\n%s
+Launcher and Settings|PFFA01FAC|Delete the music pack?\\n\\nThe music folder's songs go (%d of the game's songs, and music.ini):\\n%s\\n\\nIt can't be undone.
+Launcher and Settings|P8376BEB5|Delete the voice pack?\\n\\nIts files go: the story's voices and the party's in battle:\\n%s\\n\\nVoices and takes of your own (voices, voices/takes) stay. It can't be undone.
 Launcher and Settings|P1F8AEF91|The launcher now opens with %s
 Launcher and Settings|P5E9E4332|%02X.wav
 Launcher and Settings|P7C78F328|Five is the most a party can have

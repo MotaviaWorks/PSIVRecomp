@@ -123,7 +123,7 @@ def words():
 # launcher's flag picks one (runtime/main_sdl.c, LANGS); the files here are built into the program, and one of the
 # player's own in the lang folder of the port's home takes the place of the one built in.
 LANG_DIR = os.path.join(HERE, 'lang')
-LANG_CODES = ['es', 'pt-BR', 'fr', 'ja', 'zh']
+LANG_CODES = ['es', 'pt-BR', 'fr', 'ja', 'zh', 'ru']
 
 
 def lang_entries(path):
@@ -231,7 +231,8 @@ def main():
         t = t.replace('\r\n', '\n')
         i = t.index(a) + len(a)
         j = t.index(b, i)
-        t = t[:i] + body + '\n' + t[j:]
+        mine = body.replace('\\', '\\\\') if name.endswith('.py') else body   # (the .py's is a string of Python's)
+        t = t[:i] + mine + '\n' + t[j:]
         open(p, 'w', encoding='utf-8', newline='').write(t.replace('\n', '\r\n') if crlf else t)
     print(len(w), 'of the port\'s words')
 

@@ -4,6 +4,7 @@
 #include "ipsimport.h"
 #include "romart.h"
 #include "ipsimport_data.h"
+#include "ipsimport_ru.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -718,7 +719,7 @@ static int decode_short(const uint8_t *b, int n, const uint16_t *chars, unsigned
  * portrait, an action, a pause, a choice, a cut: the game's own, in the game's order -- and each piece's words are
  * shared out over the game's boxes for that piece: at a sentence's end, else a clause's, else between words. A line
  * with other codes than the game's is kept as it is. */
-enum { TK_TEXT, TK_NL, TK_PAGE, TK_HARD, TK_ANCHOR };
+enum { TK_TEXT, TK_NL, TK_TAG, TK_PAGE, TK_HARD, TK_ANCHOR };   /* (a tag: a code let stand where it is) */
 typedef struct { int kind; const char *s; int n; } Tok;
 #define RL_TOKENS 768
 
@@ -870,11 +871,132 @@ static void share(const Span *pages, int n, int k, Buf *out) {
     }
 }
 
-/* the patch's line laid out in the game's boxes (malloc'd), or NULL to keep it as it is */
-static char *relay(const char *game, const char *theirs) {
+/* the same for a translation of another cartridge's lines (loose): the segment's words taken together and cut into k
+ * boxes as even as can be, at a page's or a sentence's end rather than a comma, there rather than between two words */
+static void share_words(const Span *pages, int n, int k, Buf *out) {
+    enum { WORDS = 400 };
+    static Span w[WORDS];
+    static float brk[WORDS + 1], best[65][WORDS + 1];
+    static short cut[65][WORDS + 1];
+    static int pre[WORDS + 1];
+    int nw = 0;
+    for (int i = 0; i < n; i++) {
+        const char *c = pages[i].s, *e = c + pages[i].n;
+        while (c < e && nw < WORDS) {
+            while (c < e && *c == ' ') c++;
+            const char *from = c;
+            while (c < e && *c != ' ') c++;
+            if (c == from) break;
+            char last = c[-1];
+            w[nw] = (Span){from, (int)(c - from)};
+            brk[++nw] = last == '.' || last == '!' || last == '?' ? 0.0f : last == ',' || last == ';' || last == ':' ? 0.15f : 0.5f;
+        }
+        if (nw) brk[nw] = brk[nw] < 0.1f ? brk[nw] : 0.1f;
+    }
+    if (k <= 0 || !nw || k > 64) return;
+    pre[0] = 0;
+    for (int i = 0; i < nw; i++) {
+        int len = 1;
+        for (int b = 0; b < w[i].n; b++) len += ((unsigned char)w[i].s[b] & 0xC0) != 0x80;
+        pre[i + 1] = pre[i] + len;
+    }
+    int m = k < nw ? k : nw, full = (pre[nw] + 8) / 16;     /* (a word or two a box reads badly: fewer boxes) */
+    if (m > full) m = full > 1 ? full : 1;
+    float even = (float)pre[nw] / (float)m;
+    for (int g = 0; g <= m; g++)
+        for (int i = 0; i <= nw; i++) best[g][i] = 1e30f;
+    best[0][0] = 0.0f;
+    for (int g = 1; g <= m; g++)
+        for (int i = g; i <= nw; i++)
+            for (int j = g - 1; j < i; j++) {
+                float d = ((float)(pre[i] - pre[j]) - even) / even;
+                float c = best[g - 1][j] + d * d + (i < nw ? brk[i] : 0.0f);
+                if (c < best[g][i]) { best[g][i] = c; cut[g][i] = (short)j; }
+            }
+    for (int g = m, i = nw; g > 0; g--) {
+        int j = cut[g][i];
+        put_spans(&out[g - 1], w + j, i - j);
+        i = j;
+    }
+    for (int g = m; g < k; g++) put(&out[g], out[m - 1].s, out[m - 1].n);   /* (few words for the boxes: the last again) */
+}
+
+/* The codes of two versions of a line paired up, as many as go in order (a portrait of another face for one of a face,
+ * if need be). A code of the game's without one is no place to part the words at (a cut still ends a box); one of the
+ * translation's is let go. Then a part of the line with words in only one of the two is joined to the one before. */
+static void pair_codes(Tok *g, int ng, Tok *t, int nt, unsigned char *loose) {
+    static int gi[RL_TOKENS], ti[RL_TOKENS], to[RL_TOKENS];
+    static short score[RL_TOKENS + 1][RL_TOKENS + 1];
+    int a = 0, b = 0;
+    memset(loose, 0, RL_TOKENS);
+    for (int i = 0; i < ng; i++) if (g[i].kind >= TK_HARD) gi[a++] = i;
+    for (int i = 0; i < nt; i++) if (t[i].kind >= TK_HARD) ti[b++] = i;
+    for (int i = a; i >= 0; i--)
+        for (int j = b; j >= 0; j--) {
+            if (i == a || j == b) { score[i][j] = 0; continue; }
+            const Tok *x = &g[gi[i]], *y = &t[ti[j]];
+            int same = x->n == y->n && !memcmp(x->s, y->s, (size_t)x->n) ? 5 : x->n > 3 && y->n > 3 && x->kind == y->kind
+                       && !memcmp(x->s, "{F4", 3) && !memcmp(y->s, "{F4", 3) ? 2 : 0;
+            int v = score[i + 1][j] > score[i][j + 1] ? score[i + 1][j] : score[i][j + 1];
+            if (same && score[i + 1][j + 1] + same > v) v = score[i + 1][j + 1] + same;
+            score[i][j] = (short)v;
+        }
+    for (int i = 0; i < a; i++) to[i] = -1;
+    for (int i = 0, j = 0; i < a && j < b;) {
+        if (score[i][j] == score[i + 1][j]) i++;
+        else if (score[i][j] == score[i][j + 1]) j++;
+        else to[i++] = j++;
+    }
+    for (int again = 1; again;) {
+        again = 0;
+        int gs = 0, ts = 0, before = -1;
+        for (int i = 0; i <= a && !again; i++) {            /* each stretch between two pairs: words in both, or in none? */
+            if (i < a && to[i] < 0) continue;
+            int ge = i < a ? gi[i] : ng, te = i < a ? ti[to[i]] : nt, gw = 0, tw = 0;
+            for (int q = gs; q < ge; q++) gw |= g[q].kind == TK_TEXT && !blank(g[q].s, g[q].n);
+            for (int q = ts; q < te; q++) tw |= t[q].kind == TK_TEXT && !blank(t[q].s, t[q].n);
+            if (gw != tw && (before >= 0 || i < a)) { to[before >= 0 ? before : i] = -1; again = 1; }
+            before = i;
+            gs = ge + 1;
+            ts = te + 1;
+        }
+    }
+    static unsigned char kept[RL_TOKENS];
+    memset(kept, 0, sizeof kept);
+    for (int i = 0; i < a; i++) {
+        if (to[i] >= 0) kept[to[i]] = 1;
+        else loose[gi[i]] = 1;
+    }
+    for (int j = 0; j < b; j++) {
+        Tok *y = &t[ti[j]];
+        if (!kept[j]) y->kind = y->kind == TK_HARD || !memcmp(y->s, "{F4", 3) ? TK_PAGE : TK_NL;
+    }
+}
+
+/* the patch's line laid out in the game's boxes (malloc'd), or NULL to keep it as it is. other: the line is of another
+ * cartridge's script, whose codes may not be the game's */
+static char *relay(const char *game, const char *theirs, int other) {
     static Tok gt[RL_TOKENS], tt[RL_TOKENS];
-    int ng = tokens_of(game, gt, RL_TOKENS), nt = tokens_of(theirs, tt, RL_TOKENS);
+    static unsigned char loose[RL_TOKENS];
+    int ng = tokens_of(game, gt, RL_TOKENS), nt = tokens_of(theirs, tt, RL_TOKENS), unlike = 0;
     if (ng < 0 || nt < 0) return NULL;
+    memset(loose, 0, sizeof loose);
+    if (other) {
+        int nh = 0, th = 0;
+        for (int i = 0; i < nt; i++) th += tt[i].kind >= TK_HARD;
+        pair_codes(gt, ng, tt, nt, loose);
+        for (int i = 0; i < nt; i++) nh += tt[i].kind >= TK_HARD;
+        unlike = nh != th;
+        for (int i = 0; i < ng; i++)                     /* (a cut of the game's alone: its box ends there all the same) */
+            if (loose[i]) { unlike = 1; gt[i].kind = gt[i].kind == TK_HARD ? TK_PAGE : TK_TAG; }
+        for (int i = 0, j = 0; i < ng; i++) {            /* (a portrait of another face: the game's) */
+            if (gt[i].kind < TK_HARD) continue;
+            while (j < nt && tt[j].kind < TK_HARD) j++;
+            if (j == nt) break;
+            if (gt[i].n != tt[j].n || memcmp(gt[i].s, tt[j].s, (size_t)gt[i].n)) { tt[j].s = gt[i].s; tt[j].n = gt[i].n; unlike = 1; }
+            j++;
+        }
+    }
     /* the same codes, in the same order */
     int gi = 0, ti = 0;
     for (;;) {
@@ -905,7 +1027,7 @@ static char *relay(const char *game, const char *theirs) {
         else if (gt[i].kind >= TK_HARD) { p += gt[i].kind == TK_HARD; s++; start[s] = p; }
     }
     /* theirs: each segment's pages, a paragraph each (its lines put together) */
-    int np = 0, fl = 0, s = 0, open = 0, layout = 0;
+    int np = 0, fl = 0, s = 0, open = 0, layout = unlike;
     for (int i = 0; i <= nt; i++) {
         int kind = i < nt ? tt[i].kind : TK_HARD;
         if (kind == TK_TEXT) {
@@ -921,7 +1043,7 @@ static char *relay(const char *game, const char *theirs) {
             pages[np].n = (int)(flat + fl - pages[np].s);
             continue;
         }
-        if (kind == TK_NL) continue;
+        if (kind == TK_NL || kind == TK_TAG) continue;
         if (open) { npages[s]++; np++; open = 0; }
         if (kind >= TK_HARD) s++;
     }
@@ -938,7 +1060,7 @@ static char *relay(const char *game, const char *theirs) {
         int boxes = b - a + 1;
         box_at[k] = nb;
         if (nb + boxes > nt + segs + 64) boxes = 0;
-        share(pages + pi, npages[k], boxes > 0 ? boxes : 0, box + nb);
+        (other ? share_words : share)(pages + pi, npages[k], boxes > 0 ? boxes : 0, box + nb);
         nb += boxes > 0 ? boxes : 0;
         pi += npages[k];
     }
@@ -949,6 +1071,7 @@ static char *relay(const char *game, const char *theirs) {
     for (int i = 0; i <= ng; i++) {
         int kind = i < ng ? gt[i].kind : -1;
         if (kind == TK_TEXT || kind == TK_NL) continue;
+        if (kind == TK_TAG) { put(&o, gt[i].s, (size_t)gt[i].n); continue; }
         int a = first[seg] < 0 ? start[seg] : first[seg], j = box_at[seg] + piece - a;   /* (leaving a piece: its words) */
         if (piece >= a && j < box_at[seg + 1] && box[j].s && box[j].n) {
             put(&o, box[j].s, box[j].n);
@@ -1013,6 +1136,219 @@ static int reads_as_words(const char *t, const char *us) {
     return letters * 10 >= (letters + other) * 6;
 }
 
+/* ------------------------------------------------------------------ patches for the Japanese cartridge
+ * Some translations were made from the Japanese original, whose text is in other places and in other banks. The Russian
+ * one is such a patch, and it is read here: its letters and where it keeps its words are known (ipsimport_ru.h), its
+ * lines go by the same numbers as the USA cartridge's, and the patch itself holds all of them, so the Japanese ROM isn't
+ * needed. (It is known by its letters, as it drew them: another version of it that moved its words reads as it can.) */
+static void touched(const uint8_t *p, size_t n, const uint32_t *site, size_t step, int sites, uint8_t *hit) {
+    size_t i = 5;
+    memset(hit, 0, (size_t)sites);
+    while (i + 5 <= n && memcmp(p + i, "EOF", 3)) {
+        uint32_t off = (uint32_t)p[i] << 16 | (uint32_t)p[i + 1] << 8 | p[i + 2], len = (uint32_t)p[i + 3] << 8 | p[i + 4];
+        i += 5;
+        if (len) i += len;
+        else {
+            if (i + 3 > n) return;
+            len = (uint32_t)p[i] << 8 | p[i + 1];
+            i += 3;
+        }
+        for (int k = 0; k < sites; k++) {
+            uint32_t at = site[(size_t)k * step];
+            if (off < at + 4 && at < off + len) hit[k] = 1;
+        }
+    }
+}
+
+int ipsimport_for_japanese(const uint8_t *p, size_t n) {       /* an IPS that changes the Japanese cartridge's pointers to its script */
+    static uint8_t us[IPS_DLG_SITES], jp[IPS_JP_SITES];
+    if (n < 8 || memcmp(p, "PATCH", 5)) return 0;
+    touched(p, n, &IPS_DLG_SITE[0][0], 2, IPS_DLG_SITES, us);
+    touched(p, n, IPS_JP_SITE, 1, IPS_JP_SITES, jp);
+    int u = 0, j = 0;
+    for (int k = 0; k < IPS_DLG_SITES; k++) u += us[k];
+    for (int k = 0; k < IPS_JP_SITES; k++) j += jp[k];
+    return j * 2 > IPS_JP_SITES && u * 2 < IPS_DLG_SITES;
+}
+
+/* a message where the patch has it: letters, a new line for $FC, to its end. A mark before a letter in its windows
+ * ($F0, $F1) makes a Й or a Ё of it */
+static void russian_short(const uint8_t *r, uint32_t size, uint32_t at, int dialogue, Buf *out) {
+    uint32_t mark = 0;
+    for (int n = 0; n < 160 && at < size; n++) {
+        int c = r[at++];
+        if (c == 0xFC) { puts_(out, "\n"); continue; }
+        if (dialogue) {
+            if (c == 0xFF || c == 0xFD) break;               /* (a second box: the next message's) */
+            if (c >= 0xF0) { at += (uint32_t)arguments(r, (int)at, (int)size, c, 0); continue; }
+            if (c >= 0xE0) continue;                         /* (the letter after it in another colour) */
+            if (c < 0x80 && IPS_RU_DLG_CHAR[c]) put_cp(out, IPS_RU_DLG_CHAR[c]);
+            continue;
+        }
+        if (c == 0xF0 || c == 0xF1) { mark = 1; continue; }
+        uint32_t ch = IPS_RU_WIN_CHAR[c];
+        if (!ch) break;                                      /* (its end, a cursor's place, a line's end in a menu) */
+        if (mark) ch = ch == 0x418 ? 0x419 : ch == 0x438 ? 0x439 : ch == 0x415 ? 0x401 : ch == 0x435 ? 0x451 : ch;
+        mark = 0;
+        put_cp(out, ch);
+    }
+    while (out->n && (out->s[out->n - 1] == ' ' || out->s[out->n - 1] == '\n')) out->s[--out->n] = 0;
+}
+
+static int make_russian(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, size_t patch_len, const char *patch_name,
+                        char **pack, size_t *pack_len, IpsReport *rep, char *err, size_t errn) {
+    uint8_t *r = malloc(ROM_CAP), *bank_us = malloc(BANK_MAX), *bank_p = malloc(BANK_MAX);
+    uint16_t us_char[128];
+    Buf o = {0};
+    int entries = 0;
+    if (!r || !bank_us || !bank_p) { snprintf(err, errn, "Out of memory."); goto done; }
+    memset(r, 0xFF, ROM_CAP);
+    for (int k = 0; k < 26; k++)                             /* (a patch writes only the bytes of a pointer that change) */
+        for (int b = 0; b < 4; b++) r[IPS_JP_BANK[k][0] + (uint32_t)b] = (uint8_t)(IPS_JP_BANK[k][1] >> (24 - 8 * b));
+    for (size_t k = 0; k < sizeof IPS_RU_SEED / sizeof IPS_RU_SEED[0]; k++) r[IPS_RU_SEED[k][0]] = (uint8_t)IPS_RU_SEED[k][1];
+    uint32_t size = 0x300000, hash = 0x811C9DC5u;
+    if (!ips_apply(patch, patch_len, r, &size, err, errn)) goto done;
+    for (uint32_t i = 0; i < IPS_RU_FONT_BYTES; i++) hash = (hash ^ r[IPS_RU_FONT + i]) * 0x01000193u;
+    if (hash != IPS_RU_FONT_HASH) {
+        snprintf(err, errn, "This patch is for the Japanese cartridge, not the USA one, and the port can't read its letters. "
+                 "Of the translations made for that cartridge, it reads the Russian one so far.");
+        goto done;
+    }
+    rep->patched_size = size;
+    rep->japanese = 1;
+    for (int c = 0; c < 128; c++) us_char[c] = IPS_DLG_CHAR[c];
+    puts_(&o, "# PSIV Recomp translation pack\n");
+    putf(&o, "# Made by the launcher from the patch \"%s\" (for the Japanese cartridge) and your own ROM. The words are its\n", patch_name);
+    puts_(&o, "# translators' work: keep them to yourself unless they agree to more.\n");
+    puts_(&o, "format = 1\nlanguage = \xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9\n\n");   /* (Русский) */
+    for (int k = 1; k <= 43; k++) {
+        int two = k == 31 || k == 32, more = 0, lu, uu, xu, lp = 0, up = 0, xp = 0;
+        uint32_t at_us = bank_address(rom, rom_size, k), at = r32(r, size, IPS_JP_BANK[IPS_JP_OF[k] - 1][0]) & 0xFFFFFF;
+        int nu = at_us ? kosinski(rom, rom_size, at_us, bank_us, BANK_MAX) : -1;
+        if (nu < 0) continue;
+        bank_shape(bank_us, nu, two, us_char, &lu, &uu, &xu);
+        for (size_t q = 0; q < sizeof IPS_JP_LATER / sizeof IPS_JP_LATER[0]; q++)
+            if (k == IPS_JP_LATER[q][0] && more < IPS_JP_LATER[q][3]) more = IPS_JP_LATER[q][3];
+        int np = raw_bank(r, size, at, lu + more, bank_p, BANK_MAX);
+        for (int i = 0; i < np;) {                           /* (a letter drawn twice; stray marks about another) */
+            int c = bank_p[i++];
+            if (c >= 0xF0) { i += arguments(bank_p, i, np, c, two); continue; }
+            if (c == 0xB5) bank_p[i - 1] = 0x11;
+            else if (c == 0xAA && i + 1 < np && bank_p[i] == 0x55 && bank_p[i + 1] == 0xAA) {
+                bank_p[i - 1] = IPS_RU_BIG_O;
+                int gone = i + 2 < np && !bank_p[i + 2] ? 3 : 2;   /* (and the space after them) */
+                memmove(bank_p + i, bank_p + i + gone, (size_t)(np - i - gone));
+                np -= gone;
+            } else if (c == 0xAA || c == 0xAB) { memmove(bank_p + i - 1, bank_p + i, (size_t)(np - i)); np--; i--; }
+        }
+        if (np > 0) bank_shape(bank_p, np, two, IPS_RU_DLG_CHAR, &lp, &up, &xp);
+        if (np <= 0 || lp != lu + more || up * 10 > xp) {
+            char t[8];
+            snprintf(t, sizeof t, "%d ", k);
+            if (strlen(rep->unread) + strlen(t) < sizeof rep->unread) strcat(rep->unread, t);
+            rep->banks_unread++;
+            continue;
+        }
+        rep->banks_raw++;
+        static int at_line[1024];                            /* where each of its lines starts */
+        int nl = 0;
+        for (int i = 0, from = 1; i < np && nl < 1024;) {
+            if (from) at_line[nl++] = i;
+            int c = bank_p[i++];
+            from = c == 0xFF;
+            if (c >= 0xE0 && c < 0xF0) i++;
+            else if (c >= 0xF0 && !from) i += arguments(bank_p, i, np, c, two);
+        }
+        Buf held = {0};                                      /* an answer that is the next line's in the game */
+        for (int line = 0, iu = 0; iu < nu; line++) {
+            Buf eu = {0}, ep = {0};
+            int wu, wp = 0, unk = 0, unk_us = 0;
+            IpsReport scratch;
+            memset(&scratch, 0, sizeof scratch);
+            iu = line_text(bank_us, nu, iu, two, us_char, &eu, &wu, &unk_us, &scratch);
+            int theirs = line;
+            for (size_t q = 0; q < sizeof IPS_JP_LATER / sizeof IPS_JP_LATER[0]; q++)
+                if (k == IPS_JP_LATER[q][0] && line >= IPS_JP_LATER[q][1] && line <= IPS_JP_LATER[q][2]) theirs += IPS_JP_LATER[q][3];
+            if (theirs < nl) line_text(bank_p, np, at_line[theirs], two, IPS_RU_DLG_CHAR, &ep, &wp, &unk, rep);
+            if (held.s) {
+                free(ep.s);
+                ep = held;
+                wp = 1;
+                memset(&held, 0, sizeof held);
+            }
+            /* a question whose No goes on and whose Yes is the next line, where theirs has them the other way about: the
+             * two answers change places */
+            char *ask = ep.s ? strstr(ep.s, "{F5:00,01}") : NULL;
+            if (ask && eu.s && strstr(eu.s, "{F5:01,00}") && theirs + 1 < nl) {
+                Buf no = {0}, all = {0};
+                int wn = 0, skip = 0;
+                line_text(bank_p, np, at_line[theirs + 1], two, IPS_RU_DLG_CHAR, &no, &wn, &skip, &scratch);
+                if (wn) {
+                    puts_(&held, ask + 10 + strspn(ask + 10, "\n"));
+                    *ask = 0;
+                    puts_(&all, ep.s);
+                    puts_(&all, "{F5:01,00}");
+                    puts_(&all, no.s);
+                    free(ep.s);
+                    ep = all;
+                }
+                free(no.s);
+            }
+            const char *own = NULL;
+            for (size_t q = 0; q < sizeof IPS_RU_LINE / sizeof IPS_RU_LINE[0]; q++)
+                if (k == IPS_RU_LINE[q].bank && line == IPS_RU_LINE[q].line) own = IPS_RU_LINE[q].text;
+            if (wu) rep->lines++;
+            if (own) {
+                putf(&o, "[D%02d.%03X]\n", k, line);
+                puts_(&o, own);
+                puts_(&o, "\n\n");
+                rep->lines_changed++;
+                entries++;
+            } else if (wu && wp && ep.s) {
+                char *laid = eu.s ? relay(eu.s, ep.s, 1) : NULL;
+                if (laid) rep->lines_laid++;
+                putf(&o, "[D%02d.%03X]\n", k, line);
+                puts_(&o, laid ? laid : ep.s);
+                puts_(&o, "\n\n");
+                free(laid);
+                rep->lines_changed++;
+                rep->unknown += unk;
+                entries++;
+            }
+            free(eu.s);
+            free(ep.s);
+        }
+        free(held.s);
+    }
+    rep->shorts = IPS_SHORTS;
+    for (int k = 0; k < IPS_RU_SHORTS; k++) {
+        Buf t = {0};
+        if (IPS_RU_SHORT[k].at) russian_short(r, size, IPS_RU_SHORT[k].at, IPS_RU_SHORT[k].how & 1, &t);
+        else puts_(&t, "\xC2\xA0");                         /* (nothing on this line) */
+        if (t.s && t.n) {
+            putf(&o, "[T%06X]\n", (unsigned)IPS_RU_SHORT[k].usa);
+            puts_(&o, t.s);
+            puts_(&o, IPS_RU_SHORT[k].how & 2 ? "\xE3\x80\x80\xE3\x80\x80\n\n" : "\n\n");   /* (room for a number) */
+            rep->shorts_changed++;
+            entries++;
+        }
+        free(t.s);
+    }
+    for (size_t k = 0; k < sizeof IPS_RU_OWN / sizeof IPS_RU_OWN[0]; k++) {
+        putf(&o, "[T%06X]\n%s\n\n", (unsigned)IPS_RU_OWN[k].usa, IPS_RU_OWN[k].text);
+        entries++;
+    }
+    *pack = o.s;
+    *pack_len = o.n;
+    o.s = NULL;
+done:
+    free(o.s);
+    free(r);
+    free(bank_us);
+    free(bank_p);
+    return entries;
+}
+
 /* ------------------------------------------------------------------ the whole */
 int ipsimport_apply(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, size_t patch_len, uint8_t *out,
                     uint32_t out_cap, uint32_t *size, char *err, size_t errn) {
@@ -1029,6 +1365,7 @@ int ipsimport_make(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, 
     memset(rep, 0, sizeof *rep);
     *pack = NULL;
     *pack_len = 0;
+    if (ipsimport_for_japanese(patch, patch_len)) return make_russian(rom, rom_size, patch, patch_len, patch_name, pack, pack_len, rep, err, errn);
     uint8_t *r = malloc(ROM_CAP);
     uint8_t *bank_us = malloc(BANK_MAX), *bank_p = malloc(BANK_MAX);
     uint16_t *dlg = calloc(128, sizeof *dlg), *win = calloc(256, sizeof *win), *dlg_p = calloc(128, sizeof *dlg_p);
@@ -1166,7 +1503,7 @@ int ipsimport_make(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, 
             if (wu) rep->lines++;
             int changed = ip - sp != iu - su || memcmp(bank_us + su, bank_p + sp, (size_t)(iu - su));
             if (wu && wp && changed && ep.s) {
-                char *laid = eu.s ? relay(eu.s, ep.s) : NULL;
+                char *laid = eu.s ? relay(eu.s, ep.s, 0) : NULL;
                 if (laid) rep->lines_laid++;
                 putf(&o, "[D%02d.%03X]\n", k, line);
                 puts_(&o, laid ? laid : ep.s);
@@ -1277,7 +1614,9 @@ void ipsimport_describe(const IpsReport *rep, char *out, size_t n) {       /* a 
     int k = snprintf(out, n, "Read from the patch: %d of the %d lines of dialogue, %d of the %d names and messages.",
                      rep->lines_changed, rep->lines, rep->shorts_changed, rep->shorts);
     if (k < 0 || (size_t)k >= n) return;
-    if (rep->letters[0]) k += snprintf(out + k, n - (size_t)k, "\nLetters it adds: %s.", rep->letters);
+    if (rep->japanese)
+        k += snprintf(out + k, n - (size_t)k, "\nThe patch is for the Japanese cartridge: its words are put in your USA game's places.");
+    if ((size_t)k < n && rep->letters[0]) k += snprintf(out + k, n - (size_t)k, "\nLetters it adds: %s.", rep->letters);
     int one = rep->lines_laid == 1;
     if ((size_t)k < n && rep->lines_laid)
         k += snprintf(out + k, n - (size_t)k, "\n%d line%s more words to a box than the game: %s shared out over its "

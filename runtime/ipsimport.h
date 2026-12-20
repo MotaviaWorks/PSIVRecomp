@@ -8,6 +8,9 @@
  * letters a patch added to the fonts (an e with an accent, an n with a tilde, the upside-down ? and !), each read as
  * the letter it is drawn to be. What it can't read (a patch that stores its text another way) it says.
  *
+ * A patch for the Japanese cartridge has its words in that cartridge's places: the Russian translation's are known, and
+ * go into the same pack, for the USA game (ipsimport_ru.h). Others of that kind are told apart and refused.
+ *
  * The pack holds the patch's translators' words: the launcher marks it as the player's own, not to be shared without
  * them.
  */
@@ -22,6 +25,7 @@ typedef struct {
     int banks_moved, banks_unread;      /* banks the patch put elsewhere; banks it can't read (their numbers: unread) */
     int banks_raw;                      /* banks it keeps unpacked (read straight from the ROM, as the game then does) */
     int banks_found;                    /* banks found past their lost pointers, right after the bank before them */
+    int japanese;                       /* the patch was made for the Japanese cartridge */
     int lines_laid;                     /* lines with other pages than the game's, laid out in the game's boxes */
     int shorts_unread;                  /* names and messages not taken: what the patch has there isn't words */
     int font_code_changed;              /* it changes how the game draws its letters (GetFontGraphics) */
@@ -37,6 +41,9 @@ typedef struct {
  * `language`, the patch's name in its heading. 0 on failure (why in err); else the number of entries. */
 int ipsimport_make(const uint8_t *rom, uint32_t rom_size, const uint8_t *patch, size_t patch_len, const char *language,
                    const char *patch_name, char **pack, size_t *pack_len, IpsReport *rep, char *err, size_t errn);
+
+/* a patch (IPS) made for the Japanese cartridge, not the USA one: 1 */
+int ipsimport_for_japanese(const uint8_t *patch, size_t patch_len);
 
 /* The patched ROM itself: the patch applied to the USA ROM (rom), into out (room for out_cap bytes: 8 MB is enough).
  * Its size in *size; 0 on failure (why in err) */

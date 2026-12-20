@@ -197,6 +197,10 @@ The pack is made in `mods/` and switched on.
 
 - It says what it read: how many lines and names, the letters it found, and anything it couldn't read. A patch that
   keeps its text some other way than the game does (a new text engine, another alphabet) can't be read like this.
+- A patch made for the **Japanese** cartridge has its words elsewhere, in another order and other boxes. The port reads
+  one of those, the Russian translation (*Phantasy Star - The End of the Millenium (J) [rus]*): its words are put in the
+  USA game's places, so it needs only your USA ROM, and Yes and No keep the answers that go with them. A few lines that
+  patch leaves empty are the port's own Russian. Any other patch for that cartridge is turned away with a note.
 - A line with other pages than the game's (a patch with a text engine of its own puts more words to a box) is laid
   out in the game's boxes: cut at the game's codes, so each speaker's words come with that speaker's portrait, and
   shared out over the boxes at a sentence's end, else a clause's, else between words.
@@ -209,8 +213,8 @@ The pack is made in `mods/` and switched on.
 ## The menus' languages
 
 The flag at the launcher's top right (or **L**, or a shoulder button) picks the language of the port's own words: the
-launcher, Settings, and the game's modern menus. English, Español, Português (Brasil), Français, 日本語 and 中文 come
-with the port, in `lang/` here (one file a language, built into the program by `python port_words.py --lang`). Picking
+launcher, Settings, and the game's modern menus. English, Español, Português (Brasil), Français, 日本語, 中文 and Русский
+come with the port, in `lang/` here (one file a language, built into the program by `python port_words.py --lang`). Picking
 one also switches on a translation of the game in that language, if one is installed in Mods.
 
 They are **drafts**, written before any native speaker had read them. To correct one:

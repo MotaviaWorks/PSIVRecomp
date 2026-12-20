@@ -95,7 +95,7 @@ headings.
   `--capture`) skip it too, unless a `--menu-script` drives the launcher.
 - **First run:** the launcher opens on a screen of its own (since 0.9.1):
   the menus' language first (English, Español, Português (Brasil), Français,
-  日本語, 中文; the system's own is highlighted, and the screen changes
+  日本語, 中文, Русский; the system's own is highlighted, and the screen changes
   language as the highlight moves), then, with no ROM installed, what the ROM
   is and **Choose the ROM file** or **Later**. It shows while `ui.language` in
   `psiv.ini` is empty and no ROM is installed (`rom/psiv.bin`,

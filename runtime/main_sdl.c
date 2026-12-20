@@ -704,7 +704,7 @@ static Setting settings[] = {
     {"enhance.menu_transitions", "dramatic", "the launcher's menus: plain, or dramatic (the default) -- it opens on a montage of the story's panels and a credit, and a save started (Continue, or one picked in Load game) dives down the map of its planet to the spot it was made at; drawn from your ROM, the planets' maps made once from it (previews/), any button skips them"},   /* (Dramatic by default: PsiLok, 2026-12-04) */
     {"pad.map", "rightstick", "(rightstick = R3, the right stick pressed in)"},
     {"pad.rumble", "normal", "rumble: off, light, normal, strong -- blows landing, critical hits, enemies destroyed, the field's doors and explosions; on the gamepad, or a phone's vibration motor"},
-    {"ui.language", "", "the menus' language (empty: not chosen yet, English; the first start asks) -- the launcher's, its Settings', the game's own menus' (the flag at the launcher's top right, or L): en, es, pt-BR, fr, ja, zh. A translation of the game in that language, installed in Mods, is switched on with it. A file of your own, lang/<code>.txt in this folder, takes the place of the one built in (tools/translate makes one)"},
+    {"ui.language", "", "the menus' language (empty: not chosen yet, English; the first start asks) -- the launcher's, its Settings', the game's own menus' (the flag at the launcher's top right, or L): en, es, pt-BR, fr, ja, zh, ru. A translation of the game in that language, installed in Mods, is switched on with it. A file of your own, lang/<code>.txt in this folder, takes the place of the one built in (tools/translate makes one)"},
 };
 #define NSETTINGS (int)(sizeof settings / sizeof settings[0])
 
@@ -3772,6 +3772,7 @@ static const Lang LANGS[] = {                        /* (name: its own, never tr
     {"ja", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "japanese nihongo \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E ja jp jpn"},
     {"zh", "\xE4\xB8\xAD\xE6\x96\x87", "chinese \xE4\xB8\xAD\xE6\x96\x87 \xE7\xAE\x80\xE4\xBD\x93 \xE7\xB9\x81\xE9\xAB\x94 "
                                             "\xE6\xB1\x89\xE5\x8C\x96 \xE6\xBC\xA2\xE5\x8C\x96 zh cn chs cht"},
+    {"ru", "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9", "russian \xD1\x83\xD1\x81\xD1\x81\xD0\xBA ru rus"},   /* (the middle of its name: in either case) */
 };
 #define N_LANGS (int)SDL_arraysize(LANGS)
 static int ui_lang;                                  /* the one in use, in LANGS */
@@ -3859,6 +3860,7 @@ static int mod_lang(const ModInfo *m) {
         else if (c == 0xE8 || c == 0xF9 || c == 0x153 || c == 0xFB || c == 0xEE || c == 0xEB || c == 0xEF) count[3]++;
         else if (c >= 0x3040 && c <= 0x30FF) count[4]++;                                   /* kana */
         else if (c >= 0x4E00 && c <= 0x9FFF) han++;
+        else if (c >= 0x400 && c <= 0x4FF) count[6]++;                                     /* Cyrillic */
     }
     SDL_free(d);
     if (han > 40 && count[4] < han / 20) count[5] = han;
@@ -4164,6 +4166,11 @@ static void mods_add_patch(const char *picked, const void *patch, size_t plen) {
     const char *base = base_name(picked, name, sizeof name);
     if (mods_add_edition(base, us, us_size, patch, plen)) return;   /* (an edition: its whole game) */
     mods_slug(name, slug, sizeof slug, "patch");
+    int jp = ipsimport_for_japanese(patch, plen);    /* (the Russian translation, whose file is called 0_.ips) */
+    if (jp) {
+        snprintf(name, sizeof name, "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9 \xD0\xBF\xD0\xB5\xD1\x80\xD0\xB5\xD0\xB2\xD0\xBE\xD0\xB4");
+        snprintf(slug, sizeof slug, "russian");
+    }
     char *pack = NULL, err[600];
     size_t pack_len = 0;
     IpsReport rep;
@@ -7117,7 +7124,7 @@ static const char *edition_about(void) {
 }
 /* The languages' flags, drawn here (no picture of them ships): round, as the Discord button and the music's are.
  * English: the American and the British, one on either side of a diagonal; Spanish: Mexico's; Portuguese: Brazil's;
- * then France's, Japan's and China's (PsiLok, 2026-12-17). u, v: -1..1 across the circle, v downwards */
+ * then France's, Japan's, China's and Russia's (PsiLok, 2026-12-17 and 12-20). u, v: -1..1 across the circle, v downwards */
 static int in_star(float u, float v, float cx, float cy, float R, float turn) {   /* a five-pointed star, a point at `turn` */
     float x = u - cx, y = v - cy, r = sqrtf(x * x + y * y);
     if (r > R) return 0;
@@ -7170,6 +7177,8 @@ static uint32_t flag_rgb(int k, float u, float v) {
         return u < -0.3333f ? 0x0055A4 : u > 0.3333f ? 0xEF4135 : 0xFFFFFF;
     case 4:                                          /* Japan */
         return u * u + v * v < 0.30f ? 0xBC002D : 0xFFFFFF;
+    case 6:                                          /* Russia */
+        return v < -0.3333f ? 0xFFFFFF : v > 0.3333f ? 0xD52B1E : 0x0039A6;
     default: {                                       /* China: the great star and four small, each turned to it */
         static const float SMALL[4][2] = {{-0.02f, -0.70f}, {0.18f, -0.48f}, {0.18f, -0.20f}, {-0.02f, 0.02f}};
         const float bx = -0.40f, by = -0.36f;

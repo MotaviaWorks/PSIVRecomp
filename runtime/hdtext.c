@@ -1214,12 +1214,13 @@ static const char *translated(const char *text, float *cap) {
 }
 
 static int px_on;
+static int px_can(const char *text);
 static float px_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
                     float cap_px, const char *text, uint32_t color, int heading);
 float hdtext_string_width(const char *text, float cap_px) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
-    if (px_on) return px_run(NULL, 0, 0, 0, 0, 0, 0.0f, 0.0f, cap_px, text, 0, 0);   /* (Menu font: the game's own) */
+    if (px_on && px_can(text)) return px_run(NULL, 0, 0, 0, 0, 0, 0.0f, 0.0f, cap_px, text, 0, 0);   /* (Menu font: the game's own) */
     return plain_width(text, cap_px);
 }
 
@@ -1227,7 +1228,7 @@ float hdtext_string(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy
                     float cap_px, const char *text, uint32_t color) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
-    if (px_on) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 0);
+    if (px_on && px_can(text)) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 0);
     float sc = cap_px / cap_units, pen = x;
     uint32_t prev = 0;
     for (const char *p = text; *p;) {
@@ -1323,7 +1324,8 @@ static uint32_t capital(uint32_t c) {
  * on rows 3..12, the small letters from row 7, upright strokes two pixels wide), every pixel of it a whole number of
  * screen pixels, the letters spaced by their ink as the modern font is. Some it lacks are drawn here in its manner
  * (/ ( ) + = < > [ ] _ x ... and the accented letters of the menus' languages: a mark over the game's own letter,
- * the Spanish marks upside down); the rest, from the modern font, at the same height. */
+ * the Spanish marks upside down); the rest, from the modern font, at the same height. Words with letters of another
+ * alphabet (Cyrillic, Japanese, Chinese) are in the modern font whole, not a mixture of the two. */
 /* px_on (declared above): asked for, and the font read */
 static uint8_t px_font[128][16];
 static int px_top, px_base, px_xtop;                 /* A's first row and the row under it; x's first row */
@@ -1458,6 +1460,14 @@ static int px_scale(float cap_px) {
     int n = (int)floorf(cap_px / (float)(px_base - px_top) + 0.5f);
     return n < 1 ? 1 : n > PX_MAXN ? PX_MAXN : n;
 }
+/* no letter of an alphabet the game's font doesn't have */
+static int px_can(const char *text) {
+    for (const char *p = text; *p;) {
+        uint32_t c = next_codepoint(&p);
+        if ((c >= 0x370 && c < 0x2000) || (c >= 0x2E80 && c < 0xE000) || (c >= 0xF900 && c < 0xFFE0)) return 0;
+    }
+    return 1;
+}
 /* the words in the game's letters (out NULL: only measured); heading: in capitals, a pixel more between them */
 static float px_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, int cy1, float x, float baseline,
                     float cap_px, const char *text, uint32_t color, int heading) {
@@ -1516,7 +1526,7 @@ static float heading_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, i
                          float cap_px, const char *text, uint32_t color) {
     if (!loaded) return 0;
     text = translated(text, &cap_px);
-    if (px_on) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 1);
+    if (px_on && px_can(text)) return px_run(out, stride, cx0, cy0, cx1, cy1, x, baseline, cap_px, text, color, 1);
     float pen = x, track = HEAD_TRACK * cap_px;
     uint32_t prev = 0;
     if (heading_whole(text)) {
