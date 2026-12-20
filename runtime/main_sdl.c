@@ -136,6 +136,9 @@ static int tr_snprintf(char *buf, size_t n, const char *fmt, ...) {
     va_end(ap);
     return r;
 }
+#ifdef snprintf                       /* (macOS's stdio.h has it as a macro: the Mac build stopped here) */
+#undef snprintf
+#endif
 #define snprintf(buf, n, ...) tr_snprintf(buf, n, __VA_ARGS__)
 #ifdef SDL_snprintf
 #undef SDL_snprintf
