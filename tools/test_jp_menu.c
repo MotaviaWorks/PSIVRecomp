@@ -36,6 +36,14 @@ int main(void) {
     assert(!hdtext_jp_window_char(0x800, 0, 0, 0, &second));
     assert(!hdtext_jp_canvas_char(0x581));
 
+    /* Shared kana depend on their neighbors. A mark can sit on the border. */
+    assert(hdtext_jp_window_char(0x69D, 0, 0, 0, &second) == 0x3078);
+    assert(hdtext_jp_window_char(0x69D, 0, 0x6B2, 0, &second) == 0x30D8);
+    assert(hdtext_jp_window_char(0x69D, 0x6F2, 0, 0x6B2, &second) == 0x30DA);
+    assert(!hdtext_jp_window_char(0x7EE, 0, 0, 0, &second));
+    assert(!hdtext_jp_window_char(0x7BF, 0, 0, 0, &second));
+    assert(!hdtext_jp_canvas_char(0x57F) && !hdtext_jp_canvas_char(0x600));
+
     /* One framed window, reading the same stack and plane as a real frame. */
     rom[JP_ART_DIALOGUEFONT + 32] = 0x80;
     fieldmenu_set_enabled(1);
@@ -62,6 +70,23 @@ int main(void) {
     assert(!strcmp(buf, u8"アイテムをもってない！"));
     row_text(wins, 2, buf, sizeof buf);
     assert(!strcmp(buf, u8"そうだん"));
+    /* Single-member Talk heading from the in-game capture. */
+    const unsigned mumble[] = {0x69B, 0x694, 0x6A8, 0x68A, 0x694};
+    for (int i=0; i<5; i++) word(row+256+2*i, mumble[i]);
+    word(row+132, 0);
+    word(row+134, 0x7EE);
+    fieldmenu_frame();
+    row_text(wins, 2, buf, sizeof buf);
+    assert(!strcmp(buf, u8"ひとりごと"));
+
+    /* A two-character tile must not emit a partial UTF-8 sequence. */
+    word(row+256, 0x6FB);
+    fieldmenu_frame();
+    row_text(wins, 2, buf, 7);
+    assert(!strcmp(buf, u8"ォー"));
+    row_text(wins, 2, buf, 6);
+    assert(!strcmp(buf, u8"ォ"));
+
     word(row, 0x580);
     word(row+2, 0x581);
     word(row+128, 0x582);
@@ -75,6 +100,19 @@ int main(void) {
     fieldmenu_frame();
     assert(wins[0].ch[0][0] == 0x3042 && wins[0].tall[0][0]);
     assert(!wins[0].pic[1][1] && !wins[0].pic[2][2]);
+    /* Only the leading quadrant contributes text. */
+    assert(put_cell(buf, 0, 3, wins, 0, 0) == 3);
+    assert(!memcmp(buf, u8"あ", 3));
+    assert(!wins[0].ch[0][1] && !wins[0].ch[1][0] && !wins[0].ch[1][1]);
+
+    /* An interrupted tile sequence or a flipped quadrant is still art. */
+    word(row+130, 0x584);
+    fieldmenu_frame();
+    assert(wins[0].pic[1][1] && !wins[0].tall[0][0]);
+    word(row+130, 0x583 | 0x1000);
+    fieldmenu_frame();
+    assert(wins[0].pic[1][1] && !wins[0].tall[0][0]);
+    word(row+130, 0x583);
     word(row+2, 0x581 | 0x0800);
     fieldmenu_frame();
     assert(wins[0].pic[1][1] && !wins[0].tall[0][0]);
