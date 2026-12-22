@@ -2,6 +2,7 @@
  * Battle weather: see weather.h.
  */
 #include "weather.h"
+#include "par.h"
 #include "m68k.h"
 #include "cart.h"
 #include "sfxsynth.h"
@@ -400,39 +401,30 @@ static void make_clouds(void) {
  * strongest between y0 and y1 (game pixels), drifting at `speed` */
 #define CW (VDP_MAX_W + 224)                                /* world columns: the view and its margins */
 #define CX0 112                                             /* world x of column 0 is -CX0 */
-static void draw_cloud_band(int layer, float y0, float y1, float th, float alpha, float speed, float su, float sv,
-                            uint32_t col, int seed) {
-    int ow = F->w * F->scale, oh = F->h * F->scale;
-    float k = LF[layer], s = 1.0f + k * (F->zoom - 1.0f), cx = (float)F->w * 0.5f, cy = (float)F->h * 0.5f;
-    static int col_w[VDP_MAX_W * 4], row_w[240 * 4];
-    static uint8_t dens[240][CW];                           /* the band's opacity, a world pixel each */
-    int wx0 = CW, wx1 = -1;
-    if (ow > VDP_MAX_W * 4) ow = VDP_MAX_W * 4;
-    for (int X = 0; X < ow; X++) {                          /* the world column of each output column */
-        float q = ((float)X + 0.5f) / (float)F->scale;
-        int wx = (int)floorf(cx + (q - cx) / s + k * F->cam_x) + CX0;
-        col_w[X] = wx < 0 ? 0 : wx >= CW ? CW - 1 : wx;
-        if (col_w[X] < wx0) wx0 = col_w[X];
-        if (col_w[X] > wx1) wx1 = col_w[X];
-    }
-    int th0 = (int)(th * 255.0f), th1 = th0 + 70;
-    static uint8_t row_done[240];
-    memset(row_done, 0, sizeof row_done);
-    for (int Y = 0; Y < oh && Y < 240 * 4; Y++) {
-        float q = ((float)Y + 0.5f) / (float)F->scale;
-        int wy = (int)floorf(cy + (q - cy) / s + k * F->cam_y);
-        row_w[Y] = wy;
-        if (wy < 0 || wy >= 240 || row_done[wy]) continue;
-        row_done[wy] = 1;                                     /* the noise for this world row, once */
-        float prof = smoothf(y0 - 18.0f, y0 + 10.0f, (float)wy) * (1.0f - smoothf(y1 - 10.0f, y1 + 18.0f, (float)wy));
-        uint8_t *dr = dens[wy];
-        if (prof <= 0.002f) { memset(dr + wx0, 0, (size_t)(wx1 - wx0 + 1)); continue; }
-        float v = (float)wy * sv + (float)seed * 37.0f;
-        int vi = (int)floorf(v), vf = (int)((v - (float)vi) * 255.0f);
+typedef struct {
+    int layer, ow, wx0, wx1, seed, th0, th1;
+    float y0, y1, alpha, speed, su, sv;
+    uint32_t col;
+} Band;
+static int band_col[VDP_MAX_W * 4], band_row[240 * 4];
+static uint8_t band_need[240], band_some[240];              /* a world row: seen at all; with any cloud on it */
+static uint8_t band_dens[240][CW];                          /* the band's opacity, a world pixel each */
+
+static void band_noise(void *ctx, int from, int to) {
+    const Band *q = ctx;
+    int th0 = q->th0, th1 = q->th1;
+    for (int wy = from; wy < to; wy++) {
+        band_some[wy] = 0;
+        if (!band_need[wy]) continue;
+        float prof = smoothf(q->y0 - 18.0f, q->y0 + 10.0f, (float)wy) * (1.0f - smoothf(q->y1 - 10.0f, q->y1 + 18.0f, (float)wy));
+        uint8_t *dr = band_dens[wy];
+        if (prof <= 0.002f) continue;
+        float v = (float)wy * q->sv + (float)q->seed * 37.0f;
+        int vi = (int)floorf(v), vf = (int)((v - (float)vi) * 255.0f), some = 0;
         const uint8_t *r0 = cloud_tex[vi & (CN - 1)], *r1 = cloud_tex[(vi + 1) & (CN - 1)];
-        int pa = (int)(prof * alpha * fade * 256.0f);
-        for (int wx = wx0; wx <= wx1; wx++) {
-            float u = (float)(wx - CX0) * su + t_wx * speed + (float)seed * 61.0f;
+        int pa = (int)(prof * q->alpha * fade * 256.0f);
+        for (int wx = q->wx0; wx <= q->wx1; wx++) {
+            float u = (float)(wx - CX0) * q->su + t_wx * q->speed + (float)q->seed * 61.0f;
             int ui = (int)floorf(u), fx = (int)((u - (float)ui) * 255.0f);
             int x0 = ui & (CN - 1), x1 = (ui + 1) & (CN - 1);
             int a = r0[x0] + (((int)r0[x1] - (int)r0[x0]) * fx >> 8);
@@ -442,26 +434,59 @@ static void draw_cloud_band(int layer, float y0, float y1, float th, float alpha
             d = d * d >> 8;                                    /* soft edges */
             int al = d * pa >> 8;
             dr[wx] = (uint8_t)(al > 255 ? 255 : al);
+            some |= dr[wx];
         }
+        band_some[wy] = some != 0;
     }
-    int cr = (int)(col >> 16 & 255), cg = (int)(col >> 8 & 255), cb = (int)(col & 255);
-    for (int Y = 0; Y < oh && Y < 240 * 4; Y++) {
-        int wy = row_w[Y];
-        if (wy < 0 || wy >= 240) continue;
-        const uint8_t *dr = dens[wy];
+}
+
+static void band_blend(void *ctx, int from, int to) {
+    const Band *q = ctx;
+    int ow = q->ow, last = -1;
+    int cr = (int)(q->col >> 16 & 255), cg = (int)(q->col >> 8 & 255), cb = (int)(q->col & 255);
+    uint8_t line[VDP_MAX_W * 4], over[256];                   /* the world row at the output's width; what it may cover */
+    for (int i = 0; i < 256; i++) over[i] = i < 32 && MASK[q->layer] >> i & 1 ? 255 : 0;
+    for (int Y = from; Y < to; Y++) {
+        int wy = band_row[Y];
+        if (wy < 0 || wy >= 240 || !band_some[wy]) continue;
+        if (wy != last) { const uint8_t *dr = band_dens[wy]; for (int X = 0; X < ow; X++) line[X] = dr[band_col[X]]; last = wy; }
         const uint8_t *fr = &F->front[(size_t)Y * (size_t)F->front_stride];
         uint32_t *dst = &F->out[(size_t)Y * (size_t)F->stride];
-        for (int X = 0; X < ow; X++) {
-            int al = dr[col_w[X]];
-            if (!al || !(MASK[layer] >> fr[X] & 1)) continue;
-            uint32_t sp = dst[X];
-            int r = (int)(sp >> 16 & 255), g = (int)(sp >> 8 & 255), bb = (int)(sp & 255);
+        uint8_t al8[VDP_MAX_W * 4];
+        for (int X = 0; X < ow; X++) al8[X] = line[X] & over[fr[X]];
+        for (int X = 0; X < ow; X++) {                        /* (no branch: several pixels at a time) */
+            int al = al8[X], sp = (int)dst[X], r = sp >> 16 & 255, g = sp >> 8 & 255, b = sp & 255;
             r += ((cr - r) * al) >> 8;
             g += ((cg - g) * al) >> 8;
-            bb += ((cb - bb) * al) >> 8;
-            dst[X] = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bb;
+            b += ((cb - b) * al) >> 8;
+            dst[X] = 0xFF000000u | (uint32_t)(r << 16 | g << 8 | b);
         }
     }
+}
+
+static void draw_cloud_band(int layer, float y0, float y1, float th, float alpha, float speed, float su, float sv,
+                            uint32_t col, int seed) {
+    int ow = F->w * F->scale, oh = F->h * F->scale;
+    float k = LF[layer], s = 1.0f + k * (F->zoom - 1.0f), cx = (float)F->w * 0.5f, cy = (float)F->h * 0.5f;
+    if (ow > VDP_MAX_W * 4) ow = VDP_MAX_W * 4;
+    if (oh > 240 * 4) oh = 240 * 4;
+    Band q = {layer, ow, CW, -1, seed, (int)(th * 255.0f), (int)(th * 255.0f) + 70, y0, y1, alpha, speed, su, sv, col};
+    for (int X = 0; X < ow; X++) {                          /* the world column of each output column */
+        float p = ((float)X + 0.5f) / (float)F->scale;
+        int wx = (int)floorf(cx + (p - cx) / s + k * F->cam_x) + CX0;
+        band_col[X] = wx < 0 ? 0 : wx >= CW ? CW - 1 : wx;
+        if (band_col[X] < q.wx0) q.wx0 = band_col[X];
+        if (band_col[X] > q.wx1) q.wx1 = band_col[X];
+    }
+    memset(band_need, 0, sizeof band_need);
+    for (int Y = 0; Y < oh; Y++) {
+        float p = ((float)Y + 0.5f) / (float)F->scale;
+        int wy = (int)floorf(cy + (p - cy) / s + k * F->cam_y);
+        band_row[Y] = wy;
+        if (wy >= 0 && wy < 240) band_need[wy] = 1;
+    }
+    par_rows(band_noise, &q, 240);
+    par_rows(band_blend, &q, oh);
 }
 
 /* debris: a rough rock, turning, lit from the upper left, rimmed in the
