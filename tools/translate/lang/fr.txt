@@ -4226,3 +4226,11 @@ Portrait
 [P39E457EC]
 # The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 Les fiches de l'équipe dans les menus de combat modernes. Bleu : comme les autres fenêtres. Portrait : chacune de la couleur de fond de son portrait, qui s'y fond.
+
+[P36249375]
+# Party moves
+Mouvements de l'équipe
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+On voit celui qui va frapper un ennemi s'y rendre et en revenir, chacun à sa façon, et ceux qui attendent respirent. Les tours ne durent pas plus longtemps. Nécessite les menus modernes.

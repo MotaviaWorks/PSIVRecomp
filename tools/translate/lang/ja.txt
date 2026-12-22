@@ -4226,3 +4226,11 @@ mods フォルダーから、そのフォルダーが中身ごと消えます：
 [P39E457EC]
 # The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 モダンな戦闘メニューの仲間のカード。青：ほかのウィンドウと同じ。顔グラフィック：それぞれの顔グラフィックの背景色になり、絵がその色に溶け込みます。
+
+[P36249375]
+# Party moves
+仲間の動き
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+敵に近づいて攻撃する仲間の行き帰りが、それぞれの動きで見えるようになり、立っている仲間は呼吸します。ターンの長さは変わりません。メニューが「モダン」のときに働きます。

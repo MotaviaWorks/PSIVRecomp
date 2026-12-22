@@ -39,6 +39,13 @@ void        depth_set_backdrops(int on);
 /* The strike (an experiment): when one of the party goes up to an enemy to strike it, the view cuts in close on
  * them for as long as they are there, and back. */
 void        depth_set_strike(int on);
+/* The party's moves: one who goes up to an enemy to strike is seen going there and coming back, leaning into the blow
+ * between (most leap and hop; Rika dashes, in several images of herself; Rune is gone from the one place and in the
+ * other), and everyone standing breathes. Drawn by the port from the game's own pictures of them, inside the time the
+ * game takes anyway: no turn is a frame longer. With the modern battle menus, which know whose picture is whose. */
+void        depth_set_moves(int on);
+/* The game was put back to an earlier moment (rewind.c): whoever is at an enemy then is there, and does not set off again */
+void        depth_rewound(void);
 const char *depth_level_name(int level);
 
 /* Battle fog: drifting mist between the enemies and the party, tinted from

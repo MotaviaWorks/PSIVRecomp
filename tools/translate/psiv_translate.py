@@ -562,6 +562,8 @@ Launcher and Settings|P3EBC0FE4|Swirl
 Launcher and Settings|P9273E234|An experiment: how the field gives way to a random battle. The game's own white bars, or the picture breaking like glass, cut apart by three slashes, or winding into its middle.
 Launcher and Settings|P76AB102A|Strike zoom
 Launcher and Settings|P48ABC20F|An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
+Launcher and Settings|P36249375|Party moves
+Launcher and Settings|PD153319C|Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
 Launcher and Settings|PFB21576C|Backdrops
 Launcher and Settings|P8B242DB1|New
 Launcher and Settings|P3D9F8080|New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
@@ -853,6 +855,7 @@ Launcher and Settings|PB0450252|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intr
 Launcher and Settings|P102EDDCF|--depth 1:2 --fog 1 --fx 1 --weather 0
 Launcher and Settings|P7B591BBE|--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
 Launcher and Settings|P8DE132DF|--depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
+Launcher and Settings|P80F61678|--depth 1:1 --fog 1 --fx 1 --weather 0 --moves
 Launcher and Settings|PA546E513|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
 Launcher and Settings|PB8A13FEA|--water 1 --wide 40
 Launcher and Settings|P2C79BBFB|--water 1 --wide 40 --panels

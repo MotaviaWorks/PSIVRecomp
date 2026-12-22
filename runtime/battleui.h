@@ -66,6 +66,8 @@ void battleui_set_pan(int on);
 int  battleui_pan_enabled(void);
 int  battleui_pan(int *member, int *dx);
 int  battleui_tile_member(int tile);
+/* The character (0 Chaz .. 10 Seth) who is member k (0-4), or -1. */
+int  battleui_member(int k);
 uint8_t battleui_pan_pixel(int px, int py, int *member);
 
 /* The damage and healing numbers the menus took out of the picture to draw themselves: the i-th one's

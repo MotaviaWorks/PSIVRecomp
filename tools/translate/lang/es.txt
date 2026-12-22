@@ -4226,3 +4226,11 @@ Retrato
 [P39E457EC]
 # The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 Las tarjetas del grupo en los menús de batalla modernos. Azul: como las demás ventanas. Retrato: cada una del color de fondo de su retrato, que se funde con ella.
+
+[P36249375]
+# Party moves
+Movimientos del grupo
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+Quien se acerca a un enemigo para golpearlo se ve ir y volver, cada quien a su manera, y los que están de pie respiran. Los turnos no duran más. Requiere los menús modernos.

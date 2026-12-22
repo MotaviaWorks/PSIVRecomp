@@ -912,6 +912,15 @@ unknown one goes in that section):
   each the color behind that member's portrait, which fades into it without
   its frame. The color is found in the picture, so a mod's portraits have
   theirs; one with no plain color behind it keeps the blue card.
+- **Party moves** (off / on, off by default): one of the party who goes up to
+  an enemy to strike is seen going there, leaning into the blow and coming
+  back, where the game shows them at their place and then at the enemy. Most
+  leap there and hop home; Rika dashes, in several images of herself; Rune is
+  gone from one place in a flash of light and there in the other. Everyone
+  standing breathes. The pictures are the game's own, put in motion; a mod's
+  sprites of the standing party keep their colors. All of it is drawn inside
+  the time the game takes anyway: no turn is a frame longer, and the game's
+  memory is the same with it on or off. Needs the modern battle menus.
 
 Planned (see `docs/IDEAS.md`): the rest of the sound set synthesized (rarer
 techniques and enemy attacks, the field: doors, chests, stairs).

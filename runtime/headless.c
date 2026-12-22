@@ -105,15 +105,16 @@
  *     --preview-scene S  a settings preview's scene (clip.h), with the party of the Boss
  *                        Arena's tenth fight: battle (a rainy fight on Uzo's grass, Motavia:
  *                        for Depth, Fog, Camera, Weather, Effects, Strike zoom), opening (its
- *                        start), menus (its first turn, with the menus), field (Uzo's coast:
+ *                        start), moves (a little later: Party moves), menus (its first turn, with the menus), field (Uzo's coast:
  *                        Water, Trees, Smoothing, Widescreen ...), sea (the fight in the
  *                        Hydrofoil: Backdrops) or zio (the Arena's fight with Zio at Nurvus); the settings as given (--depth L:1 ...)
  *     --no-intro, --no-strike, --no-backdrops, --no-battle-ui
  *                        Settings > Battles' Opening, Strike zoom, Backdrops and Menus off
- *     --battle-cards     Settings > Battles' Party cards: Portrait (with --battle-ui)
  *                        ... or the launcher's Menu transitions: walk (the party walking
  *                        Uzo's coast, on Motavia's world map; --walk-world 1 or 2: set down on
  *                        Dezolis or Rykros instead)
+ *     --battle-cards     Settings > Battles' Party cards: Portrait (with --battle-ui)
+ *     --moves            Settings > Battles' Party moves (with --depth and --battle-ui)
  *     --clip FILE        with --preview-scene: its clip recorded into FILE, then stop
  *     --map-pic LVL:W:H  with --preview-scene walk: instead, the world map round the walk's first
  *                        view (its middle in the picture's), W x H at level LVL (worldmap_render);
@@ -1389,15 +1390,16 @@ static void movie_add(uint64_t at, const char *keys, uint64_t len) {
 /* (2026-11-19, more of them, PsiLok: "opening": the same battle from its start, the flash and the opening's close-up;
  * "menus": its first turn, the whole picture with the menus; "zio": the Arena's fight with Zio at Nurvus, his stage --
  * that one 2) */
+/* (2026-12-22, Party moves: "moves": the same battle a little later, three of them going up to an enemy in turn) */
 /* (2026-12-04, PsiLok: the launcher's Menu transitions, main_sdl.c -- "walk": the party walking Uzo's coast, and with
  * --map-pic the map of Motavia round that view, for Load game's dive down to them) */
 static int preview_scene(const char *name) {
     static const struct { uint64_t f; const char *k; uint64_t n; } CONT[] = {{290, "S", 4}, {460, "S", 4}, {560, "C", 2}, {620, "C", 2}};
-    int opening = !strcmp(name, "opening"), menus = !strcmp(name, "menus"), zio = !strcmp(name, "zio");
+    int opening = !strcmp(name, "opening"), menus = !strcmp(name, "menus"), zio = !strcmp(name, "zio"), moves = !strcmp(name, "moves");
     walk_scene = !strcmp(name, "walk");
     int sea = !strcmp(name, "sea");                        /* the same battle, in the Hydrofoil off Uzo's shore: Backdrops
                                                            * (GitHub issue 27: Zio's gave a moment of the story away) */
-    int battle = !strcmp(name, "battle") || opening || menus || sea;
+    int battle = !strcmp(name, "battle") || opening || menus || sea || moves;
     if (!battle && !zio && strcmp(name, "field") && !walk_scene) return 0;
     for (int k = 0; k < 4; k++) {                         /* Continue: by frame and by logical frame alike */
         presses[npress].frame = CONT[k].f;
@@ -1448,8 +1450,8 @@ static int preview_scene(const char *name) {
             }
         }
         for (uint64_t f = 900; f <= 3400; f += 18) movie_add(f, "C", 2);
-        clip_from = opening ? 764 : menus ? 840 : 1092;   /* (the battle starts at 784) */
-        clip_to = opening ? 960 : menus ? 1104 : 1340;
+        clip_from = opening ? 764 : menus ? 840 : moves ? 1200 : 1092;   /* (the battle starts at 784) */
+        clip_to = opening ? 960 : menus ? 1104 : moves ? 1448 : 1340;
         clip_h = menus ? 0 : 164;                         /* the battle, above its menus; or with them */
     } else if (walk_scene) {
         pokes[npoke].from = 720;                          /* no random battles */
@@ -1486,7 +1488,7 @@ static int preview_scene(const char *name) {
         clip_to = 1008;                                   /* (PsiLok, 2026-11-19: no walking in these) */
         clip_h = 0;
     }
-    clip_step = menus ? 6 : 4;         /* (the menus: made at twice the size, fewer frames) */
+    clip_step = menus ? 6 : moves ? 2 : 4;   /* (the menus: made at twice the size, fewer frames; Rika is there in five) */
     frame_limit = clip_to + 200;
     return 1;
 }
@@ -1608,7 +1610,7 @@ int main(int argc, char **argv) {
             testbot_start(seed, walk, battles, vehicle);
         } else if (!strcmp(argv[i], "--preview-scene") && i + 1 < argc) {
             int s = preview_scene(argv[++i]);
-            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, sea, zio, field or walk\n"); return 2; }
+            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, moves, sea, zio, field or walk\n"); return 2; }
             arena_pick = s == 2 ? 5 : walk_scene && walk_world == 1 ? 13 : 9;   /* (zio: the Arena's fight itself; a walk on
                                                             * Dezolis: a save past Garuberk's storm, which stops the party
                                                             * for a word each time it comes out on the snow) */
@@ -1795,6 +1797,8 @@ int main(int argc, char **argv) {
             depth_set_strike(0);
         } else if (!strcmp(argv[i], "--no-backdrops")) {
             depth_set_backdrops(0);
+        } else if (!strcmp(argv[i], "--moves")) {
+            depth_set_moves(1);                            /* Settings > Battles' Party moves (with --depth, --battle-ui) */
         } else if (!strcmp(argv[i], "--battle-cards")) {
             battleui_set_cards(1);
         } else if (!strcmp(argv[i], "--no-battle-ui")) {

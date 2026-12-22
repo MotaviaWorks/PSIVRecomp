@@ -1888,6 +1888,14 @@ language = (the language)
 # An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
 
 
+[P36249375]
+# Party moves
+
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+
+
 [PFB21576C]
 # Backdrops
 
@@ -3101,6 +3109,10 @@ language = (the language)
 
 [P8DE132DF]
 # --depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
+
+
+[P80F61678]
+# --depth 1:1 --fog 1 --fx 1 --weather 0 --moves
 
 
 [PA546E513]

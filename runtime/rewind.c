@@ -6,6 +6,7 @@
 #include "battleui.h"
 #include "bus.h"
 #include "coro.h"
+#include "depth.h"
 #include "frame.h"
 #include "m68k.h"
 #include "rumble.h"
@@ -93,6 +94,7 @@ static void machine_load(const uint8_t *in) {
     rumble_stop();
     walkto_cancel();
     weather_battle_end();
+    depth_rewound();
 }
 
 /* a state, while the game waits at its frame (its stack pointer in game_sp) */

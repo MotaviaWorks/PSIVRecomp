@@ -4226,3 +4226,11 @@ CRT-GDV-Mini 加入扫描线、荧光粉遮罩和 CRT 风格的横向混合。�
 [P39E457EC]
 # The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 现代战斗菜单中的队伍卡片。蓝色：与其他窗口相同。头像：每张卡片使用其头像的背景色，头像边缘融入其中。
+
+[P36249375]
+# Party moves
+队伍动作
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+上前攻击敌人的成员会以各自的方式移动过去再返回，站立的成员会呼吸。回合时间不会变长。需要使用现代菜单。

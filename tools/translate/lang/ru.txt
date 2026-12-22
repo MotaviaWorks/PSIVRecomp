@@ -4226,3 +4226,11 @@ CRT-GDV-Mini добавляет строки развёртки, маску лю
 [P39E457EC]
 # The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 Карточки отряда в современных меню боя. Синие: как остальные окна. Портрет: каждая в цвет фона своего портрета, который плавно с ней сливается.
+
+[P36249375]
+# Party moves
+Движения отряда
+
+[PD153319C]
+# Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+Видно, как герой идёт к врагу, чтобы ударить, и возвращается, каждый по-своему, а стоящие дышат. Ходы не становятся дольше. Нужны современные меню.

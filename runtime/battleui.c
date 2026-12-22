@@ -2356,6 +2356,8 @@ int battleui_pan(int *member, int *dx) {
     return 1;
 }
 
+int battleui_member(int k) { return fighter_char(k); }
+
 int battleui_tile_member(int tile) { return active ? (int)tile_owner[tile & 0x7FF] - 1 : -1; }
 
 uint8_t battleui_pan_pixel(int px, int py, int *member) {

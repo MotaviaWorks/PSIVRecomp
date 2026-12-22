@@ -689,6 +689,7 @@ static Setting settings[] = {
     {"enhance.battle_backdrops", "on", "backdrops the port draws itself in place of the game's battle background, where it has one (Zio's stage: a sea of blue fog flowing from his feet, to every edge of the view; the Hydrofoil's battles: the open sea and sky, wherever it is; the last battle: the game's rings as a slow tunnel; with battle depth, fog, effects or widescreen on): on / off"},
     {"enhance.battle_transition", "original", "an experiment: how the field gives way to a random battle: original (the game's white bars), shatter (the picture breaks like glass), slash (three cuts, and it slides apart), swirl (it winds into its middle), rush (it streaks out from its middle); about 0.8 s, the game runs on under it"},
     {"enhance.battle_strike", "on", "an experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them for as long as they are there, and back (with the modern battle menus, and battle depth, fog, effects or widescreen on): on / off"},
+    {"enhance.battle_moves", "off", "one of the party who goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes; turns take no longer (with the modern battle menus): on / off"},
     {"enhance.battle_intro", "on", "a battle opens on a close-up of the enemies, in a flash, then the view draws back to the party (about a second; with battle depth, fog, effects or widescreen on): on / off"},
     {"enhance.battle_weather", "1", "battle weather by place: rain and storms on Motavia's grass, beaches and sea, snow on Dezolis, mist clouds on Rykros, debris in space: 0 off, 1 light, 2 heavy"},
     {"enhance.battle_weather_sound", "on", "the rain and thunder heard with the battle weather: on / off"},
@@ -2729,6 +2730,7 @@ static void apply_enhancements(void) {
     depth_set_intro(!plain && SDL_strcasecmp(setting("enhance.battle_intro"), "off") != 0);
     menu_pauses = !SDL_strcasecmp(setting("enhance.menu_pause"), "on");
     depth_set_strike(!plain && SDL_strcasecmp(setting("enhance.battle_strike"), "off") != 0);
+    depth_set_moves(!plain && SDL_strcasecmp(setting("enhance.battle_moves"), "on") == 0);
     depth_set_backdrops(!plain && SDL_strcasecmp(setting("enhance.battle_backdrops"), "off") != 0);
     battlevox_set_enabled(!plain && SDL_strcasecmp(setting("enhance.voices"), "off") != 0);
     scenevox_set_auto(!SDL_strcasecmp(setting("enhance.auto_text"), "on"));
@@ -2976,6 +2978,10 @@ static const MenuItem BATTLE_ITEMS[] = {
      apply_enhancements},
     {"Strike zoom", "enhance.battle_strike", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.",
+     apply_enhancements},
+    {"Party moves", "enhance.battle_moves", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 1,
+     "Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone "
+     "standing breathes. Turns take no longer. Needs the Modern menus.",
      apply_enhancements},
     {"Backdrops", "enhance.battle_backdrops", {"on", "off"}, {"New", "Original"}, 0, 0, 0, 1,
      "New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for "
@@ -6725,6 +6731,8 @@ static const PreviewSpec PREVIEWS[] = {
     {"cards0", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0", 2},   /* (was menus: the figures now in the meters, 0.9.2) */
     {"menus0", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui", 2},
     {"cards", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards", 2},
+    {"moves0", "moves", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},
+    {"moves", "moves", "--depth 1:1 --fog 1 --fx 1 --weather 0 --moves", 1},
     {"sea", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},       /* (was Zio's stage: a spoiler, GitHub issue 27) */
     {"sea0", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
@@ -6761,6 +6769,7 @@ static const PreviewOf PREVIEW_OF[] = {
     {"enhance.battle_cards", {"cards0", "cards"}, 0, 1, 0},
     {"enhance.battle_intro", {"opening", "opening0"}, 1, 0, 0},
     {"enhance.battle_strike", {"battle", "nostrike"}, 1, 0, 0},
+    {"enhance.battle_moves", {"moves0", "moves"}, 0, 1, 0},
     {"enhance.battle_backdrops", {"sea", "sea0"}, 1, 0, 0},
     {"video.widescreen", {"field", "fieldw", "fieldp"}, 0, 1, 0, 0, 0, 0, PK_FIT},
     {"video.vsync", {"field", "field"}, 0, 1, 0, 0, 0, 0, PK_TEAR},

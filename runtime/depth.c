@@ -184,8 +184,10 @@ static float cl_z = 1.0f, cl_x, cl_y_en, cl_y_pa;
  * follow their leap -- and it draws back over a tenth of a second when they have gone. */
 #define STRIKE_ZOOM 1.5f
 #define STRIKE_BACK 0.10f                /* s */
-static int strike_on = 1, strike_gap;
+static int strike_on = 1, strike_gap, strike_span;
 static float strike_k, strike_gx, strike_gy;
+static float strike_z = STRIKE_ZOOM;     /* (less, for two figures at once: both in the view) */
+static float strike_ox, strike_oy, strike_oz, strike_ok;   /* what it was on as the next one set off */
 void depth_set_strike(int on) { strike_on = on != 0; }
 /* The opening (depth_set_intro): a battle begins on a close-up of the enemies, in a flash, and the view draws
  * back to show the party, who come up from below as it does. The game has the party and its menu there within
@@ -618,7 +620,9 @@ typedef struct {
     const int16_t *cb, *ce, *cp, *rb, *re, *rp;      /* the maps into them */
     const uint32_t *own_a, *own_s;                   /* a mod's own colours at the game's size, plane A's and the sprites'
                                                       * (spritemod_own_take); NULL: none */
+    int moves;                                       /* the party's moves are on: mv_off says which row a pixel of theirs is from */
 } Rows;
+static int8_t mv_off[VDP_MAX_H][VDP_MAX_W];      /* how many rows further up it comes from (mv_shift) */
 
 /* the storm's light this frame (weather.c), for what the port draws of a stage itself: on, each channel's share
  * of 256, what is added */
@@ -1069,11 +1073,12 @@ static void pd_rows(void *ctx, int y0, int y1) {
 }
 
 /* A layer's colour at its game pixel (u, v), whose code is c: a mod's own colour there, if it has one and the code is
- * the one it was worked out for (Scale2x's enlarged layers take a neighbour's code at an edge), under the storm's
+ * the one it was worked out for (Scale2x's enlarged layers take a neighbour's code at an edge; the colour alone is
+ * compared, for they keep no priority), under the storm's
  * light as the palette is; else the palette's */
 static inline uint32_t own_or(const uint32_t *own, int v, int u, uint8_t c, const uint32_t *tpal) {
     uint32_t o;
-    if (!own || ((o = own[(size_t)v * VDP_MAX_W + (size_t)u]) >> 24) != c) return tpal[c & 0x3F];
+    if (!own || (((o = own[(size_t)v * VDP_MAX_W + (size_t)u]) >> 24 ^ c) & 0x3F)) return tpal[c & 0x3F];
     o |= 0xFF000000u;
     return bd_tint ? tinted(o, bd_tm[0], bd_tm[1], bd_tm[2], bd_ta[0], bd_ta[1], bd_ta[2]) : o;
 }
@@ -1151,7 +1156,7 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 }
             }
             if (c && !(pu && ve >= 0 && col_en[X] >= 0 && l_ac[ce[X]])) {
-                uint32_t pc = pv >= 0 ? own_or(q->own_a, pv, u, (uint8_t)c, tpal) : tpal[c & 0x3F];
+                uint32_t pc = pv >= 0 ? own_or(q->own_a, q->moves ? pv - mv_off[pv][u] : pv, u, (uint8_t)c, tpal) : tpal[c & 0x3F];
                 if (lit && ve >= 0 && col_en[X] >= 0) {                /* the party catches some of the light */
                     const uint8_t *lp = light_px[ve][col_en[X]];
                     int r = (int)(pc >> 16 & 255) + lp[0] / 3, g = (int)(pc >> 8 & 255) + lp[1] / 3, b = (int)(pc & 255) + lp[2] / 3;
@@ -1202,6 +1207,794 @@ static void compose_rows(void *ctx, int y0, int y1) {
     }
 }
 
+
+/* ------------------------------------------------------------------ the party's moves
+ * (depth_set_moves; PsiLok 2026-12-21: "more frames of animation like jumping back into position after physical
+ * attack".) The game takes a fighter out of their place and draws them at the enemy as sprites in their own tiles: a
+ * few drawings, held still; then they are back. Here that figure is lifted out of the picture and drawn by the port
+ * instead, from those same drawings, on its way there and home and leaning into the blow, all inside the time the game
+ * takes anyway. What the game does itself (when, to whom, the slash) is as it was.
+ *
+ * Each goes in their own way (PsiLok, 2026-12-22). Most leap there and hop back. Rika is quick: there in five frames,
+ * images of her strung out behind, and before each blow she parts into several of herself, as her Illusion does, who
+ * close into her as it lands. Rune goes as he leaves a dungeon: he breaks up into light where he stands and is there.
+ * And everyone standing breathes. */
+enum { MV_HOP, MV_DASH, MV_WARP };
+/* frames: the way there (the view comes in with it), until they are home, until the last of it is over; and the
+ * seconds the view takes to draw back */
+static const struct { int in, home, out; float back; } MV_TIME[3] = {
+    {9, 19, 19, 0.30f}, {5, 9, 14, 0.22f}, {9, 12, 12, 0.24f}
+};
+#define MV_LAND 10                       /* frames: landing */
+#define MV_HOME_K 1.35f                  /* a figure's size at their place against its size at the enemy: the
+                                          * pictures of the party in line are nearer, and so larger */
+#define MV_FIGS 4                        /* figures at once: Disrupt and Airslash draw more than one */
+#define MV_W 128
+#define MV_H 128
+#define MV_FOOT 112                      /* a figure's ground in its picture; its middle is MV_W / 2 */
+typedef struct {
+    uint8_t ix[MV_H][MV_W];              /* the palette's numbers, bit 6 set: 0 is nothing there */
+    int any, x0, x1, y0, y1, mid;        /* the box of what is; the middle of its weight, across */
+    uint32_t sum;                        /* tells one drawing from another */
+} MvPose;
+typedef struct {
+    MvPose first, now, last;             /* the drawing they came in, the one now, the one they leave in */
+    float ax, ay;                        /* their feet at the enemy, view pixels */
+    float sx, sy, sc;                    /* where they were last drawn (output pixels; size) */
+    uint64_t seen;                       /* the frame the game last drew them */
+} MvFig;
+typedef struct {                         /* one of the party, away from their place */
+    MvFig fig[MV_FIGS];
+    int n;                               /* how many of them are drawn there */
+    int k, way, stage;                   /* whose; how they go; 0 none, 1 at the enemy, 2 on the way back */
+    uint64_t t0, pt0;                    /* the frame this stage began, this drawing */
+    int f, pose_f, pose_n;               /* frames in this stage (from 1), in this drawing (from 0); drawings so far */
+    float q0, r;                         /* where the way there began (1: their place); where they are on it now */
+    int next, blows, quiet;              /* frames until their next blow lands (MV_NONE: none coming); blows so far;
+                                          * frames since the game last drew them */
+    uint64_t blow_t, last_t;             /* the frame the last blow landed; the last frame seen here */
+    float part;                          /* Rika's images: how far parted, 0..1 */
+    int lit;                             /* Rune's sparks, thrown: 1 at the one end, 2 at the other */
+} MvGo;
+static int moves_on;
+static MvGo mv_go[2], *mv = mv_go;       /* the one acting; the other: the one before, still on the way home */
+static uint8_t mv_body[128];             /* the sprites that are a figure, this frame: which + 1 */
+static uint64_t mv_land[5];              /* the frame each landed (0: not landing) */
+static struct { int x0, y0, x1, y1, ok, who; } mv_home[5];   /* each one's picture at their place, view pixels; whose it is */
+static MvPose mv_stood[5];               /* ... and the picture itself (of those who need it) */
+static uint32_t mv_dyed[5][MV_H][MV_W];  /* ... and a mod's own colours in it, as spritemod_own_take gives them */
+static uint8_t mv_dyes[5], mv_fresh[5];  /* (it has some; the picture was taken this frame) */
+static uint8_t mv_own[VDP_MAX_H][VDP_MAX_W], mv_mown[VDP_MAX_H][VDP_MAX_W], mv_tmp[VDP_MAX_H][VDP_MAX_W];
+
+static uint64_t mv_back;                 /* the frame the game was put back to an earlier moment (a rewind); 0: it was not */
+
+void depth_set_moves(int on) { moves_on = on != 0; }
+static void mv_reset(void) {
+    for (int i = 0; i < 2; i++) { mv_go[i].k = -1; mv_go[i].stage = mv_go[i].f = mv_go[i].n = mv_go[i].quiet = 0; }
+    memset(mv_land, 0, sizeof mv_land);
+    memset(mv_home, 0, sizeof mv_home);
+    memset(mv_body, 0, sizeof mv_body);
+    memset(mv_off, 0, sizeof mv_off);
+}
+void depth_rewound(void) { mv_reset(); mv_back = frame_logical; }
+static int mv_way_of(int k) {
+    int id = battleui_member(k);
+    return id == 5 ? MV_DASH : id == 3 ? MV_WARP : MV_HOP;
+}
+static float mv_smooth(float p) { p = p < 0.0f ? 0.0f : p > 1.0f ? 1.0f : p; return p * p * (3.0f - 2.0f * p); }
+
+/* the box of a picture's pixels, and a number for telling two apart */
+static void mv_measure(MvPose *o) {
+    long n = 0, across = 0;
+    o->any = 0; o->sum = 2166136261u;
+    o->x0 = MV_W; o->x1 = -1; o->y0 = MV_H; o->y1 = -1;
+    for (int y = 0; y < MV_H; y++)
+        for (int x = 0; x < MV_W; x++) {
+            int c = o->ix[y][x];
+            if (!c) continue;
+            o->any = 1;
+            n++;
+            across += x;
+            if (x < o->x0) o->x0 = x;
+            if (x > o->x1) o->x1 = x;
+            if (y < o->y0) o->y0 = y;
+            o->y1 = y;
+            o->sum = (o->sum ^ (uint32_t)(y << 15 | x << 8 | c)) * 16777619u;
+        }
+    o->mid = n ? (int)(across / n) : MV_W / 2;
+}
+
+/* figure `fig`'s sprites put together from video memory: whole, whatever slash is over them */
+static void mv_capture(MvPose *o, int fig, int ax, int ay) {
+    uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
+    int order[80], n = 0, link = 0;
+    memset(o->ix, 0, sizeof o->ix);
+    do { if (link < 80) order[n++] = link; link = vdp.sat_cache[(link * 8 + 3) & 0x3FF] & 0x7F; } while (link && n < 80);
+    while (n--) {                                             /* the first in the list is in front: drawn last */
+        int id = order[n];
+        if (mv_body[id] != fig + 1) continue;
+        const uint8_t *s = &vdp.vram[(sat + (uint32_t)id * 8) & 0xFFFF], *c = &vdp.sat_cache[(id * 8) & 0x3FF];
+        int y0 = ((c[0] << 8 | c[1]) & 0x3FF) - 128, x0 = vdp_sprite_x((unsigned)(s[6] << 8 | s[7])) - vdp_view_x0;
+        int cw = (c[2] >> 2 & 3) + 1, ch = (c[2] & 3) + 1, a = s[4] << 8 | s[5];
+        for (int y = 0; y < ch * 8; y++)
+            for (int x = 0; x < cw * 8; x++) {
+                int tx = a & 0x800 ? cw * 8 - 1 - x : x, ty = a & 0x1000 ? ch * 8 - 1 - y : y;
+                int tile = (a & 0x7FF) + (tx >> 3) * ch + (ty >> 3);
+                uint8_t b = vdp.vram[(tile * 32 + (ty & 7) * 4 + ((tx & 7) >> 1)) & 0xFFFF];
+                int v = tx & 1 ? b & 15 : b >> 4, px = x0 + x - ax + MV_W / 2, py = y0 + y - ay + MV_FOOT;
+                if (v && px >= 0 && px < MV_W && py >= 0 && py < MV_H) o->ix[py][px] = (uint8_t)(0x40 | (a >> 13 & 3) << 4 | v);
+            }
+    }
+    mv_measure(o);
+}
+
+/* The acting one's sprites (mv_body), sorted into figures: pieces that all but touch are one, a small piece goes with
+ * the figure beside it. Returns how many figures, left to right, and their boxes */
+static int mv_sort(const int *x0, const int *y0, const int *x1, const int *y1, int box[MV_FIGS][4]) {
+    int root[128], b[128][4], big[MV_FIGS], n = 0;
+    for (int i = 0; i < 128; i++) { root[i] = i; b[i][0] = x0[i]; b[i][1] = y0[i]; b[i][2] = x1[i]; b[i][3] = y1[i]; }
+    for (int more = 1; more;) {
+        more = 0;
+        for (int i = 0; i < 128; i++) {
+            if (!mv_body[i] || root[i] != i) continue;
+            for (int j = i + 1; j < 128; j++) {
+                if (!mv_body[j] || root[j] != j) continue;
+                if (b[i][0] > b[j][2] + 5 || b[j][0] > b[i][2] + 5 || b[i][1] > b[j][3] + 5 || b[j][1] > b[i][3] + 5) continue;
+                for (int k = 0; k < 128; k++) if (root[k] == j) root[k] = i;
+                if (b[j][0] < b[i][0]) b[i][0] = b[j][0];
+                if (b[j][1] < b[i][1]) b[i][1] = b[j][1];
+                if (b[j][2] > b[i][2]) b[i][2] = b[j][2];
+                if (b[j][3] > b[i][3]) b[i][3] = b[j][3];
+                more = 1;
+            }
+        }
+    }
+    for (int i = 0; i < 128; i++) {
+        if (!mv_body[i] || root[i] != i || b[i][2] - b[i][0] < 12 || b[i][3] - b[i][1] < 24) continue;
+        int at = n < MV_FIGS ? n++ : -1;
+        if (at < 0) break;
+        for (; at > 0 && b[big[at - 1]][0] > b[i][0]; at--) big[at] = big[at - 1];
+        big[at] = i;
+    }
+    if (!n) return 0;
+    for (int k = 0; k < n; k++) memcpy(box[k], b[big[k]], sizeof box[k]);
+    for (int i = 0; i < 128; i++) {
+        if (!mv_body[i]) continue;
+        int best = 0, bd = 1 << 20;
+        for (int k = 0; k < n; k++) {
+            int d = root[i] == big[k] ? -1 : abs((x0[i] + x1[i]) / 2 - (box[k][0] + box[k][2]) / 2);
+            if (d < bd) { bd = d; best = k; }
+        }
+        mv_body[i] = (uint8_t)(best + 1);
+    }
+    return n;
+}
+
+/* The game's battle objects: $40 of them, of $40 bytes. A blow with a hand weapon is one that waits its frames out
+ * (+$1C) and then shows the slash (bit 15 of its first word set) */
+#define BATTLE_OBJECTS  0xD000u
+#define OBJ_SLASH       0x4A8
+#define SKILL_ILLUSION  0x031C           /* (the command in use, $FFFF4146: 3 a skill, then which) */
+#define SKILL_ELIMINAT  0x0315
+#define SKILL_ELIMINAT2 0x0330
+#define MV_NONE 999
+static int mv_next_blow(void) {
+    int best = MV_NONE;
+    for (unsigned a = BATTLE_OBJECTS; a < BATTLE_OBJECTS + 0x1000u; a += 0x40) {
+        unsigned id = (unsigned)m68k_ram[a] << 8 | m68k_ram[a + 1];
+        if ((id & 0x7FFC) != OBJ_SLASH) continue;
+        int left = id & 0x8000 ? 0 : (int16_t)(m68k_ram[a + 0x1C] << 8 | m68k_ram[a + 0x1D]);
+        if (left < best) best = left < 0 ? 0 : left;
+    }
+    return best;
+}
+
+/* on the way home, and there */
+static void mv_homeward(MvGo *g) {
+    if (g->stage != 2) return;
+    if (g->f == MV_TIME[g->way].home && !mv_land[g->k] && g->way != MV_WARP) mv_land[g->k] = frame_logical;
+    if (g->f > MV_TIME[g->way].out) { g->stage = 0; g->k = -1; }
+}
+static void mv_leave(MvGo *g) {
+    for (int i = 0; i < g->n; i++) { g->fig[i].last = g->fig[i].now; g->fig[i].sc = 0.0f; }
+    g->stage = 2; g->t0 = frame_logical; g->f = 1; g->lit = 0;
+}
+
+/* a frame of whoever acts: n figures of theirs at an enemy (0: none), box: where */
+static void mv_step(int n, int box[MV_FIGS][4], int actor) {
+    int ability = m68k_ram[0x4146] << 8 | m68k_ram[0x4147];
+    /* Eliminat: the game has her flicker into being there, seen one frame in four or five. Else a frame's absence is a
+     * flicker (Disrupt), more is that they have left */
+    int patience = ability == SKILL_ELIMINAT || ability == SKILL_ELIMINAT2 ? 5 : 1;
+    if (ability == SKILL_ILLUSION) n = 0;                     /* (images of her in the middle of the field: the game's own) */
+    for (int i = 0; i < 2; i++) {
+        MvGo *g = &mv_go[i];
+        if (!g->stage) continue;
+        g->f = (int)(frame_logical - g->t0) + 1;
+        if (frame_logical < g->t0 || g->f > 3000) { g->stage = 0; g->k = -1; }   /* (rewound past it) */
+    }
+    static uint64_t was;                                      /* (a frame drawn again, under the menu, is not another) */
+    mv->quiet = n ? 0 : mv->quiet + (frame_logical != was);
+    was = frame_logical;
+    int gone = mv->quiet > patience;
+    if (n && (mv->stage != 1 || actor != mv->k)) {            /* someone new at an enemy (or there again) */
+        if (mv->stage && actor != mv->k) {                    /* the one before is still on the way home: let them */
+            if (mv->stage == 1) mv_leave(mv);
+            mv = &mv_go[mv == mv_go];
+            if (mv->k != actor) mv->stage = 0;
+        }
+        mv->q0 = mv->stage == 2 && actor == mv->k ? mv->r : 1.0f;     /* (called back on the way home: from there) */
+        mv->k = actor; mv->way = mv_way_of(actor); mv->stage = 1;
+        mv->t0 = mv->pt0 = frame_logical;
+        if (mv_back && frame_logical - mv_back < 8) mv->t0 -= 16;      /* (rewound to them there already) */
+        mv->f = (int)(frame_logical - mv->t0) + 1;
+        mv->n = mv->pose_n = mv->pose_f = mv->lit = mv->blows = 0;
+        mv->next = MV_NONE;
+        mv->last_t = frame_logical;
+        mv->part = 0.0f;
+        mv_land[mv->k] = 0;
+    } else if (!n && mv->stage == 1 && gone) mv_leave(mv);    /* done there */
+    for (int i = 0; i < 2; i++) mv_homeward(&mv_go[i]);
+    if (mv->stage != 1) return;
+    int next = mv_next_blow();                                /* (one that misses is gone the frame it would show) */
+    if ((next == 0 && mv->next != 0) || (next == MV_NONE && mv->next > 0 && mv->next <= 2)) { mv->blows++; mv->blow_t = frame_logical; }
+    mv->next = next;
+    /* Rika's images: apart as she comes and as she draws back, into her with the blow */
+    float df = (float)(frame_logical - mv->last_t);
+    mv->last_t = frame_logical;
+    int apart = mv->blows ? mv->next > 3 && mv->next < MV_NONE : mv->f >= 3 && mv->next > 3;
+    mv->part = apart ? 1.0f - (1.0f - mv->part) * expf(-df / 2.2f) : mv->part * expf(-df / 2.4f);
+    if (!n) return;
+    uint8_t slot[MV_FIGS], taken[MV_FIGS] = {0}, as[128];     /* each figure is the one that was there before */
+    for (int g = 0; g < n; g++) {
+        float cx = (float)(box[g][0] + box[g][2] + 1) / 2.0f, bd = 48.0f;
+        int at = -1;
+        for (int i = 0; i < mv->n; i++)
+            if (!taken[i] && fabsf(mv->fig[i].ax - cx) < bd) { bd = fabsf(mv->fig[i].ax - cx); at = i; }
+        if (at < 0) {
+            if (mv->n >= MV_FIGS) { slot[g] = 255; continue; }
+            at = mv->n++;
+            mv->fig[at].ax = floorf(cx);
+            mv->fig[at].ay = (float)(box[g][3] + 1);
+            mv->fig[at].sc = 0.0f;
+            mv->fig[at].first.any = mv->fig[at].now.any = 0;
+        }
+        slot[g] = (uint8_t)at;
+        taken[at] = 1;
+        mv->fig[at].seen = frame_logical;
+    }
+    for (int i = 0; i < 128; i++) as[i] = mv_body[i] && slot[mv_body[i] - 1] != 255 ? (uint8_t)(slot[mv_body[i] - 1] + 1) : 0;
+    memcpy(mv_body, as, sizeof mv_body);
+    for (int i = 0; i < mv->n; i++) {
+        MvFig *f = &mv->fig[i];
+        if (!taken[i]) continue;
+        uint32_t before = f->now.any ? f->now.sum : 0;
+        mv_capture(&f->now, i, (int)f->ax, (int)f->ay);
+        if (!f->first.any) f->first = f->now;
+        if (i == 0 && f->now.sum != before) { mv->pose_n++; mv->pt0 = frame_logical; }
+    }
+    mv->pose_f = (int)(frame_logical - mv->pt0);
+}
+static float mv_since_blow(void) { return mv->blows ? (float)(frame_logical - mv->blow_t) : -1.0f; }
+static int mv_away(int k) {                                  /* not to be seen at their place */
+    for (int i = 0; i < 2; i++) {
+        const MvGo *g = &mv_go[i];
+        if (g->k == k && (g->stage == 1 || (g->stage == 2 && g->f < MV_TIME[g->way].home))) return 1;
+    }
+    return 0;
+}
+
+/* one of the party moved within their picture's place: the head by `hd` rows (down), the shoulders by `bd`, the rest
+ * by `all`. own says whose each pixel is */
+static void mv_shift(uint8_t l[VDP_MAX_H][VDP_MAX_W], uint8_t own[VDP_MAX_H][VDP_MAX_W], int k, int hd, int bd, int all, int w, int h) {
+    int x0 = mv_home[k].x0, x1 = mv_home[k].x1, y0 = mv_home[k].y0 - 6, y1 = mv_home[k].y1, hh = y1 - mv_home[k].y0 + 1;
+    int neck = mv_home[k].y0 + hh * 42 / 100, waist = mv_home[k].y0 + hh * 78 / 100;
+    if (!mv_home[k].ok || (!hd && !bd && !all)) return;
+    if (x0 < 0) x0 = 0;
+    if (x1 >= w) x1 = w - 1;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= h) y1 = h - 1;
+    for (int y = y0; y <= y1; y++) memcpy(&mv_tmp[y][x0], &l[y][x0], (size_t)(x1 - x0 + 1));
+    for (int y = y0; y <= y1; y++) {
+        int off = all + (y < neck + all ? hd : y < waist + all ? bd : 0), v = y - off;
+        for (int x = x0; x <= x1; x++) {
+            uint8_t c = v >= y0 && v <= y1 && own[v][x] == k + 1 ? mv_tmp[v][x] : 0;
+            if (c) { l[y][x] = c; mv_off[y][x] = (int8_t)off; if (!own[y][x]) party_under[y][x] = 1; }
+            else if (own[y][x] == k + 1) l[y][x] = 0;
+        }
+    }
+}
+
+/* the picture sorted, the camera about to be set: who is away, and the ones standing (pan_m: the one stood under an
+ * enemy) */
+static void mv_party(const VdpLine *lines, int pan_m, int panning, int w, int h) {
+    memset(mv_own, 0, sizeof mv_own);
+    memset(mv_off, 0, sizeof mv_off);
+    memset(mv_fresh, 0, sizeof mv_fresh);
+    int bx0[5], bx1[5], by0[5], by1[5], n[5] = {0};
+    for (int k = 0; k < 5; k++) { bx0[k] = by0[k] = 1 << 20; bx1[k] = by1[k] = -1; }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            if (!layer[L_PARTY][y][x]) continue;
+            int k = battleui_tile_member(lines[y].plane_a_tile[x] & 0x7FF);
+            if (k < 0 || k > 4) continue;
+            mv_own[y][x] = (uint8_t)(k + 1);
+            n[k]++;
+            if (x < bx0[k]) bx0[k] = x;
+            if (x > bx1[k]) bx1[k] = x;
+            if (y < by0[k]) by0[k] = y;
+            if (y > by1[k]) by1[k] = y;
+        }
+    for (int k = 0; k < 5; k++) if (mv_home[k].who != battleui_member(k)) mv_home[k].ok = mv_stood[k].any = 0;   /* (someone else now) */
+    if (!panning)
+        for (int k = 0; k < 5; k++) {
+            if (n[k] <= 200) continue;
+            mv_home[k].x0 = bx0[k]; mv_home[k].x1 = bx1[k]; mv_home[k].y0 = by0[k]; mv_home[k].y1 = by1[k];
+            mv_home[k].ok = 1;
+            mv_home[k].who = battleui_member(k);
+            if (mv_way_of(k) == MV_HOP) continue;
+            MvPose *o = &mv_stood[k];                         /* as they stand there, for when they are not */
+            int mx = (bx0[k] + bx1[k] + 1) / 2;
+            memset(o->ix, 0, sizeof o->ix);
+            for (int y = by0[k]; y <= by1[k]; y++)
+                for (int x = bx0[k]; x <= bx1[k]; x++) {
+                    int px = x - mx + MV_W / 2, py = y - by1[k] - 1 + MV_FOOT;
+                    if (mv_own[y][x] == k + 1 && px >= 0 && px < MV_W && py >= 0) o->ix[py][px] = (uint8_t)((layer[L_PARTY][y][x] & 0x3F) | 0x40);
+                }
+            mv_measure(o);
+            mv_fresh[k] = 1;
+        }
+    static const int GIVE[MV_LAND + 1] = {0, 5, 6, 5, 3, 2, 1, 0, -1, -1, 0};      /* landing: rows down */
+    for (int k = 0; k < 5; k++) {
+        if (mv_away(k)) {                                     /* not in their place too */
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    if (mv_own[y][x] == k + 1) { layer[L_PARTY][y][x] = 0; party_under[y][x] = 0; }
+                    if (panning && mv_mown[y][x] == k + 1) mimg[y][x] = 0;
+                }
+            continue;
+        }
+        if (k == pan_m) continue;
+        int all = 0, hd, bd;
+        if (mv_land[k]) {
+            uint64_t f = frame_logical - mv_land[k] + 1;
+            if (frame_logical < mv_land[k] || f > MV_LAND) mv_land[k] = 0;
+            else all = GIVE[f];
+        }
+        float ph = t * 6.2831853f / 2.7f + (float)k * 1.9f;   /* breath: the shoulders sink a row, the head after them */
+        bd = sinf(ph) > 0.25f;
+        hd = sinf(ph - 0.45f) > 0.25f;
+        mv_shift(layer[L_PARTY], mv_own, k, hd, bd, all, w, h);
+        if (panning) mv_shift(mimg, mv_mown, k, hd, bd, all, w, h);
+    }
+}
+
+/* a mod's own colours (own: plane A's, spritemod_own_take's; NULL: it has none) kept with the pictures mv_party took */
+static void mv_dye(const uint32_t *own) {
+    for (int k = 0; k < 5; k++) {
+        if (!mv_fresh[k]) continue;
+        mv_dyes[k] = own != NULL;
+        if (!own) continue;
+        int mx = (mv_home[k].x0 + mv_home[k].x1 + 1) / 2;
+        memset(mv_dyed[k], 0, sizeof mv_dyed[k]);
+        for (int y = mv_home[k].y0; y <= mv_home[k].y1; y++)
+            for (int x = mv_home[k].x0; x <= mv_home[k].x1; x++) {
+                int px = x - mx + MV_W / 2, py = y - mv_home[k].y1 - 1 + MV_FOOT;
+                if (mv_own[y][x] == k + 1 && px >= 0 && px < MV_W && py >= 0) mv_dyed[k][py][px] = own[(size_t)y * VDP_MAX_W + (size_t)x];
+            }
+    }
+}
+
+/* With Scale2x (depth_set_filter) a figure goes through the filter as the layers do. A drawing is held for several
+ * frames, and seen in several places at once: the last few are kept */
+#define MV_KEPT 16
+static struct { uint8_t *px; uint32_t sum, used; int f; } mv_kept[MV_KEPT];
+static int mv_f = 1;                     /* pixels of an enlarged picture to one of the game's; 1: the game's own */
+static const uint8_t *mv_enlarged(const MvPose *o) {
+    static uint32_t now;
+    int at = 0, x0 = o->x0 > 0 ? o->x0 - 1 : 0, y0 = o->y0 > 0 ? o->y0 - 1 : 0;
+    int x1 = o->x1 < MV_W - 1 ? o->x1 + 1 : MV_W - 1, y1 = o->y1 < MV_H - 1 ? o->y1 + 1 : MV_H - 1;
+    if (!o->any) return NULL;
+    now++;
+    for (int i = 0; i < MV_KEPT; i++) {
+        if (mv_kept[i].px && mv_kept[i].f == mv_f && mv_kept[i].sum == o->sum) { mv_kept[i].used = now; return mv_kept[i].px; }
+        if (mv_kept[i].used < mv_kept[at].used) at = i;
+    }
+    if (!mv_kept[at].px && !(mv_kept[at].px = malloc((size_t)(MV_W * MAX_SCALE) * (MV_H * MAX_SCALE)))) return NULL;
+    mv_kept[at].sum = o->sum; mv_kept[at].f = mv_f; mv_kept[at].used = now;
+    scalex_upscale8(&o->ix[y0][x0], MV_W, x1 - x0 + 1, y1 - y0 + 1,
+                    mv_kept[at].px + (size_t)(y0 * mv_f) * (size_t)(MV_W * mv_f) + (size_t)(x0 * mv_f), MV_W * mv_f, mv_f);
+    return mv_kept[at].px;
+}
+
+/* What is drawn of the figures this frame, in order: pictures, shadows on the ground, Rune's light. A row of the
+ * output at a time, on several cores (par.h) */
+enum { MV_PIC, MV_SHADOW, MV_LIGHT };
+typedef struct {
+    int kind;
+    const uint8_t *px;                   /* the picture, f pixels to one of the game's */
+    const uint32_t *own;                 /* a mod's own colours in it, at the game's size; NULL: none */
+    int f, x0, x1, y0, y1, mid;          /* its box, game pixels; the column that is at X */
+    float X, Y, sc;                      /* its feet, output pixels; output pixels to one of the game's */
+    float lean, sx, sy;                  /* pixels of its own to the right at a man's height; stretched */
+    float cut;                           /* Rune's way: 0 whole .. 1 gone */
+    int alpha, white;                    /* of 256; ... toward the light's colour */
+    int air, under;                      /* off the ground, without the shadow in its drawing; under the game's slash */
+    int feet;                            /* Zio's stage: how far down it stands in the fog, or -1 */
+    float rx, ry, a;                     /* a shadow's half width and height, the light's; how strong */
+    int ya, yb;                          /* the rows it is on */
+} MvItem;
+#define MV_ITEMS 64
+static MvItem mv_item[MV_ITEMS];
+static int mv_items;
+typedef struct { const Rows *r; int ya, dark[64]; } MvCtx;
+static const int MV_GLOW[3] = {188, 236, 255};               /* Rune's light */
+
+static MvItem *mv_put(const MvPose *o, float X, float Y, float sc, int alpha) {
+    static MvItem none;
+    MvItem *m = mv_items < MV_ITEMS ? &mv_item[mv_items++] : &none;
+    memset(m, 0, sizeof *m);
+    m->kind = MV_PIC;
+    m->f = 1;
+    m->X = X; m->Y = Y; m->sc = sc; m->sx = m->sy = 1.0f;
+    m->alpha = alpha > 256 ? 256 : alpha;
+    m->mid = MV_W / 2;
+    m->feet = -1;
+    if (o) {
+        const uint8_t *big = mv_f > 1 ? mv_enlarged(o) : NULL;
+        m->px = big ? big : &o->ix[0][0];
+        if (big) m->f = mv_f;
+        m->x0 = o->x0; m->x1 = o->x1; m->y0 = o->y0; m->y1 = o->y1;
+        if (!o->any) m->alpha = 0;
+    }
+    return m;
+}
+/* ... member k as they stand at their place */
+static MvItem *mv_put_stood(int k, float X, float Y, float sc, int alpha) {
+    MvItem *m = mv_put(&mv_stood[k], X, Y, sc, alpha);
+    if (mv_dyes[k]) m->own = &mv_dyed[k][0][0];
+    return m;
+}
+/* ... coming apart (0 whole .. 1 gone), about its own middle */
+static void mv_cut(MvItem *m, const MvPose *o, float cut) {
+    if (cut <= 0.0f) return;
+    m->cut = cut;
+    m->X += (float)(o->mid - MV_W / 2) * m->sc * m->sx;
+    m->mid = o->mid;
+}
+static void mv_shadow(float X, float Y, float rx, float ry, float a) {
+    MvItem *m = mv_put(NULL, X, Y, 1.0f, 256);
+    m->kind = MV_SHADOW; m->rx = rx; m->ry = ry; m->a = a;
+}
+static void mv_light(float X, float Y, float rx, float tall, float a) {
+    MvItem *m = mv_put(NULL, X, Y, 1.0f, 256);
+    m->kind = MV_LIGHT; m->rx = rx; m->ry = tall; m->a = a;
+}
+
+static inline uint32_t mv_mix(uint32_t a, uint32_t b, uint32_t k) {   /* a, k of 256 toward b */
+    uint32_t rb = (((a & 0xFF00FF) * (256 - k) + (b & 0xFF00FF) * k) >> 8) & 0xFF00FF;
+    uint32_t g = (((a & 0xFF00) * (256 - k) + (b & 0xFF00) * k) >> 8) & 0xFF00;
+    return 0xFF000000u | rb | g;
+}
+
+static void mv_pic_row(const MvItem *m, const MvCtx *q, uint32_t *d, const uint8_t *fr, int Y) {
+    const Rows *R = q->r;
+    float r = (m->Y - (float)Y - 0.5f) / (m->sc * m->sy);     /* game pixels up from its ground */
+    int rr = (int)floorf(r), j = MV_FOOT * m->f - 1 - (int)floorf(r * (float)m->f), al = m->alpha;
+    if (j < m->y0 * m->f || j >= (m->y1 + 1) * m->f || al <= 0) return;
+    float off = roundf(m->lean * (float)rr / 50.0f) * m->sc * m->sx, wide = m->sc * m->sx;
+    if (m->cut > 0.0f) {                                      /* in slices: drawn out to the one side and the other */
+        float u = (float)((uint32_t)(rr + 64) * 2654435761u >> 24) / 255.0f;
+        if (u * 0.75f + 0.25f < m->cut) return;               /* (this one gone already) */
+        off += (rr >> 1 & 1 ? 1.0f : -1.0f) * m->cut * m->cut * (12.0f + 30.0f * u) * m->sc;
+        wide *= 1.0f + 1.4f * m->cut;
+    }
+    float X0 = m->X + off;                                    /* the picture's column `mid` is there */
+    int xa = (int)ceilf(X0 + (float)(m->x0 - m->mid) * wide - 0.5f), xb = (int)ceilf(X0 + (float)(m->x1 + 1 - m->mid) * wide - 0.5f);
+    if (xa < 0) xa = 0;
+    if (xb > R->ow) xb = R->ow;
+    if (xa >= xb) return;
+    const uint8_t *px = m->px + (size_t)j * (size_t)(MV_W * m->f);
+    int32_t u = (int32_t)((((float)xa + 0.5f - X0) / wide + (float)m->mid) * (float)m->f * 65536.0f);
+    int32_t du = (int32_t)((float)m->f / wide * 65536.0f), most = MV_W * m->f;
+    const uint32_t *own = m->own ? m->own + (size_t)(j / m->f) * MV_W : NULL;
+    const uint8_t *act = m->under && row_en[Y] >= 0 ? R->L[L_ACTION] + (size_t)R->re[Y] * (size_t)R->ls : NULL;
+    uint32_t glow = 0xFF000000u | (uint32_t)MV_GLOW[0] << 16 | (uint32_t)MV_GLOW[1] << 8 | (uint32_t)MV_GLOW[2];
+    int thin = m->air && rr < 5;
+    for (int X = xa; X < xb; X++, u += du) {
+        int i = u >> 16, c;
+        if (i < 0 || i >= most || !(c = px[i]) || (fr[X] >= WX_FRONT_PARTY && fr[X] <= WX_FRONT_UI)) continue;
+        c &= 0x3F;
+        if (thin && q->dark[c]) continue;
+        if (act && col_en[X] >= 0 && act[R->ce[X]]) continue;
+        uint32_t p = own ? own_or(own, 0, i / m->f, (uint8_t)c, R->tpal) : R->tpal[c];
+        if (m->white) p = mv_mix(p, glow, (uint32_t)m->white);
+        if (m->feet >= 0) p = zf_over(p, X, Y, m->feet);
+        d[X] = al < 256 ? mv_mix(d[X], p, (uint32_t)al) : p;
+    }
+}
+static void mv_rows(void *ctx, int y0, int y1) {
+    const MvCtx *q = ctx;
+    int ow = q->r->ow;
+    for (int Y = q->ya + y0; Y < q->ya + y1; Y++) {
+        uint32_t *d = q->r->out + (size_t)Y * (size_t)q->r->out_stride;
+        const uint8_t *fr = front[Y];
+        for (int i = 0; i < mv_items; i++) {
+            const MvItem *m = &mv_item[i];
+            if (Y < m->ya || Y >= m->yb) continue;
+            if (m->kind == MV_PIC) { mv_pic_row(m, q, d, fr, Y); continue; }
+            float reach = m->kind == MV_LIGHT ? m->rx * 6.0f : m->rx;
+            int xa = (int)(m->X - reach), xb = (int)(m->X + reach) + 1;
+            if (xa < 0) xa = 0;
+            if (xb > ow) xb = ow;
+            if (m->kind == MV_SHADOW) {
+                float v = ((float)Y - m->Y) / m->ry;
+                for (int X = xa; X < xb; X++) {
+                    float u = ((float)X - m->X) / m->rx, k = 1.0f - u * u - v * v;
+                    if (k <= 0.0f || (fr[X] >= WX_FRONT_PARTY && fr[X] <= WX_FRONT_UI)) continue;
+                    d[X] = mv_mix(d[X], 0xFF000000u, (uint32_t)(256.0f * m->a * fminf(1.0f, k * 2.5f)));
+                }
+                continue;
+            }
+            float up = (m->Y - (float)Y) / m->ry;             /* the light: a line of it, and what it throws around */
+            float b = up < 0.0f ? fmaxf(0.0f, 1.0f + up * 9.0f) : up > 0.8f ? fmaxf(0.0f, 1.0f - (up - 0.8f) * 4.0f) : 1.0f;
+            b *= m->a;
+            if (b <= 0.004f) continue;
+            for (int X = xa; X < xb; X++) {
+                if (fr[X] >= WX_FRONT_PARTY && fr[X] <= WX_FRONT_UI) continue;
+                float u = ((float)X + 0.5f - m->X) / m->rx, k = fmaxf(0.0f, 1.0f - u * u), k2 = 1.0f - u * u / 36.0f;
+                float s = b * (k * k + 0.22f * k2 * k2);
+                int cr = (int)(d[X] >> 16 & 255) + (int)((float)MV_GLOW[0] * s), cg = (int)(d[X] >> 8 & 255) + (int)((float)MV_GLOW[1] * s);
+                int cb = (int)(d[X] & 255) + (int)((float)MV_GLOW[2] * s);
+                d[X] = 0xFF000000u | (uint32_t)(cr > 255 ? 255 : cr) << 16 | (uint32_t)(cg > 255 ? 255 : cg) << 8 | (uint32_t)(cb > 255 ? 255 : cb);
+            }
+        }
+    }
+}
+
+/* the two ends of figure i's way: its feet at the enemy and at its place, and its size at each (view pixels), and its
+ * own picture's feet and size there */
+typedef struct { float ex, ey, se, hx, hy, sh, px, py, ps; } MvEnds;
+static void mv_ends(int i, float s_en, float s_pa, MvEnds *e) {
+    const MvFig *g = &mv->fig[i];
+    int ok = mv_home[mv->k].ok;
+    float cx = ok ? (float)(mv_home[mv->k].x0 + mv_home[mv->k].x1 + 1) / 2.0f : g->ax, top = ok ? (float)mv_home[mv->k].y0 : 122.0f;
+    depth_to_screen(0, g->ax, g->ay, &e->ex, &e->ey);
+    depth_to_screen(1, cx, top + (float)(MV_FOOT - g->first.y0) * MV_HOME_K, &e->hx, &e->hy);
+    e->se = s_en * cl_z;
+    e->sh = s_pa * cl_z * MV_HOME_K;
+    if (!ok) { e->px = e->hx; e->py = e->hy; e->ps = 0.0f; return; }
+    depth_to_screen(1, (float)((mv_home[mv->k].x0 + mv_home[mv->k].x1 + 1) / 2), (float)(mv_home[mv->k].y1 + 1), &e->px, &e->py);
+    e->ps = s_pa * cl_z;
+}
+
+/* at the enemy: back a little, then into the blow (c: frames in this drawing; `strikes`: it is not the first) */
+static void mv_stance(int strikes, float c, float se, float *x, float *lean, float *sx, float *sy) {
+    if (!strikes) {
+        *lean = 3.0f * mv_smooth(c / 5.0f);
+        *x += 2.0f * se * mv_smooth(c / 5.0f);
+    } else {
+        float g = (1.0f - expf(-(c + 1.0f) / 1.2f)) * expf(-c / 11.0f);
+        *lean = -4.5f * g;
+        *x -= 6.0f * se * g;
+        *sy = 1.0f - 0.05f * g;
+        *sx = 1.0f + 0.05f * g;
+    }
+}
+
+/* most of them: a leap there, a hop home */
+static void mv_hop(int i, const MvEnds *e, float S) {
+    MvFig *g = &mv->fig[i];
+    const MvPose *o = mv->stage == 1 ? &g->now : &g->last;
+    int in = MV_TIME[MV_HOP].in, out = MV_TIME[MV_HOP].out, flying = 0;
+    float x = e->ex, y = e->ey, sc = e->se, lean = 0.0f, sx = 1.0f, sy = 1.0f, up = 0.0f;
+    if (mv->stage == 1 && mv->f <= in) {                        /* the leap there: quick off the ground */
+        float p = (float)mv->f / (float)in, r = mv->q0 * (1.0f - p) * (1.0f - p);
+        x = e->ex + (e->hx - e->ex) * r; y = e->ey + (e->hy - e->ey) * r; sc = e->se + (e->sh - e->se) * r;
+        up = 4.0f * p * (1.0f - p) * 20.0f;
+        lean = -5.0f * sinf(3.14159f * p);
+        sy = p < 0.25f ? 0.92f : 1.0f + 0.09f * sinf(3.14159f * p);
+        flying = 1;
+        mv->r = r;
+    } else if (mv->stage == 1) {
+        mv_stance(mv->pose_n > 1, mv->pose_n > 1 ? (float)mv->pose_f : (float)(mv->f - in), e->se, &x, &lean, &sx, &sy);
+        if (mv->pose_n <= 1) sy = 1.0f - 0.10f * expf(-(float)(mv->f - in) / 2.0f);
+        mv->r = 0.0f;
+    } else {                                                  /* home: a crouch, up and back, down */
+        float p = (float)mv->f / (float)out, q = p < 0.12f ? 0.0f : (p - 0.12f) / 0.88f;
+        float r = mv_smooth(q) * 0.5f + q * q * 0.5f;         /* up first, then back */
+        x = e->ex + (e->hx - e->ex) * r; y = e->ey + (e->hy - e->ey) * r; sc = e->se + (e->sh - e->se) * r;
+        up = 4.0f * q * (1.0f - q) * 40.0f;
+        lean = p < 0.12f ? -2.0f : 5.0f * sinf(3.14159f * q);
+        sy = p < 0.12f ? 0.88f : 1.0f + 0.07f * sinf(3.14159f * q);
+        if (q > 0.3f && g->first.any) o = &g->first;          /* gathered up, in the air */
+        flying = 1;
+        mv->r = r;
+    }
+    MvItem *m;
+    if (flying) {
+        mv_shadow(x * S, y * S, 14.0f * sc * S * (1.0f - up / 160.0f), 3.6f * sc * S, 0.5f * (1.0f - up / 110.0f));
+        if (mv->f > 1 && g->sc > 0.0f) {                       /* where it was, faintly */
+            m = mv_put(o, g->sx, g->sy, g->sc, 90);
+            m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f; m->under = mv->stage == 1;
+        }
+    } else if (mv->pose_n > 1 && mv->pose_f < 4) {
+        m = mv_put(o, (x + 7.0f * e->se) * S, y * S, sc * S, 90);
+        m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
+    }
+    m = mv_put(o, x * S, (y - up) * S, sc * S, 256);
+    m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f; m->under = mv->stage == 1;
+    if (!flying && zf_on) m->feet = (int)g->ay;
+    g->sx = x * S; g->sy = (y - up) * S; g->sc = sc * S;
+}
+
+/* Rika */
+static void mv_dash(int i, const MvEnds *e, float S) {
+    static const int TRAIL[4] = {150, 108, 70, 38};
+    MvFig *g = &mv->fig[i];
+    int in = MV_TIME[MV_DASH].in, home = MV_TIME[MV_DASH].home;
+    MvItem *m;
+#define MV_AT(r) (e->ex + (e->hx - e->ex) * (r)) * S, (e->ey + (e->hy - e->ey) * (r)) * S, (e->se + (e->sh - e->se) * (r)) * S
+    if (mv->stage == 1) {
+        float p = fminf(1.0f, (float)mv->f / (float)in), r = mv->q0 * (1.0f - p);
+        if (i == 0 && mv->q0 >= 1.0f && mv->f < 9 && e->ps > 0.0f && mv_stood[mv->k].any) {   /* still seen where she stood */
+            m = mv_put_stood(mv->k, e->px * S, e->py * S, e->ps * S, 170 * (9 - mv->f) / 9);
+            m->white = 24;
+        }
+        for (int j = 4; j >= 1; j--) {                        /* behind her, the way she came */
+            float rj = mv->q0 * (1.0f - (float)mv->f / (float)in) + 0.13f * (float)j;
+            if (rj <= 0.02f || rj >= mv->q0) continue;
+            m = mv_put(&g->first, MV_AT(rj), TRAIL[j - 1]);
+            m->lean = -6.0f; m->sy = 0.96f; m->under = 1;
+        }
+        float x = e->ex + (e->hx - e->ex) * r, y = e->ey + (e->hy - e->ey) * r, sc = e->se + (e->sh - e->se) * r;
+        float lean = 0.0f, sx = 1.0f, sy = 1.0f, up = p < 1.0f ? 4.0f * p * (1.0f - p) * 5.0f : 0.0f;
+        float since = mv_since_blow();
+        int back = since < 0.0f || (mv->next > 0 && mv->next < MV_NONE);     /* drawing back: a blow to come */
+        if (p < 1.0f) { lean = -8.0f * sinf(3.14159f * p); sy = 0.95f; }
+        else {
+            mv_stance(!back, !back ? since : mv->blows ? 14.0f - (float)mv->next : (float)(mv->f - in), e->se, &x, &lean, &sx, &sy);
+        }
+        if (mv->n == 1 && mv->part > 0.03f) {                   /* herself, several times over */
+            /* a long wait with no blow of the weapon to come (Eliminat): they sway, in and out */
+            float sway = !mv->blows && mv->next == MV_NONE && mv->f > 16 ? 1.0f - 0.24f * sinf((float)(mv->f - 16) * 0.17f) : 1.0f;
+            for (int j = 3; j >= 0; j--) {
+                static const float DX[4] = {-19.0f, 19.0f, -37.0f, 37.0f};
+                static const int A[4] = {168, 168, 96, 96};
+                float far = j > 1 ? 1.0f : 0.5f, dim = ((mv->f + j) >> 1 & 1) ? 0.72f : 1.0f;     /* (they waver) */
+                m = mv_put(&g->now, (x + DX[j] * sway * mv->part * sc) * S, (y - up - 5.0f * far * mv->part * sc) * S, sc * (1.0f - 0.05f * far * mv->part) * S,
+                           (int)((float)A[j] * dim * fminf(1.0f, mv->part * 1.6f)));
+                m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f;
+                if (zf_on && p >= 1.0f) m->feet = (int)g->ay;
+            }
+        }
+        if (p >= 1.0f && !back && since < 4.0f) {
+            m = mv_put(&g->now, (x + 7.0f * sc) * S, y * S, sc * S, 90);
+            m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
+        }
+        m = mv_put(&g->now, x * S, (y - up) * S, sc * S, mv->n > 1 && ((mv->f + 2 * i) >> 1 & 1) ? 200 : 256);   /* (one of several: they waver) */
+        m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f;
+        if (zf_on && p >= 1.0f) m->feet = (int)g->ay;
+        mv->r = r;
+        return;
+    }
+    float p = (float)mv->f / (float)home;                      /* home: straight back, the images after her */
+    for (int j = 4; j >= 0; j--) {
+        float q = p - 0.13f * (float)j, r = mv_smooth(q);
+        if (q <= 0.0f || (j ? q >= 1.0f : p >= 1.0f)) continue;
+        float hop = 4.0f * q * (1.0f - q) * 9.0f;
+        if (!j) mv_shadow((e->ex + (e->hx - e->ex) * r) * S, (e->ey + (e->hy - e->ey) * r) * S, 14.0f * (e->se + (e->sh - e->se) * r) * S, 3.4f * (e->se + (e->sh - e->se) * r) * S, 0.42f);
+        m = mv_put(&g->last, MV_AT(r), j ? TRAIL[j - 1] : 256);
+        m->Y -= hop * S;
+        m->lean = 5.0f * sinf(3.14159f * q); m->sy = 0.96f; m->air = hop > 1.0f;
+    }
+    mv->r = mv_smooth(p);
+#undef MV_AT
+}
+
+/* Rune */
+static void mv_warp(int i, const MvEnds *e, float S) {
+    MvFig *g = &mv->fig[i];
+    const MvPose *stood = &mv_stood[mv->k];
+    int seen = e->ps > 0.0f && stood->any, f = mv->f + (mv->stage == 1 && mv->q0 < 0.5f ? 3 : 0);
+    float tall = (float)(MV_FOOT - g->first.y0) * e->se, wide = 2.2f, since = mv_since_blow();
+    MvItem *m;
+    /* out of the one place in six frames, into the other from the fourth: whole at the ninth, bright a little longer */
+    float gone = (float)f / 6.0f, come = 1.0f - (float)(f - 3) / 6.0f;
+    float flare_out = f <= 7 ? sinf(3.14159f * (float)f / 8.0f) : 0.0f, flare_in = f >= 3 && f <= 11 ? sinf(3.14159f * (float)(f - 2) / 10.0f) : 0.0f;
+    int white_out = (int)(256.0f * fminf(1.0f, gone * 2.2f));
+    int white_in = come > 0.0f ? (int)(256.0f * fminf(1.0f, 0.55f + come)) : f < 15 ? 140 * (15 - f) / 6 : 0;
+    if (mv->stage == 1) {
+        if (i == 0 && seen && gone < 1.0f) {                  /* where he stood */
+            m = mv_put_stood(mv->k, e->px * S, e->py * S, e->ps * S, 256);
+            mv_cut(m, stood, gone); m->white = white_out;
+        }
+        if (i == 0 && seen && flare_out > 0.0f)
+            mv_light((e->px + (float)(stood->mid - MV_W / 2) * e->ps) * S, e->py * S, wide * e->ps * S, (float)(MV_FOOT - stood->y0) * 1.25f * e->ps * S, 0.75f * flare_out);
+        if (mv->blows) { come = 0.0f; white_in = 0; }
+        if (come >= 1.0f) return;
+        float x = e->ex, lean = 0.0f, sx = 1.0f, sy = 1.0f;
+        if (come <= 0.0f) mv_stance(mv->blows > 0, mv->blows ? since : (float)(f - 9), e->se, &x, &lean, &sx, &sy);
+        if (mv->blows && since < 4.0f) {
+            m = mv_put(&g->now, (x + 7.0f * e->se) * S, e->ey * S, e->se * S, 90);
+            m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
+        }
+        m = mv_put(&g->now, x * S, e->ey * S, e->se * S, 256);
+        m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->white = white_in > 256 ? 256 : white_in;
+        mv_cut(m, &g->now, come);
+        if (zf_on) m->feet = (int)g->ay;
+        if (flare_in > 0.0f && !mv->blows) mv_light((e->ex + (float)(g->first.mid - MV_W / 2) * e->se) * S, e->ey * S, wide * e->se * S, tall * 1.2f * S, 0.75f * flare_in);
+        mv->r = 0.0f;
+        return;
+    }
+    if (gone < 1.0f) {
+        m = mv_put(&g->last, e->ex * S, e->ey * S, e->se * S, 256);
+        mv_cut(m, &g->last, gone); m->white = white_out;
+        if (zf_on) m->feet = (int)g->ay;
+    }
+    if (flare_out > 0.0f) mv_light((e->ex + (float)(g->last.mid - MV_W / 2) * e->se) * S, e->ey * S, wide * e->se * S, tall * 1.2f * S, 0.75f * flare_out);
+    if (i == 0 && seen && come < 1.0f && f < MV_TIME[MV_WARP].home) {   /* (from then on the game's own picture of him) */
+        m = mv_put_stood(mv->k, e->px * S, e->py * S, e->ps * S, 256);
+        mv_cut(m, stood, come); m->white = f < 9 ? white_in : 140 * (MV_TIME[MV_WARP].home - f) / 4;
+    }
+    if (i == 0 && seen && flare_in > 0.0f)
+        mv_light((e->px + (float)(stood->mid - MV_W / 2) * e->ps) * S, e->py * S, wide * e->ps * S, (float)(MV_FOOT - stood->y0) * 1.25f * e->ps * S, 0.75f * flare_in);
+    mv->r = f < 5 ? 0.0f : 1.0f;
+}
+
+/* after the layers are together: the figures, at the enemy or on their way */
+static void mv_figures(const Rows *r, float s_en, float s_pa) {
+    static int was;
+    float S = (float)r->scale;
+    int oh = r->oh;
+    MvGo *acting = mv;
+    mv_items = 0;
+    mv_f = r->ui_div == 1 ? r->scale : 1;                     /* (Scale2x: the layers enlarged by the scale) */
+    if (r->scale != was)                                      /* the picture made larger or smaller: where they were last is no use */
+        for (int i = 0; i < 2 * MV_FIGS; i++) mv_go[i / MV_FIGS].fig[i % MV_FIGS].sc = 0.0f;
+    was = r->scale;
+    for (int one = 1; one >= 0; one--) {                      /* (the one on the way home first: behind) */
+        mv = one ? &mv_go[acting == mv_go] : acting;
+        if (!mv->stage || mv->k < 0) continue;
+        for (int i = 0; i < mv->n; i++) {
+            MvEnds e;
+            if (!(mv->stage == 1 ? mv->fig[i].now.any : mv->fig[i].last.any)) continue;
+            mv_ends(i, s_en, s_pa, &e);
+            (mv->way == MV_DASH ? mv_dash : mv->way == MV_WARP ? mv_warp : mv_hop)(i, &e, S);
+            int at = mv->f <= 2 ? 1 : mv->f == 5 ? 2 : 0;           /* Rune's sparks, as he goes and as he comes */
+            if (mv->way == MV_WARP && at && !(mv->lit & at) && fx_cur > 0.005f) {
+                int here = (at == 1) == (mv->stage == 2);          /* at the enemy */
+                float cx = here ? mv->fig[i].ax : (float)(mv_home[mv->k].x0 + mv_home[mv->k].x1 + 1) / 2.0f, foot = here ? mv->fig[i].ay : 168.0f;
+                for (int j = 0; j < 12; j++)
+                    spawn(P_TWINKLE, cx + (frand() - 0.5f) * 26.0f, foot - frand() * 58.0f, (frand() - 0.5f) * 24.0f, -30.0f - frand() * 70.0f,
+                          0.25f + frand() * 0.35f, 1.0f + frand() * 1.1f, 150, 215, 255);
+                if (i == mv->n - 1) mv->lit |= at;
+            }
+        }
+    }
+    mv = acting;
+    if (!mv_items) return;
+    static MvCtx q;
+    int ya = oh, yb = 0;
+    for (int i = 0; i < mv_items; i++) {
+        MvItem *m = &mv_item[i];
+        float a, b;
+        if (m->kind == MV_PIC) {
+            a = m->Y - (float)(MV_FOOT - m->y0) * m->sc * m->sy; b = m->Y + (float)(m->y1 + 1 - MV_FOOT) * m->sc * m->sy;
+        } else if (m->kind == MV_SHADOW) { a = m->Y - m->ry; b = m->Y + m->ry; }
+        else { a = m->Y - m->ry * 1.06f; b = m->Y + m->ry * 0.12f; }
+        m->ya = (int)floorf(a) - 1; m->yb = (int)ceilf(b) + 1;
+        if (m->ya < 0) m->ya = 0;
+        if (m->yb > oh) m->yb = oh;
+        if (m->ya < ya) ya = m->ya;
+        if (m->yb > yb) yb = m->yb;
+    }
+    if (ya >= yb) return;
+    q.r = r; q.ya = ya;
+    for (int i = 0; i < 64; i++) q.dark[i] = (int)(r->tpal[i] >> 16 & 255) + (int)(r->tpal[i] >> 8 & 255) + (int)(r->tpal[i] & 255) < 90;
+    par_rows(mv_rows, &q, yb - ya);
+}
+
 int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_stride, int scale) {
     const float dt = 1.0f / 59.92f;
     cam_valid = 0;
@@ -1220,6 +2013,7 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     if (mode != MODE_BATTLE) {
         strike_k = 0.0f;
         strike_gap = 0;
+        mv_reset();
         cl_z = 1.0f;
         intro_state = INTRO_WAIT;                             /* the next battle opens on its enemies */
         intro_t = intro_wait = intro_cast_t = intro_push = 0.0f;
@@ -1238,7 +2032,11 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     }
     int wide = vdp_view_x0 < 0;                               /* widescreen: margins to fill */
     int wx = weather_active();                                /* rain, snow, clouds, debris (weather.c) */
-    if (!wide && !wx && level == 0 && cur.drift_x < 0.02f && cur.zoom < 0.0005f && fog_cur < 0.005f && fx_cur < 0.005f)
+    int moves = moves_on && battleui_active();                /* (the modern menus know whose picture is whose) */
+    static int moved;
+    if (moved && !moves) mv_reset();
+    moved = moves;
+    if (!wide && !wx && !moves && level == 0 && cur.drift_x < 0.02f && cur.zoom < 0.0005f && fog_cur < 0.005f && fx_cur < 0.005f)
         return 0;                                             /* all eased out */
     if (!noise_ready) make_noise();
     if (scale > MAX_SCALE) scale = MAX_SCALE;
@@ -1464,12 +2262,14 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     {   /* the strike: one of the party at an enemy -- the one acting, as low-priority sprites in their own tiles,
          * a figure's size, above where the party stands */
         int actor = m68k_ram[0x4142] << 8 | m68k_ram[0x4143], bx0 = w, bx1 = -1, by0 = h, by1 = -1;
-        if (strike_on && ik <= 0.0f && !vehicle && actor >= 1 && actor <= 5) {
+        memset(mv_body, 0, sizeof mv_body);
+        if ((strike_on || moves) && ik <= 0.0f && !vehicle && actor >= 1 && actor <= 5) {
             uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
             for (int id = 0; id < 80; id++) {
                 if (sx1[id] < 0 || hi[id]) continue;
                 const uint8_t *sp = &vdp.vram[(sat + (uint32_t)id * 8) & 0xFFFF];
                 if (battleui_tile_member((sp[4] << 8 | sp[5]) & 0x7FF) != actor - 1) continue;
+                mv_body[id] = 1;
                 if (sx0[id] < bx0) bx0 = sx0[id];
                 if (sx1[id] > bx1) bx1 = sx1[id];
                 if (sy0[id] < by0) by0 = sy0[id];
@@ -1477,25 +2277,54 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             }
         }
         int there = bx1 >= 0 && bx1 - bx0 >= 12 && by1 - by0 >= 24 && by1 < PARTY_FEET_Y - 20;
+        if (moves) {
+            int box[MV_FIGS][4], n = there ? mv_sort(sx0, sy0, sx1, sy1, box) : 0;
+            mv_step(n, box, actor - 1);
+            if (n && mv->stage == 1)                           /* their own sprites: out of the picture */
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        if (layer[L_ACTION][y][x] && mv_body[lines[y].sprite_no[x] & 127]) layer[L_ACTION][y][x] = 0;
+            static int log_on = -1;                           /* PSIV_MV_LOG=1: print who is where */
+            if (log_on < 0) { const char *v = getenv("PSIV_MV_LOG"); log_on = v && *v == '1'; }
+            if (log_on && (there || mv->stage)) {
+                printf("mv L%llu actor %d char %d command %04X way %d stage %d f %d drawing %d/%d sum %08X figures %d next %d blows %d part %.2f",
+                       (unsigned long long)frame_logical, actor, battleui_member(actor - 1), m68k_ram[0x4146] << 8 | m68k_ram[0x4147], mv->way, mv->stage, mv->f, mv->pose_n, mv->pose_f, mv->fig[0].now.sum, n, mv->next, mv->blows, mv->part);
+                for (int i = 0; i < n; i++) printf(" [%d,%d-%d,%d]", box[i][0], box[i][1], box[i][2], box[i][3]);
+                printf("\n");
+            }
+        }
         if (there) {
-            if (strike_k < 1.0f) {                            /* cut in: on them as they are now */
+            float in = 1.0f;                                  /* the view comes in with them */
+            int coming = moves && mv->stage == 1 && mv->f <= MV_TIME[mv->way].in;
+            if (coming) in = mv->way == MV_WARP ? mv_smooth((float)(mv->f - 2) / 6.0f) : (float)mv->f / (float)MV_TIME[mv->way].in;
+            if (coming && mv->f == 1) { strike_ox = strike_gx; strike_oy = strike_gy; strike_oz = strike_z; strike_ok = strike_k; }
+            if (strike_k >= 1.0f && bx1 - bx0 > strike_span + 40) strike_k = 0.999f;   /* another of them beside: both */
+            if (strike_k < 1.0f || coming) {                            /* cut in: on them as they are now */
                 strike_gx = (float)(bx0 + bx1 + 1) / 2.0f;
                 strike_gy = (float)(by1 + 1);
                 if (strike_gy < 112.0f) strike_gy = 112.0f;   /* (caught mid-leap: the ground under them) */
+                strike_span = bx1 - bx0;
+                strike_z = fminf(STRIKE_ZOOM, fmaxf(1.0f, (float)w / ((float)strike_span + 56.0f)));
+                if (coming && strike_ok > 0.0f) {             /* still close on the one before: over from there */
+                    float s = mv_smooth(in);
+                    strike_gx = strike_ox + (strike_gx - strike_ox) * s;
+                    strike_gy = strike_oy + (strike_gy - strike_oy) * s;
+                    strike_z = strike_oz + (strike_z - strike_oz) * s;
+                }
             }
-            strike_k = 1.0f;
+            strike_k = in > strike_k ? in : strike_k;
             strike_gap = 0;
-        } else if (strike_k > 0.0f && ++strike_gap > 3) {     /* gone (not a frame's flicker): back */
-            strike_k -= dt / STRIKE_BACK;
+        } else if (strike_k > 0.0f && ++strike_gap > (moves ? 1 : 3) && !(moves && mv->stage == 1)) {     /* gone (not a frame's flicker): back */
+            strike_k -= dt / (moves ? MV_TIME[mv->way].back : STRIKE_BACK);
             if (strike_k < 0.0f) strike_k = 0.0f;
         }
-        if (strike_k > 0.0f && ik <= 0.0f) {
+        if (strike_on && strike_k > 0.0f && ik <= 0.0f) {
             float k = strike_k * strike_k * (3.0f - 2.0f * strike_k);
             float qx = (float)w / 2.0f, qy = (float)h * 0.64f;
-            float lo = (float)w - ((float)w - strike_gx) * STRIKE_ZOOM, hi_x = strike_gx * STRIKE_ZOOM;   /* inside the picture */
+            float lo = (float)w - ((float)w - strike_gx) * strike_z, hi_x = strike_gx * strike_z;   /* inside the picture */
             if (qx < lo) qx = lo;
             if (qx > hi_x) qx = hi_x;
-            iz = 1.0f + (STRIKE_ZOOM - 1.0f) * k;
+            iz = 1.0f + (strike_z - 1.0f) * k;
             iqx = strike_gx + (qx - strike_gx) * k;
             iqy = strike_gy + (qy - strike_gy) * k;
             icx = strike_gx - (iqx - (float)w / 2.0f) / iz;
@@ -1504,7 +2333,7 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             icy_pa = strike_gy - (iqy - (float)PARTY_FEET_Y) / iz;
         }
     }
-    int closeup = ik > 0.0f || strike_k > 0.0f;
+    int closeup = ik > 0.0f || (strike_on && strike_k > 0.0f);
     cl_z = iz; cl_x = icx; cl_y_en = icy_en; cl_y_pa = icy_pa;
 
     /* The camera pan: while an enemy attacks someone (or someone casts),
@@ -1542,12 +2371,14 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
                 int px, py, mm = -1;
                 vdp_plane_xy(0, x + vdp_view_x0, y, &px, &py);
                 mimg[y][x] = battleui_pan_pixel(px, py, &mm);
+                mv_mown[y][x] = (uint8_t)(mimg[y][x] ? mm + 1 : 0);
                 if (mimg[y][x]) {
                     if (x < mx0) mx0 = x;
                     if (x > mx1) mx1 = x;
                 }
             }
     }
+    if (moves && ik <= 0.0f && !vehicle) mv_party(lines, pan_m, panning, w, h);
     int a_out = (int)lroundf(pan_a * (float)scale);                       /* the others' shift */
     int t_out = pan_m >= 0 ? (int)lroundf((pan_a - (float)pan_to) * (float)scale) : 0;   /* the one stood there */
     int t_dy = (int)lroundf(-STEP_UP * step_k) * scale, a_dy = (int)lroundf(STEP_DOWN * step_k) * scale;   /* the step */
@@ -1971,6 +2802,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
                  t_dy, a_dy, oh};
     const uint32_t *own_planes[2];                            /* a mod's own colours: each layer's through its camera */
     if (spritemod_own_take(lines, w, h, own_planes)) { rows.own_a = own_planes[0]; rows.own_s = own_planes[1]; }
+    rows.moves = moves && !vehicle;
+    if (rows.moves) mv_dye(rows.own_a);
     const uint8_t *near_fine = NULL;                          /* (Scale2x: the sprites on the party, enlarged) */
     pd_div = fine ? fine : 1;
     if (fine) {                                               /* every layer through the filter, now they are sorted */
@@ -1990,6 +2823,7 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
         rows.rb = row_bg; rows.re = row_en; rows.rp = row_pa;
     }
     par_rows(compose_rows, &rows, oh);
+    if (moves && !vehicle) mv_figures(&rows, s_en, s_pa);
     /* the sprites on the party, each object through the enemies' camera and
      * moved to where the party's puts it: in front of the fog and what is
      * behind; a low-priority one behind the party (but over a picture the
