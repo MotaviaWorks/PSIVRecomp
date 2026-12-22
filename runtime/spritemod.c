@@ -849,6 +849,19 @@ int spritemod_stance(int k, int *who, uint32_t *key, int *base, int *tiles, int 
     return 1;
 }
 
+/* The objects as they were when the picture on the screen was made. The game steps its people, writes its sprite
+ * table and queues their next frame's art in RAM; the table and the art reach the VDP together in the VInt after.
+ * So what is drawn now is the objects as that VInt found them, and the ones in RAM are a step ahead: the mod's
+ * next picture was shown for one frame over the game's last one, and wherever the file leaves the game's own pixel
+ * (255) the wrong part of the game's sprite showed through, at every step (Maxim's Heng and Yi, 2026-12-21). */
+static uint8_t objects[OBJ_SIZE * OBJ_COUNT];
+
+void spritemod_vint(void) { memcpy(objects, &m68k_ram[OBJECTS], sizeof objects); }
+
+static unsigned o8(unsigned a) { return objects[a - OBJECTS]; }
+static unsigned o16(unsigned a) { return o8(a) << 8 | o8(a + 1); }
+static uint32_t o32(unsigned a) { return (uint32_t)o16(a) << 16 | o16(a + 2); }
+
 void spritemod_frame(void) {
     ticks_gone++;
     vdp_sprite_art = NULL;
@@ -912,7 +925,7 @@ void spritemod_frame(void) {
     int tile0[OBJ_COUNT], tile1[OBJ_COUNT];
     for (int i = 0; i < OBJ_COUNT; i++) {
         unsigned o = OBJECTS + (unsigned)i * OBJ_SIZE;
-        tile0[i] = r16(o + O_ID) ? (int)(r16(o + O_ART_TILE) & 0x7FF) : -1;
+        tile0[i] = o16(o + O_ID) ? (int)(o16(o + O_ART_TILE) & 0x7FF) : -1;
     }
     for (int i = 0; i < OBJ_COUNT; i++) {
         tile1[i] = tile0[i] + 0x40;
@@ -932,15 +945,15 @@ void spritemod_frame(void) {
     if (logging && lost != (lx == 9999)) {
         lost = lx == 9999;
         fprintf(stderr, "spritemod: tick %ld: the leader's piece %s (id %X, art tile %X, %d pieces in the table)\n", tick,
-                lost ? "not found: the game's own" : "found", r16(OBJECTS + O_ID), (unsigned)(tile0[0] < 0 ? 0xFFF : tile0[0]), nsp);
+                lost ? "not found: the game's own" : "found", o16(OBJECTS + O_ID), (unsigned)(tile0[0] < 0 ? 0xFFF : tile0[0]), nsp);
     }
     if (lx == 9999) return;
-    int dx = lx - (int)(int16_t)r16(OBJECTS + O_X), dy = ly - (int)(int16_t)r16(OBJECTS + O_Y);
+    int dx = lx - (int)(int16_t)o16(OBJECTS + O_X), dy = ly - (int)(int16_t)o16(OBJECTS + O_Y);
     /* each piece to the nearest object that has its tiles (two townspeople of a kind share theirs) */
     for (int i = 0; i < OBJ_COUNT; i++) {
         if (tile0[i] < 0) continue;
         unsigned o = OBJECTS + (unsigned)i * OBJ_SIZE;
-        int ex = (int)(int16_t)r16(o + O_X) + dx, ey = (int)(int16_t)r16(o + O_Y) + dy;
+        int ex = (int)(int16_t)o16(o + O_X) + dx, ey = (int)(int16_t)o16(o + O_Y) + dy;
         for (int k = 0; k < nsp; k++) {
             if (sp[k].tile < tile0[i] || sp[k].tile >= tile1[i]) continue;
             int ax = sp[k].x - ex, ay = sp[k].y - ey;
@@ -957,7 +970,7 @@ void spritemod_frame(void) {
     for (int i = 0; i < OBJ_COUNT; i++) {
         if (tile0[i] < 0) continue;
         unsigned o = OBJECTS + (unsigned)i * OBJ_SIZE;
-        uint32_t table = r32(o + O_SCRIPTS);
+        uint32_t table = o32(o + O_SCRIPTS);
         int bx0 = 9999, by0 = 9999, bx1 = -9999, by1 = -9999, n = 0, pal = 0;
         for (int k = 0; k < nsp; k++)
             if (sp[k].owner == i) {
@@ -970,7 +983,7 @@ void spritemod_frame(void) {
             }
         /* whose art it is */
         char kind = 'R';
-        uint32_t key = r32(o + O_ART_ROM);
+        uint32_t key = o32(o + O_ART_ROM);
         if (!key && n) {
             kind = 'A';
             key = 2166136261u;
@@ -986,13 +999,13 @@ void spritemod_frame(void) {
                     kind, (unsigned)key, n, bx1 - bx0, by1 - by0, pal, (unsigned)tile0[i], (unsigned)table, a ? ": replaced" : "");
         }
         /* standing, the game's count stands too: seen by the object not moving */
-        int x = (int)r16(o + O_X), y = (int)r16(o + O_Y);
+        int x = (int)o16(o + O_X), y = (int)o16(o + O_Y);
         was[i].still = (x == was[i].x && y == was[i].y) ? was[i].still + 1 : 0;
         was[i].x = x;
         was[i].y = y;
         if (!a || !n || bx1 - bx0 < 16 || by1 - by0 < 24) continue;   /* (a person's size: not a small thing on the same tiles) */
-        int facing = (int)(r16(o + O_FACING) >> 2 & 3);
-        int frame = (int)r8(o + O_FRAME), left = (int)(int8_t)r8(o + O_HOLD_LEFT);
+        int facing = (int)(o16(o + O_FACING) >> 2 & 3);
+        int frame = (int)o8(o + O_FRAME), left = (int)(int8_t)o8(o + O_HOLD_LEFT);
         uint32_t script = rom32(table + (uint32_t)facing * 4u);
         int hold = (rom8(script) & 0x80) ? 7 : (int)rom8(script + 1);    /* (a list of its own holds: taken as 8 ticks) */
         int g = frame % a->frames, sub = 0;

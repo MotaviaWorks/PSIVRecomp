@@ -30,6 +30,9 @@
 int  spritemod_set_file(const char *paths);
 /* once a frame, before the picture is drawn */
 void spritemod_frame(void);
+/* just before a VInt that sends the game's sprites and their art to the VDP (frame.c): who stands how in that
+ * picture, for the next spritemod_frame */
+void spritemod_vint(void);
 /* A mod's finer sprites (more pixels than the game's own, 2 or 4 to each along a side) and its own colours
  * (below). The game's sprite drawing carries them at its own size, and in the game's colours nearest; over the
  * picture as it is put together for the screen, their detail is drawn where it is enlarged, and their own colours

@@ -150,6 +150,7 @@ void frame_run(void) {
             uint8_t id = m68k_ram[SOUND_QUEUE + i];
             if (id && sfx_request(id)) m68k_ram[SOUND_QUEUE + i] = 0;
         }
+    if (m68k_ram[VINT_FLAG] && frame_vint_will_fire()) spritemod_vint();   /* (this one sends the sprites and their art) */
     if (vdp_vint_enabled()) m68k_interrupt(6, SPIN_PC);
     rumble_after_vint();
     vdp.in_vblank = 0;
