@@ -196,6 +196,7 @@ typedef struct {
     uint32_t routine;
     int plain;                    /* drawn as it stands: its own text, where the game put it */
     uint32_t ch[28][40];          /* interior, as Unicode; 0 = blank */
+    uint16_t ch2[28][40];         /* some Japanese tiles hold two letters */
     uint8_t pal[28][40];          /* the palette line each letter is in */
     uint8_t tall[28][40];         /* a letter of a line of dialogue: two cells high */
     uint16_t raw[30][42];         /* every cell (frame included) as the plane has it ... */
@@ -848,6 +849,41 @@ static int stands_plain(const Win *w) {
     return screen == SCR_PLAIN || screen == SCR_CHEST || k == K_OTHER || (k == K_NOTE && !own_frame);
 }
 
+/* Read the Japanese window after collecting its cells: marks can be in the frame
+ * above a kana, and a dialogue letter occupies a square of four tiles. */
+static void japanese_window(Win *w) {
+    for (int y = 1; y < w->h - 1; y++)
+        for (int x = 1; x < w->w - 1; x++) {
+            int t = w->raw[y][x] & 0x7FF;
+            if (t >= 0x580 && t < 0x600) {
+                /* Leave portraits, icons and incomplete cells as pictures. */
+                if ((t & 3) || x + 2 >= w->w || y + 2 >= w->h
+                    || ((w->raw[y][x] | w->raw[y][x + 1] | w->raw[y + 1][x] | w->raw[y + 1][x + 1]) & 0x1800)
+                    || (w->raw[y][x + 1] & 0x7FF) != t + 1 || (w->raw[y + 1][x] & 0x7FF) != t + 2
+                    || (w->raw[y + 1][x + 1] & 0x7FF) != t + 3) continue;
+                uint32_t c = hdtext_jp_canvas_char(t);
+                if (!c || (c == 0x3013 && (screen == SCR_PLAIN || screen == SCR_CHEST))) continue;
+                w->pic[y][x] = w->pic[y][x + 1] = w->pic[y + 1][x] = w->pic[y + 1][x + 1] = 0;
+                w->picture -= 4;
+                if (c != 0x3000 && c != ' ') {
+                    w->ch[y - 1][x - 1] = c;
+                    w->tall[y - 1][x - 1] = 1;
+                }
+            } else {
+                if (w->pic[y][x] || t == T_BOX || t == T_CURSOR || !t) continue;
+                int ink;
+                if ((w->raw[y][x] & 0x1800) || !tile_lettering(t, &ink)) {
+                    if (t < T_BOX || t >= 0x6F6) { w->pic[y][x] = 1; w->picture++; }
+                    continue;
+                }
+                uint32_t second;
+                w->ch[y - 1][x - 1] = hdtext_jp_window_char(t, w->raw[y - 1][x] & 0x7FF,
+                                                             w->raw[y][x - 1] & 0x7FF, w->raw[y][x + 1] & 0x7FF, &second);
+                w->ch2[y - 1][x - 1] = (uint16_t)second;
+            }
+        }
+}
+
 void fieldmenu_frame(void) {
     active = 0;
     sideways = 0;
@@ -904,6 +940,7 @@ void fieldmenu_frame(void) {
         w->plain = stands_plain(w);
         int before = moved && w->plain;
         memset(w->ch, 0, sizeof w->ch);
+        memset(w->ch2, 0, sizeof w->ch2);
         memset(w->pal, 0, sizeof w->pal);
         memset(w->tall, 0, sizeof w->tall);
         memset(w->pic, 0, sizeof w->pic);
@@ -920,7 +957,9 @@ void fieldmenu_frame(void) {
                 w->raw[cy][cx] = (uint16_t)e;
                 /* (the window font: its letters below the frame's art, the labels' H, P, T and / above it, and its
                  * second copy) */
-                if (own_letters() && ((t >= 0x580 && t < 0x600) || (t >= 0x680 && t < T_BOX) || (t >= 0x6F7 && t <= 0x6FA)
+                if (psiv_cart == CART_JAPAN) {
+                    is_pic = t && !(t >= 0x680 && t < 0x700) && t < 0x7C0;
+                } else if (own_letters() && ((t >= 0x580 && t < 0x600) || (t >= 0x680 && t < T_BOX) || (t >= 0x6F7 && t <= 0x6FA)
                                       || (t >= 0x7BF && t <= 0x7FF))
                     && tile_lettering(t, &ink)) {
                     is_own = inside && ink;                   /* an edition's words (a window's, a line of dialogue): as it drew them */
@@ -948,6 +987,12 @@ void fieldmenu_frame(void) {
                 w->own += is_own;
                 if ((cp && cp != ' ' && !is_tall) || is_own) in_pal[e >> 13 & 3]++;
             }
+        if (psiv_cart == CART_JAPAN && !w->pic[0][0]) {
+            japanese_window(w);
+            for (int y = 0; y < w->h - 2; y++)
+                for (int x = 0; x < w->w - 2; x++)
+                    if (w->ch[y][x] && !w->tall[y][x]) in_pal[w->pal[y][x]]++;
+        }
         w->framed = !w->pic[0][0];
         w->usual = 0;
         for (int k = 1; k < 4; k++)
@@ -1132,6 +1177,10 @@ static int put_utf8(char *out, int n, int max, uint32_t c) {
     else if (n + 2 < max) { out[n++] = (char)(0xE0 | c >> 12); out[n++] = (char)(0x80 | (c >> 6 & 0x3F)); out[n++] = (char)(0x80 | (c & 0x3F)); }
     return n;
 }
+static int put_cell(char *out, int n, int max, const Win *w, int y, int x) {
+    n = put_utf8(out, n, max, w->ch[y][x]);
+    return w->ch2[y][x] ? put_utf8(out, n, max, w->ch2[y][x]) : n;
+}
 static int numeric(uint32_t c) { return (c >= '0' && c <= '9') || c == '/' || c == ':' || c == '-' || c == '.'; }
 /* the word from cell `k` of a row is a number (a figure the game set from the right) */
 static int number_at(const Win *w, int cy, int k, int iw) {
@@ -1284,7 +1333,8 @@ static int tall_text(const Win *w, int cy, char *out, int max, int *first) {
         any = 1;
         if (gap) n = put_utf8(out, n, max - 1, ' ');
         gap = 0;
-        n = put_utf8(out, n, max - 1, w->ch[cy][cx]);
+        n = put_cell(out, n, max - 1, w, cy, cx);
+        if (psiv_cart == CART_JAPAN) cx++;   /* second column of the same letter */
     }
     out[n] = 0;
     return any;
@@ -1300,7 +1350,7 @@ static void draw_plain(const Win *w, float ox, float oy, int has_cursor, int cco
         int lit = has_cursor && crow == w->y + 1 + cy, lit_done = 0;
         char said[128];
         int first = 0;
-        if (tall_text(w, cy, said, (int)sizeof said, &first)) {     /* a line of dialogue: larger, over two rows */
+        if (psiv_cart != CART_JAPAN && tall_text(w, cy, said, (int)sizeof said, &first)) {     /* a line of dialogue: larger, over two rows */
             if (translate_showing()) {                              /* a translation's words for the whole of it */
                 float x = (ox + (float)(w->x + 1) * 8.0f + 0.5f) * S, y = oy + (float)(w->y + 1) * 8.0f;
                 if (!tr_done)
@@ -1334,13 +1384,21 @@ static void draw_plain(const Win *w, float ox, float oy, int has_cursor, int cco
         }
         for (int cx = 0; cx < iw && cx < 40;) {
             if (!w->ch[cy][cx]) { cx++; continue; }
+            if (psiv_cart == CART_JAPAN && w->tall[cy][cx]) {
+                char glyph[4];
+                glyph[put_utf8(glyph, 0, 3, w->ch[cy][cx])] = 0;
+                ui_text_center(&cv, (ox + (float)(w->x + 2 + cx) * 8.0f) * S, (base + 6.7f) * S, 10.6f * S, glyph, WHITE, 255);
+                cx += 2;
+                continue;
+            }
             /* a run: words a single blank apart; a number stands alone, set from its right end */
             int start = cx, end = cx, num = number_at(w, cy, cx, iw);
-            char s[128];
+            char s[256];
             int n = 0;
             for (;;) {
-                while (end < iw && end < 40 && w->ch[cy][end]) n = put_utf8(s, n, (int)sizeof s - 1, w->ch[cy][end++]);
-                if (num || end + 1 >= iw || end + 1 >= 40 || !w->ch[cy][end + 1] || number_at(w, cy, end + 1, iw)) break;
+                while (end < iw && end < 40 && w->ch[cy][end] && !(psiv_cart == CART_JAPAN && w->tall[cy][end]))
+                    n = put_cell(s, n, (int)sizeof s - 1, w, cy, end++);
+                if (psiv_cart == CART_JAPAN || num || end + 1 >= iw || end + 1 >= 40 || !w->ch[cy][end + 1] || number_at(w, cy, end + 1, iw)) break;
                 n = put_utf8(s, n, (int)sizeof s - 1, ' ');
                 end++;
             }
@@ -1360,6 +1418,8 @@ static void draw_plain(const Win *w, float ox, float oy, int has_cursor, int cco
                 lit_done = 1;
             }
             if (num) text_right(x1, base, s, c);
+            else if (psiv_cart == CART_JAPAN && ui_text_width(s, CAP * S) > (x1 - x0) * S)
+                ui_text(&cv, x0 * S, base * S, CAP * S * (x1 - x0) * S / ui_text_width(s, CAP * S), s, c, 255);
             else text(x0, base, s, c);
             cx = end;
         }
@@ -1374,7 +1434,8 @@ static int row_text(const Win *w, int cy, char *out, int max) {
         tall |= w->tall[cy][cx];
         if (gap) n = put_utf8(out, n, max - 1, ' ');
         gap = 0;
-        n = put_utf8(out, n, max - 1, w->ch[cy][cx]);
+        n = put_cell(out, n, max - 1, w, cy, cx);
+        if (psiv_cart == CART_JAPAN && w->tall[cy][cx]) cx++;
     }
     out[n] = 0;
     if (!tall) soften(out);                              /* (a line of dialogue has its own capitals) */

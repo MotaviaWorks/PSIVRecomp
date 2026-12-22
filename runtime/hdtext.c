@@ -291,6 +291,41 @@ typedef struct { int x, y, from_x; } Patch;
 static Patch patches[64];
 static int npatches;
 
+/* The second bank starts at code $80 on the Japanese cartridge. */
+static int jp_window_code(int t) {
+    return t >= WIN_FONT_A && t < WIN_FONT_A + 0x80 ? t - WIN_FONT_A : t >= 0x7C0 && t <= 0x7FF ? t - 0x740 : -1;
+}
+
+static uint32_t jp_window_letter(int t) {
+    int code = jp_window_code(t);
+    return code < 0 ? 0 : JP_WIN[code];
+}
+
+uint32_t hdtext_jp_window_char(int tile, int above, int left, int right, uint32_t *second) {
+    int code = jp_window_code(tile);
+    *second = 0;
+    if (code < 0) return 0;
+    uint32_t c = JP_WIN[code];
+    /* The marks belong to the row below, including the two built into the top border. */
+    if (!c || c == 0x3000 || c == 0x309B || c == 0x309C || tile == BORDER_DAKUTEN) return 0;
+    uint32_t mark = above == BORDER_DAKUTEN ? 0x309B : above == BORDER_HANDAKUTEN ? 0x309C : jp_window_letter(above);
+    if (mark == 0x309B || mark == 0x309C) {
+        uint32_t v = jp_voiced(c, mark);
+        if (v) c = v;
+    }
+    if (c >= 0x3078 && c <= 0x307A && (katakana(jp_window_letter(left)) || katakana(jp_window_letter(right)))) c += 0x60;
+    *second = JP_WIN2[code];
+    return c;
+}
+
+uint32_t hdtext_jp_canvas_char(int tile) {
+    uint8_t rows[32];
+    if (tile < CANVAS_LO || tile >= CANVAS_HI || ((tile - CANVAS_LO) & 3) || !jp_ready()) return 0;
+    for (int i = 0; i < 4; i++)
+        if (!font_rows(tile + i, rows + i * 8)) return 0;
+    return jp_char(rows);
+}
+
 static void jp_window_marks(const VdpLine *lines, int w) {
     npatches = 0;
     for (int i = 0; i < ncells; i++) {                          /* a mark in the border above a first line's kana */
@@ -334,7 +369,7 @@ static void find_cells(const VdpLine *lines, int w, int h) {
      * draws them */
     if (psiv_cart == CART_RT) return;
     load_dialogue_font();
-    int jp = psiv_cart == CART_JAPAN, jp_ok = jp && jp_ready();
+    int jp = psiv_cart == CART_JAPAN;
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w && ncells < MAX_CELLS; x++) {
@@ -346,13 +381,11 @@ static void find_cells(const VdpLine *lines, int w, int h) {
             int ch_h = 8, ch_w = 8, code = -1;
             uint8_t rows[32];
             if (jp && t >= CANVAS_LO && t < CANVAS_HI) {       /* the Japanese cartridge: its dialogue's 16 x 16 */
-                if (((t - CANVAS_LO) & 3) || !jp_ok || y + 16 > h || x + 16 > w) continue;
-                if (!font_rows(t, rows) || !font_rows(t + 1, rows + 8) || !font_rows(t + 2, rows + 16) || !font_rows(t + 3, rows + 24))
-                    continue;
-                ch = jp_char(rows);
+                if (y + 16 > h || x + 16 > w) continue;
+                ch = hdtext_jp_canvas_char(t);
                 ch_h = ch_w = 16;
             } else if (jp) {                                     /* ... and its windows: the window font's codes */
-                int code = t >= WIN_FONT_A && t < WIN_FONT_A + 0x80 ? t - WIN_FONT_A : t >= 0x7C0 && t <= 0x7FF ? t - 0x740 : -1;
+                int code = jp_window_code(t);
                 if (code < 0 || !JP_WIN[code] || !font_rows(t, rows)) continue;
                 ch = JP_WIN[code];
                 ch2 = JP_WIN2[code];
