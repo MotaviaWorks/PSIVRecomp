@@ -885,31 +885,33 @@ unknown one goes in that section):
   evenly (enlarged: every pixel as wide as the others, only its edges
   shared; smaller: averaged) from a copy made once for that size and kept.
 - **Battle menus** (modern / original): the battle windows replaced by menus
-  drawn at full resolution -- a party bar with portraits and HP / TP bars
-  (and each member's chosen action), the commands spelled out (Attack,
-  Technique, Skill, Item, Defend) with a line on what each does, technique /
-  skill / item lists with costs or uses left and a description of the one
-  highlighted, a marker and name over the enemy being targeted. The whole
-  party stays on screen in their places all battle long (the original shows
-  only the member choosing, the one acting, or the one an enemy attacks):
-  an attacker's place empties while they strike; a caster, an archer and
-  the one an enemy attacks step under that enemy as in the original, so
-  every attack and technique plays exactly as the game draws it, with
-  whoever's place they step into standing behind them; and the game's
-  messages move to the top of the screen. The cards run in the order the
-  party stands.
-  Whoever is choosing has a gold aura, an ally being targeted a cyan one;
-  the commands sit in a strip under the party and the lists beside or above
-  it, so no menu covers anyone. The game
-  still runs its own menus: the port mirrors their state from RAM, so the
-  controls are the original ones. Names come from your ROM; the descriptions
-  are the port's own (`runtime/battledesc.c`). In a vehicle's battle there
-  is no party: the cockpit's dashboard spans the view and stays still under
-  the battle camera, its monitor's SP readout is redrawn sharp, and the
-  menus lie across a bar at the dashboard's foot -- the vehicle and its SP,
-  Attack / Weapons / Run, the vehicle's two special weapons with their uses
-  left and a line on each, and which enemy to fire at. Needs the
-  modern-text font.
+  drawn at full resolution -- a party bar with portraits and HP / TP meters,
+  the figures in them (and each member's chosen action), the commands
+  spelled out (Attack, Technique, Skill, Item, Defend) with a line on what
+  each does, technique / skill / item lists with costs or uses left and a
+  description of the one highlighted, a marker and name over the enemy being
+  targeted. The whole party stays on screen in their places all battle long
+  (the original shows only the member choosing, the one acting, or the one an
+  enemy attacks): an attacker's place empties while they strike; a caster, an
+  archer and the one an enemy attacks step under that enemy as in the
+  original, so every attack and technique plays exactly as the game draws it,
+  with whoever's place they step into standing behind them; and the game's
+  messages move to the top of the screen. The cards run in the order the party
+  stands. Whoever is choosing has a gold aura, an ally being targeted a cyan
+  one; the commands sit in a strip under the party and the lists beside or
+  above it, so no menu covers anyone. The game still runs its own menus: the
+  port mirrors their state from RAM, so the controls are the original ones.
+  Names come from your ROM; the descriptions are the port's own
+  (`runtime/battledesc.c`). In a vehicle's battle there is no party: the
+  cockpit's dashboard spans the view and stays still under the battle camera,
+  its monitor's SP readout is redrawn sharp, and the menus lie across a bar at
+  the dashboard's foot -- the vehicle and its SP, Attack / Weapons / Run, the
+  vehicle's two special weapons with their uses left and a line on each, and
+  which enemy to fire at. Needs the modern-text font.
+- **Party cards** (blue / portrait): the party bar's cards. Portrait gives
+  each the color behind that member's portrait, which fades into it without
+  its frame. The color is found in the picture, so a mod's portraits have
+  theirs; one with no plain color behind it keeps the blue card.
 
 Planned (see `docs/IDEAS.md`): the rest of the sound set synthesized (rarer
 techniques and enemy attacks, the field: doors, chests, stairs).

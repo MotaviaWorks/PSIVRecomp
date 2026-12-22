@@ -110,6 +110,7 @@
  *                        Hydrofoil: Backdrops) or zio (the Arena's fight with Zio at Nurvus); the settings as given (--depth L:1 ...)
  *     --no-intro, --no-strike, --no-backdrops, --no-battle-ui
  *                        Settings > Battles' Opening, Strike zoom, Backdrops and Menus off
+ *     --battle-cards     Settings > Battles' Party cards: Portrait (with --battle-ui)
  *                        ... or the launcher's Menu transitions: walk (the party walking
  *                        Uzo's coast, on Motavia's world map; --walk-world 1 or 2: set down on
  *                        Dezolis or Rykros instead)
@@ -1794,6 +1795,8 @@ int main(int argc, char **argv) {
             depth_set_strike(0);
         } else if (!strcmp(argv[i], "--no-backdrops")) {
             depth_set_backdrops(0);
+        } else if (!strcmp(argv[i], "--battle-cards")) {
+            battleui_set_cards(1);
         } else if (!strcmp(argv[i], "--no-battle-ui")) {
             battleui_set_enabled(0);                       /* (after --battle-ui: the game's own windows) */
         } else if (!strcmp(argv[i], "--no-trees")) {

@@ -4209,3 +4209,20 @@ Traduções, sprites, pacotes de músicas e de vozes: adicione aqui, ligue ou de
 # Active: %s -- %d of the game's songs from the music folder
 Ativo: %s -- %d das músicas do jogo da pasta music
 
+# ---- Added for 0.9.2 (2026-12-21)
+
+[PE764A454]
+# Party cards
+Cartões do grupo
+
+[PE9DD1FED]
+# Blue
+Azul
+
+[P29092FFA]
+# Portrait
+Retrato
+
+[P39E457EC]
+# The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
+Os cartões do grupo nos menus de batalha modernos. Azul: como as outras janelas. Retrato: cada um na cor de fundo do seu retrato, que se funde com ele.

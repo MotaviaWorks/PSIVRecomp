@@ -368,6 +368,11 @@ static void fill_span(const UiCanvas *cv, int y, float l, float r, uint32_t c, i
             ui_blend(&row[x], c, a);
             int x2 = (int)floorf(r - 0.5f);                    /* pixels before x2 are wholly inside */
             if (x2 > ir) x2 = ir;
+            if (a >= 255 && x + 1 < x2) {                      /* solid: nothing under it to see to (ui_blend's own result) */
+                uint32_t solid = 0xFF000000u | (c & 0xFFFFFF);
+                for (int i = x + 1; i < x2; i++) row[i] = solid;
+                x = x2 - 1;
+            }
             while (x + 1 < x2) ui_blend(&row[++x], c, a);
             continue;
         }
@@ -442,6 +447,7 @@ void ui_round_rect(const UiCanvas *cv, float x0, float y0, float x1, float y1, f
  * party's portraits, which stay where they are for as long as the program runs. */
 static int image_look;
 void ui_set_image_look(int look) { image_look = look; }
+int ui_image_look(void) { return image_look; }
 
 #define FILTERED_MAX 96
 static struct { const uint8_t *src; int w, h, f; uint8_t *rgba; } filtered[FILTERED_MAX];

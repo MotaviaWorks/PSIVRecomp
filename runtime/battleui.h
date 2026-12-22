@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 void battleui_set_enabled(int on);
+void battleui_set_cards(int own_colour);   /* the party's windows: 0 blue; 1 each in the colour behind their portrait */
 /* the item list: the pack one row a kind of item, with how many (display only) */
 void battleui_set_group_items(int on);
 /* as fieldmenu_quiet_cursor: 1 = drop this cursor tick (the port is walking the cursor) */

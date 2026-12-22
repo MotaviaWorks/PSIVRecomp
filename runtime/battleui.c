@@ -11,6 +11,7 @@
 #include "m68k.h"
 #include "cart.h"
 #include "uikit.h"
+#include "spritemod.h"
 #include "translate.h"
 #include "vdp.h"
 #include "par.h"
@@ -75,7 +76,10 @@ static uint8_t shadow[0x10000];           /* the party's art as they stand, at i
 static uint16_t back_cells[64 * 32];      /* see vdp_plane_a_back */
 static uint8_t hidden[80];
 
-void battleui_set_enabled(int on) { enabled = on; }
+static void edges_forget(void);
+void battleui_set_enabled(int on) { enabled = on; edges_forget(); }
+static int own_cards;             /* the party's windows in their portraits' colours */
+void battleui_set_cards(int own_colour) { own_cards = own_colour != 0; }
 int  battleui_enabled(void) { return enabled; }
 int  battleui_active(void) { return active; }
 
@@ -680,10 +684,70 @@ static void win(float x0, float y0, float x1, float y1, float alpha) {
 static void bar(float x0, float x1, float base, uint32_t c, float alpha) {
     ui_round_rect(&cv, SX(x0), SY(base - 8.6f), SX(x1), SY(base + 3.2f), 1.5f * S, c, AL(255 * alpha));
 }
+/* on a window of another colour than blue: letters with a dark edge, so they read on any of them */
+static int edged, metered;        /* metered: the party's windows, whose figures stand in their meters */
+static uint32_t edge_rgb;
+/* (the letters eight times, a little to each side. What they cover is worked out once and kept: a card's words and
+ * figures stand still, and drawn afresh every frame they cost the Odin a millisecond of each) */
+typedef struct { char s[40]; float X, Y, wide, cap; int x0, y0, w, h, room; uint8_t *cover; unsigned used; } Edge;
+static Edge edges[32];
+static void edges_forget(void) { for (int i = 0; i < 32; i++) edges[i].s[0] = 0; }
+static Edge *edge_of(float X, float Y, const char *s) {
+    static const float D[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.9f}};
+    static unsigned clock;
+    static uint32_t *px;
+    static int px_room;
+    float cap = CAP * S, wide = ui_text_width(s, cap), e = fmaxf(1.0f, 0.42f * S);   /* (wide: another font or language) */
+    Edge *k = &edges[0];
+    clock++;
+    for (int i = 0; i < 32; i++) {
+        Edge *t = &edges[i];
+        if (t->s[0] && t->X == X && t->Y == Y && t->cap == cap && t->wide == wide && !strcmp(t->s, s)) { t->used = clock; return t; }
+        if (!t->s[0] ? k->s[0] : k->s[0] && t->used < k->used) k = t;
+    }
+    if (strlen(s) >= sizeof k->s || wide <= 0.0f) return NULL;
+    k->s[0] = 0;
+    k->x0 = (int)floorf(X - cap - e) & ~1;                    /* (even: a half rounds as it would where it is drawn) */
+    k->y0 = (int)floorf(Y - 2.0f * cap - e) & ~1;
+    k->w = (int)(wide + 2.0f * (cap + e)) + 4;
+    k->h = (int)(3.0f * cap + 2.0f * e) + 4;
+    int n = k->w * k->h;
+    if (n > px_room) {
+        uint32_t *p = realloc(px, (size_t)n * sizeof *px);
+        if (!p) return NULL;
+        px = p; px_room = n;
+    }
+    if (n > k->room) {
+        uint8_t *p = realloc(k->cover, (size_t)n);
+        if (!p) return NULL;
+        k->cover = p; k->room = n;
+    }
+    for (int i = 0; i < n; i++) px[i] = 0xFF000000u;
+    UiCanvas t = cv;
+    t.px = px; t.stride = k->w; t.x0 = t.y0 = 0; t.x1 = k->w; t.y1 = k->h;
+    for (int i = 0; i < 8; i++) ui_text(&t, X + D[i][0] * e - (float)k->x0, Y + D[i][1] * e - (float)k->y0, cap, s, 0xFFFFFF, 255);
+    for (int i = 0; i < n; i++) k->cover[i] = (uint8_t)(px[i] & 255);
+    snprintf(k->s, sizeof k->s, "%s", s);
+    k->X = X; k->Y = Y; k->cap = cap; k->wide = wide; k->used = clock;
+    return k;
+}
+static void text_edge(float X, float Y, const char *s, float alpha) {
+    int al = AL(255 * alpha);
+    const Edge *k = al > 0 && s[0] ? edge_of(X, Y, s) : NULL;
+    if (!k) return;
+    int xa = k->x0 < cv.x0 ? cv.x0 : k->x0, xb = k->x0 + k->w > cv.x1 ? cv.x1 : k->x0 + k->w;
+    for (int y = k->y0 < cv.y0 ? cv.y0 : k->y0; y < k->y0 + k->h && y < cv.y1; y++) {
+        const uint8_t *c = &k->cover[(size_t)(y - k->y0) * (size_t)k->w];
+        uint32_t *row = &cv.px[(size_t)y * (size_t)cv.stride];
+        for (int x = xa; x < xb; x++) if (c[x - k->x0]) ui_blend(&row[x], edge_rgb, c[x - k->x0] * al / 255);
+    }
+}
 static float text(float gx, float base, const char *s, uint32_t c, float alpha) {
+    if (edged) text_edge(SX(gx), SY(base), s, alpha);
     return ui_text(&cv, SX(gx), SY(base), CAP * S, s, c, AL(255 * alpha)) / S;
 }
 static void text_right(float gx, float base, const char *s, uint32_t c, float alpha) {
+    if (edged) text_edge(SX(gx) - ui_text_width(s, CAP * S), SY(base), s, alpha);
     ui_text_right(&cv, SX(gx), SY(base), CAP * S, s, c, AL(255 * alpha));
 }
 static void text_mid(float gx, float base, const char *s, uint32_t c, float alpha) {
@@ -1045,10 +1109,142 @@ static float portrait_side(float room) {
     return out >= 48.0f ? floorf(out / 48.0f) * 48.0f / S : room;
 }
 
+/* The colour behind a portrait, and how many of its pixels the frame drawn round it takes: found in the picture (a
+ * mod may have its own). The colour: of those lying flat (3 x 3 alike) beside its edges, the commonest that is one. */
+typedef struct { const uint8_t *src; unsigned gen; uint32_t rgb; int frame, found; } Backing;
+static uint32_t px_rgb(const UiImage *im, int x, int y) {
+    const uint8_t *p = &im->rgba[((size_t)y * (size_t)im->w + (size_t)x) * 4];
+    return p[3] < 128 ? 0xFF000000u : (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
+}
+static const Backing *backing(const UiImage *im, int id, int fine) {
+    static Backing kept[2][11];
+    Backing *k = &kept[fine][id];
+    if (k->src == im->rgba && k->gen == spritemod_generation()) return k;
+    int w = im->w, f = 0;
+    for (; f < w / 8; f++) {                                  /* a ring with each side all of one colour is frame */
+        int m = w / 2, e = w - 1 - f, same = 1;
+        for (int i = f + 1; i < e && same; i++)
+            same = px_rgb(im, i, f) == px_rgb(im, m, f) && px_rgb(im, i, e) == px_rgb(im, m, e)
+                && px_rgb(im, f, i) == px_rgb(im, f, m) && px_rgb(im, e, i) == px_rgb(im, e, m);
+        if (!same) break;
+    }
+    static struct { uint32_t c; int n; } seen[64];
+    int ns = 0, best = -1, side = w / 4, step = w > 80 ? w / 80 : 1;
+    for (int y = f + step; y < w * 3 / 4; y += step)
+        for (int x = f + step; x < w - f - step; x += step) {
+            if (x >= f + side && x < w - f - side && y >= f + side) continue;
+            uint32_t c = px_rgb(im, x, y);
+            int r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255), flat = c <= 0xFFFFFFu;
+            int hi = r > g ? r : g, lo = r < g ? r : g;
+            if (b > hi) hi = b;
+            if (b < lo) lo = b;
+            if (hi - lo < 40) continue;                         /* (black, white, a grey: not a backing) */
+            for (int j = -step; j <= step && flat; j += step)
+                for (int i = -step; i <= step; i += step) if (px_rgb(im, x + i, y + j) != c) { flat = 0; break; }
+            if (!flat) continue;
+            int i = 0;
+            while (i < ns && seen[i].c != c) i++;
+            if (i == ns) { if (ns == 64) continue; seen[ns].c = c; seen[ns++].n = 0; }
+            if (++seen[i].n, best < 0 || seen[i].n > seen[best].n) best = i;
+        }
+    k->src = im->rgba;
+    k->gen = spritemod_generation();
+    k->frame = f;
+    k->found = best >= 0;
+    k->rgb = best >= 0 ? seen[best].c : 0x223C9A;
+    return k;
+}
+
+/* A portrait melted into its window, kept as it came out (solid, on one colour) for as long as it stands where it does:
+ * five large ones drawn afresh every frame cost the Odin close to a millisecond. */
+typedef struct { const uint8_t *src; unsigned gen; float x, y, side, scale; uint32_t card; int dead, look, x0, y0, x1, y1; } FaceKey;
+static struct { FaceKey k; uint32_t *px; int room, full; unsigned used; } faces_kept[12];
+static unsigned faces_clock;
+static int face_kept(const FaceKey *k) {                      /* drawn from what was kept: 1 */
+    for (int i = 0; i < 12; i++) {
+        const FaceKey *o = &faces_kept[i].k;
+        if (!faces_kept[i].full || o->src != k->src || o->gen != k->gen || o->x != k->x || o->y != k->y || o->side != k->side
+            || o->scale != k->scale || o->card != k->card || o->dead != k->dead || o->look != k->look || o->x0 != k->x0
+            || o->y0 != k->y0 || o->x1 != k->x1 || o->y1 != k->y1) continue;
+        size_t w = (size_t)(k->x1 - k->x0);
+        for (int y = k->y0; y < k->y1; y++)
+            memcpy(&cv.px[(size_t)y * (size_t)cv.stride + (size_t)k->x0], &faces_kept[i].px[(size_t)(y - k->y0) * w], w * sizeof(uint32_t));
+        faces_kept[i].used = ++faces_clock;
+        return 1;
+    }
+    return 0;
+}
+static void face_keep(const FaceKey *k) {
+    int at = 0, n = (k->x1 - k->x0) * (k->y1 - k->y0);
+    for (int i = 1; i < 12; i++) if (faces_kept[i].used < faces_kept[at].used) at = i;
+    faces_kept[at].full = 0;
+    if (n > faces_kept[at].room) {
+        uint32_t *p = realloc(faces_kept[at].px, (size_t)n * sizeof *p);
+        if (!p) return;
+        faces_kept[at].px = p; faces_kept[at].room = n;
+    }
+    size_t w = (size_t)(k->x1 - k->x0);
+    for (int y = k->y0; y < k->y1; y++)
+        memcpy(&faces_kept[at].px[(size_t)(y - k->y0) * w], &cv.px[(size_t)y * (size_t)cv.stride + (size_t)k->x0], w * sizeof(uint32_t));
+    faces_kept[at].k = *k;
+    faces_kept[at].full = 1;
+    faces_kept[at].used = ++faces_clock;
+}
+
+static uint32_t shade(uint32_t c, float k) {
+    return (uint32_t)((float)(c >> 16 & 255) * k) << 16 | (uint32_t)((float)(c >> 8 & 255) * k) << 8 | (uint32_t)((float)(c & 255) * k);
+}
+
+/* a window in one colour, in the same frame as the others */
+static void win_in(float x0, float y0, float x1, float y1, uint32_t rgb, float a) {
+    float X0 = SX(x0), Y0 = SY(y0), X1 = SX(x1), Y1 = SY(y1);
+    ui_round_rect(&cv, X0, Y0, X1, Y1, 3.0f * S, 0x070B26, AL(255 * a));
+    ui_round_rect(&cv, X0 + S, Y0 + S, X1 - S, Y1 - S, 2.2f * S, 0xDDE1EE, AL(255 * a));
+    ui_round_rect(&cv, X0 + 2.0f * S, Y0 + 2.0f * S, X1 - 2.0f * S, Y1 - 2.0f * S, 1.4f * S, shade(rgb, 0.62f), AL(255 * a));
+    ui_round_rect(&cv, X0 + 2.5f * S, Y0 + 2.5f * S, X1 - 2.5f * S, Y1 - 2.5f * S, 1.2f * S, rgb, AL(255 * a));
+}
+
+/* the window's colour over a picture's edges: whole on its frame, gone `deep` output pixels further in */
+typedef struct { float x0, y0, x1, y1, deep; uint32_t rgb; int a; } Melt;
+static void melt_rows(void *ctx, int from, int to) {
+    const Melt *q = ctx;
+    for (int i = from; i < to; i++) {
+        int Y = (int)q->y0 + i;
+        if (Y < cv.y0 || Y >= cv.y1) continue;
+        float v = fminf((float)Y + 0.5f - q->y0, (q->y1 - (float)Y - 0.5f) * 1.6f) / (q->deep * 0.7f);
+        v = v <= 0.0f ? 0.0f : v >= 1.0f ? 1.0f : v * v * (3.0f - 2.0f * v);
+        for (int X = (int)q->x0 - 6; X < (int)(q->x1 + 1.0f); X++) {
+            if (X < cv.x0 || X >= cv.x1) continue;
+            float u = fminf(((float)X + 0.5f - q->x0) / 0.7f, q->x1 - (float)X - 0.5f) / q->deep;
+            if (v >= 1.0f && u >= 1.0f) { X = (int)(q->x1 - q->deep); u = 1.0f; if (X >= cv.x1) break; continue; }
+            u = u <= 0.0f ? 0.0f : u >= 1.0f ? 1.0f : u * u * (3.0f - 2.0f * u);
+            ui_blend(&cv.px[(size_t)Y * (size_t)cv.stride + (size_t)X], q->rgb, (int)((float)q->a * (1.0f - u * v)));
+        }
+    }
+}
+
 /* HP or TP in a member's window: the label where there is room, the figures
  * from the right, a thin gauge under them */
 static void card_gauge(float xl, float xr, float base, const char *label, const char *nums, float frac,
                        uint32_t numc, uint32_t barc, float a) {
+    if (metered) {
+        int was = edged;
+        edged = 1;                                            /* (the figures in the meter, on whatever it has got to) */
+        float t = SY(base - 6.2f), b = SY(base + 2.6f), l = SX(xl), r = SX(xr), e = fmaxf(1.0f, 0.5f * S), R = 2.2f * S;
+        int keep = cv.x1, to = (int)(l + (r - l) * (frac < 0.0f ? 0.0f : frac > 1.0f ? 1.0f : frac) + 0.5f);
+        ui_round_rect(&cv, l - e, t - e, r + e, b + e, R + e, edge_rgb, AL(255 * a));
+        ui_round_rect(&cv, l, t, r, b, R, 0x10131C, AL(255 * a));
+        if (frac > 0.0f && to < (int)l + 1) to = (int)l + 1;   /* (never empty while there is some) */
+        if (to < cv.x1) cv.x1 = to;
+        if (cv.x1 > cv.x0) ui_round_rect_v(&cv, l, t, r, b, R, barc, shade(barc, 0.72f), AL(255 * a));
+        cv.x1 = keep;
+        if (label) {
+            text(xl + 2.4f, base + 0.9f, label, 0xEEF1FA, a);
+            text_right(xr - 2.4f, base + 0.9f, nums, numc, a);
+        } else text((xl + xr - width(nums)) / 2.0f, base + 0.9f, nums, numc, a);
+        edged = was;
+        return;
+    }
     if (label) text(xl, base, label, SOFT, a);
     text_right(xr, base, nums, numc, a);
     ui_bar(&cv, SX(xl), SY(base + 1.7f), SX(xr), 1.8f * S, frac, barc, AL(255 * a));
@@ -1088,7 +1284,26 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
             ui_round_frame(&cv, SX(x0) - 1.3f * S, SY(y0) - 1.3f * S, SX(x1) + 1.3f * S, SY(y1) + 1.3f * S,
                            4.2f * S, 1.5f * S, aimed ? 0x7FE0FF : 0xF2C84B, AL(235 * pulse * a));
         }
-        win(x0, y0, x1, y1, a);
+        const Backing *bk = NULL;
+        const UiImage *own = own_cards && ui_portrait(id) ? ui_profile(id) : NULL;   /* (the larger one shows more of it) */
+        int big = own != NULL;
+        uint32_t card = 0;
+        if (own_cards && !own) own = ui_portrait(id);
+        if (own && !(bk = backing(own, id, big))->found) bk = NULL;
+        if (bk) {
+            card = bk->rgb;
+            if (dead) {                                       /* (as ui_image has a picture of one who is down) */
+                float l = ((float)(card >> 16 & 255) * 0.3f + (float)(card >> 8 & 255) * 0.59f + (float)(card & 255) * 0.11f) * 0.55f;
+                card = (uint32_t)l << 16 | (uint32_t)l << 8 | (uint32_t)l;
+            }
+            win_in(x0, y0, x1, y1, card, a);
+            edge_rgb = shade(card, 0.16f);
+        } else {
+            win(x0, y0, x1, y1, a);
+            edge_rgb = 0x070B26;
+        }
+        edged = bk != NULL;
+        metered = 1;
 
         char hps[24], tps[24];
         snprintf(hps, sizeof hps, "%u/%u", hp, mhp);
@@ -1101,24 +1316,63 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
             float room_w = cw - 8.0f - 3.0f - numw;
             float tall = portrait_side(fminf(CARD_Y1 - CARD_Y0 - 8.0f, room_w));
             float brief = portrait_side(fminf(CARD_Y1 - CARD_Y0_BAR - 8.0f, room_w));
+            for (int i = 0; i < 2 && !bk; i++) {              /* room round the figures in the meter, if that leaves them a picture */
+                float *p = i ? &brief : &tall, less = *p > room_w - 3.0f ? portrait_side(room_w - 3.0f) : 0.0f;
+                if (less > 0.0f) *p = less;
+            }
+            if (bk) {                                         /* its frame left out, it fills the window's height */
+                float k = 1.0f - 2.0f * (float)bk->frame / (float)own->w;
+                room_w = (cw - 2.5f - 5.0f - numw - 6.0f) / k;
+                tall = fminf((CARD_Y1 - CARD_Y0 - 5.0f) / k, room_w);
+                brief = fminf((CARD_Y1 - CARD_Y0_BAR - 5.0f) / k, room_w);
+                if (tall < 18.0f || brief < 18.0f) tall = brief = 0.0f;
+            }
             ps = tall + (brief - tall) * strip_in;
             widest = tall;
             if (tall <= 0.0f || brief <= 0.0f) ps = widest = 0.0f;
-            face_want = (strip_in > 0.5f ? brief : tall) * S >= UI_FACE_FINE;   /* (as large as it will come to rest) */
-            if (face_mix < 0.0f) face_mix = (float)face_want;
+            if (!bk) {                                        /* (one melted into its window is the larger picture always) */
+                face_want = (strip_in > 0.5f ? brief : tall) * S >= UI_FACE_FINE;   /* (as large as it will come to rest) */
+                if (face_mix < 0.0f) face_mix = (float)face_want;
+            }
         }
         if (ps > 0.0f) {
             py = (y0 + y1 - ps) / 2.0f;
-            ui_round_rect(&cv, SX(px), SY(py), SX(px + ps), SY(py + ps), 1.2f * S, 0x0C1440, AL(255 * a));
+            if (bk) {
+                float in = ps * (float)bk->frame / (float)own->w;
+                px = x0 + 2.5f - in;
+                py = y1 - 2.5f - ps + in;
+            } else ui_round_rect(&cv, SX(px), SY(py), SX(px + ps), SY(py + ps), 1.2f * S, 0x0C1440, AL(255 * a));
             const UiImage *fine = ui_profile(id);
-            float mix = fine ? face_mix : 0.0f;
-            if (mix < 0.995f) ui_image(&cv, im, SX(px), SY(py), ps * S, dead, AL(255 * a));
-            if (mix > 0.005f) ui_image(&cv, fine, SX(px), SY(py), ps * S, dead, AL(255 * a * (mix > 0.995f ? 1.0f : mix)));
+            float mix = !fine ? 0.0f : big && bk ? 1.0f : face_mix;
+            int cy0 = cv.y0, cy1 = cv.y1, cx0 = cv.x0;
+            if (bk) {                                         /* (its frame stays outside the window) */
+                float in = ps * S * (float)bk->frame / (float)own->w;
+                cv.x0 = (int)fmaxf((float)cx0, ceilf(SX(px) + in - 0.5f));
+                cv.y0 = (int)fmaxf((float)cy0, ceilf(SY(py) + in - 0.5f));
+                cv.y1 = (int)fminf((float)cy1, floorf(SY(py + ps) - in + 0.5f));
+            }
+            FaceKey fk = {own ? own->rgba : NULL, spritemod_generation(), SX(px), SY(py), ps, S, card, dead, ui_image_look(),
+                          cv.x0, cv.y0, (int)(SX(px) + ps * S) + 3, cv.y1};
+            if (fk.x1 > cv.x1) fk.x1 = cv.x1;
+            int whole = bk && mix > 0.995f && AL(255 * a) == 255 && fk.x1 > fk.x0 && fk.y1 > fk.y0, kept = whole && face_kept(&fk);
+            if (!kept && mix < 0.995f) ui_image(&cv, im, SX(px), SY(py), ps * S, dead, AL(255 * a));
+            if (!kept && mix > 0.005f) ui_image(&cv, fine, SX(px), SY(py), ps * S, dead, AL(255 * a * (mix > 0.995f ? 1.0f : mix)));
+            if (bk) {
+                float in = ps * S * ((float)bk->frame + 0.5f) / (float)own->w, W = floorf(ps * S);
+                float X0 = floorf(SX(px)), Y0 = floorf(SY(py));
+                Melt q = {X0 + in, Y0 + in, X0 + W - in, Y0 + W - in, W * 0.17f, card, AL(255 * a)};
+                if (!kept) {
+                    ui_round_rect(&cv, q.x1 - 1.0f, Y0, X0 + W + 1.0f, Y0 + W, 0, card, q.a);     /* (nor on its right) */
+                    melt_rows(&q, -6, (int)(W - 2.0f * in) + 8);         /* (and what is left of the frame round it) */
+                    if (whole) face_keep(&fk);
+                }
+                cv.y0 = cy0; cv.y1 = cy1; cv.x0 = cx0;
+            }
         }
-        float tx = ps > 0.0f ? px + ps + 3.5f : x0 + 6.0f, tr = x1 - 6.0f;
+        float tx = ps > 0.0f ? px + ps + (bk ? 1.5f : 3.5f) : x0 + 6.0f, tr = x1 - 6.0f;
         float name_base = y0 + 10.6f;
         const char *name = UI_CHAR_NAMES[id];
-        text_clip(tx, name_base, tr, name, dead ? FAINT : WHITE, a);
+        text_clip(tx, name_base, tr, name, !dead ? WHITE : edged ? 0xC4C8D4 : FAINT, a);
 
         /* how they are, or what they will do: on a row of its own while the
          * window is tall; beside the name, if it fits, while it is short */
@@ -1133,7 +1387,7 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
             uint32_t unused;
             for (int f = 0; f < 5; f++)
                 if (fighter_char(f) == id) command_tag(f, tag, sizeof tag, &unused);
-            tc = SOFT;
+            tc = edged ? 0xEEF1FA : SOFT;
         }
         if (tag[0]) {
             float room = tr - (tx + width(name) + 4.0f);
@@ -1148,13 +1402,17 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
         uint32_t hc = frac > 0.5f ? 0x6FD080 : frac > 0.25f ? 0xF2C84B : 0xF0524F;
         /* the labels, if there is room for them beside the portrait at its largest */
         float least = tr - (widest > 0.0f ? px + widest + 3.5f : x0 + 6.0f);
-        int labels = least >= fmaxf(width(hps), mtp ? width(tps) : 0.0f) + 15.0f;
+        int labels = least >= fmaxf(width(hps), mtp ? width(tps) : 0.0f) + 20.0f;
+        uint32_t tpc = 0x3C78DC;                              /* (deep colours: white figures stand on them) */
+        hc = frac > 0.5f ? 0x35A84C : frac > 0.25f ? 0xD79A1E : 0xE0403C;
+        tr += 1.0f; hb += 0.6f; tb += 0.6f;
         card_gauge(tx, tr, hb, labels ? "HP" : NULL, hps, frac, frac > 0.25f ? WHITE : ILL, hc, a);
-        if (mtp) card_gauge(tx, tr, tb, labels ? "TP" : NULL, tps, (float)tp / (float)mtp, WHITE, 0x6AA8F0, a);
+        if (mtp) card_gauge(tx, tr, tb, labels ? "TP" : NULL, tps, (float)tp / (float)mtp, WHITE, tpc, a);
         if (id >= 0 && id < 11 && faint[id] > 0.0f)
             ui_round_rect(&cv, SX(x0) - 0.5f * S, SY(y0) - 0.5f * S, SX(x1) + 0.5f * S, SY(y1) + 0.5f * S, 3.0f * S,
                           0x070B26, AL(150 * faint[id] * a));
     }
+    edged = metered = 0;
 }
 
 /* ------------------------------------------------------------------ the mouse */

@@ -704,6 +704,7 @@ static Setting settings[] = {
     {"mods.enabled", "", "the mods that are on: the names of their folders in mods/ (beside the saves), a ; between them; none = no mod. Enhanced only"},
     {"enhance.custom_music", "on", "music pack: on = audio files in the music folder play in place of the game's songs (music/8F.wav, or named in music/music.ini; see runtime/music.h); off = the game's"},
     {"enhance.battle_ui", "modern", "battle menus: modern = full names, descriptions and a party bar with portraits; original = the game's windows"},
+    {"enhance.battle_cards", "blue", "the party's cards in the modern battle menus: blue, or portrait (each in the color behind their portrait, which fades into it)"},
     {"enhance.group_items", "on", "the modern menu's items: on = one row a kind of item, with how many (the pack is the game's as ever: 40 items, one a slot); off = one row each, as the game lists them"},
     {"enhance.field_menu", "modern", "the field menu: modern = the port's own, on the whole screen (the main menu and the equipment screen so far; the rest are still the game's windows); original = the game's windows"},
     {"enhance.battle_fx", "1", "attack and technique effects light the scene; sparks, flashes, embers, lens flares: 0 off, 1 subtle, 2 full"},
@@ -2720,6 +2721,7 @@ static void apply_enhancements(void) {
                      rom_ready && psiv_cart == CART_USA ? rom_buf : NULL, rom_size);
     hdtext_set_roll(SDL_strcasecmp(setting("enhance.text_roll"), "off") != 0);
     battleui_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.battle_ui"), "original") != 0);
+    battleui_set_cards(SDL_strcasecmp(setting("enhance.battle_cards"), "portrait") == 0);
     fieldmenu_set_enabled(!plain && (!jp || hdtext_has_cjk_font()) && SDL_strcasecmp(setting("enhance.field_menu"), "original") != 0);
     fieldmenu_set_group_items(SDL_strcasecmp(setting("enhance.group_items"), "off") != 0);
     battleui_set_group_items(SDL_strcasecmp(setting("enhance.group_items"), "off") != 0);
@@ -2953,6 +2955,9 @@ static const MenuItem SOUND_ITEMS[] = {
 static const MenuItem BATTLE_ITEMS[] = {
     {"Menus", "enhance.battle_ui", {"modern", "original"}, {"Modern", "Original"}, 0, 0, 0, 1,
      "Full names, descriptions and a party bar with portraits, or the game's own windows.", apply_enhancements},
+    {"Party cards", "enhance.battle_cards", {"blue", "portrait"}, {"Blue", "Portrait"}, 0, 0, 0, 1,
+     "The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind "
+     "their portrait, the picture fading into it.", apply_enhancements},
     {"Depth", "enhance.battle_depth", {"0", "1", "2"}, {"Off", "Subtle", "Strong"}, 0, 0, 0, 1,
      "Battles drawn as layers at different depths under a gently moving camera. F9 switches it too.",
      apply_enhancements},
@@ -6717,8 +6722,9 @@ static const PreviewSpec PREVIEWS[] = {
     {"nostrike", "battle", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike", 1},
     {"opening", "opening", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},
     {"opening0", "opening", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro", 1},
-    {"menus", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0", 2},
+    {"cards0", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0", 2},   /* (was menus: the figures now in the meters, 0.9.2) */
     {"menus0", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui", 2},
+    {"cards", "menus", "--depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards", 2},
     {"sea", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},       /* (was Zio's stage: a spoiler, GitHub issue 27) */
     {"sea0", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
@@ -6751,7 +6757,8 @@ static const PreviewOf PREVIEW_OF[] = {
     {"enhance.battle_fx", {"fx0", "battle", "fx2"}, 0, 1, 0},
     /* (2026-11-19, PsiLok: "Menus, Opening, Strike Zoom, Backdrops, Widescreen, V-Sync, ... Fullscreen (a simple
      * image of two monitors)") */
-    {"enhance.battle_ui", {"menus", "menus0"}, 1, 0, 0},
+    {"enhance.battle_ui", {"cards0", "menus0"}, 1, 0, 0},
+    {"enhance.battle_cards", {"cards0", "cards"}, 0, 1, 0},
     {"enhance.battle_intro", {"opening", "opening0"}, 1, 0, 0},
     {"enhance.battle_strike", {"battle", "nostrike"}, 1, 0, 0},
     {"enhance.battle_backdrops", {"sea", "sea0"}, 1, 0, 0},

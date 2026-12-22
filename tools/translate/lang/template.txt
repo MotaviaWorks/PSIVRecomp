@@ -1792,6 +1792,22 @@ language = (the language)
 # Full names, descriptions and a party bar with portraits, or the game's own windows.
 
 
+[PE764A454]
+# Party cards
+
+
+[PE9DD1FED]
+# Blue
+
+
+[P29092FFA]
+# Portrait
+
+
+[P39E457EC]
+# The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
+
+
 [PD070218A]
 # Depth
 
@@ -3081,6 +3097,10 @@ language = (the language)
 
 [P7B591BBE]
 # --depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+
+
+[P8DE132DF]
+# --depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
 
 
 [PA546E513]

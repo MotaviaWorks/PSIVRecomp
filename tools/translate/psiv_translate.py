@@ -538,6 +538,10 @@ Launcher and Settings|P0C84A68A|Modern sounds
 Launcher and Settings|P716C31CF|Use modern sounds that are available: a new sound in place of the game's, for the effects that have one (and your own, from the sfx folder). The rest play as chosen above.
 Launcher and Settings|P60BD458B|Menus
 Launcher and Settings|P44E61DEF|Full names, descriptions and a party bar with portraits, or the game's own windows.
+Launcher and Settings|PE764A454|Party cards
+Launcher and Settings|PE9DD1FED|Blue
+Launcher and Settings|P29092FFA|Portrait
+Launcher and Settings|P39E457EC|The party's cards in the modern battle menus. Blue: like the other windows. Portrait: each in the color behind their portrait, the picture fading into it.
 Launcher and Settings|PD070218A|Depth
 Launcher and Settings|P71B0B5D8|Subtle
 Launcher and Settings|P0DAD409A|Strong
@@ -848,6 +852,7 @@ Launcher and Settings|PBC8FD06A|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-stri
 Launcher and Settings|PB0450252|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
 Launcher and Settings|P102EDDCF|--depth 1:2 --fog 1 --fx 1 --weather 0
 Launcher and Settings|P7B591BBE|--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
+Launcher and Settings|P8DE132DF|--depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
 Launcher and Settings|PA546E513|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
 Launcher and Settings|PB8A13FEA|--water 1 --wide 40
 Launcher and Settings|P2C79BBFB|--water 1 --wide 40 --panels

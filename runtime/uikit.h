@@ -37,6 +37,7 @@ void  ui_sprite(const UiCanvas *cv, const UiImage *im, float x0, float y0, float
 /* ... and how its pixels are enlarged, as the Smoothing setting has the game's picture: 0 sharp
  * blocks, 1 blended (Soft), 2 through Scale2x / Scale3x (scalex.h) */
 void  ui_set_image_look(int look);
+int   ui_image_look(void);
 /* a coverage mask (mw x mh bytes, 0-255) in one colour, scaled smoothly into the box */
 void  ui_mask(const UiCanvas *cv, const uint8_t *mask, int mw, int mh, float x0, float y0, float x1, float y1,
               uint32_t rgb, int alpha);
