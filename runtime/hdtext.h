@@ -40,6 +40,10 @@ void hdtext_set_pixel(int on, const uint8_t *rom, size_t size);
 /* a name or word of the Japanese cartridge's tables (its window font's codes, F0 / F1 voicing the next kana, ended by
  * $FE or $FF) as UTF-8: its length */
 int  hdtext_jp_decode(const uint8_t *s, int max, char *out, int n);
+/* Japanese field windows: a cell of the window font (including a mark above it), or the
+ * first tile of a 16 x 16 dialogue glyph. Zero if not text. */
+uint32_t hdtext_jp_window_char(int tile, int above, int left, int right, uint32_t *second);
+uint32_t hdtext_jp_canvas_char(int tile);
 void hdtext_set_enabled(int on);
 int  hdtext_enabled(void);
 /* the game's text (hdtext_draw, hdtext_translation) in the bold face -- the headings' (hdtext_heading_font); without
