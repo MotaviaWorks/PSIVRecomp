@@ -1193,9 +1193,12 @@ void headless_platform_audio(const int16_t *samples, int count);
 void headless_platform_fatal(const char *text);
 #endif
 static int headless_mode;
+static volatile int holding;                         /* the game held on purpose: the watchdog (below) leaves it alone */
 
 void platform_fatal(const char *text) {
     if (headless_mode) { headless_platform_fatal(text); return; }
+    holding = 1;                                     /* (no more frames, but no hang: while the message was up, the
+                                                      * watchdog wrote its own report over this one) */
     char path[1100], msg[1400];
     write_report("fatal error", text, path, sizeof path);
     snprintf(msg, sizeof msg,
@@ -1209,8 +1212,6 @@ void platform_fatal(const char *text) {
  * HANG_SECONDS while not paused, the game is stuck in a loop: report where.
  * The game held on purpose -- F10, or the system menu open (`holding`) -- is
  * no hang, and neither is the app in the background on a phone. */
-static volatile int holding;
-
 static int SDLCALL watchdog(void *unused) {
     (void)unused;
     uint64_t last = frame_count, since = SDL_GetTicks();

@@ -94,8 +94,20 @@ size_t bus_state_load(const uint8_t *in) {
     return sizeof sram_mapped + sizeof pad_th + sizeof bus_pad;
 }
 
+/* A controller's D-pad is one rocker: left and right (or up and down) can't be down together, and the game counts
+ * on it. Its walking code looks the direction up in a table that ends before left + right
+ * (DirectionalCollisionOffsets, $045C3A) and reads on past the end: for the tile ahead it then takes the number of
+ * the last cutscene picture shown, and jumps to wherever that leads -- after the scene that finds the Air Castle
+ * (picture $18A) to $30396B, which is no code at all. Two keys can be down together, or a stick against the D-pad:
+ * then neither counts, which is also the game's own answer to up + down. */
+static uint8_t one_rocker(uint8_t b) {
+    if ((b & (PAD_LEFT | PAD_RIGHT)) == (PAD_LEFT | PAD_RIGHT)) b &= (uint8_t)~(PAD_LEFT | PAD_RIGHT);
+    if ((b & (PAD_UP | PAD_DOWN)) == (PAD_UP | PAD_DOWN)) b &= (uint8_t)~(PAD_UP | PAD_DOWN);
+    return b;
+}
+
 static uint8_t pad_read(int n) {
-    uint8_t b = bus_pad[n], v;
+    uint8_t b = one_rocker(bus_pad[n]), v;
     if (pad_th[n]) {                       /* TH=1: C B R L D U */
         v = (uint8_t)((b & 0x0F) | (b >> 6 & 1) << 5 | (b >> 5 & 1) << 4);
         return (uint8_t)(0x40 | (~v & 0x3F));
