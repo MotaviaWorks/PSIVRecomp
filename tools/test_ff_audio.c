@@ -366,6 +366,66 @@ static void test_fade_last_tick(void) {
     assert(vint(&a, 1, 1, 0) == 0x85);
 }
 
+/* empty pending state: pay() returns 0 and leaves nothing owed */
+static void test_empty_pay(void) {
+    FfAudio a;
+    ffaudio_clear(&a);
+    assert(pay(&a.pending) == 0 && !ffaudio_owes(&a));
+}
+
+/* A journey under fast forward, each change of music on its own skipped
+ * frames: the field ($8C), a fade ($FB), the battle ($8F) with its effects,
+ * the victory ($8B), a fade, the field again, the town ($84). Every song and
+ * fade reaches the driver in order; an effect reaches it only when no song
+ * or fade asked after it cuts it off. */
+static void test_multi_track_transitions(void) {
+    FfAudio a;
+    ffaudio_clear(&a);
+    uint64_t t = 1000 * MS;
+    int sound;
+    uint8_t got[32];
+    int n = 0;
+    const struct { uint64_t dt; uint8_t s0, s1; } seq[] = {
+        {0,       0x8C, 0},                      /* FieldMotabia */
+        {2 * MS,  0xB5, 0},                      /* an effect on the field */
+        {4 * MS,  0xFB, 0},
+        {17 * MS, 0, 0},
+        {20 * MS, 0x8F, 0xB7},                   /* MeetThemHeadOn, an effect in the same frame */
+        {24 * MS, 0xB6, 0},
+        {35 * MS, 0, 0},
+        {38 * MS, 0xB9, 0},                      /* the last effect of the battle */
+        {52 * MS, 0, 0},
+        {56 * MS, 0x8B, 0},                      /* Winners */
+        {69 * MS, 0, 0},
+        {73 * MS, 0xFB, 0},
+        {86 * MS, 0, 0},
+        {90 * MS, 0x8C, 0},
+        {103 * MS, 0, 0},
+        {106 * MS, 0xB5, 0},
+        {109 * MS, 0x84, 0},                     /* into the town: MotabiaTown */
+        {112 * MS, 0xBD, 0},
+        {120 * MS, 0, 0},
+        {137 * MS, 0, 0},
+    };
+    for (size_t i = 0; i < sizeof seq / sizeof *seq; i++) {
+        uint8_t id = frame(&a, 1, t + seq[i].dt, seq[i].s0, seq[i].s1, 0, 0, &sound);
+        if (sound && id) got[n++] = id;
+    }
+    const uint8_t want[] = {0x8C, 0xFB, 0x8F, 0xB9, 0x8B, 0xFB, 0x8C, 0x84, 0xBD};
+    assert(n == (int)sizeof want && !memcmp(got, want, sizeof want));
+    assert(!ffaudio_owes(&a));
+
+    /* the same journey faster than a sound frame: only the last song, and the
+     * effect asked after it */
+    ffaudio_clear(&a);
+    assert(frame(&a, 1, t, 0, 0, 0, 0, &sound) == 0 && sound);
+    SKIP(&a, 0x8C, 0xFB, 0x8F, 0xB7, 0x8B, 0xFB, 0x8C, 0x84, 0xBC);
+    EXPECT(&a, 0x84, 0xBC);
+    /* songs, then a fade, then an effect: the last song, the fade, the effect */
+    SKIP(&a, 0x8F, 0x8B, 0x84, 0xFB, 0xBA);
+    EXPECT(&a, 0x84, 0xFB, 0xBA);
+}
+
 int main(void) {
     test_hold_gate();
     test_fade_last_tick();
@@ -376,6 +436,8 @@ int main(void) {
     test_overflow();
     test_exit_and_pause();
     test_rewind();
+    test_empty_pay();
+    test_multi_track_transitions();
     puts("test_ff_audio: ok");
     return 0;
 }
