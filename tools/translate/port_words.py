@@ -72,7 +72,7 @@ LAUNCHER_OUT = [(re.compile(r'static Setting settings\[\] = \{'), re.compile(r'#
 LAUNCHER_SKIP = re.compile(r'#include|getenv|fprintf\(|(?<!sn)printf\(|fopen|strn?cmp\(|strcasecmp\(|strstr|SDL_Log|'
                            r'setting\w*\(|save_setting|path_in_home|SDL_GlobDirectory|file_exists|SDL_LoadFile|SDL_SetHint|'
                            r'SDL_GetHint|MSG_LOG')
-LAUNCHER_NOT = {'Excalibur_Z', 'PSIV Recomp', 'Phantasy Star IV', 'out of memory', 'fatal error'}
+LAUNCHER_NOT = {'PSIV Recomp', 'Phantasy Star IV', 'out of memory', 'fatal error'}
 
 
 def launcher_words(seen):
@@ -91,8 +91,8 @@ def launcher_words(seen):
             bare = re.sub(r'%[-+ 0#]*\d*(?:\.\d+)?l*[a-zA-Z%]', '', s)
             if not re.search(r'[A-Za-z]{2}', bare) or s in seen or s in LAUNCHER_NOT:
                 continue
-            if re.fullmatch(r"[a-z0-9_.%/\-:+*?]+", s) or re.fullmatch(r"[^ ]*[/\\;][^ ]*", s) or re.fullmatch(r"[\w\-]*\.\w{2,4}", s) or s.startswith('/') or re.match('--[a-z]', s):
-                continue                                       # (a key, a value, a path, a file's ending, a command line)
+            if re.fullmatch(r"[a-z0-9_.%/\-:+*?]+", s) or re.fullmatch(r"[^ ]*[/\\;][^ ]*", s) or re.fullmatch(r"[\w\-]*\.\w{2,4}", s) or s.startswith('/') or re.match('--[a-z]', s) or re.fullmatch(r'\w*_\w*', s):
+                continue                                       # (a key, a value, a path, a file's ending, a command line, a name)
             seen.add(s)
             out.append((LAUNCHER[0], 'P%08X' % fnv(s), s))
     return out
