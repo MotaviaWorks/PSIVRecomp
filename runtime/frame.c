@@ -39,6 +39,7 @@
 #include "hdtext.h"
 #include "perf.h"
 #include "cart.h"
+#include "ffaudio.h"
 
 #include <string.h>
 
@@ -85,6 +86,26 @@ uint32_t psiv_sprite_xlimit(uint32_t d6) {
 }
 
 static void frame_sound(void);
+
+/* fast forward with the music at its own speed (ffaudio.h) */
+#define SOUND_PAUSE 0x5007u        /* the driver's pause flag: set, it doesn't read its queue */
+static FfAudio ff;
+static int ff_on;
+static uint64_t ff_now;
+
+void frame_set_fast_forward(int on, uint64_t now_ns) { ff_on = on; ff_now = now_ns; }
+void frame_sound_rest(void) { ffaudio_rest(&ff); }
+size_t frame_sound_state_save(uint8_t *out) { return ffaudio_state_save(&ff, out); }
+size_t frame_sound_state_load(const uint8_t *in) { return ffaudio_state_load(&ff, in); }
+
+/* the VInt, the driver in it run only on a sound frame */
+static void vint(int sound) {
+    int reads = frame_vint_will_fire() && !m68k_ram[SOUND_PAUSE];
+    ffaudio_exchange(&ff, m68k_ram + SOUND_QUEUE, sound, reads);
+    sound_driver_hold(!sound);
+    if (vdp_vint_enabled()) m68k_interrupt(6, SPIN_PC);
+    sound_driver_hold(0);
+}
 
 /* A poisoned party's steps flash the screen red for a frame: the game keeps the palette, fills the one the VInt sends
  * with red (DoCharStatsUpdate), and what comes next puts the kept one back (RemoveRedFromPalTable). The walk, the
@@ -169,7 +190,8 @@ void frame_run(void) {
             if (id && sfx_request(id)) m68k_ram[SOUND_QUEUE + i] = 0;
         }
     if (m68k_ram[VINT_FLAG] && frame_vint_will_fire()) spritemod_vint();   /* (this one sends the sprites and their art) */
-    if (vdp_vint_enabled()) m68k_interrupt(6, SPIN_PC);
+    int sound = ffaudio_frame(&ff, ff_on, ff_now);
+    vint(sound);
     rumble_after_vint();
     vdp.in_vblank = 0;
 
@@ -181,7 +203,7 @@ void frame_run(void) {
     }
     poison_red_frame();                /* a poisoned step's red, where the game would leave it on the screen */
 
-    frame_sound();
+    if (sound) frame_sound();
 }
 
 /* The frame's sound: the Z80, YM2612 and PSG play out the rest of the
@@ -233,6 +255,8 @@ static void frame_sound(void) {
 static void driver_call(uint32_t routine) { CALL_IND(routine, 0u); }
 
 void frame_song_start(int id) {
+    ffaudio_clear(&ff);                /* the console starts over */
+    ff_on = 0;
     m68k.s = 1;
     m68k.imask = 7;
     A(7) = rd32(0);
@@ -270,7 +294,7 @@ void frame_lag_vint(void) {
     uint8_t flag = m68k_ram[VINT_FLAG];
     m68k_ram[VINT_FLAG] = 0;
     vdp.in_vblank = 1;
-    if (frame_vint_will_fire()) m68k_interrupt(6, SPIN_PC);
+    vint(!ff_on);                      /* (in fast forward, a second tick in a frame would be too fast) */
     vdp.in_vblank = 0;
     m68k_ram[VINT_FLAG] = flag;
 }

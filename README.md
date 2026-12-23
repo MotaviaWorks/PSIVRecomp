@@ -175,7 +175,7 @@ when the build has both) and Enhanced / Classic, reached with Up / Down past
 Quit (or Left from the list) and flipped with Left / Right; PsiLok's
 MotaviaWorks mark in the bottom right corner (arrows or the stick, Enter or C;
 the launcher names no keys).
-Hold Tab to fast-forward, F10 pause, F11 fullscreen, F12 screenshot
+Hold Tab to fast-forward (the music and the effects keep their own speed), F10 pause, F11 fullscreen, F12 screenshot
 (`screenshots/`). **Esc** (or the pad's Back/Select) opens the system menu:
 resume, go back 10 seconds, the journal, settings, return to menu (the
 launcher again, after a Yes; the game starts over from what is chosen

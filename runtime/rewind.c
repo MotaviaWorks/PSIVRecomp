@@ -75,6 +75,7 @@ static size_t machine_save(uint8_t *out) {
     n += bus_state_save(out ? out + n : NULL);
     n += sound_state_save(out ? out + n : NULL);
     n += battleui_state_save(out ? out + n : NULL);
+    n += frame_sound_state_save(out ? out + n : NULL);
     return n;
 }
 
@@ -86,6 +87,7 @@ static void machine_load(const uint8_t *in) {
     n += bus_state_load(in + n);
     n += sound_state_load(in + n);
     n += battleui_state_load(in + n);
+    n += frame_sound_state_load(in + n);
     /* the port's own sound and gestures start over from here */
     algol_reset();
     sfx_stop_all();

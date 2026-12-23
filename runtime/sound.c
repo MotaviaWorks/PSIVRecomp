@@ -139,11 +139,16 @@ static void effect_channels(void) {
     told = on;
 }
 
-void psiv_sound_tick(void) {
+static int driver_held;
+void sound_driver_hold(int on) { driver_held = on; }
+
+int psiv_sound_tick(void) {
+    if (driver_held) return 0;
     sound_ticks++;
     if (algol_enabled()) algol_driver_tick();
     music_tick();
     effect_channels();
+    return 1;
 }
 
 static void psg_write(uint8_t v, int from_z80) {
