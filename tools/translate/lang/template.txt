@@ -2771,8 +2771,28 @@ language = (the language)
 # Move right
 
 
+[PEDCCACB3]
+# %s needs that key: another one.
+
+
 [PE0787087]
 # %s: %s. %s has %s now.
+
+
+[PCA1A4F2D]
+# %s: %s. %s has none now.
+
+
+[P3E0BA232]
+# %s needs that button: another one.
+
+
+[P5E6BFF03]
+# %s: no key now.
+
+
+[P73441D2E]
+# %s: no button now.
 
 
 [P0AA819BE]
@@ -2879,8 +2899,16 @@ language = (the language)
 # Tap a key or button to change it%sTap outside to go back
 
 
+[PD70E6FB8]
+# Choose%s%s change%s%s clear%s%s back
+
+
 [P13A63CB3]
 # Choose%s%s change%s%s back
+
+
+[PA0C33782]
+# Arrows choose%sEnter change%sDel clear%sEsc back
 
 
 [P18020DFE]

@@ -770,7 +770,12 @@ Launcher and Settings|PE6379E41|Move up
 Launcher and Settings|P2B87FAA8|Move down
 Launcher and Settings|P1DAB72ED|Move left
 Launcher and Settings|P7537C526|Move right
+Launcher and Settings|PEDCCACB3|%s needs that key: another one.
 Launcher and Settings|PE0787087|%s: %s. %s has %s now.
+Launcher and Settings|PCA1A4F2D|%s: %s. %s has none now.
+Launcher and Settings|P3E0BA232|%s needs that button: another one.
+Launcher and Settings|P5E6BFF03|%s: no key now.
+Launcher and Settings|P73441D2E|%s: no button now.
 Launcher and Settings|P0AA819BE|Every key and button is back as it was at first.
 Launcher and Settings|P73F0599A|Left as it was.
 Launcher and Settings|P8C2ACFCF|F10, F11 and F12 keep their own jobs: another key.
@@ -797,7 +802,9 @@ Launcher and Settings|P845040BE|Left / Right page%s%s%sEsc back
 Launcher and Settings|P331D10C6|Press the new key%sEsc leaves it as it was
 Launcher and Settings|P50E9C729|Press the new button%sBack leaves it as it was
 Launcher and Settings|P33EFC73D|Tap a key or button to change it%sTap outside to go back
+Launcher and Settings|PD70E6FB8|Choose%s%s change%s%s clear%s%s back
 Launcher and Settings|P13A63CB3|Choose%s%s change%s%s back
+Launcher and Settings|PA0C33782|Arrows choose%sEnter change%sDel clear%sEsc back
 Launcher and Settings|P18020DFE|Arrows choose%sEnter change%sEsc back
 Launcher and Settings|PED0E3833|Tap a page's name%sTap outside to go back
 Launcher and Settings|P7959B952|Up / Down or %s page%s%s back

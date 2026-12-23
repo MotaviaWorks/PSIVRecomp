@@ -2813,9 +2813,29 @@ Start
 # Move right
 右へ移動
 
+[PEDCCACB3]
+# %s needs that key: another one.
+%sにはそのキーが必要です。別のキーにしてください。
+
 [PE0787087]
 # %s: %s. %s has %s now.
 %s：%s。%sは%sになりました。
+
+[PCA1A4F2D]
+# %s: %s. %s has none now.
+%s：%s。%sは割り当てなしになりました。
+
+[P3E0BA232]
+# %s needs that button: another one.
+%sにはそのボタンが必要です。別のボタンにしてください。
+
+[P5E6BFF03]
+# %s: no key now.
+%s：キーなしになりました。
+
+[P73441D2E]
+# %s: no button now.
+%s：ボタンなしになりました。
 
 [P0AA819BE]
 # Every key and button is back as it was at first.
@@ -2921,9 +2941,17 @@ Enter
 # Tap a key or button to change it%sTap outside to go back
 キーやボタンをタップで変更%s外をタップで戻る
 
+[PD70E6FB8]
+# Choose%s%s change%s%s clear%s%s back
+選ぶ%s%s 変更%s%s 解除%s%s 戻る
+
 [P13A63CB3]
 # Choose%s%s change%s%s back
 選ぶ%s%s 変更%s%s 戻る
+
+[PA0C33782]
+# Arrows choose%sEnter change%sDel clear%sEsc back
+方向キー 選ぶ%sEnter 変更%sDel 解除%sEsc 戻る
 
 [P18020DFE]
 # Arrows choose%sEnter change%sEsc back

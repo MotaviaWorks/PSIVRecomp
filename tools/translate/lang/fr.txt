@@ -2813,9 +2813,29 @@ Aller à gauche
 # Move right
 Aller à droite
 
+[PEDCCACB3]
+# %s needs that key: another one.
+%s a besoin de cette touche : choisissez-en une autre.
+
 [PE0787087]
 # %s: %s. %s has %s now.
 %s : %s. %s a maintenant %s.
+
+[PCA1A4F2D]
+# %s: %s. %s has none now.
+%s : %s. %s n'en a plus.
+
+[P3E0BA232]
+# %s needs that button: another one.
+%s a besoin de ce bouton : choisissez-en un autre.
+
+[P5E6BFF03]
+# %s: no key now.
+%s : aucune touche désormais.
+
+[P73441D2E]
+# %s: no button now.
+%s : aucun bouton désormais.
 
 [P0AA819BE]
 # Every key and button is back as it was at first.
@@ -2921,9 +2941,17 @@ Appuyez sur le nouveau bouton%sBack le laisse inchangé
 # Tap a key or button to change it%sTap outside to go back
 Touchez une touche ou un bouton pour le changer%sTouchez à côté pour revenir
 
+[PD70E6FB8]
+# Choose%s%s change%s%s clear%s%s back
+Choisir%s%s changer%s%s retirer%s%s retour
+
 [P13A63CB3]
 # Choose%s%s change%s%s back
 Choisir%s%s changer%s%s retour
+
+[PA0C33782]
+# Arrows choose%sEnter change%sDel clear%sEsc back
+Flèches choisir%sEnter changer%sDel retirer%sEsc retour
 
 [P18020DFE]
 # Arrows choose%sEnter change%sEsc back

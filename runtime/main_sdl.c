@@ -836,7 +836,9 @@ static SDL_GamepadButton pad_of[IN_COUNT];
 /* WASD, beside the four direction keys, wherever those work -- each unless psiv.ini gives that
  * letter another job */
 static SDL_Scancode wasd_of[4];
-static int dir_key(SDL_Scancode sc, int in) { return sc == key_of[in] || (sc != SDL_SCANCODE_UNKNOWN && sc == wasd_of[in]); }
+/* a key pressed is this one's (never, for one left without: a key SDL has no name for comes as the same "unknown") */
+static int is_key(SDL_Scancode sc, int in) { return sc != SDL_SCANCODE_UNKNOWN && sc == key_of[in]; }
+static int dir_key(SDL_Scancode sc, int in) { return is_key(sc, in) || (sc != SDL_SCANCODE_UNKNOWN && sc == wasd_of[in]); }
 
 static void resolve_bindings(void) {
     char k[64];
@@ -5671,7 +5673,9 @@ static const MenuPage *page_now(void) { return &PAGES[menu_page]; }
  * in the settings"): pick one, then press the new key or button; one already doing something else swaps with it. The
  * rows that change, in the page's order -- menu_sel is one of them, or BR_RESET (Reset to defaults, the title's row) --
  * and bind_col the column: 0 the gamepad, 1 the keyboard. Move: four keys, one after another (the gamepad's D-pad and
- * left stick always move); Esc, the gamepad's Back and Guide, F10 to F12 keep their own jobs. */
+ * left stick always move); Esc, the gamepad's Back and Guide, F10 to F12 keep their own jobs. The port's own actions
+ * (fast forward, going back ...) can be left without one -- Del, or the menus' third button (pad_third) -- so that a
+ * shoulder leaned on does nothing; the game's buttons can't, and never lose theirs to a swap with one that has none. */
 enum { BR_MOVE, BR_C, BR_B, BR_A, BR_START, BR_FF, BR_REWIND, BR_AUTO, BR_ENC, BR_MAP, BR_N, BR_RESET = BR_N };
 static const int BR_IN[BR_N] = {IN_UP, IN_C, IN_B, IN_A, IN_START, IN_FF, IN_REWIND, IN_AUTO, IN_ENCOUNTERS, IN_MAP};
 static const char *const BR_WHAT[BR_N] = {"Move", "Talk, check, OK", "Cancel, back", "The game's menu", "Start",
@@ -5692,9 +5696,11 @@ static int buttons_page(void) { return menu_screen == MENU_SETTINGS && page_now(
 static int br_first(void) { return MOBILE ? BR_C : BR_MOVE; }
 static int br_col(int row) { return MOBILE ? 0 : row == BR_MOVE ? 1 : bind_col; }   /* the column a row's highlight is in */
 static int bind_in(void) { return bind_row == BR_MOVE ? IN_UP + bind_wait - 1 : BR_IN[bind_row]; }
+static int can_be_none(int in) { return in >= IN_FF; }                /* the port's own */
+static int br_can_clear(int row) { return row > BR_MOVE && row < BR_N && can_be_none(BR_IN[row]); }
 static const char *in_what(int in) {
-    if (in <= IN_RIGHT) return MOVE_WHAT[in];
-    for (int r = 1; r < BR_N; r++) if (BR_IN[r] == in) return BR_WHAT[r];
+    if (in <= IN_RIGHT) return TR(MOVE_WHAT[in]);     /* (in the menus' language: it goes into a note) */
+    for (int r = 1; r < BR_N; r++) if (BR_IN[r] == in) return TR(BR_WHAT[r]);
     return "";
 }
 static void bind_say(const char *fmt, ...) {
@@ -5715,8 +5721,8 @@ static void bind_save(void) {
     resolve_bindings();
 }
 static const char *key_name(SDL_Scancode sc) {
-    const char *s = sc != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(sc) : "";
-    return !*s ? "nothing" : !strcmp(s, "Return") ? "Enter" : s;
+    const char *s = SDL_GetScancodeName(sc);
+    return !strcmp(s, "Return") ? "Enter" : s;
 }
 static const char *pad_label(SDL_GamepadButton b);
 static void bind_start(int row) {
@@ -5729,35 +5735,59 @@ static void bind_stop(const char *why) {
     bind_wait = 0;
     bind_say("%s", why);
 }
-/* the new key for `in`: one that had it gets this one's old key */
-static void bind_key(int in, SDL_Scancode sc) {
+/* the new key for `in`: one that had it gets this one's old key, or none if there was none -- not one of the game's
+ * buttons, which would be lost: that key stays where it is, and another is asked for (0) */
+static int bind_key(int in, SDL_Scancode sc) {
     char k[64];
     SDL_Scancode old = key_of[in];
     int other = -1;
     for (int j = 0; j < IN_COUNT; j++) if (j != in && key_of[j] == sc) other = j;
+    if (other >= 0 && old == SDL_SCANCODE_UNKNOWN && !can_be_none(other)) {
+        bind_say("%s needs that key: another one.", in_what(other));
+        return 0;
+    }
     snprintf(k, sizeof k, "keys.%s", in_names[in]);
     bind_set(k, SDL_GetScancodeName(sc));
-    if (other >= 0) {
-        snprintf(k, sizeof k, "keys.%s", in_names[other]);
-        bind_set(k, old != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(old) : "");
+    if (other < 0) { bind_say("%s: %s", in_what(in), key_name(sc)); return 1; }
+    snprintf(k, sizeof k, "keys.%s", in_names[other]);
+    bind_set(k, old != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(old) : "");
+    if (old != SDL_SCANCODE_UNKNOWN)
         bind_say("%s: %s. %s has %s now.", in_what(in), key_name(sc), in_what(other), key_name(old));
-    } else bind_say("%s: %s", in_what(in), key_name(sc));
+    else bind_say("%s: %s. %s has none now.", in_what(in), key_name(sc), in_what(other));
+    return 1;
 }
-static void bind_button(int in, SDL_GamepadButton b) {
+static int bind_button(int in, SDL_GamepadButton b) {
     char k[64];
     SDL_GamepadButton old = pad_of[in];
     int other = -1;
     for (int j = IN_A; j < IN_COUNT; j++) if (j != in && pad_of[j] == b) other = j;
+    if (other >= 0 && old == SDL_GAMEPAD_BUTTON_INVALID && !can_be_none(other)) {
+        bind_say("%s needs that button: another one.", in_what(other));
+        return 0;
+    }
     snprintf(k, sizeof k, "pad.%s", in_names[in]);
     bind_set(k, SDL_GetGamepadStringForButton(b));
+    if (other < 0) { bind_say("%s: %s", in_what(in), pad_label(b)); return 1; }
+    snprintf(k, sizeof k, "pad.%s", in_names[other]);
+    const char *o = old != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(old) : NULL;
+    bind_set(k, o ? o : "");
     char was[24];
     snprintf(was, sizeof was, "%s", pad_label(old));
-    if (other >= 0) {
-        snprintf(k, sizeof k, "pad.%s", in_names[other]);
-        const char *o = old != SDL_GAMEPAD_BUTTON_INVALID ? SDL_GetGamepadStringForButton(old) : NULL;
-        bind_set(k, o ? o : "");
-        bind_say("%s: %s. %s has %s now.", in_what(in), pad_label(b), in_what(other), was);
-    } else bind_say("%s: %s", in_what(in), pad_label(b));
+    if (o) bind_say("%s: %s. %s has %s now.", in_what(in), pad_label(b), in_what(other), was);
+    else bind_say("%s: %s. %s has none now.", in_what(in), pad_label(b), in_what(other));
+    return 1;
+}
+/* the highlighted one left without: Del, or the gamepad's third button */
+static void bind_clear(void) {
+    if (!br_can_clear(menu_sel)) return;
+    int in = BR_IN[menu_sel], keys = br_col(menu_sel) == 1;
+    char k[64];
+    if (keys) snprintf(k, sizeof k, "keys.%s", in_names[in]);
+    else snprintf(k, sizeof k, "pad.%s", in_names[in]);
+    bind_set(k, "");
+    bind_save();
+    if (keys) bind_say("%s: no key now.", in_what(in));
+    else bind_say("%s: no button now.", in_what(in));
 }
 static void bind_reset(void) {
     char k[64];
@@ -5786,7 +5816,8 @@ static int bind_event(const SDL_Event *e) {
             bind_say("F10, F11 and F12 keep their own jobs: another key.");
             return 1;
         }
-        bind_key(in, sc);
+        if (!*SDL_GetScancodeName(sc)) return 1;     /* (a key without a name: psiv.ini couldn't keep it) */
+        if (!bind_key(in, sc)) { bind_since = SDL_GetTicks(); return 1; }
         if (bind_row == BR_MOVE && bind_wait < 4) { bind_wait++; bind_since = SDL_GetTicks(); }
         else bind_wait = 0;
         bind_save();
@@ -5801,7 +5832,7 @@ static int bind_event(const SDL_Event *e) {
             bind_say("The D-pad always moves: another button.");
             return 1;
         }
-        bind_button(in, b);
+        if (!bind_button(in, b)) { bind_since = SDL_GetTicks(); return 1; }
         bind_wait = 0;
         bind_save();
         return 1;
@@ -6489,8 +6520,17 @@ static const char *pad_button_name(SDL_GamepadButton b) {
     case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "Circle";
     case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "Square";
     case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
-    default: return b == pad_of[IN_B] ? "B" : "C";              /* the Mega Drive's names */
+    default: return b == pad_of[IN_B] ? "B" : b == pad_of[IN_C] ? "C" : pad_label(b);   /* (the Mega Drive's names) */
     }
+}
+/* the menus' third button (a mod deleted, a song made the launcher's, a button left without): the north one, or where
+ * the player has given that to OK, back or Start, a face button that has none of them */
+static SDL_GamepadButton pad_third(void) {
+    static const SDL_GamepadButton FACE[4] = {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_SOUTH,
+                                              SDL_GAMEPAD_BUTTON_EAST};
+    int i = 0;
+    while (i < 3 && (FACE[i] == pad_of[IN_C] || FACE[i] == pad_of[IN_B] || FACE[i] == pad_of[IN_START])) i++;
+    return FACE[i];
 }
 static const char *pad_shoulder_names(void) {
     switch (pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN) {
@@ -6533,8 +6573,12 @@ static void menu_hint(char *out, size_t n) {
         if (bind_wait) snprintf(out, n, br_col(bind_row) ? "Press the new key%sEsc leaves it as it was"
                                                          : "Press the new button%sBack leaves it as it was", sep);
         else if (touch_visible()) snprintf(out, n, "Tap a key or button to change it%sTap outside to go back", sep);
+        else if (pad_in && br_can_clear(menu_sel))
+            snprintf(out, n, "Choose%s%s change%s%s clear%s%s back", sep, pad_button_name(pad_of[IN_C]), sep,
+                     pad_button_name(pad_third()), sep, pad_button_name(pad_of[IN_B]));
         else if (pad_in)
             snprintf(out, n, "Choose%s%s change%s%s back", sep, pad_button_name(pad_of[IN_C]), sep, pad_button_name(pad_of[IN_B]));
+        else if (br_can_clear(menu_sel)) snprintf(out, n, "Arrows choose%sEnter change%sDel clear%sEsc back", sep, sep, sep);
         else snprintf(out, n, "Arrows choose%sEnter change%sEsc back", sep, sep);
         return;
     }
@@ -6570,7 +6614,7 @@ static void menu_hint(char *out, size_t n) {
         if (touch_visible()) snprintf(out, n, "Tap a song to play or stop it%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
             snprintf(out, n, "%s play / stop%s%s launcher song%sUp / Down choose%s%s back", pad_button_name(pad_of[IN_C]),
-                     sep, pad_button_name(pad_of[IN_AUTO]), sep, sep, pad_button_name(pad_of[IN_B]));
+                     sep, pad_button_name(pad_third()), sep, sep, pad_button_name(pad_of[IN_B]));
         else if (menu_sel < 0) snprintf(out, n, "Left / Right what plays the songs%sDown the songs%sEsc back", sep, sep);
         else snprintf(out, n, "Enter play / stop%sL launcher song%sUp / Down choose%sTab what plays it%sEsc back",
                       sep, sep, sep, sep);
@@ -6580,7 +6624,7 @@ static void menu_hint(char *out, size_t n) {
         if (touch_visible()) snprintf(out, n, "Tap a mod to switch it%sTap outside to go back", sep);
         else if (menu_last_pad && pad)
             snprintf(out, n, "%s on / off%s%s delete%s%s section%s%s back", pad_button_name(pad_of[IN_C]), sep,
-                     pad_button_name(pad_of[IN_AUTO]), sep, pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
+                     pad_button_name(pad_third()), sep, pad_shoulder_names(), sep, pad_button_name(pad_of[IN_B]));
         else snprintf(out, n, "Enter on / off%sDel delete%sLeft / Right section%sEsc back", sep, sep, sep);
         return;
     }
@@ -7499,7 +7543,9 @@ static void draw_buttons_page(float W, float H) {
                 t = want;
                 m_box(c0, a + 0.6f, c1, a + step - 0.6f, 2.5f, C_GOLD, C_GOLD_LOW, 255);
             } else if (sel) m_frame(c0, a + 0.6f, c1, a + step - 0.6f, 2.5f, C_GOLD, 255);
-            m_text(c0 + 3.0f, base, 4.2f, t, wait ? C_INK : fixed ? C_SOFT : col ? C_VALUE : C_GOLD, 0);
+            float cap = 4.2f, tw = m_width(t, cap), room = c1 - c0 - 5.0f;
+            if (tw > room) cap *= room / tw;         /* (a long one, in some languages: smaller, not into the next column) */
+            m_text(c0 + 3.0f, base, cap, t, wait ? C_INK : fixed ? C_SOFT : col ? C_VALUE : C_GOLD, 0);
             if (can) m_hit(c0, a, c1, a + step, HIT_BIND, br * 2 + col);
         }
     }
@@ -9750,6 +9796,11 @@ static void menu_hover(float rx, float ry) {
             menu_sel = h->index;
             return;
         }
+        if (h->kind == HIT_BIND && !bind_wait && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) {   /* (Buttons) */
+            menu_sel = h->index == BR_RESET ? BR_RESET : h->index / 2;
+            if (menu_sel != BR_RESET) bind_col = h->index % 2;
+            return;
+        }
     }
 }
 
@@ -10326,9 +10377,11 @@ static void map_paint(int hint_kind) {
         /* beside it: random battles on or off (the No random battles cheat), and what switches them */
         char t[96], how[32];
         int off = cheats_get(CHEAT_NO_BATTLES);
-        if (hint_kind == 1) SDL_snprintf(how, sizeof how, "%s", pad_button_name(pad_of[IN_ENCOUNTERS]));
-        else if (hint_kind == 2) SDL_snprintf(how, sizeof how, "tap");
-        else key_label(IN_ENCOUNTERS, how, sizeof how);
+        how[0] = 0;                                  /* (left without a key or a button: nothing named) */
+        if (hint_kind == 2) SDL_snprintf(how, sizeof how, "tap");
+        else if (hint_kind == 1 && pad_of[IN_ENCOUNTERS] != SDL_GAMEPAD_BUTTON_INVALID)
+            SDL_snprintf(how, sizeof how, "%s", pad_button_name(pad_of[IN_ENCOUNTERS]));
+        else if (hint_kind != 1 && key_of[IN_ENCOUNTERS] != SDL_SCANCODE_UNKNOWN) key_label(IN_ENCOUNTERS, how, sizeof how);
         SDL_snprintf(t, sizeof t, "Random battles: %s", off ? "Off" : "On");
         float cap = 3.4f * u, x0 = 15.0f * u + w, tw = ui_text_width(t, cap), hw = how[0] ? ui_text_width(how, 2.9f * u) + 3.0f * u : 0;
         float x1 = x0 + tw + hw + 7.0f * u;
@@ -10566,13 +10619,13 @@ static int map_event(const SDL_Event *e, int ow, int oh) {
         if (e->key.key == SDLK_F11 || e->key.key == SDLK_F12) return 0;
         touch_hide();
         menu_last_pad = 0;
-        if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_AC_BACK || sc == key_of[IN_B]
-            || sc == key_of[IN_MAP]) {
+        if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_AC_BACK || is_key(sc, IN_B)
+            || is_key(sc, IN_MAP)) {
             if (!e->key.repeat) map_open = 0;
-        } else if (sc == key_of[IN_ENCOUNTERS]) {        /* random battles off, or on again: here too */
+        } else if (is_key(sc, IN_ENCOUNTERS)) {          /* random battles off, or on again: here too */
             if (!e->key.repeat) toggle_encounters();
-        } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE || sc == key_of[IN_C]
-                   || sc == key_of[IN_START]) {
+        } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE || is_key(sc, IN_C)
+                   || is_key(sc, IN_START)) {
             if (!e->key.repeat) map_walk(map_tx, map_ty);
         } else if (sc == SDL_SCANCODE_EQUALS || sc == SDL_SCANCODE_KP_PLUS || sc == SDL_SCANCODE_PAGEUP) {
             map_zoom(1, (float)(map_bw / 2), (float)(map_bh / 2));
@@ -10797,6 +10850,10 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                     if (!e.key.repeat) mods_delete(menu_sel);
                     break;
                 }
+                if (buttons_page() && sc == SDL_SCANCODE_DELETE) {   /* the Buttons page: the highlighted one left without */
+                    if (!e.key.repeat) bind_clear();
+                    break;
+                }
                 if (menu_screen == MENU_JUKEBOX && sc == SDL_SCANCODE_L) {   /* the highlighted song: the launcher's */
                     if (!e.key.repeat) jukebox_set_launcher(menu_sel);
                     break;
@@ -10811,9 +10868,9 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                     break;
                 }
                 int ok = sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE
-                         || sc == key_of[IN_C] || sc == key_of[IN_START];
+                         || is_key(sc, IN_C) || is_key(sc, IN_START);
                 int back = sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_AC_BACK
-                           || sc == key_of[IN_B];
+                           || is_key(sc, IN_B);
                 menu_input(sc == SDL_SCANCODE_UP || dir_key(sc, IN_UP), sc == SDL_SCANCODE_DOWN || dir_key(sc, IN_DOWN),
                            sc == SDL_SCANCODE_LEFT || dir_key(sc, IN_LEFT), sc == SDL_SCANCODE_RIGHT || dir_key(sc, IN_RIGHT),
                            ok && !e.key.repeat, back && !e.key.repeat);
@@ -10826,16 +10883,16 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 else screenshot_any(pixels, w, h, VDP_MAX_W);
             }
             if (e.key.key == SDLK_F10) paused = !paused;
-            if (sc == key_of[IN_REWIND] && !in_launcher) rewind_button(1, 0);
-            if (sc == key_of[IN_AUTO] && !in_launcher) toggle_auto_text();
-            if (sc == key_of[IN_ENCOUNTERS] && !in_launcher) toggle_encounters();
-            if (sc == key_of[IN_MAP] && !in_launcher) map_toggle();
+            if (is_key(sc, IN_REWIND) && !in_launcher) rewind_button(1, 0);
+            if (is_key(sc, IN_AUTO) && !in_launcher) toggle_auto_text();
+            if (is_key(sc, IN_ENCOUNTERS) && !in_launcher) toggle_encounters();
+            if (is_key(sc, IN_MAP) && !in_launcher) map_toggle();
             if (e.key.key == SDLK_F9) cycle_battle_depth();
             if (e.key.key == SDLK_F8) cycle_battle_fog();
             break;
         }
         case SDL_EVENT_KEY_UP:                           /* the rewind button let go: a quick rewind, if it was quick */
-            if (e.key.scancode == key_of[IN_REWIND]) rewind_button(0, 0);
+            if (is_key(e.key.scancode, IN_REWIND)) rewind_button(0, 0);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if ((SDL_GamepadButton)e.gbutton.button == pad_of[IN_REWIND]) rewind_button(0, 1);
@@ -10862,15 +10919,19 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 if (b == pad_of[IN_MAP] && !in_launcher) map_toggle();
                 break;
             }
-            if (menu_screen == MENU_MODS_LIST && b == pad_of[IN_AUTO]) {   /* Mods: the row's mod, deleted */
+            if (menu_screen == MENU_MODS_LIST && b == pad_third()) {   /* Mods: the row's mod, deleted */
                 mods_delete(menu_sel);
                 break;
             }
-            if (menu_screen == MENU_JUKEBOX && b == pad_of[IN_AUTO]) {   /* the highlighted song: the launcher's */
+            if (buttons_page() && b == pad_third()) {        /* the Buttons page: the highlighted one left without */
+                bind_clear();
+                break;
+            }
+            if (menu_screen == MENU_JUKEBOX && b == pad_third()) {   /* the highlighted song: the launcher's */
                 jukebox_set_launcher(menu_sel);
                 break;
             }
-            if (in_launcher && menu_screen == MENU_LAUNCHER && b == pad_of[IN_AUTO] && !lang_open) {   /* the launcher's music */
+            if (in_launcher && menu_screen == MENU_LAUNCHER && b == pad_third() && !lang_open) {   /* the launcher's music */
                 launcher_music_toggle();
                 break;
             }

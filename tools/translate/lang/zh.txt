@@ -2813,9 +2813,29 @@ Start
 # Move right
 向右移动
 
+[PEDCCACB3]
+# %s needs that key: another one.
+%s需要这个键：请换一个键。
+
 [PE0787087]
 # %s: %s. %s has %s now.
 %s：%s。%s现在为%s。
+
+[PCA1A4F2D]
+# %s: %s. %s has none now.
+%s：%s。%s现在未设置。
+
+[P3E0BA232]
+# %s needs that button: another one.
+%s需要这个按钮：请换一个按钮。
+
+[P5E6BFF03]
+# %s: no key now.
+%s：现在没有按键。
+
+[P73441D2E]
+# %s: no button now.
+%s：现在没有按钮。
 
 [P0AA819BE]
 # Every key and button is back as it was at first.
@@ -2921,9 +2941,17 @@ Enter
 # Tap a key or button to change it%sTap outside to go back
 轻触按键或按钮进行更改%s轻触外部返回
 
+[PD70E6FB8]
+# Choose%s%s change%s%s clear%s%s back
+选择%s%s 更改%s%s 清除%s%s 返回
+
 [P13A63CB3]
 # Choose%s%s change%s%s back
 选择%s%s 更改%s%s 返回
+
+[PA0C33782]
+# Arrows choose%sEnter change%sDel clear%sEsc back
+方向键选择%sEnter 更改%sDel 清除%sEsc 返回
 
 [P18020DFE]
 # Arrows choose%sEnter change%sEsc back

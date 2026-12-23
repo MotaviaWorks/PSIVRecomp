@@ -2813,9 +2813,29 @@ Start
 # Move right
 Вправо
 
+[PEDCCACB3]
+# %s needs that key: another one.
+%s: эта клавиша нужна, выберите другую.
+
 [PE0787087]
 # %s: %s. %s has %s now.
 %s: %s. Теперь %s: %s.
+
+[PCA1A4F2D]
+# %s: %s. %s has none now.
+%s: %s. Теперь %s: не задано.
+
+[P3E0BA232]
+# %s needs that button: another one.
+%s: эта кнопка нужна, выберите другую.
+
+[P5E6BFF03]
+# %s: no key now.
+%s: теперь без клавиши.
+
+[P73441D2E]
+# %s: no button now.
+%s: теперь без кнопки.
 
 [P0AA819BE]
 # Every key and button is back as it was at first.
@@ -2921,9 +2941,17 @@ Enter
 # Tap a key or button to change it%sTap outside to go back
 Коснитесь клавиши или кнопки: сменить%sВне окна: назад
 
+[PD70E6FB8]
+# Choose%s%s change%s%s clear%s%s back
+Выбор%s%s: сменить%s%s: убрать%s%s: назад
+
 [P13A63CB3]
 # Choose%s%s change%s%s back
 Выбор%s%s: сменить%s%s: назад
+
+[PA0C33782]
+# Arrows choose%sEnter change%sDel clear%sEsc back
+Стрелки: выбор%sEnter: сменить%sDel: убрать%sEsc: назад
 
 [P18020DFE]
 # Arrows choose%sEnter change%sEsc back

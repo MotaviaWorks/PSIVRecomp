@@ -161,7 +161,9 @@ auto-advance, random battles, the world map), can be changed in Settings >
 Buttons: pick the key or the gamepad button (or click it), then press the
 new one -- one already doing something else swaps with it, and Move takes
 four keys in turn (up, down, left, right). Esc or the pad's Back leaves it
-as it was; Reset to defaults, at the top right, puts them all back. The
+as it was; Reset to defaults, at the top right, puts them all back. Any of
+the port's own can also be left without one -- Del on the highlighted one,
+or the pad's Y (Triangle) -- so that a shoulder leaned on does nothing. The
 D-pad and left stick always move, the arrow keys always work the menus, and
 Esc, Back and F10-F12 keep their jobs. They're saved in `psiv.ini`, under
 `[keys]` and `[pad]`.
