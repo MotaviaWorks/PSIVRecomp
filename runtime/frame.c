@@ -86,6 +86,24 @@ uint32_t psiv_sprite_xlimit(uint32_t d6) {
 
 static void frame_sound(void);
 
+/* A poisoned party's steps flash the screen red for a frame: the game keeps the palette, fills the one the VInt sends
+ * with red (DoCharStatsUpdate), and what comes next puts the kept one back (RemoveRedFromPalTable). The walk, the
+ * menus and a battle do; talk, a scene, a shop and a chest don't. One that began on such a step played in red to its
+ * end, and a recovery circle took the red for the map's own colours: red until the party left the map (the
+ * cartridge's own fault). So for those it's put back here, once the flash is sent. Nothing else in the game fills
+ * the whole palette with this red. */
+#define GAME_MODE_ROUTINE 0xEC20u  /* what the field is doing: 0 the walk, 4 the menu, $10 Start's window, $14 a battle */
+#define PALETTE           0xFB00u  /* Palette_Table_Buffer, 64 colours; the kept ones follow it */
+static void poison_red_frame(void) {
+    uint8_t *pal = m68k_ram + PALETTE;
+    int mode = m68k_ram[GAME_MODE_INDEX] << 8 | m68k_ram[GAME_MODE_INDEX + 1];
+    int routine = m68k_ram[GAME_MODE_ROUTINE] << 8 | m68k_ram[GAME_MODE_ROUTINE + 1];
+    if (mode != 0x0C || routine == 0 || routine == 4 || routine == 0x10 || routine == 0x14) return;
+    for (int i = 0; i < 128; i += 2)
+        if (pal[i] || pal[i + 1] != 0x0E) return;
+    memcpy(pal, pal + 128, 128);
+}
+
 void frame_run(void) {
     cheats_frame();                    /* Settings > Cheats (all off unless chosen) */
     arena_frame();                     /* the Boss Arena: a fight set up, then followed (none: returns at once) */
@@ -161,6 +179,7 @@ void frame_run(void) {
         frame_pending_lag--;
         frame_lag_vint();
     }
+    poison_red_frame();                /* a poisoned step's red, where the game would leave it on the screen */
 
     frame_sound();
 }
