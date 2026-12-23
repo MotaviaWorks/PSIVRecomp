@@ -95,6 +95,7 @@ static int ui_tile(uint16_t e) {
 /* ------------------------------------------------------------------ the game's windows */
 typedef struct {
     int x, y, w, h;               /* cells, frame included */
+    uint16_t ch2[26][40];         /* second character of a Japanese window tile */
     uint32_t ch[26][40];          /* interior, as Unicode; 0 = blank */
     uint8_t dim[26][40];          /* greyed (palette 2) */
     int cursor;                   /* interior row with the red checkbox, or -1 */
@@ -220,10 +221,19 @@ int battleui_popup(int i, int *x, int *y, int *w, int *h) {
 static int veh_ui_tile(uint16_t e, int r, int c) {
     int t = e & 0x7FF;
     if (t >= V_BOX && t <= V_VERT) return 1;
+    if (psiv_cart == CART_JAPAN && t >= 0x19B && t <= 0x19E) return 1;
     return t >= 0x680 && !(r == V_SP_ROW && c >= V_SP_COL0 && c <= V_SP_COL1);
 }
 
+/* The two palettes and the vehicle tileset have different border marks.
+ * Map them to the pair understood by the Japanese window decoder. */
+static int jp_border_mark(int tile) {
+    int offset = tile - (vehicle ? 0x19B : 0x6EF);
+    return (unsigned)offset < 4 ? 0x6F1 + (offset & 1) : 0;
+}
+
 static void read_windows(void) {
+    int jp = psiv_cart == CART_JAPAN;
     /* (a vehicle's windows: the cockpit's frame, the same tile at each corner) */
     int corner = vehicle ? V_CORNER : T_CORNER, horiz = vehicle ? V_HORIZ : T_HORIZ, vert = vehicle ? V_VERT : T_VERT;
     int box_on = vehicle ? V_BOX_ON : T_BOX_ON;
@@ -232,7 +242,11 @@ static void read_windows(void) {
         for (int c = 0; c < 40 && nwins < MAX_WINS; c++) {
             if (!is(nt(r, c), corner, 0)) continue;
             int c2 = c + 1, r2 = r + 1;
-            while (c2 < 64 && ((nt(r, c2) & 0x7FF) == horiz || (!vehicle && (nt(r, c2) & 0x7FF) == T_TEE))) c2++;
+            while (c2 < 64) {
+                int t = nt(r, c2) & 0x7FF;
+                if (t != horiz && (vehicle || t != T_TEE) && !(jp && jp_border_mark(t))) break;
+                c2++;
+            }
             if (c2 >= 64 || (nt(r, c2) & 0x7FF) != corner || (!vehicle && !is(nt(r, c2), T_CORNER, 0x800))) continue;
             while (r2 < 32 && (nt(r2, c) & 0x7FF) == vert) r2++;
             if (r2 >= 32 || (nt(r2, c) & 0x7FF) != corner || (!vehicle && !is(nt(r2, c), T_CORNER, 0x1000))) continue;
@@ -245,7 +259,17 @@ static void read_windows(void) {
                     uint16_t e = nt(r + 1 + y, c + 1 + x);
                     int t = e & 0x7FF;
                     uint32_t cp = 0;
+                    w->ch2[y][x] = 0;
                     if (t == box_on) w->cursor = y;
+                    else if (jp) {
+                        int above = nt(r + y, c + 1 + x) & 0x7FF;
+                        int mark = y == 0 ? jp_border_mark(above) : 0;
+                        uint32_t second;
+                        cp = hdtext_jp_window_char(t, mark ? mark : above,
+                                                   nt(r + 1 + y, c + x) & 0x7FF,
+                                                   nt(r + 1 + y, c + 2 + x) & 0x7FF, &second);
+                        w->ch2[y][x] = (uint16_t)second;
+                    }
                     else if (t >= 0x680 && t < 0x700 && t != T_BOX) cp = hdtext_win_char(t - 0x680);
                     else if (t >= 0x7BF && t < 0x7BF + 0x40) cp = hdtext_win_char(t - 0x7BF);
                     w->ch[y][x] = cp == ' ' ? 0 : cp;
@@ -1722,6 +1746,25 @@ static void draw_target(const char *label, int party, int frame, float alpha, co
     }
 }
 
+/* At most 40 cells, each holding up to two three-byte BMP characters. */
+enum { RUN_BYTES = 40 * 6 + 1 };
+static int window_run(const Win *w, int r, int s, int e, char buf[RUN_BYTES]) {
+    int n = 0, digits = 1;
+    for (int k = s; k <= e; k++) {
+        uint32_t cp = w->ch[r][k] ? w->ch[r][k] : ' ';
+        if (!(cp >= '0' && cp <= '9') && cp != '/' && cp != ' ') digits = 0;
+        n += utf8(cp, buf + n);
+        if (w->ch2[r][k]) n += utf8(w->ch2[r][k], buf + n);
+    }
+    buf[n] = 0;
+    return digits;
+}
+
+/* A Japanese tile can carry two characters. Keep the whole run visible. */
+static float jp_run_cap(float measured, float room) {
+    return measured > room ? CAP * room / measured : CAP;
+}
+
 /* any other window: its text, read back from the tiles, in the same frame.
  * The game puts its messages during the battle (a technique's name,
  * "Victory!") where the party stood, as they were gone by then: one that
@@ -1758,8 +1801,9 @@ static void draw_window(const Win *w, int names, float alpha) {
         /* runs of text split at gaps of two cells or more; a run of digits
          * is right-aligned to its last cell so columns of numbers line up */
         int c = 0, cols = w->w - 2, from = -1, n_row = 0, blank = 0;
+        int jp = psiv_cart == CART_JAPAN;
         char row[160], row_tr[160];
-        for (int k = 0; k < cols && n_row < (int)sizeof row - 5; k++) {       /* (the row as one message in a translation's words) */
+        for (int k = 0; !jp && k < cols && n_row < (int)sizeof row - 5; k++) {       /* (the row as one message in a translation's words) */
             if (!w->ch[r][k]) { blank = n_row > 0; continue; }
             if (from < 0) from = k;
             if (blank) row[n_row++] = ' ';
@@ -1779,21 +1823,19 @@ static void draw_window(const Win *w, int names, float alpha) {
                 if (w->ch[r][c]) { gap = 0; e = c; } else gap++;
                 c++;
             }
-            char buf[160];
-            int n = 0, digits = 1;
-            for (int k = s; k <= e && n < (int)sizeof buf - 4; k++) {
-                uint32_t cp = w->ch[r][k] ? w->ch[r][k] : ' ';
-                if (!(cp >= '0' && cp <= '9') && cp != '/' && cp != ' ') digits = 0;
-                n += utf8(cp, buf + n);
-            }
-            buf[n] = 0;
-            if (names || !digits) soften(buf);
-            char known[160];
-            if (!digits && translate_phrase(buf, known, sizeof known)) memcpy(buf, known, sizeof buf);   /* (a message's words in a translation's) */
+            char buf[RUN_BYTES];
+            int digits = window_run(w, r, s, e, buf);
+            if (!jp && (names || !digits)) soften(buf);
+            char known[sizeof buf];
+            if (!jp && !digits && translate_phrase(buf, known, sizeof known)) memcpy(buf, known, sizeof buf);   /* (a message's words in a translation's) */
             uint32_t col = r == w->cursor ? NAVY : w->dim[r][s] ? FAINT : WHITE;
             float gx = (float)(w->x + 1 + s) * 8.0f;
             if (digits) text_right((float)(w->x + 2 + e) * 8.0f - 1.0f, base, buf, col, alpha);
-            else text(gx + 0.5f, base, buf, col, alpha);
+            else if (jp) {
+                float room = (float)(c - s) * 8.0f - 0.5f;
+                float cap = jp_run_cap(width(buf), room);
+                ui_text(&cv, SX(gx + 0.5f), SY(base), cap * S, buf, col, AL(255 * alpha));
+            } else text(gx + 0.5f, base, buf, col, alpha);
         }
     }
 }
