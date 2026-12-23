@@ -11436,18 +11436,18 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (now - last > 8000000000ull) { explored_store(); last = now; }
         }
     }
-    /* fast forward: the sound keeps its own speed (not the unheard ways in: those play out as fast as they go) */
-    frame_set_fast_forward(held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning, SDL_GetTicksNS());
-    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
+    int ff = held(IN_FF);
+    if (ff || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
         next_deadline = now;
-        work_start = SDL_GetTicksNS();
-        perf_frame_start();
-        return;
+    } else {
+        next_deadline += NTSC_FRAME_NS;
+        if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
+        else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
     }
-    next_deadline += NTSC_FRAME_NS;
-    if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
-    else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
     work_start = SDL_GetTicksNS();
+    /* fast forward: the sound keeps its own speed (not the unheard ways in: those play out as fast as they go).
+     * The time is taken after the pacing's wait: the VInt that reads it runs next. */
+    frame_set_fast_forward(ff && !continuing_now && dive_wait != 1 && !arena_scanning, work_start);
     perf_frame_start();
 }
 

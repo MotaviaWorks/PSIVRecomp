@@ -8,10 +8,19 @@ void ffaudio_clear(FfAudio *a) { memset(a, 0, sizeof *a); }
 void ffaudio_rest(FfAudio *a) { a->deadline = 0; }
 
 int ffaudio_frame(FfAudio *a, int fast_forward, uint64_t now_ns) {
-    /* at the game's own speed the deadline only follows, so that fast forward
-     * switched on and off again and again can't make sound frames any faster */
-    if (!fast_forward || !a->deadline) {
+    if (!a->deadline) {
         a->deadline = now_ns + FFAUDIO_FRAME_NS;
+        return 1;
+    }
+    if (!fast_forward) {
+        /* at the game's own speed every frame sounds, and each pays for one
+         * frame's time: the deadline moves on a frame from where it was, so
+         * that fast forward switched on and off again and again neither
+         * sounds a frame twice nor drops the time between. Never behind now,
+         * no more than two frames ahead. */
+        a->deadline += FFAUDIO_FRAME_NS;
+        if (a->deadline < now_ns) a->deadline = now_ns;
+        if (a->deadline > now_ns + 2 * FFAUDIO_FRAME_NS) a->deadline = now_ns + 2 * FFAUDIO_FRAME_NS;
         return 1;
     }
     if (now_ns < a->deadline) return 0;

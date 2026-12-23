@@ -147,6 +147,61 @@ static void test_toggle(void) {
     assert(!n);
 }
 
+/* main_sdl.c's pacing around the VInt: a normal frame waits (SDL_DelayPrecise)
+ * until a frame after the last one, a fast one does not wait and moves the
+ * pacing to now. `stamp_first`: the time handed to ffaudio is the one from
+ * before the wait (as the first version of the port did), else after it. Fast
+ * forward is `on` frames of every `on + off`. */
+static void paced_toggle(int on, int off, int jitter, int stamp_first) {
+    FfAudio a;
+    ffaudio_clear(&a);
+    const uint64_t start = 1000 * MS, length = 20000 * MS;
+    uint64_t t = start, next = start, last = start, second[64] = {0};
+    uint32_t r = 1;
+    long sounds = 0;
+    for (long i = 0; t - start < length; i++) {
+        r = r * 1103515245u + 12345u;
+        t += 3 * MS + (jitter ? (r >> 16) % 1000 * (MS / 1000) : 0);     /* the frame's work */
+        int ff = i % (on + off) < on;
+        uint64_t stamp = t;
+        if (ff) next = t;
+        else {
+            next += F;
+            if (next > t) t = next;                                      /* the wait */
+            else if (t - next > 4 * F) next = t;
+        }
+        if (!stamp_first) stamp = t;
+        if (!ffaudio_frame(&a, ff, stamp)) continue;
+        sounds++;
+        assert(t - last <= 2 * F + 8 * MS);      /* never long enough to starve the device */
+        last = t;
+        /* no second of real time holds more than a second of sound and a little */
+        assert(!second[sounds % 64] || t - second[sounds % 64] >= 1000 * MS);
+        second[sounds % 64] = t;
+    }
+    double rate = (double)sounds * (double)F / (double)(t - start);
+    if (rate < 0.99 || rate > 1.01) fprintf(stderr, "on %d off %d jitter %d stamp_first %d: %.3fx\n", on, off, jitter, stamp_first, rate);
+    assert(rate >= 0.99 && rate <= 1.01);
+}
+
+static void test_toggle_paced(void) {
+    static const int pattern[][2] = {{1, 1}, {2, 2}, {1, 9}, {5, 5}, {30, 30}, {0, 1}, {1, 0}};
+    for (size_t i = 0; i < sizeof pattern / sizeof *pattern; i++)
+        for (int jitter = 0; jitter < 2; jitter++)
+            for (int stamp_first = 0; stamp_first < 2; stamp_first++)
+                paced_toggle(pattern[i][0], pattern[i][1], jitter, stamp_first);
+}
+
+/* at the game's own speed the deadline stays within two frames of now */
+static void test_deadline_bounds(void) {
+    FfAudio a;
+    ffaudio_clear(&a);
+    uint64_t t = 1000 * MS;
+    for (int i = 0; i < 100; i++) assert(ffaudio_frame(&a, 0, t + (uint64_t)i * MS));
+    assert(a.deadline == t + 99 * MS + 2 * F);                  /* never further ahead */
+    assert(ffaudio_frame(&a, 0, t + 1000 * MS) && a.deadline == t + 1000 * MS);       /* nor behind */
+}
+
 static void test_merge(void) {
     FfAudio a;
     ffaudio_clear(&a);
@@ -432,6 +487,8 @@ int main(void) {
     test_winner();
     test_pacing();
     test_toggle();
+    test_toggle_paced();
+    test_deadline_bounds();
     test_merge();
     test_overflow();
     test_exit_and_pause();
