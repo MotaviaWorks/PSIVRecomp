@@ -77,12 +77,36 @@ int ffaudio_owes(const FfAudio *a) {
     return p->stop_all || p->music || p->fade || p->stop_sfx || p->stop_special || p->special || p->sfx;
 }
 
-void ffaudio_exchange(FfAudio *a, uint8_t queue[FFAUDIO_SLOTS], int sound_frame, int driver_reads) {
-    if (sound_frame && !ffaudio_owes(a)) return;         /* the driver's own business, untouched */
+void ffaudio_exchange(FfAudio *a, uint8_t queue[FFAUDIO_SLOTS], int sound_frame, int fast_forward,
+                      FfDriver driver) {
+    /* the driver's own business, untouched. (At the game's own speed a request
+     * on a fade's last tick is lost on the console too; fast forward can put
+     * one there that the console would have played.) */
+    if (sound_frame && !ffaudio_owes(a) && !(fast_forward && driver == FFAUDIO_WIPES)) return;
     uint8_t id = ffaudio_winner(queue);
     memset(queue, 0, FFAUDIO_SLOTS);
     if (id) owe(&a->pending, id);
-    if (sound_frame && driver_reads) queue[0] = pay(&a->pending);
+    if (sound_frame && driver == FFAUDIO_READS) queue[0] = pay(&a->pending);
+}
+
+static int held;
+int ffaudio_held(void) { return held; }
+
+/* UpdateSound: paused, it returns before anything else; DoFadeOut's last step
+ * calls StopAllSound, which clears the driver's RAM, queue and all, before
+ * DoSoundQueue reads it */
+static FfDriver driver_will(const uint8_t *ram, int fires) {
+    if (!fires || ram[FFAUDIO_PAUSED]) return FFAUDIO_WAITS;
+    if (ram[FFAUDIO_FADE] == 1 && !ram[FFAUDIO_WAIT]) return FFAUDIO_WIPES;
+    return FFAUDIO_READS;
+}
+
+void ffaudio_vint(FfAudio *a, uint8_t *driver_ram, int sound_frame, int fast_forward, int fires,
+                  void (*interrupt)(void)) {
+    ffaudio_exchange(a, driver_ram + FFAUDIO_QUEUE, sound_frame, fast_forward, driver_will(driver_ram, fires));
+    held = !sound_frame;
+    interrupt();
+    held = 0;
 }
 
 size_t ffaudio_state_save(const FfAudio *a, uint8_t *out) {

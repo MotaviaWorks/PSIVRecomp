@@ -14,7 +14,7 @@
 static uint8_t frame(FfAudio *a, int ff, uint64_t now, uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3, int *sounded) {
     uint8_t q[4] = {s0, s1, s2, s3};
     int sound = ffaudio_frame(a, ff, now);
-    ffaudio_exchange(a, q, sound, 1);
+    ffaudio_exchange(a, q, sound, ff, FFAUDIO_READS);
     if (sounded) *sounded = sound;
     return sound ? ffaudio_winner(q) : 0;
 }
@@ -22,7 +22,7 @@ static uint8_t frame(FfAudio *a, int ff, uint64_t now, uint8_t s0, uint8_t s1, u
 /* a skipped frame's request, or a sound frame's delivery, without the clock */
 static uint8_t step(FfAudio *a, int sound, uint8_t id) {
     uint8_t q[4] = {id, 0, 0, 0};
-    ffaudio_exchange(a, q, sound, 1);
+    ffaudio_exchange(a, q, sound, 1, FFAUDIO_READS);
     return sound ? ffaudio_winner(q) : (assert(!q[0] && !q[1] && !q[2] && !q[3]), 0);
 }
 
@@ -154,10 +154,10 @@ static void test_merge(void) {
     /* nothing owed: a sound frame's queue is the driver's, all four slots */
     uint8_t q[4] = {0x85, 0xC0, 0, 0xFB}, was[4];
     memcpy(was, q, 4);
-    ffaudio_exchange(&a, q, 1, 1);
+    ffaudio_exchange(&a, q, 1, 1, FFAUDIO_READS);
     assert(!memcmp(q, was, 4) && !ffaudio_owes(&a));
 
-    /* a song is not lost to the effects after it; they follow it */
+    /* a song outlasts the effects after it, and the last of them follows it */
     SKIP(&a, 0x85, 0xC0, 0xC1, 0xF2);
     EXPECT(&a, 0x85, 0xF2);
     /* effects before a song are cut off by it, as PlayMusic does */
@@ -205,12 +205,12 @@ static void test_overflow(void) {
     ffaudio_frame(&a, 1, 1000 * MS);
     /* a song and a fade, then a thousand frames with all four slots full */
     uint8_t q[4] = {0x85};
-    ffaudio_exchange(&a, q, 0, 1);
+    ffaudio_exchange(&a, q, 0, 1, FFAUDIO_READS);
     q[0] = 0xFB;
-    ffaudio_exchange(&a, q, 0, 1);
+    ffaudio_exchange(&a, q, 0, 1, FFAUDIO_READS);
     for (int i = 0; i < 1000; i++) {
         uint8_t four[4] = {0xC0, 0xC1, 0xF8, (uint8_t)(0xC2 + i % 3)};
-        ffaudio_exchange(&a, four, 0, 1);
+        ffaudio_exchange(&a, four, 0, 1, FFAUDIO_READS);
     }
     EXPECT(&a, 0x85, 0xFB, 0xC4 - 2 + 999 % 3);
 }
@@ -232,7 +232,7 @@ static void test_exit_and_pause(void) {
     /* the driver can't read its queue (music paused): kept until it can */
     step(&a, 0, 0x8B);
     uint8_t q[4] = {0};
-    ffaudio_exchange(&a, q, 1, 0);
+    ffaudio_exchange(&a, q, 1, 1, FFAUDIO_WAITS);
     assert(!q[0] && ffaudio_owes(&a));
     EXPECT(&a, 0x8B);
 
@@ -256,7 +256,119 @@ static void test_rewind(void) {
     EXPECT(&a, 0x85);                            /* the kept moment's request, not the later stop */
 }
 
+/* The part of UpdateSound that matters to ffaudio_vint, behind the same gate as
+ * psiv_sound_tick: pause, DoFadeOut (its last step StopAllSound, clearing the
+ * driver's RAM), then DoSoundQueue. */
+static uint8_t ram[0x360];
+static int ticks;
+static uint8_t played;
+
+static void update_sound(void) {
+    played = 0;
+    if (ffaudio_held()) return;
+    ticks++;
+    if (ram[FFAUDIO_PAUSED]) return;
+    if (ram[FFAUDIO_FADE]) {
+        if (ram[FFAUDIO_WAIT]) ram[FFAUDIO_WAIT]--;
+        else if (!--ram[FFAUDIO_FADE]) memset(ram, 0, sizeof ram);
+        else ram[FFAUDIO_WAIT] = 1;
+    }
+    played = ffaudio_winner(ram + FFAUDIO_QUEUE);
+    memset(ram + FFAUDIO_QUEUE, 0, FFAUDIO_SLOTS);
+}
+
+/* a game frame's VInt, the game having just written `id` to Sound_Index */
+static uint8_t vint(FfAudio *a, int sound, int ff, uint8_t id) {
+    if (id) ram[FFAUDIO_QUEUE] = id;
+    ffaudio_vint(a, ram, sound, ff, 1, update_sound);
+    assert(!ffaudio_held());                     /* released after every VInt */
+    return played;
+}
+
+static void fade_at(uint8_t steps, uint8_t wait) {
+    memset(ram, 0, sizeof ram);
+    ram[FFAUDIO_FADE] = steps;
+    ram[FFAUDIO_WAIT] = wait;
+}
+
+static void test_hold_gate(void) {
+    FfAudio a;
+    ffaudio_clear(&a);
+    fade_at(5, 1);
+    ticks = 0;
+    for (int i = 0; i < 10; i++) assert(!vint(&a, 0, 1, i ? 0 : 0x85));
+    /* held: no tick, the fade where it was, the request out of the queue and owed */
+    assert(!ticks && ram[FFAUDIO_FADE] == 5 && ram[FFAUDIO_WAIT] == 1);
+    assert(!ram[FFAUDIO_QUEUE] && ffaudio_owes(&a));
+    assert(vint(&a, 1, 1, 0) == 0x85 && ticks == 1 && !ffaudio_owes(&a));
+    /* a VInt that is not taken: nothing paid into it */
+    vint(&a, 0, 1, 0x86);
+    ffaudio_vint(&a, ram, 1, 1, 0, update_sound);
+    assert(ffaudio_owes(&a));
+    assert(vint(&a, 1, 1, 0) == 0x86);
+}
+
+static void test_fade_last_tick(void) {
+    FfAudio a;
+
+    /* a request owed when the fade ends waits one tick, then plays */
+    for (int ff = 0; ff < 2; ff++) {
+        ffaudio_clear(&a);
+        fade_at(1, 0);
+        vint(&a, 0, 1, 0x85);
+        assert(!vint(&a, 1, ff, 0) && ffaudio_owes(&a) && !ram[FFAUDIO_FADE]);
+        assert(vint(&a, 1, ff, 0) == 0x85 && !ffaudio_owes(&a));
+    }
+
+    /* what the game writes on that very frame is taken too: a newer song wins */
+    ffaudio_clear(&a);
+    fade_at(1, 0);
+    vint(&a, 0, 1, 0x85);
+    assert(!vint(&a, 1, 1, 0x93));
+    assert(vint(&a, 1, 1, 0) == 0x93 && !ffaudio_owes(&a));
+    /* and an effect written then follows the owed song */
+    ffaudio_clear(&a);
+    fade_at(1, 0);
+    vint(&a, 0, 1, 0x85);
+    assert(!vint(&a, 1, 1, 0xC0));
+    assert(vint(&a, 1, 1, 0) == 0x85);
+    assert(vint(&a, 1, 1, 0) == 0xC0);
+
+    /* nothing owed, fast forward: still taken before the wipe */
+    ffaudio_clear(&a);
+    fade_at(1, 0);
+    assert(!vint(&a, 1, 1, 0x85) && ffaudio_owes(&a));
+    assert(vint(&a, 1, 1, 0) == 0x85);
+    /* nothing owed, the game's own speed: the console's behaviour, the request goes */
+    ffaudio_clear(&a);
+    fade_at(1, 0);
+    assert(!vint(&a, 1, 0, 0x85) && !ffaudio_owes(&a));
+    assert(!vint(&a, 1, 0, 0));
+
+    /* a tick earlier it is not the last one: delivered as ever */
+    ffaudio_clear(&a);
+    fade_at(1, 1);
+    vint(&a, 0, 1, 0x85);
+    assert(vint(&a, 1, 1, 0) == 0x85);
+    ffaudio_clear(&a);
+    fade_at(2, 0);
+    vint(&a, 0, 1, 0x85);
+    assert(vint(&a, 1, 1, 0) == 0x85);
+
+    /* paused on the last step: no fade, no wipe; owed until the music goes on */
+    ffaudio_clear(&a);
+    fade_at(1, 0);
+    ram[FFAUDIO_PAUSED] = 1;
+    vint(&a, 0, 1, 0x85);
+    assert(!vint(&a, 1, 1, 0) && ffaudio_owes(&a) && ram[FFAUDIO_FADE] == 1);
+    ram[FFAUDIO_PAUSED] = 0;
+    assert(!vint(&a, 1, 1, 0) && ffaudio_owes(&a));      /* now the last step */
+    assert(vint(&a, 1, 1, 0) == 0x85);
+}
+
 int main(void) {
+    test_hold_gate();
+    test_fade_last_tick();
     test_winner();
     test_pacing();
     test_toggle();

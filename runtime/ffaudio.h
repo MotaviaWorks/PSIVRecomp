@@ -4,10 +4,12 @@
  * run at 59.92 frames a second of wall clock. A frame is either a "sound
  * frame" (the driver ticks, a frame of audio is made) or not. On the others
  * the game's requests are taken out of the driver's queue and kept here, to be
- * handed over on later sound frames, so no song or command is lost or
- * overwritten.
+ * handed over on later sound frames, so that no frame's writes overwrite
+ * another's. They are not all played: requests close together coalesce (see
+ * FfPending), and of several songs or effects only the last is heard.
  *
- * No state of its own, no SDL, no ROM: tools/test_ff_audio.c tests this file.
+ * No SDL, no ROM, the hold gate its only state: tools/test_ff_audio.c tests
+ * this file.
  */
 #ifndef PSIV_FFAUDIO_H
 #define PSIV_FFAUDIO_H
@@ -53,10 +55,31 @@ int ffaudio_frame(FfAudio *a, int fast_forward, uint64_t now_ns);
  * slots, or 0 if it would take none. */
 uint8_t ffaudio_winner(const uint8_t queue[FFAUDIO_SLOTS]);
 
+/* What the driver's next tick does with its queue. */
+typedef enum {
+    FFAUDIO_WAITS,   /* leaves it: no VInt, or the music is paused */
+    FFAUDIO_READS,
+    FFAUDIO_WIPES    /* clears it unread: a fade's last tick (StopAllSound) */
+} FfDriver;
+
 /* Before a VInt, with the queue at $FF500A. `sound_frame`: the driver is to
- * run. `driver_reads`: it will get to its queue (the VInt fires, the music is
- * not paused). With nothing owed, a sound frame's queue is left as it is. */
-void ffaudio_exchange(FfAudio *a, uint8_t queue[FFAUDIO_SLOTS], int sound_frame, int driver_reads);
+ * run. With nothing owed, a sound frame's queue is left as it is -- except in
+ * fast forward before a wipe, where the game's requests are taken first. */
+void ffaudio_exchange(FfAudio *a, uint8_t queue[FFAUDIO_SLOTS], int sound_frame, int fast_forward,
+                      FfDriver driver);
+
+/* The driver's RAM from $FF5000, as far as is read here. */
+#define FFAUDIO_FADE   0x04   /* steps of the fade left; 0: none */
+#define FFAUDIO_WAIT   0x06   /* ticks to the fade's next step */
+#define FFAUDIO_PAUSED 0x07
+#define FFAUDIO_QUEUE  0x0A
+
+/* A frame's VInt: the queue exchanged, then `interrupt` run with the driver
+ * held unless this is a sound frame. `fires`: the VInt will be taken. */
+void ffaudio_vint(FfAudio *a, uint8_t *driver_ram, int sound_frame, int fast_forward, int fires,
+                  void (*interrupt)(void));
+/* 1 while ffaudio_vint holds the driver (psiv_sound_tick returns 0) */
+int ffaudio_held(void);
 
 int ffaudio_owes(const FfAudio *a);
 

@@ -80,7 +80,7 @@ HOOKS = [
 # VDP's limit), while the sprite table has room (80 entries).
 ESSENTIAL = {"psiv_wait_vblank", "psiv_sound_tick"}   # the hooks any program needs: the frame, the sound's tick
 # Hooks that are a gate: they return int, and on 0 the routine they are in returns at once (rts). Only for a
-# hook at a routine's first instruction, where the return address is on top of the stack.
+# hook at a routine's first instruction, where the return address is on top of the stack (checked below).
 GATES = {"psiv_sound_tick"}
 
 SPRITE_XBASE = "psiv_sprite_xbase()"
@@ -183,8 +183,12 @@ class Recompiler:
         self.hooks = {}
         self.skipped = []                              # (an edition: the enhancements' hooks its code hasn't)
         for label, off, expect, cfn in HOOKS:
+            if cfn in GATES and off != 0:
+                raise SystemExit(f"{cfn}: a gate hook goes at offset 0, not {label}+{off}")
             a = self.found(label, off, expect, cfn, cfn in ESSENTIAL)
             if a is not None:
+                if cfn in GATES and a not in self.funcs:
+                    raise SystemExit(f"{cfn}: a gate hook goes at a function's entry, and {label} is not one")
                 self.hooks[a] = cfn
         self.imm_overrides = {}
         for label, off, expect, expr in IMM_OVERRIDES:
@@ -747,6 +751,8 @@ class FuncGen:
             out.append(f"{lab}{{ /* {a:06X}: {i.text().replace(chr(9), ' ')} */ BLOCK({h(a)});")
             if a in self.R.hooks:
                 cfn = self.R.hooks[a]
+                if cfn in GATES and a != fn.entry:     # (the same code inside another function)
+                    raise EmitError(f"{cfn}: the gate at {a:06X} is inside this function, not its entry")
                 out.append(f"    if (!{cfn}()) RTS();" if cfn in GATES else f"    {cfn}();")
             out.extend("    " + c for c in code)
             out.append("}")
