@@ -36,6 +36,13 @@ void        depth_intro_cover(int on);   /* a transition still hides the battle:
 /* Backdrops the port draws itself in place of the game's battle background, where it has one: Zio's stage (both
  * of his fights) as a sea of blue fog under a black sky, welling up at his feet and flowing out from them. */
 void        depth_set_backdrops(int on);
+/* 3D backdrops: places of the game rebuilt in 3D for the port, in layers and in its own size of pixel, in place of the
+ * game's flat background where there is one (scene3d.h: the Bio-Plant, Dezolis, Rykros). A glossy ground mirrors who
+ * stands on it. */
+void        depth_set_backdrops_3d(int on);
+/* The shadows enemies stand in, see-through and with a soft edge, whatever ground is behind (the game's are solid
+ * black, in the enemies' own pictures: shadowfind.h tells them apart) */
+void        depth_set_soft_shadows(int on);
 /* The strike (an experiment): when one of the party goes up to an enemy to strike it, the view cuts in close on
  * them for as long as they are there, and back. */
 void        depth_set_strike(int on);

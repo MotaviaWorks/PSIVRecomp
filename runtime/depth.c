@@ -24,12 +24,17 @@
  */
 #include "depth.h"
 #include "battleui.h"
+#include "cart.h"
 #include "frame.h"
 #include "m68k.h"
-#include "weather.h"
 #include "par.h"
+#include "romart.h"
 #include "scalex.h"
+#include "scene3d.h"
+#include "shadowfind.h"
 #include "spritemod.h"
+#include "uikit.h"
+#include "weather.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -617,10 +622,12 @@ typedef struct {
                                                       * down (output pixels), the others in front; the rows */
     const uint8_t *L[NLAYERS], *mi;                  /* the layers and the pan's picture, rows of ls */
     int ls, ui_div;                                  /* (ui_div: output pixels to a pixel of the windows' layer) */
+    const int16_t *cu;                               /* the windows' column at each of the output's */
     const int16_t *cb, *ce, *cp, *rb, *re, *rp;      /* the maps into them */
     const uint32_t *own_a, *own_s;                   /* a mod's own colours at the game's size, plane A's and the sprites'
                                                       * (spritemod_own_take); NULL: none */
     int moves;                                       /* the party's moves are on: mv_off says which row a pixel of theirs is from */
+    int w, h;                                                 /* the picture's size (soft shadows) */
 } Rows;
 static int8_t mv_off[VDP_MAX_H][VDP_MAX_W];      /* how many rows further up it comes from (mv_shift) */
 
@@ -1083,6 +1090,502 @@ static inline uint32_t own_or(const uint32_t *own, int v, int u, uint8_t c, cons
     return bd_tint ? tinted(o, bd_tm[0], bd_tm[1], bd_tm[2], bd_ta[0], bd_ta[1], bd_ta[2]) : o;
 }
 
+/* ------------------------------------------------------------------ 3D backdrops
+ * (depth_set_backdrops_3d; PsiLok, 2026-12-21: "3D backgrounds inspired by the backdrops in the game", then "game-sized
+ * pixels".) The places are scene3d.h's. Each layer follows the battle's camera by its own amount; the ground by a
+ * different one in every row, as ground does, so that it stays under the enemies' feet (their row moves as they do).
+ * Its colours take the fades and flashes the game gives its own background (that palette against the one in the ROM),
+ * and its lamps are the two colours the game blinks. */
+#define ROM_BG_ART RA(0x6ED4u)           /* BattleBGArtPtrs, by background: its art, map and palette */
+static int s3_want;
+static int s3_bg = -1;                   /* this battle's background, from the frame the game has drawn it; -1 before */
+static const Scene3D *s3;                /* this frame's place; NULL: the game's own background is drawn */
+static uint32_t s3_pal[256];
+static int16_t s3_col[SCENE3D_LAYERS][VDP_MAX_W * MAX_SCALE], s3_row[SCENE3D_LAYERS][VDP_MAX_H * MAX_SCALE];
+static float s3_x0[VDP_MAX_H * MAX_SCALE], s3_dx[VDP_MAX_H * MAX_SCALE];   /* the ground, by output row: the column
+                                          * of its picture at output column 0, and how far on each one more is */
+static uint8_t s3_vis[VDP_MAX_H * MAX_SCALE][SCENE3D_LAYERS + 1];   /* an output row: how many layers can be seen in it,
+                                                                     * and which, the nearest first */
+
+/* the colours for this frame: each channel as far from the ROM's background colours as the game has taken its own */
+static void s3_colours(int bg, const uint32_t *pal) {
+    uint32_t at = ROM_BG_ART, src = at ? ui_rom32(at + (unsigned)bg * 12 + 8) : 0;
+    int have[3] = {0}, full[3] = {0}, room[3] = {0}, over[3] = {0};
+    for (int i = 3; src && i <= 8; i++) {                     /* (the steady ones: walls and floor) */
+        unsigned c = ui_rom16(src + (unsigned)(i - 1) * 2);
+        uint32_t g = pal[i];                                  /* (what is on screen: some flashes never pass through the
+                                                               * game's own tables) */
+        for (int k = 0; k < 3; k++) {
+            int a = ((int)(g >> (16 - 8 * k) & 255) * 7 + 127) / 255, b = (int)(c >> (1 + 4 * k) & 7);
+            have[k] += a < b ? a : b; full[k] += b; over[k] += a > b ? a - b : 0; room[k] += 7 - b;
+        }
+    }
+    /* (a background without a black among its thirteen colours has colour 0 for one, which most flashes leave alone:
+     * Rykros' night. There the dark colours stay with it, the darker the more) */
+    int night = src != 0;
+    for (int i = 0; night && i < 13; i++) night = (ui_rom16(src + (unsigned)i * 2) & 0xEEE) != 0;
+    for (int i = 1; i <= s3->colours; i++) {
+        int v[3], l = s3->rgb[i][0] + s3->rgb[i][1] + s3->rgb[i][2], part = night && l < 240 ? l * l / 225 : 256;
+        for (int k = 0; k < 3; k++) {
+            int x = full[k] ? s3->rgb[i][k] * have[k] / full[k] : s3->rgb[i][k], zero = (int)(pal[0] >> (16 - 8 * k) & 255);
+            v[k] = x + (room[k] ? (255 - x) * over[k] * part / (room[k] * 256) : 0) + (255 - x) * zero * (256 - part) / (255 * 256);
+        }
+        s3_pal[i] = 0xFF000000u | (uint32_t)v[0] << 16 | (uint32_t)v[1] << 8 | (uint32_t)v[2];
+    }
+    s3_pal[SCENE3D_LAMP] = pal[13]; s3_pal[SCENE3D_LAMP + 1] = pal[12];
+}
+
+/* does the plane behind hold this battle's background? As one starts the game sends it two rows a frame, the rest blank.
+ * And two combinations put something else there for a while (Black Hole its sky; Holocaust the enemies' ghosts, on
+ * nothing): that is what is to be seen then */
+static int s3_drawn(int bg) {
+    static uint16_t map[64 * 24];                             /* (every background's: 24 rows of the plane) */
+    static int cells, have = -1;
+    if (bg != have) {
+        uint32_t at = ROM_BG_ART, src = at ? ui_rom32(at + (unsigned)bg * 12 + 4) : 0;
+        cells = src && src < m68k_rom_size ? romart_enigma(m68k_rom + src, m68k_rom_size - src, 0, map, 64 * 24) : 0;
+        have = bg;
+    }
+    int own = 0, other = 0;
+    for (int i = 0; i < cells; i++) {
+        uint16_t e = vdp_plane_entry(1, i % 64 * 8, i / 64 * 8);
+        if (e && e == map[i]) own++;
+        else if (e) other++;
+    }
+    return own > other;
+}
+
+/* how far the ground's row y follows: its furthest one, the enemies' feet, the party's */
+static float s3_follow(const Scene3DLayer *q, float y) {
+    float first = (float)q->first;
+    if (y <= first) return q->f;
+    if (y <= 119.0f) return q->f + (F_ENEMY - q->f) * (y - first) / (119.0f - first);
+    return F_ENEMY + (F_PARTY - F_ENEMY) * (y - 119.0f) / 49.0f;
+}
+
+/* what every output row and column shows of each layer (iz, icx, icy: a close-up, as for the other layers) */
+static void s3_maps(int ow, int oh, int scale, int w, int h, float zoom, float cam_x, float cam_y, float pan, float iz, float icx, float icy) {
+#define S3_ORBIT(f) (ORBIT_BG + (ORBIT_ENEMY - ORBIT_BG) * ((f) - F_BG) / (F_ENEMY - F_BG))
+    for (int l = 0; l < s3->layers; l++) {
+        const Scene3DLayer *q = &s3->layer[l];
+        for (int Y = 0; Y < oh; Y++) {
+            float p = ((float)Y + 0.5f) / (float)scale - (float)h / 2.0f, f = q->ground ? F_ENEMY : q->f, y = 0.0f;
+            for (int k = 0; k < (q->ground ? 4 : 1); k++) {   /* (the ground: the row says how far it follows, and that
+                                                               * which row it is: a few rounds of the two) */
+                if (k) f = s3_follow(q, y);
+                y = icy + p / ((1.0f + f * (zoom - 1.0f)) * iz) + f * cam_y;
+            }
+            int v = (int)floorf(y) - q->top;
+            v = v < 0 ? 0 : v >= q->h ? q->h - 1 : v;
+            s3_row[l][Y] = (int16_t)v;
+            if (q->ground) {                                  /* (by the row's number: the same row is the same picture) */
+                f = s3_follow(q, (float)(v + q->top) + 0.5f);
+                float s = (1.0f + f * (zoom - 1.0f)) * iz;
+                s3_dx[Y] = 1.0f / (s * (float)scale);
+                s3_x0[Y] = icx + (0.5f / (float)scale - (float)w / 2.0f) / s + f * cam_x + S3_ORBIT(f) * pan + (float)(q->w - w) / 2.0f;
+            }
+        }
+        if (q->ground) continue;
+        float s = (1.0f + q->f * (zoom - 1.0f)) * iz;
+        for (int X = 0; X < ow; X++) {
+            int u = (int)floorf(icx + (((float)X + 0.5f) / (float)scale - (float)w / 2.0f) / s + q->f * cam_x + S3_ORBIT(q->f) * pan + (float)(q->w - w) / 2.0f);
+            s3_col[l][X] = (int16_t)(u < 0 ? 0 : u >= q->w ? q->w - 1 : u);
+        }
+    }
+#undef S3_ORBIT
+    for (int Y = 0; Y < oh; Y++) {
+        uint8_t *v = s3_vis[Y];
+        v[0] = 0;
+        for (int l = s3->layers - 1; l >= 0; l--) {
+            int k = s3->layer[l].row[s3_row[l][Y]];
+            if (k) v[++v[0]] = (uint8_t)l;
+            if (k == 2) break;
+        }
+    }
+}
+
+static int s3_same_row(int Y) {                              /* the same as the output row above? */
+    const uint8_t *v = s3_vis[Y], *o = s3_vis[Y - 1];
+    if (v[0] != o[0]) return 0;
+    for (int i = 1; i <= v[0]; i++) if (v[i] != o[i] || s3_row[v[i]][Y] != s3_row[v[i]][Y - 1]) return 0;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ the enemies on the ground
+ * Their picture, for the two below: plane A's low-priority cells (not a damage number), and the parts of them the game
+ * draws as sprites. Each pixel's code, 0 where there is none; which are such sprites; and where one is a mod's own
+ * colour, that decides how dark it is, not the game's colour nearest it. */
+static uint8_t en_px[VDP_MAX_H][VDP_MAX_W];
+static int en_kept;                      /* (something of them is remembered: en_forget) */
+static const uint32_t *en_own_a, *en_own_s;
+static int en_aged;                      /* a frame of the game's has gone by since the last picture (none does in a pause) */
+static uint32_t en_dark[2];              /* the palette's numbers as bits, by the colours the game fades from (a flash
+                                          * changes no shape): 0-31, 32-63 */
+static void en_forget(void);
+static void en_picture(const VdpLine *lines, int w, int h, int *parent, const uint8_t *kind, const uint32_t *own_a, const uint32_t *own_s) {
+    static int wide;
+    if (w != wide) en_forget();                               /* (widescreen switched on or off: what is remembered lies elsewhere now) */
+    wide = w;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t c = layer[L_ENEMY][y][x], a;
+            if (!c || c & 0x80) c = (a = layer[L_ACTION][y][x]) != 0 && kind[sprite_root(parent, lines[y].sprite_no[x] & 127)] ? a : 0;
+            en_px[y][x] = c;
+        }
+    static uint64_t at;
+    en_aged = frame_logical != at;
+    at = frame_logical;
+    en_own_a = own_a;
+    en_own_s = own_s;
+    en_kept = 1;
+}
+/* a mod's own colour at (x, y), or 0 */
+static inline uint32_t en_mods(int y, int x) {
+    uint8_t c = en_px[y][x];
+    const uint32_t *own = c == layer[L_ENEMY][y][x] ? en_own_a : en_own_s;
+    uint32_t o = own ? own[(size_t)y * VDP_MAX_W + (size_t)x] : 0;
+    return o && !((o >> 24 ^ c) & 0x3F) ? o : 0;
+}
+/* the numbers of the colours no brighter than `most` (of 7) in any channel */
+static void en_darks(unsigned most) {
+    en_dark[0] = en_dark[1] = 0;
+    for (int i = 0; i < 64; i++) {
+        unsigned v = (unsigned)(m68k_ram[PAL_SOURCE + i * 2] << 8 | m68k_ram[PAL_SOURCE + i * 2 + 1]);
+        if ((v >> 1 & 7) <= most && (v >> 5 & 7) <= most && (v >> 9 & 7) <= most) en_dark[i >> 5] |= 1u << (i & 31);
+    }
+}
+static inline int en_is_dark(int y, int x, unsigned most) {
+    uint32_t o = en_mods(y, x);
+    if (o) return (o >> 16 & 255) <= most * 36 + 18 && (o >> 8 & 255) <= most * 36 + 18 && (o & 255) <= most * 36 + 18;
+    unsigned c = en_px[y][x] & 0x3Fu;
+    return (int)(en_dark[c >> 5] >> (c & 31) & 1);
+}
+
+/* ------------------------------------------------------------------ soft shadows
+ * (depth_set_soft_shadows; PsiLok, 2026-12-21: "could the shadows be transparent and diffused/blurred from the enemy
+ * sprites?") The game draws a shadow in solid black, in the enemies' picture. It is told from the rest of that picture
+ * by its shape (shadowfind.h), lifted out, blurred, and laid over whatever ground is behind.
+ *
+ * The game wipes a dying enemy out from the ground up, in strips, and a shadow in strips has no shape to know it by. So
+ * where one was is remembered: what is black there is still shadow, and what has gone fades out; and where a picture
+ * only loses pixels, and gains none, it is being wiped, and nothing new in it is taken for a shadow. */
+#define SH_DEEP 150                      /* of 256: how dark its middle is */
+#define SH_RX 3                          /* the blur: wider than high, as the ground is seen */
+#define SH_RY 1
+#define SH_KEEP 60                       /* frames a place is remembered */
+#define SH_NEAR 24                       /* columns: about half an enemy */
+enum { SH_ENEMY = 1, SH_MAN };
+static int sh_want, sh_on, sh_y0, sh_y1, sh_x0, sh_x1;        /* sh_on: this frame has some, in these rows and columns */
+static uint8_t sh_mask[VDP_MAX_H][VDP_MAX_W];                 /* what is lifted out: SH_ENEMY from the enemies' picture, SH_MAN from the striker's */
+static uint8_t sh_a[VDP_MAX_H][VDP_MAX_W];                    /* the shadow itself: how dark, of 256 */
+static uint32_t sh_dark;                                      /* its colour now (black, but in a fade) */
+static float sh_v[VDP_MAX_H * MAX_SCALE];                     /* the output's rows in the enemies' picture; its columns: the one
+                                                               * left of it (-1: no shadow there), and how far on, of 256 */
+static struct { int16_t x, f; } sh_col[VDP_MAX_W * MAX_SCALE];
+static uint8_t sh_seen[VDP_MAX_H][VDP_MAX_W], sh_fade[VDP_MAX_H][VDP_MAX_W];   /* where one was: frames left; what is left to be seen of it */
+static uint8_t sh_was[VDP_MAX_H][VDP_MAX_W], sh_wipe[VDP_MAX_W];   /* the picture before; the columns where it is being wiped out, frames */
+static uint8_t sh_idx;                                        /* the number of their colour */
+static uint8_t sh_man[VDP_MAX_H][VDP_MAX_W];                  /* the rows at the feet of the one who strikes, when the game itself draws them */
+static int sh_man_on;
+
+/* each pixel's average with its neighbours, twice over: along the rows, then down the columns */
+static void sh_blur(int w) {
+    static uint8_t tmp[VDP_MAX_H][VDP_MAX_W];
+    for (int pass = 0; pass < 2; pass++) {
+        for (int y = sh_y0; y <= sh_y1; y++) {
+            int sum = 0;
+            for (int x = -SH_RX; x < w; x++) {
+                if (x + SH_RX < w) sum += sh_a[y][x + SH_RX];
+                if (x - SH_RX - 1 >= 0) sum -= sh_a[y][x - SH_RX - 1];
+                if (x >= 0) tmp[y][x] = (uint8_t)(sum / (2 * SH_RX + 1));
+            }
+        }
+        for (int y = sh_y0; y <= sh_y1; y++)
+            for (int x = 0; x < w; x++) {
+                int sum = 0;
+                for (int j = -SH_RY; j <= SH_RY; j++) if (y + j >= sh_y0 && y + j <= sh_y1) sum += tmp[y + j][x];
+                sh_a[y][x] = (uint8_t)(sum / (2 * SH_RY + 1));
+            }
+    }
+}
+
+/* Dark Force, each time, and the Profound Darkness: their black is their own, down to the ground */
+static int sh_last_bosses(void) {
+    int ev = m68k_ram[EVENT_BATTLE_INDEX];
+    return ev == 0x09 || ev == 0x11 || ev == 0x12 || ev == EVENT_PROFOUND;
+}
+
+/* this frame's (en_picture's already there). arriving: the enemies slide into their places, and nothing is remembered */
+static void sh_find(int w, int h, const uint32_t *tpal, int arriving) {
+    static uint8_t art[VDP_MAX_H][VDP_MAX_W], found[VDP_MAX_H][VDP_MAX_W];
+    en_darks(0);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) art[y][x] = (uint8_t)(!en_px[y][x] ? 0 : en_is_dark(y, x, 0) ? 2 : 1);
+    if (arriving) { memset(sh_seen, 0, sizeof sh_seen); memset(sh_fade, 0, sizeof sh_fade); memset(sh_wipe, 0, sizeof sh_wipe); }
+    if (memcmp(sh_was, art, sizeof art)) {                    /* (most frames it is the same picture) */
+        int lost[VDP_MAX_W + 1] = {0}, more[VDP_MAX_W + 1] = {0};   /* pixels gone, and come, up to each column */
+        shadow_find(&art[0][0], VDP_MAX_W, w, h, &found[0][0]);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                lost[x + 1] += sh_was[y][x] && !art[y][x];
+                more[x + 1] += art[y][x] && art[y][x] != sh_was[y][x];
+            }
+        for (int x = 0; x < w; x++) { lost[x + 1] += lost[x]; more[x + 1] += more[x]; }
+        for (int x = 0; x < w; x++) {
+            int a = x < SH_NEAR ? 0 : x - SH_NEAR, b = x + SH_NEAR + 1 > w ? w : x + SH_NEAR + 1;
+            if (more[b] > more[a]) sh_wipe[x] = 0;
+            else if (lost[b] > lost[a] && !arriving) sh_wipe[x] = 10;
+            else if (sh_wipe[x]) sh_wipe[x] -= (uint8_t)en_aged;
+        }
+        memcpy(sh_was, art, sizeof art);
+    } else
+        for (int x = 0; x < w; x++) if (sh_wipe[x]) sh_wipe[x] -= (uint8_t)en_aged;
+    sh_on = 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t *n = &sh_seen[y][x], *q = &sh_mask[y][x];
+            *q = found[y][x] && (!sh_wipe[x] || *n);
+            if (*q) *n = SH_KEEP;
+            else if (*n) { *n -= (uint8_t)en_aged; *q = art[y][x] == 2; }
+            if (*q) { sh_fade[y][x] = SH_DEEP; sh_idx = en_px[y][x] & 0x3F; }
+            else if (en_aged) sh_fade[y][x] = (uint8_t)(sh_fade[y][x] * 225 >> 8);
+            sh_on |= sh_fade[y][x];
+        }
+    sh_dark = tpal[sh_idx];
+    for (int y = 0; sh_man_on && y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t c = layer[L_ACTION][y][x];
+            if (!sh_man[y][x] || !c || sh_mask[y][x] || !(en_dark[c >> 5 & 1] >> (c & 31) & 1)) continue;
+            sh_mask[y][x] = SH_MAN;
+            sh_on = 1;
+            sh_dark = tpal[c & 0x3F];
+        }
+    if (!sh_on) return;
+    sh_y0 = h; sh_x0 = w; sh_y1 = sh_x1 = -1;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            sh_a[y][x] = sh_mask[y][x] ? SH_DEEP : sh_fade[y][x];
+            if (!sh_a[y][x]) continue;
+            if (y < sh_y0) sh_y0 = y;
+            sh_y1 = y;
+            if (x < sh_x0) sh_x0 = x;
+            if (x > sh_x1) sh_x1 = x;
+        }
+    sh_y0 = sh_y0 > 2 * SH_RY + 1 ? sh_y0 - 2 * SH_RY - 1 : 0;
+    sh_y1 = sh_y1 + 2 * SH_RY + 1 < h ? sh_y1 + 2 * SH_RY + 1 : h - 1;
+    sh_x0 = sh_x0 > 2 * SH_RX ? sh_x0 - 2 * SH_RX : 0;
+    sh_x1 = sh_x1 + 2 * SH_RX < w ? sh_x1 + 2 * SH_RX : w - 1;
+    sh_blur(w);
+}
+
+/* ... and out of the picture (once the ground has mirrored the rest of it) */
+static void sh_lift(int w) {
+    for (int y = sh_y0; y <= sh_y1; y++)
+        for (int x = 0; x < w; x++) {
+            if (!sh_mask[y][x]) continue;
+            uint8_t e = layer[L_ENEMY][y][x];
+            layer[sh_mask[y][x] == SH_ENEMY && e && !(e & 0x80) ? L_ENEMY : L_ACTION][y][x] = 0;
+        }
+}
+
+static int sh_row(int Y) { return sh_on && sh_v[Y] > (float)sh_y0 - 1.0f && sh_v[Y] < (float)sh_y1 + 1.0f; }
+/* the shadows in one output row: the two rows of theirs it lies between, and how far from the one to the other (of 256).
+ * 0: none there */
+typedef struct { const uint8_t *a, *b; int f; } ShRow;
+static int sh_row_at(int Y, int h, ShRow *r) {
+    static const uint8_t NONE[VDP_MAX_W];
+    float v = sh_v[Y];
+    int y = (int)floorf(v);
+    if (y < 0 || y + 1 >= h) return 0;
+    r->a = y < sh_y0 || y > sh_y1 ? NONE : sh_a[y];
+    r->b = y + 1 < sh_y0 || y + 1 > sh_y1 ? NONE : sh_a[y + 1];
+    r->f = (int)((v - (float)y) * 256.0f);
+    return 1;
+}
+/* the ground's colour f at output column X of it, under the shadow there */
+static inline uint32_t sh_under(uint32_t f, int X, const ShRow *s) {
+    int x = sh_col[X].x, k = sh_col[X].f, a;
+    if (x < 0 || !(a = ((s->a[x] * (256 - k) + s->a[x + 1] * k) * (256 - s->f) + (s->b[x] * (256 - k) + s->b[x + 1] * k) * s->f) >> 16)) return f;
+    int r = (int)(f >> 16 & 255), g = (int)(f >> 8 & 255), b = (int)(f & 255);
+    r += (((int)(sh_dark >> 16 & 255) - r) * a) >> 8; g += (((int)(sh_dark >> 8 & 255) - g) * a) >> 8; b += (((int)(sh_dark & 255) - b) * a) >> 8;
+    return 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+}
+
+/* ------------------------------------------------------------------ a glossy ground
+ * (PsiLok, 2026-12-21: "could the enemy sprites reflect from the ground?") The enemies in it, when a 3D backdrop's
+ * ground mirrors. Each is turned over at the ground it stands on: the row of its feet, or, for one in the air, of its
+ * shadow (a flat dark shape apart from it). Made at the game's size and seen through the enemies' camera; softer, and
+ * fainter, the further down. A jump keeps the ground it left. */
+#define S3_COMPS 48
+#define S3_SLOTS 16
+#define S3_HOLD  45
+#define S3_FLIP  0.86f                   /* its height there against its own: the ground is seen from above */
+typedef struct { int x0, y0, x1, y1, n, dark, feet, shadow, ground; } S3Comp;
+static struct { int x0, x1, ground, shadow, ttl, off; } s3_slot[S3_SLOTS];
+static uint32_t s3_refl[VDP_MAX_H][VDP_MAX_W];               /* how much, of 255 (the high byte), and its colour */
+static int s3_mirror;                                        /* how much the ground mirrors, of 255 */
+static int s3_white = 256;                                   /* (0: the whole place is flashed white) */
+
+static int s3_over(int a0, int a1, int b0, int b1) {         /* two stretches: half of the shorter one shared? */
+    int lo = a0 > b0 ? a0 : b0, hi = a1 < b1 ? a1 : b1, wa = a1 - a0 + 1, wb = b1 - b0 + 1;
+    return (hi - lo + 1) * 2 >= (wa < wb ? wa : wb);
+}
+
+/* arriving: the enemies slide into their places (else one's feet may be off the ground for S3_HOLD frames before the
+ * ground is taken to be under them there) */
+static void s3_reflect(int w, int h, const uint32_t *tpal, const uint32_t *pal, int arriving) {
+    static uint8_t label[VDP_MAX_H][VDP_MAX_W];
+    static int stack[VDP_MAX_H * VDP_MAX_W];
+    static S3Comp c[S3_COMPS + 1];
+    int n = 0, hold = arriving ? 0 : S3_HOLD;
+    s3_mirror = s3->mirror;
+    for (int i = 0; i < S3_SLOTS; i++) if (s3_slot[i].ttl > 0) s3_slot[i].ttl -= en_aged;
+    en_darks(1);
+    memset(label, 0, sizeof label);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            if (label[y][x] || !en_px[y][x] || n >= S3_COMPS) continue;
+            S3Comp *k = &c[++n];
+            int lit[VDP_MAX_H] = {0};                         /* its rows' bright pixels: its feet are not its shadow */
+            int top = 0;
+            *k = (S3Comp){x, y, x, y, 0, 0, 0, 0, 0};
+            label[y][x] = (uint8_t)n;
+            stack[top++] = y * VDP_MAX_W + x;
+            while (top) {
+                int p = stack[--top], py = p / VDP_MAX_W, px = p % VDP_MAX_W, d = en_is_dark(py, px, 1);
+                k->n++; k->dark += d; lit[py] += !d;
+                if (px < k->x0) k->x0 = px;
+                if (px > k->x1) k->x1 = px;
+                if (py > k->y1) k->y1 = py;
+                for (int j = -1; j <= 1; j++)
+                    for (int i = -1; i <= 1; i++) {
+                        int ny = py + j, nx = px + i;
+                        if (ny < 0 || ny >= h || nx < 0 || nx >= w || label[ny][nx] || !en_px[ny][nx]) continue;
+                        label[ny][nx] = (uint8_t)n;
+                        stack[top++] = ny * VDP_MAX_W + nx;
+                    }
+            }
+            k->feet = k->y1;
+            for (int r = k->y1; r > k->y1 - 14 && r >= k->y0; r--) if (lit[r] >= 2) { k->feet = r; break; }
+        }
+    for (int i = 1; i <= n; i++) {                            /* which of them are shadows */
+        S3Comp *k = &c[i];
+        int kh = k->y1 - k->y0 + 1;
+        if (k->n < 40 || k->dark * 20 < k->n * 19 || kh > 22 || k->x1 - k->x0 < kh) continue;
+        for (int j = 1; j <= n; j++)
+            if (j != i && c[j].n > k->n && c[j].y1 <= k->y1 && s3_over(k->x0, k->x1, c[j].x0, c[j].x1)) { k->shadow = 1; break; }
+    }
+    memset(s3_refl, 0, sizeof s3_refl);
+    int white = 0;                                            /* the whole place flashed white: nothing to see in it */
+    for (int i = 3; i <= 8; i++) white += (int)(pal[i] >> 8 & 255);
+    s3_white = white = white / 6 > 200 ? 0 : 256;
+    for (int i = 1; i <= n; i++) {
+        S3Comp *k = &c[i];
+        if (k->shadow) continue;
+        int g = k->feet, gf = k->feet, sh = 0, x0 = k->x0, x1 = k->x1;
+        for (int j = 1; j <= n; j++) {
+            if (j == i || !s3_over(k->x0, k->x1, c[j].x0, c[j].x1)) continue;
+            if (c[j].shadow) { g = (c[j].y0 + c[j].y1) / 2; sh = 1; continue; }
+            if (c[j].feet > gf) gf = c[j].feet;               /* (a part of the same one, lower down) */
+        }
+        if (!sh) g = gf;
+        int at = -1, old = 0;
+        for (int j = 0; j < S3_SLOTS; j++) {
+            if (s3_slot[j].ttl > 0 && s3_over(x0, x1, s3_slot[j].x0, s3_slot[j].x1)) { at = j; break; }
+            if (s3_slot[j].ttl < s3_slot[old].ttl) old = j;
+        }
+        if (at < 0) { at = old; s3_slot[at].x0 = x0; s3_slot[at].x1 = x1; s3_slot[at].ground = g; s3_slot[at].shadow = sh; s3_slot[at].off = 0; }
+        else if (sh || g > s3_slot[at].ground) { s3_slot[at].ground = g; s3_slot[at].shadow = sh; s3_slot[at].off = 0; }
+        else if (g < s3_slot[at].ground - 1 && !s3_slot[at].shadow && (s3_slot[at].off += en_aged) > hold) { s3_slot[at].ground = g; s3_slot[at].off = 0; }
+        else if (g >= s3_slot[at].ground - 1) s3_slot[at].off = 0;
+        s3_slot[at].ttl = 30;
+        k->ground = s3_slot[at].ground;
+        /* (in the air: half as far under the ground as over it, or those in front would hide it) */
+        float air = k->ground > gf ? (float)(k->ground - gf) * 0.5f : 0.0f;
+        for (int y = k->ground + 1; y < h; y++) {
+            float d = (float)(y - k->ground);
+            int sy = (int)floorf((float)gf + 0.5f - (d - air) / S3_FLIP), soft = d > 12.0f ? 2 : 1;
+            if (sy + soft < k->y0) break;
+            int a = (int)((float)s3_mirror * (1.0f - d / 110.0f));
+            int wob = d > 8.0f ? (y * 5 >> 1 & 3) == 1 ? 1 : (y * 5 >> 1 & 3) == 3 ? -1 : 0 : 0;
+            if (a < 24) a = 24;
+            a = a * white >> 8;
+            for (int x = x0 - 1; x <= x1 + 1; x++) {
+                int cr = 0, cg = 0, cb = 0, m = 0, sx = x + wob;
+                if (x < 0 || x >= w || sx < 0 || sx >= w) continue;
+                for (int t = -soft; t <= soft; t++) {
+                    int yy = sy + t;
+                    if (yy < 0 || yy >= h || label[yy][sx] != i || (sh_on && sh_mask[yy][sx])) continue;
+                    uint8_t p = en_px[yy][sx];
+                    uint32_t v = own_or(p == layer[L_ENEMY][yy][sx] ? en_own_a : en_own_s, yy, sx, p, tpal);
+                    cr += (int)(v >> 16 & 255); cg += (int)(v >> 8 & 255); cb += (int)(v & 255); m++;
+                }
+                if (m) s3_refl[y][x] = (uint32_t)(a * m / (2 * soft + 1)) << 24 | (uint32_t)(cr / m) << 16 | (uint32_t)(cg / m) << 8 | (uint32_t)(cb / m);
+            }
+        }
+    }
+}
+
+/* what is remembered of the enemies on the ground from one frame to the next, forgotten: another battle, or another
+ * moment of this one (a rewind) */
+static void en_forget(void) {
+    if (!en_kept) return;
+    en_kept = 0;
+    memset(sh_seen, 0, sizeof sh_seen);
+    memset(sh_fade, 0, sizeof sh_fade);
+    memset(sh_was, 0, sizeof sh_was);
+    memset(sh_wipe, 0, sizeof sh_wipe);
+    memset(s3_slot, 0, sizeof s3_slot);
+}
+void depth_set_soft_shadows(int on) {
+    if ((on != 0) != sh_want) en_forget();
+    sh_want = on != 0;
+}
+void depth_set_backdrops_3d(int on) { s3_want = on != 0; }
+
+/* the ground at a pixel, with what is mirrored there */
+static inline uint32_t s3_glossy(uint32_t f, uint32_t m) {
+    int a = (int)(m >> 24), r = (int)(f >> 16 & 255), g = (int)(f >> 8 & 255), b = (int)(f & 255);
+    r += ((int)(m >> 16 & 255) - r) * a / 255; g += ((int)(m >> 8 & 255) - g) * a / 255; b += ((int)(m & 255) - b) * a / 255;
+    return 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+}
+
+/* the place in one output row: the layers that can be seen in it, the nearest first -- each one's pixels there, and
+ * which of them the output's columns show (the ground's: found from x0 and dx) */
+typedef struct {
+    int n, ground, gloss, w;             /* how many; which is the ground (-1: none), if it is glossy, how wide */
+    const uint8_t *px[SCENE3D_LAYERS];
+    const int16_t *col[SCENE3D_LAYERS];
+    float x0, dx;
+} S3Row;
+static void s3_row_at(int Y, S3Row *r) {
+    const uint8_t *v = s3_vis[Y];
+    *r = (S3Row){.n = v[0], .ground = -1, .x0 = s3_x0[Y], .dx = s3_dx[Y]};
+    for (int i = 0; i < r->n; i++) {
+        const Scene3DLayer *q = &s3->layer[v[i + 1]];
+        r->px[i] = q->px + (size_t)s3_row[v[i + 1]][Y] * (size_t)q->w;
+        r->col[i] = s3_col[v[i + 1]];
+        if (q->ground) { r->ground = i; r->gloss = q->ground > 1; r->w = q->w; }
+    }
+}
+/* the nearest thing of it at output column X: its colour's number, and whether it is the ground. 0: nothing there */
+static inline int s3_at(const S3Row *r, int X, int *ground) {
+    for (int i = 0; i < r->n; i++) {
+        int u, c;
+        if (i == r->ground) { u = (int)(r->x0 + (float)X * r->dx); u = u < 0 ? 0 : u >= r->w ? r->w - 1 : u; }
+        else u = r->col[i][X];
+        if ((c = r->px[i][u]) != 0) { *ground = i == r->ground; return c; }
+    }
+    return 0;
+}
+/* ... the colour to draw; (ve, ue) the enemies' picture there, or -1 */
+static inline uint32_t s3_pixel(const S3Row *r, int X, int ve, int ue) {
+    int ground, c = s3_at(r, X, &ground);
+    if (!c) return 0xFF000000u;
+    uint32_t m = ground && r->gloss && ve >= 0 && ue >= 0 ? s3_refl[ve][ue] : 0;
+    return m ? s3_glossy(s3_pal[c], m) : s3_pal[c];
+}
+
 static void compose_rows(void *ctx, int y0, int y1) {
     const Rows *q = ctx;
     uint32_t *out = q->out;
@@ -1092,7 +1595,10 @@ static void compose_rows(void *ctx, int y0, int y1) {
     int t_dy = q->t_dy, a_dy = q->a_dy, step = t_dy || a_dy;
     int tint_r = q->tint_r, tint_g = q->tint_g, tint_b = q->tint_b;
     int ls = q->ls, ui_div = q->ui_div;
-    const int16_t *cb = q->cb, *ce = q->ce, *cp = q->cp, *rb = q->rb, *re = q->re, *rp = q->rp;
+    const int16_t *cb = q->cb, *ce = q->ce, *cp = q->cp, *rb = q->rb, *re = q->re, *rp = q->rp, *cu = q->cu;
+    int rebuilt = s3 != NULL;                                 /* (a 3D backdrop) */
+    S3Row place = {0};
+    ShRow shadow = {0};
     for (int Y = y0; Y < y1; Y++) {
         int vu = Y / ui_div, ve = row_en[Y], vp = row_pa[Y];
         int fe = re[Y], fp = rp[Y], fb = rb[Y];
@@ -1105,18 +1611,20 @@ static void compose_rows(void *ctx, int y0, int y1) {
             vpo = YO >= 0 && YO < q->oh ? row_pa[YO] : -1;
             fpo = YO >= 0 && YO < q->oh ? rp[YO] : 0;
         }
-        uint8_t *fr = front[Y];
-        uint32_t *dst = out + (size_t)Y * (size_t)out_stride;
+        uint8_t *restrict fr = front[Y];                      /* (nothing else in the loop reads what is written here) */
+        uint32_t *restrict dst = out + (size_t)Y * (size_t)out_stride;
         const uint8_t *nrow1 = noise[fog_row1[Y]], *nrow2 = noise[fog_row2[Y]];
-        int prof = fog_on ? fog_profile[Y] : 0;
+        int prof = fog_on ? fog_profile[Y] : 0, shade = sh_row(Y);
         if (Y > y0 && !step && vu == (Y - 1) / ui_div && fe == re[Y - 1] && fp == rp[Y - 1] && fb == rb[Y - 1]
-            && (!(zf_on || oc_on) || zf_row[Y] == zf_row[Y - 1])
+            && (!(zf_on || oc_on) || zf_row[Y] == zf_row[Y - 1]) && (!s3 || s3_same_row(Y)) && !shade && !sh_row(Y - 1)
             && prof == (fog_on ? fog_profile[Y - 1] : 0)
             && (!prof || (fog_row1[Y] == fog_row1[Y - 1] && fog_row2[Y] == fog_row2[Y - 1]))) {
             memcpy(dst, dst - out_stride, (size_t)ow * sizeof *dst);      /* the row above, again */
             memcpy(fr, front[Y - 1], (size_t)ow);
             continue;
         }
+        if (rebuilt) s3_row_at(Y, &place);
+        if (shade) shade = sh_row_at(Y, q->h, &shadow);
         /* this row of each layer (the enemies' camera carries four of them) */
         const uint8_t *l_ui = q->L[L_UI] + (size_t)vu * (size_t)ls;
         const uint8_t *l_bg = q->L[L_BG] + (size_t)fb * (size_t)ls;
@@ -1140,7 +1648,7 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 fr[X] = 3;
                 continue;
             }
-            if ((c = l_ui[X / ui_div]) != 0) { dst[X] = pal[c & 0x3F]; fr[X] = 3; continue; }
+            if ((c = l_ui[cu[X]]) != 0) { dst[X] = pal[c & 0x3F]; fr[X] = 3; continue; }
             int pu = 0, pv = -1;                              /* the party here, and if put back (under action); its row */
             c = 0;
             if (step) {                                       /* the others in front, a step down; the one up */
@@ -1179,7 +1687,9 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 if (zf_on || oc_on) {
                     far = zf_buf[zf_row[Y]][zf_col[X]];
                     if (bd_tint) far = tinted(far, bd_tm[0], bd_tm[1], bd_tm[2], bd_ta[0], bd_ta[1], bd_ta[2]);
-                } else far = tpal[l_bg[cb[X]] & 0x3F];
+                } else if (rebuilt) far = s3_pixel(&place, X, ve, ve >= 0 ? col_en[X] : -1);
+                else far = tpal[l_bg[cb[X]] & 0x3F];
+                if (shade) far = sh_under(far, X, &shadow);
                 what = WX_FRONT_BG;
             }
             if (zf_on && what == WX_FRONT_ENEMY) far = zf_over(far, X, Y, zf_feet[ve][u]);   /* Zio's stage: he stands in it */
@@ -1240,7 +1750,7 @@ typedef struct {
 typedef struct {
     MvPose first, now, last;             /* the drawing they came in, the one now, the one they leave in */
     float ax, ay;                        /* their feet at the enemy, view pixels */
-    float sx, sy, sc;                    /* where they were last drawn (output pixels; size) */
+    float sx, sy, sc, su;                /* where they were last drawn (output pixels; size; off the ground) */
     uint64_t seen;                       /* the frame the game last drew them */
 } MvFig;
 typedef struct {                         /* one of the party, away from their place */
@@ -1276,7 +1786,7 @@ static void mv_reset(void) {
     memset(mv_body, 0, sizeof mv_body);
     memset(mv_off, 0, sizeof mv_off);
 }
-void depth_rewound(void) { mv_reset(); mv_back = frame_logical; }
+void depth_rewound(void) { mv_reset(); mv_back = frame_logical; en_forget(); s3_bg = -1; }
 static int mv_way_of(int k) {
     int id = battleui_member(k);
     return id == 5 ? MV_DASH : id == 3 ? MV_WARP : MV_HOP;
@@ -1623,6 +2133,7 @@ typedef struct {
     int feet;                            /* Zio's stage: how far down it stands in the fog, or -1 */
     float rx, ry, a;                     /* a shadow's half width and height, the light's; how strong */
     int ya, yb;                          /* the rows it is on */
+    float up;                            /* how far off the ground, output pixels */
 } MvItem;
 #define MV_ITEMS 64
 static MvItem mv_item[MV_ITEMS];
@@ -1640,6 +2151,7 @@ static MvItem *mv_put(const MvPose *o, float X, float Y, float sc, int alpha) {
     m->alpha = alpha > 256 ? 256 : alpha;
     m->mid = MV_W / 2;
     m->feet = -1;
+    m->air = sh_want;
     if (o) {
         const uint8_t *big = mv_f > 1 ? mv_enlarged(o) : NULL;
         m->px = big ? big : &o->ix[0][0];
@@ -1653,6 +2165,7 @@ static MvItem *mv_put(const MvPose *o, float X, float Y, float sc, int alpha) {
 static MvItem *mv_put_stood(int k, float X, float Y, float sc, int alpha) {
     MvItem *m = mv_put(&mv_stood[k], X, Y, sc, alpha);
     if (mv_dyes[k]) m->own = &mv_dyed[k][0][0];
+    m->air = 0;
     return m;
 }
 /* ... coming apart (0 whole .. 1 gone), about its own middle */
@@ -1665,6 +2178,10 @@ static void mv_cut(MvItem *m, const MvPose *o, float cut) {
 static void mv_shadow(float X, float Y, float rx, float ry, float a) {
     MvItem *m = mv_put(NULL, X, Y, 1.0f, 256);
     m->kind = MV_SHADOW; m->rx = rx; m->ry = ry; m->a = a;
+}
+/* with soft shadows: the one under someone who stands at (x, y), view pixels, sc their size */
+static void mv_stand(float x, float y, float sc, float S, float a) {
+    if (sh_want && a > 0.02f) mv_shadow(x * S, (y - 2.0f * sc) * S, 21.0f * sc * S, 4.6f * sc * S, 0.58f * a);
 }
 static void mv_light(float X, float Y, float rx, float tall, float a) {
     MvItem *m = mv_put(NULL, X, Y, 1.0f, 256);
@@ -1719,9 +2236,9 @@ static void mv_rows(void *ctx, int y0, int y1) {
     for (int Y = q->ya + y0; Y < q->ya + y1; Y++) {
         uint32_t *d = q->r->out + (size_t)Y * (size_t)q->r->out_stride;
         const uint8_t *fr = front[Y];
-        for (int i = 0; i < mv_items; i++) {
+        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < mv_items; i++) {     /* (the shadows under all of them) */
             const MvItem *m = &mv_item[i];
-            if (Y < m->ya || Y >= m->yb) continue;
+            if (Y < m->ya || Y >= m->yb || (m->kind == MV_SHADOW) == pass) continue;
             if (m->kind == MV_PIC) { mv_pic_row(m, q, d, fr, Y); continue; }
             float reach = m->kind == MV_LIGHT ? m->rx * 6.0f : m->rx;
             int xa = (int)(m->X - reach), xb = (int)(m->X + reach) + 1;
@@ -1732,7 +2249,7 @@ static void mv_rows(void *ctx, int y0, int y1) {
                 for (int X = xa; X < xb; X++) {
                     float u = ((float)X - m->X) / m->rx, k = 1.0f - u * u - v * v;
                     if (k <= 0.0f || (fr[X] >= WX_FRONT_PARTY && fr[X] <= WX_FRONT_UI)) continue;
-                    d[X] = mv_mix(d[X], 0xFF000000u, (uint32_t)(256.0f * m->a * fminf(1.0f, k * 2.5f)));
+                    d[X] = mv_mix(d[X], 0xFF000000u, (uint32_t)(256.0f * m->a * (sh_want ? k * k * (3.0f - 2.0f * k) : fminf(1.0f, k * 2.5f))));
                 }
                 continue;
             }
@@ -1812,20 +2329,23 @@ static void mv_hop(int i, const MvEnds *e, float S) {
         mv->r = r;
     }
     MvItem *m;
+    if (!flying) mv_stand(x, y, sc, S, 1.0f);
     if (flying) {
         mv_shadow(x * S, y * S, 14.0f * sc * S * (1.0f - up / 160.0f), 3.6f * sc * S, 0.5f * (1.0f - up / 110.0f));
         if (mv->f > 1 && g->sc > 0.0f) {                       /* where it was, faintly */
             m = mv_put(o, g->sx, g->sy, g->sc, 90);
-            m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f; m->under = mv->stage == 1;
+            m->up = g->su;
+            m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f || sh_want; m->under = mv->stage == 1;
         }
     } else if (mv->pose_n > 1 && mv->pose_f < 4) {
         m = mv_put(o, (x + 7.0f * e->se) * S, y * S, sc * S, 90);
         m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
     }
     m = mv_put(o, x * S, (y - up) * S, sc * S, 256);
-    m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f; m->under = mv->stage == 1;
+    m->up = up * S;
+    m->lean = lean; m->sx = sx; m->sy = sy; m->air = up > 1.5f || sh_want; m->under = mv->stage == 1;
     if (!flying && zf_on) m->feet = (int)g->ay;
-    g->sx = x * S; g->sy = (y - up) * S; g->sc = sc * S;
+    g->sx = x * S; g->sy = (y - up) * S; g->sc = sc * S; g->su = up * S;
 }
 
 /* Rika */
@@ -1855,6 +2375,7 @@ static void mv_dash(int i, const MvEnds *e, float S) {
         else {
             mv_stance(!back, !back ? since : mv->blows ? 14.0f - (float)mv->next : (float)(mv->f - in), e->se, &x, &lean, &sx, &sy);
         }
+        mv_stand(x, y, sc, S, p < 1.0f ? 0.8f : 1.0f);
         if (mv->n == 1 && mv->part > 0.03f) {                   /* herself, several times over */
             /* a long wait with no blow of the weapon to come (Eliminat): they sway, in and out */
             float sway = !mv->blows && mv->next == MV_NONE && mv->f > 16 ? 1.0f - 0.24f * sinf((float)(mv->f - 16) * 0.17f) : 1.0f;
@@ -1862,9 +2383,10 @@ static void mv_dash(int i, const MvEnds *e, float S) {
                 static const float DX[4] = {-19.0f, 19.0f, -37.0f, 37.0f};
                 static const int A[4] = {168, 168, 96, 96};
                 float far = j > 1 ? 1.0f : 0.5f, dim = ((mv->f + j) >> 1 & 1) ? 0.72f : 1.0f;     /* (they waver) */
+                mv_stand(x + DX[j] * sway * mv->part * sc, y - 5.0f * far * mv->part * sc, sc * (1.0f - 0.05f * far * mv->part), S, (float)A[j] / 256.0f * dim * fminf(1.0f, mv->part * 1.6f));
                 m = mv_put(&g->now, (x + DX[j] * sway * mv->part * sc) * S, (y - up - 5.0f * far * mv->part * sc) * S, sc * (1.0f - 0.05f * far * mv->part) * S,
                            (int)((float)A[j] * dim * fminf(1.0f, mv->part * 1.6f)));
-                m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f;
+                m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f || sh_want; m->up = up * S;
                 if (zf_on && p >= 1.0f) m->feet = (int)g->ay;
             }
         }
@@ -1873,7 +2395,7 @@ static void mv_dash(int i, const MvEnds *e, float S) {
             m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
         }
         m = mv_put(&g->now, x * S, (y - up) * S, sc * S, mv->n > 1 && ((mv->f + 2 * i) >> 1 & 1) ? 200 : 256);   /* (one of several: they waver) */
-        m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f;
+        m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->air = up > 1.5f || sh_want; m->up = up * S;
         if (zf_on && p >= 1.0f) m->feet = (int)g->ay;
         mv->r = r;
         return;
@@ -1885,8 +2407,8 @@ static void mv_dash(int i, const MvEnds *e, float S) {
         float hop = 4.0f * q * (1.0f - q) * 9.0f;
         if (!j) mv_shadow((e->ex + (e->hx - e->ex) * r) * S, (e->ey + (e->hy - e->ey) * r) * S, 14.0f * (e->se + (e->sh - e->se) * r) * S, 3.4f * (e->se + (e->sh - e->se) * r) * S, 0.42f);
         m = mv_put(&g->last, MV_AT(r), j ? TRAIL[j - 1] : 256);
-        m->Y -= hop * S;
-        m->lean = 5.0f * sinf(3.14159f * q); m->sy = 0.96f; m->air = hop > 1.0f;
+        m->Y -= hop * S; m->up = hop * S;
+        m->lean = 5.0f * sinf(3.14159f * q); m->sy = 0.96f; m->air = hop > 1.0f || sh_want;
     }
     mv->r = mv_smooth(p);
 #undef MV_AT
@@ -1919,6 +2441,7 @@ static void mv_warp(int i, const MvEnds *e, float S) {
             m = mv_put(&g->now, (x + 7.0f * e->se) * S, e->ey * S, e->se * S, 90);
             m->lean = lean * 0.4f; m->sx = sx; m->sy = sy; m->under = 1;
         }
+        mv_stand(x, e->ey, e->se, S, 1.0f - fmaxf(0.0f, come));
         m = mv_put(&g->now, x * S, e->ey * S, e->se * S, 256);
         m->lean = lean; m->sx = sx; m->sy = sy; m->under = 1; m->white = white_in > 256 ? 256 : white_in;
         mv_cut(m, &g->now, come);
@@ -1928,6 +2451,7 @@ static void mv_warp(int i, const MvEnds *e, float S) {
         return;
     }
     if (gone < 1.0f) {
+        mv_stand(e->ex, e->ey, e->se, S, 1.0f - gone);
         m = mv_put(&g->last, e->ex * S, e->ey * S, e->se * S, 256);
         mv_cut(m, &g->last, gone); m->white = white_out;
         if (zf_on) m->feet = (int)g->ay;
@@ -1940,6 +2464,80 @@ static void mv_warp(int i, const MvEnds *e, float S) {
     if (i == 0 && seen && flare_in > 0.0f)
         mv_light((e->px + (float)(stood->mid - MV_W / 2) * e->ps) * S, e->py * S, wide * e->ps * S, (float)(MV_FOOT - stood->y0) * 1.25f * e->ps * S, 0.75f * flare_in);
     mv->r = f < 5 ? 0.0f : 1.0f;
+}
+
+/* the one who strikes, in a 3D backdrop's glossy ground (s3_reflect has the enemies): each picture of them turned over
+ * at the ground under it */
+static MvPose s3_man[MV_FIGS];           /* them, when the game itself draws them (Party moves off): how many, and where */
+static int s3_men;
+static float s3_man_x[MV_FIGS], s3_man_y[MV_FIGS];
+static void s3_mirror_row(const Rows *R, const MvItem *m, const S3Row *place, int Y) {
+    if (m->kind != MV_PIC || m->alpha <= 0) return;
+    float high = m->sc * m->sy, Y0 = m->Y + m->up, air = m->up * 0.5f / high;
+    if (Y < (int)Y0) return;
+    uint32_t glow = 0xFF000000u | (uint32_t)MV_GLOW[0] << 16 | (uint32_t)MV_GLOW[1] << 8 | (uint32_t)MV_GLOW[2];
+    float d = ((float)Y + 0.5f - Y0) / high, wide = m->sc * m->sx;
+    int gd = (int)d, r = (int)floorf((d - air) / S3_FLIP) + 2;            /* (+ 2: over the shadow drawn at the feet) */
+    int soft = gd > 12 ? 2 : 1, wob = gd > 8 ? (gd * 5 >> 1 & 3) == 1 ? 1 : (gd * 5 >> 1 & 3) == 3 ? -1 : 0 : 0;
+    if (r < 2 || r - soft > MV_FOOT - m->y0) return;
+    int a = (int)((float)s3_mirror * (1.0f - d / 110.0f));
+    if (a < 24) a = 24;
+    a = a * m->alpha >> 8;
+    float off = roundf(m->lean * (float)r / 50.0f) * wide;
+    if (m->cut > 0.0f) {                                      /* (Rune's slices, as in mv_pic_row) */
+        float u = (float)((uint32_t)(r + 64) * 2654435761u >> 24) / 255.0f;
+        if (u * 0.75f + 0.25f < m->cut) return;
+        off += (r >> 1 & 1 ? 1.0f : -1.0f) * m->cut * m->cut * (12.0f + 30.0f * u) * m->sc;
+        wide *= 1.0f + 1.4f * m->cut;
+    }
+    float X0 = m->X + off;
+    int xa = (int)(X0 + (float)(m->x0 - 2 - m->mid) * wide), xb = (int)(X0 + (float)(m->x1 + 3 - m->mid) * wide) + 1;
+    if (xa < 0) xa = 0;
+    if (xb > R->ow) xb = R->ow;
+    uint32_t *dst = R->out + (size_t)Y * (size_t)R->out_stride;
+    for (int X = xa; X < xb; X++) {
+        int px = (int)floorf(((float)X + 0.5f - X0) / wide) + m->mid + wob, cr = 0, cg = 0, cb = 0, n = 0, c, ground;
+        if (front[Y][X] != WX_FRONT_BG || px < 0 || px >= MV_W || !s3_at(place, X, &ground) || !ground) continue;
+        for (int t = -soft; t <= soft; t++) {
+            int py = MV_FOOT - 1 - r - t;
+            if (py < 0 || py >= MV_FOOT - 2 || !(c = m->px[(size_t)(py * m->f + m->f / 2) * (size_t)(MV_W * m->f) + (size_t)(px * m->f + m->f / 2)])) continue;
+            uint32_t v = m->own ? own_or(m->own + (size_t)py * MV_W, 0, px, (uint8_t)(c & 0x3F), R->tpal) : R->tpal[c & 0x3F];
+            if (m->white) v = mv_mix(v, glow, (uint32_t)m->white);
+            cr += (int)(v >> 16 & 255); cg += (int)(v >> 8 & 255); cb += (int)(v & 255); n++;
+        }
+        if (n) dst[X] = s3_glossy(dst[X], (uint32_t)(a * n / (2 * soft + 1)) << 24 | (uint32_t)(cr / n) << 16 | (uint32_t)(cg / n) << 8 | (uint32_t)(cb / n));
+    }
+}
+/* ... all of mv_item, in the rows from the first they are in */
+static void s3_mirror_rows(void *ctx, int y0, int y1) {
+    const MvCtx *q = ctx;
+    for (int Y = q->ya + y0; Y < q->ya + y1; Y++) {
+        S3Row place;
+        s3_row_at(Y, &place);
+        if (place.ground >= 0) for (int i = 0; i < mv_items; i++) s3_mirror_row(q->r, &mv_item[i], &place, Y);
+    }
+}
+static void s3_mirror_items(const Rows *R) {
+    static MvCtx q;
+    q.r = R; q.ya = R->oh;
+    if (!s3 || !s3_mirror || !s3_white) return;
+    for (int i = 0; i < mv_items; i++) {
+        int y = (int)(mv_item[i].Y + mv_item[i].up);
+        if (mv_item[i].kind == MV_PIC && y < q.ya) q.ya = y < 0 ? 0 : y;
+    }
+    if (q.ya < R->oh) par_rows(s3_mirror_rows, &q, R->oh - q.ya);
+}
+/* ... those the game itself drew: s the enemies' size in output pixels */
+static void s3_mirror_men(const Rows *R, float s) {
+    mv_items = 0;
+    mv_f = 1;
+    for (int i = 0; i < s3_men; i++) {
+        float x, y;
+        depth_to_screen(0, s3_man_x[i], s3_man_y[i], &x, &y);
+        mv_put(&s3_man[i], x * (float)R->scale, y * (float)R->scale, s, 256);
+    }
+    s3_mirror_items(R);
+    mv_items = 0;
 }
 
 /* after the layers are together: the figures, at the enemy or on their way */
@@ -1990,6 +2588,7 @@ static void mv_figures(const Rows *r, float s_en, float s_pa) {
         if (m->yb > yb) yb = m->yb;
     }
     if (ya >= yb) return;
+    s3_mirror_items(r);                                       /* (in the ground first) */
     q.r = r; q.ya = ya;
     for (int i = 0; i < 64; i++) q.dark[i] = (int)(r->tpal[i] >> 16 & 255) + (int)(r->tpal[i] >> 8 & 255) + (int)(r->tpal[i] & 255) < 90;
     par_rows(mv_rows, &q, yb - ya);
@@ -2027,6 +2626,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
         light_amount = 0.0f;
         light_on = 0;
         memset(light_grid, 0, sizeof light_grid);
+        en_forget();
+        s3_bg = -1;
         weather_battle_end();
         return 0;
     }
@@ -2036,7 +2637,12 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     static int moved;
     if (moved && !moves) mv_reset();
     moved = moves;
-    if (!wide && !wx && !moves && level == 0 && cur.drift_x < 0.02f && cur.zoom < 0.0005f && fog_cur < 0.005f && fx_cur < 0.005f)
+    /* a vehicle's battle: no party; the art in the party's tiles is the cockpit's dashboard (and the
+     * cockpit's own window frames, $196-$19A), which stays put like a window */
+    int vehicle = (m68k_ram[VEHICLE_INDEX] << 8 | m68k_ram[VEHICLE_INDEX + 1]) != 0;
+    int bg = s3_want && !vehicle && h >= 200 ? s3_bg >= 0 ? s3_bg : weather_battle_bg() : -1;
+    const Scene3D *place = bg >= 0 ? scene3d_get(bg) : NULL;  /* (unpacked as the battle comes, before it is seen) */
+    if (!wide && !wx && !moves && !sh_want && !place && level == 0 && cur.drift_x < 0.02f && cur.zoom < 0.0005f && fog_cur < 0.005f && fx_cur < 0.005f)
         return 0;                                             /* all eased out */
     if (!noise_ready) make_noise();
     if (scale > MAX_SCALE) scale = MAX_SCALE;
@@ -2056,9 +2662,6 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     static long pop_ysum[VDP_MAX_W];
     memset(pop_cnt, 0, sizeof pop_cnt);
     memset(pop_ysum, 0, sizeof pop_ysum);
-    /* a vehicle's battle: no party; the art in the party's tiles is the cockpit's dashboard (and the
-     * cockpit's own window frames, $196-$19A), which stays put like a window */
-    int vehicle = (m68k_ram[VEHICLE_INDEX] << 8 | m68k_ram[VEHICLE_INDEX + 1]) != 0;
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w; x++) {
@@ -2263,7 +2866,7 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
          * a figure's size, above where the party stands */
         int actor = m68k_ram[0x4142] << 8 | m68k_ram[0x4143], bx0 = w, bx1 = -1, by0 = h, by1 = -1;
         memset(mv_body, 0, sizeof mv_body);
-        if ((strike_on || moves) && ik <= 0.0f && !vehicle && actor >= 1 && actor <= 5) {
+        if ((strike_on || moves || sh_want || place) && ik <= 0.0f && !vehicle && actor >= 1 && actor <= 5) {
             uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
             for (int id = 0; id < 80; id++) {
                 if (sx1[id] < 0 || hi[id]) continue;
@@ -2277,8 +2880,18 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             }
         }
         int there = bx1 >= 0 && bx1 - bx0 >= 12 && by1 - by0 >= 24 && by1 < PARTY_FEET_Y - 20;
+        int mirrored = place && place->mirror && !moves;      /* (Party moves off: the game's own figures, in a glossy ground) */
+        int box[MV_FIGS][4], n = there && (moves || mirrored) ? mv_sort(sx0, sy0, sx1, sy1, box) : 0;
+        sh_man_on = sh_want && !moves && there;               /* (... and the shadow they stand in) */
+        for (int y = 0; sh_man_on && y < h; y++)
+            for (int x = 0; x < w; x++) sh_man[y][x] = y > by1 - 5 && lines[y].sprite[x] && mv_body[lines[y].sprite_no[x] & 127];
+        s3_men = mirrored ? n : 0;
+        for (int i = 0; i < s3_men; i++) {
+            s3_man_x[i] = (float)((box[i][0] + box[i][2] + 1) / 2);
+            s3_man_y[i] = (float)(box[i][3] + 1);
+            mv_capture(&s3_man[i], i, (int)s3_man_x[i], (int)s3_man_y[i]);
+        }
         if (moves) {
-            int box[MV_FIGS][4], n = there ? mv_sort(sx0, sy0, sx1, sy1, box) : 0;
             mv_step(n, box, actor - 1);
             if (n && mv->stage == 1)                           /* their own sprites: out of the picture */
                 for (int y = 0; y < h; y++)
@@ -2666,6 +3279,12 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             OcGen og = {t, (float)w / 2.0f, zdim, zwhite, (w + 2 * ZF_MX) * ZF_RES, (h + 2 * ZF_MY) * ZF_RES};
             par_rows(oc_rows, &og, og.bh);
         }
+        s3 = place && !zf_on && !oc_on && s3_drawn(bg) ? place : NULL;   /* a 3D backdrop, where the game's own would be */
+        if (s3) s3_bg = bg;
+        if (s3) {
+            s3_colours(bg, pal);
+            s3_maps(ow, oh, scale, w, h, zoom, cam_x, cam_y, pan_a, iz, icx, icy_en);
+        }
         if (zf_on || oc_on) {
             int bh = (h + 2 * ZF_MY) * ZF_RES, bw = (w + 2 * ZF_MX) * ZF_RES;
             if (zf_on) {
@@ -2798,12 +3417,32 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     }
     bd_tint = tint;                                           /* (Zio's fog under the storm's light too) */
     bd_tm[0] = tmr; bd_tm[1] = tmg; bd_tm[2] = tmb; bd_ta[0] = tar; bd_ta[1] = tag; bd_ta[2] = tab;
+    if (s3 && tint) for (int i = 1; i < 256; i++) s3_pal[i] = tinted(s3_pal[i], tmr, tmg, tmb, tar, tag, tab);
     Rows rows = {out, out_stride, scale, ow, pal, tpal, panning, t_out, a_out, lit, fog_on, tint_r, tint_g, tint_b,
                  t_dy, a_dy, oh};
     const uint32_t *own_planes[2];                            /* a mod's own colours: each layer's through its camera */
     if (spritemod_own_take(lines, w, h, own_planes)) { rows.own_a = own_planes[0]; rows.own_s = own_planes[1]; }
+    int shadows = sh_want && !sh_last_bosses();
+    sh_on = 0;
+    if (shadows || (s3 && s3->mirror)) {                      /* the enemies on the ground: their shadows, and them in it */
+        en_picture(lines, w, h, parent, obj_kind, rows.own_a, rows.own_s);
+        if (shadows) sh_find(w, h, tpal, ik > 0.0f);
+        if (s3 && s3->mirror) s3_reflect(w, h, tpal, pal, ik > 0.0f);
+    }
     rows.moves = moves && !vehicle;
     if (rows.moves) mv_dye(rows.own_a);
+    if (sh_on) {
+        sh_lift(w);
+        rows.w = w; rows.h = h;
+        float s = (1.0f + F_ENEMY * (zoom - 1.0f)) * iz;
+        for (int X = 0; X < ow; X++) {
+            float u = icx + (((float)X + 0.5f) / (float)scale - (float)w / 2.0f) / s + F_ENEMY * cam_en - 0.5f;
+            int x = (int)floorf(u);
+            sh_col[X].x = (int16_t)(x < 0 || x + 1 >= w || x + 1 < sh_x0 || x > sh_x1 ? -1 : x);
+            sh_col[X].f = (int16_t)((u - (float)x) * 256.0f);
+        }
+        for (int Y = 0; Y < oh; Y++) sh_v[Y] = icy_en + (((float)Y + 0.5f) / (float)scale - (float)h / 2.0f) / s + F_ENEMY * cam_y - 0.5f;
+    }
     const uint8_t *near_fine = NULL;                          /* (Scale2x: the sprites on the party, enlarged) */
     pd_div = fine ? fine : 1;
     if (fine) {                                               /* every layer through the filter, now they are sorted */
@@ -2822,8 +3461,12 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
         rows.cb = col_bg; rows.ce = col_en; rows.cp = col_pa;
         rows.rb = row_bg; rows.re = row_en; rows.rp = row_pa;
     }
+    static int16_t col_ui[VDP_MAX_W * MAX_SCALE];
+    for (int X = 0; X < ow; X++) col_ui[X] = (int16_t)(X / rows.ui_div);
+    rows.cu = col_ui;
     par_rows(compose_rows, &rows, oh);
     if (moves && !vehicle) mv_figures(&rows, s_en, s_pa);
+    else if (s3 && s3_men) s3_mirror_men(&rows, s_en * cl_z * (float)scale);
     /* the sprites on the party, each object through the enemies' camera and
      * moved to where the party's puts it: in front of the fog and what is
      * behind; a low-priority one behind the party (but over a picture the

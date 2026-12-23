@@ -91,8 +91,8 @@ def launcher_words(seen):
             bare = re.sub(r'%[-+ 0#]*\d*(?:\.\d+)?l*[a-zA-Z%]', '', s)
             if not re.search(r'[A-Za-z]{2}', bare) or s in seen or s in LAUNCHER_NOT:
                 continue
-            if re.fullmatch(r"[a-z0-9_.%/\-:+*?]+", s) or re.fullmatch(r"[^ ]*[/\\;][^ ]*", s) or re.fullmatch(r"[\w\-]*\.\w{2,4}", s) or s.startswith('/'):
-                continue                                       # (a key, a value, a path, a file's ending)
+            if re.fullmatch(r"[a-z0-9_.%/\-:+*?]+", s) or re.fullmatch(r"[^ ]*[/\\;][^ ]*", s) or re.fullmatch(r"[\w\-]*\.\w{2,4}", s) or s.startswith('/') or re.match('--[a-z]', s):
+                continue                                       # (a key, a value, a path, a file's ending, a command line)
             seen.add(s)
             out.append((LAUNCHER[0], 'P%08X' % fnv(s), s))
     return out

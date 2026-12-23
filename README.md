@@ -393,6 +393,23 @@ The additions:
   slowly outward to every edge of the view and down behind the party, in the
   game's own colours as its palette turns (the game's is a flat sheet that
   ends in a dark band above the party's feet).
+- **3D backdrops** (Battles page: off / on, off by default): places of the
+  game rebuilt in 3D for the port, in place of the flat picture behind a
+  battle: the Bio-Plant and the rooms that share its background, Dezolis (in
+  the blizzard and after it) and Rykros. They are in the game's own size of
+  pixel and in layers, near and far parts moving apart as the view does, and
+  they take the game's fades and flashes; the plant's lamps blink as the
+  game's do. The plant's floor is shiny and mirrors the enemies and whoever
+  goes up to strike them. A battle in a vehicle keeps the game's picture, and
+  so do the combinations Black Hole and Holocaust, which put one of their own
+  there for a while. The art is the port's own, nothing in it comes from the
+  ROM: `res/backdrops/`, packed into the program by `tools/make_backdrops.py`.
+- **Shadows** (Battles page: original / soft): the game draws the shadows
+  enemies stand in, and those of the party who go up to strike them, in solid
+  black. Soft makes them see-through, with a soft edge, on whatever ground is
+  behind. They are part of the enemies' own pictures, so the port tells them
+  apart by their shape (`runtime/shadowfind.c`); an enemy whose black is its
+  own keeps it, as Dark Force does, and one drawn without a shadow gets none.
 - **Battle voices** (Sound page: on / off): the party speaks in battle -- a
   shout as they attack, a grunt when hit, a breath as they cast, a cry when
   they fall, a cheer when they win (`runtime/battlevox.c`). The voices are

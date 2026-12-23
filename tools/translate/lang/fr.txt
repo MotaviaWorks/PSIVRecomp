@@ -4234,3 +4234,19 @@ Mouvements de l'équipe
 [PD153319C]
 # Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
 On voit celui qui va frapper un ennemi s'y rendre et en revenir, chacun à sa façon, et ceux qui attendent respirent. Les tours ne durent pas plus longtemps. Nécessite les menus modernes.
+
+[PE20CF4F6]
+# Shadows
+Ombres
+
+[P63B11770]
+# The shadows under enemies and whoever goes up to strike them. Original: solid black, as the game draws them. Soft: see-through, with a soft edge.
+Les ombres sous les ennemis et sous ceux qui vont les frapper. Original : noir uni, comme le jeu les dessine. Doux : translucides, aux bords flous.
+
+[P4A3C74ED]
+# 3D backdrops
+Décors 3D
+
+[P7F04A2F7]
+# Places rebuilt in 3D, in the game's own size of pixel. Near and far parts move apart with the view; a shiny floor mirrors who stands on it. So far: the Bio-Plant and rooms like it, Dezolis and Rykros.
+Des lieux reconstruits en 3D, à la taille de pixel du jeu. Le proche et le lointain se décalent quand la vue bouge ; un sol brillant reflète ceux qui s'y tiennent. Pour l'instant : Bio-Plant et salles semblables, Dezolis et Rykros.

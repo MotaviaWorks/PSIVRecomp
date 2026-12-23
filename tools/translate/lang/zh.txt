@@ -4234,3 +4234,19 @@ CRT-GDV-Mini 加入扫描线、荧光粉遮罩和 CRT 风格的横向混合。�
 [PD153319C]
 # Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
 上前攻击敌人的成员会以各自的方式移动过去再返回，站立的成员会呼吸。回合时间不会变长。需要使用现代菜单。
+
+[PE20CF4F6]
+# Shadows
+阴影
+
+[P63B11770]
+# The shadows under enemies and whoever goes up to strike them. Original: solid black, as the game draws them. Soft: see-through, with a soft edge.
+敌人以及上前攻击他们的成员脚下的阴影。原版：纯黑，与游戏原本的一样。柔和：半透明，边缘柔化。
+
+[P4A3C74ED]
+# 3D backdrops
+3D背景
+
+[P7F04A2F7]
+# Places rebuilt in 3D, in the game's own size of pixel. Near and far parts move apart with the view; a shiny floor mirrors who stands on it. So far: the Bio-Plant and rooms like it, Dezolis and Rykros.
+用 3D 重建的场景，像素大小与游戏本身一致。视角移动时，近处与远处会错开移动；光亮的地面会映出站在上面的人。目前有：生物工厂及类似的房间、德佐利斯和莱克罗斯。

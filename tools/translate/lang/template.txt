@@ -1896,6 +1896,14 @@ language = (the language)
 # Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
 
 
+[PE20CF4F6]
+# Shadows
+
+
+[P63B11770]
+# The shadows under enemies and whoever goes up to strike them. Original: solid black, as the game draws them. Soft: see-through, with a soft edge.
+
+
 [PFB21576C]
 # Backdrops
 
@@ -1906,6 +1914,14 @@ language = (the language)
 
 [P3D9F8080]
 # New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
+
+
+[P4A3C74ED]
+# 3D backdrops
+
+
+[P7F04A2F7]
+# Places rebuilt in 3D, in the game's own size of pixel. Near and far parts move apart with the view; a shiny floor mirrors who stands on it. So far: the Bio-Plant and rooms like it, Dezolis and Rykros.
 
 
 [P66EAB633]
@@ -3037,106 +3053,6 @@ language = (the language)
 
 [PC7C77BE6]
 # Enter choose%sEsc back
-
-
-[PDC42A180]
-# --depth 1:1 --fog 1 --fx 1 --weather 0
-
-
-[P728A859D]
-# --depth 0:1 --fog 1 --fx 1 --weather 0
-
-
-[P1454C38B]
-# --depth 2:1 --fog 1 --fx 1 --weather 0
-
-
-[P86B6ECBD]
-# --depth 1:1 --fog 0 --fx 1 --weather 0
-
-
-[P587F37BB]
-# --depth 1:1 --fog 2 --fx 1 --weather 0
-
-
-[P7805BB37]
-# --depth 1:1 --fog 1 --fx 0 --weather 0
-
-
-[PCB923221]
-# --depth 1:1 --fog 1 --fx 2 --weather 0
-
-
-[P61802827]
-# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
-
-
-[PDD42A313]
-# --depth 1:1 --fog 1 --fx 1 --weather 1
-
-
-[PDE42A4A6]
-# --depth 1:1 --fog 1 --fx 1 --weather 2
-
-
-[PBB420211]
-# --water 1
-
-
-[P89188260]
-# --water 1 --no-water
-
-
-[P8E0B9AE2]
-# --water 1 --no-trees
-
-
-[PBC8FD06A]
-# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
-
-
-[PB0450252]
-# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
-
-
-[P102EDDCF]
-# --depth 1:2 --fog 1 --fx 1 --weather 0
-
-
-[P7B591BBE]
-# --depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
-
-
-[P8DE132DF]
-# --depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
-
-
-[P80F61678]
-# --depth 1:1 --fog 1 --fx 1 --weather 0 --moves
-
-
-[PA546E513]
-# --depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
-
-
-[PB8A13FEA]
-# --water 1 --wide 40
-
-
-[P2C79BBFB]
-# --water 1 --wide 40 --panels
-
-
-[P347B5920]
-# --water 1 --wide 40 --walk-world 0 --map-pic 0:whole
-
-
-[P13851827]
-# --water 1 --wide 40 --walk-world 1 --map-pic 0:whole
-
-
-[P9BD71156]
-# --water 1 --wide 40 --walk-world 2 --map-pic 0:whole
 
 
 [PFDDA4CF7]

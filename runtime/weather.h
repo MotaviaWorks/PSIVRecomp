@@ -54,6 +54,7 @@ int  weather_active(void);
 int  weather_tint(int *mr, int *mg, int *mb, int *ar, int *ag, int *ab);
 void weather_draw(const WeatherFrame *f);
 void weather_battle_end(void);           /* out of the battle: the weather clears */
+int  weather_battle_bg(void);            /* the game's number for this battle's background (Battle_SetupBackground) */
 /* the frame loop, every frame: out of a battle the weather ends, whatever is
  * drawing the screen (the field with its side panels, a first-person dungeon
  * and a paused picture never reach depth.c: the rain went on after the battle) */

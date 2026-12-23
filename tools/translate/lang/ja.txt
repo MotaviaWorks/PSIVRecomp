@@ -4234,3 +4234,19 @@ mods フォルダーから、そのフォルダーが中身ごと消えます：
 [PD153319C]
 # Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
 敵に近づいて攻撃する仲間の行き帰りが、それぞれの動きで見えるようになり、立っている仲間は呼吸します。ターンの長さは変わりません。メニューが「モダン」のときに働きます。
+
+[PE20CF4F6]
+# Shadows
+影
+
+[P63B11770]
+# The shadows under enemies and whoever goes up to strike them. Original: solid black, as the game draws them. Soft: see-through, with a soft edge.
+敵と、敵に近づいて攻撃する仲間の足もとの影。オリジナル：ゲーム本来の真っ黒な影。ソフト：透けて、ふちがぼやけた影。
+
+[P4A3C74ED]
+# 3D backdrops
+3D背景
+
+[P7F04A2F7]
+# Places rebuilt in 3D, in the game's own size of pixel. Near and far parts move apart with the view; a shiny floor mirrors who stands on it. So far: the Bio-Plant and rooms like it, Dezolis and Rykros.
+3Dで作り直した場所を、ゲーム本来のドットの大きさで描きます。視点が動くと手前と奥がずれて動き、つやのある床には立っている者が映ります。今のところ、バイオプラントと同じ背景の部屋、デゾリス、リュクロス。

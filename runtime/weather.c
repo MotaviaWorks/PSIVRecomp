@@ -65,7 +65,7 @@ static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : 
 static float smoothf(float e0, float e1, float x) { x = clampf((x - e0) / (e1 - e0), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); }
 
 /* the background the game picked for this battle (Battle_SetupBackground) */
-static int battle_bg(void) {
+int weather_battle_bg(void) {
     int ev = (int8_t)m68k_ram[EVENT_BATTLE_INDEX], bg;
     if (ev >= 0) bg = (int)ui_rom8(ROM_EVENT_BG + (unsigned)ev);
     else {
@@ -241,7 +241,7 @@ int weather_active(void) {
     if (!level) { kind = WX_NONE; return 0; }
     if (!picked) {
         picked = 1;
-        bg_index = battle_bg();
+        bg_index = weather_battle_bg();
         kind = forced >= 0 ? forced : pick(bg_index);          /* (a vehicle's battle has it too, past the dashboard: issue 14) */
         t_wx = fade = 0.0f;
         start_weather(vdp_view_w > 424 ? vdp_view_w : 424, 224);   /* (16:9 with the TV's pixels, or the wider view) */

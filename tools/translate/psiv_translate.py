@@ -564,9 +564,13 @@ Launcher and Settings|P76AB102A|Strike zoom
 Launcher and Settings|P48ABC20F|An experiment: when one of the party goes up to an enemy to strike it, the view cuts in close on them, and back.
 Launcher and Settings|P36249375|Party moves
 Launcher and Settings|PD153319C|Whoever goes up to an enemy to strike is seen going there and coming back, each in their own way, and everyone standing breathes. Turns take no longer. Needs the Modern menus.
+Launcher and Settings|PE20CF4F6|Shadows
+Launcher and Settings|P63B11770|The shadows under enemies and whoever goes up to strike them. Original: solid black, as the game draws them. Soft: see-through, with a soft edge.
 Launcher and Settings|PFB21576C|Backdrops
 Launcher and Settings|P8B242DB1|New
 Launcher and Settings|P3D9F8080|New backdrops, moving and drawn to every edge of the view, for a few special battles -- the ones at sea, for one. The game's own everywhere else.
+Launcher and Settings|P4A3C74ED|3D backdrops
+Launcher and Settings|P7F04A2F7|Places rebuilt in 3D, in the game's own size of pixel. Near and far parts move apart with the view; a shiny floor mirrors who stands on it. So far: the Bio-Plant and rooms like it, Dezolis and Rykros.
 Launcher and Settings|P66EAB633|Weather
 Launcher and Settings|PED0DC96E|Rain and storms on Motavia, snow on Dezolis, mist clouds on Rykros, debris in space. Heavy: more of it.
 Launcher and Settings|P592FDD05|Effects
@@ -837,31 +841,6 @@ Launcher and Settings|P5BA57B19|%s choose%s%s back
 Launcher and Settings|PC186F1C4|Up / Down page%sRight open%sEsc back
 Launcher and Settings|PA91301F7|Left / Right change%sTab page%sEsc back
 Launcher and Settings|PC7C77BE6|Enter choose%sEsc back
-Launcher and Settings|PDC42A180|--depth 1:1 --fog 1 --fx 1 --weather 0
-Launcher and Settings|P728A859D|--depth 0:1 --fog 1 --fx 1 --weather 0
-Launcher and Settings|P1454C38B|--depth 2:1 --fog 1 --fx 1 --weather 0
-Launcher and Settings|P86B6ECBD|--depth 1:1 --fog 0 --fx 1 --weather 0
-Launcher and Settings|P587F37BB|--depth 1:1 --fog 2 --fx 1 --weather 0
-Launcher and Settings|P7805BB37|--depth 1:1 --fog 1 --fx 0 --weather 0
-Launcher and Settings|PCB923221|--depth 1:1 --fog 1 --fx 2 --weather 0
-Launcher and Settings|P61802827|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-pan
-Launcher and Settings|PDD42A313|--depth 1:1 --fog 1 --fx 1 --weather 1
-Launcher and Settings|PDE42A4A6|--depth 1:1 --fog 1 --fx 1 --weather 2
-Launcher and Settings|PBB420211|--water 1
-Launcher and Settings|P89188260|--water 1 --no-water
-Launcher and Settings|P8E0B9AE2|--water 1 --no-trees
-Launcher and Settings|PBC8FD06A|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-strike
-Launcher and Settings|PB0450252|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-intro
-Launcher and Settings|P102EDDCF|--depth 1:2 --fog 1 --fx 1 --weather 0
-Launcher and Settings|P7B591BBE|--depth 1:2 --fog 1 --fx 1 --weather 0 --no-battle-ui
-Launcher and Settings|P8DE132DF|--depth 1:2 --fog 1 --fx 1 --weather 0 --battle-cards
-Launcher and Settings|P80F61678|--depth 1:1 --fog 1 --fx 1 --weather 0 --moves
-Launcher and Settings|PA546E513|--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops
-Launcher and Settings|PB8A13FEA|--water 1 --wide 40
-Launcher and Settings|P2C79BBFB|--water 1 --wide 40 --panels
-Launcher and Settings|P347B5920|--water 1 --wide 40 --walk-world 0 --map-pic 0:whole
-Launcher and Settings|P13851827|--water 1 --wide 40 --walk-world 1 --map-pic 0:whole
-Launcher and Settings|P9BD71156|--water 1 --wide 40 --walk-world 2 --map-pic 0:whole
 Launcher and Settings|PFDDA4CF7|Preview
 Launcher and Settings|P1AC58893|No preview for this one.
 Launcher and Settings|P38A3D0FE|Previews aren't made on phones yet.
