@@ -113,8 +113,9 @@ extern const uint8_t *vdp_sprite_hidden;
 /* Other pictures for sprites (a mod's: spritemod.c). NULL, or 80 entries by the sprite table's index;
  * where `px` is set, the piece shows that picture's pixels (w x h bytes, 0 nothing, 1-15 a colour of the
  * piece's own palette line; x0, y0 its place on the screen) in place of its tiles'. Display only: the
- * collision flag the game can read is still worked out from its own pixels. */
-typedef struct { const uint8_t *px; int16_t x0, y0, w, h; } VdpSpriteArt;
+ * collision flag the game can read is still worked out from its own pixels. A piece shows only what of the
+ * picture lies on it; with `around` set (the last of a picture's pieces) what lies outside them all shows too. */
+typedef struct { const uint8_t *px; int16_t x0, y0, w, h, around; } VdpSpriteArt;
 extern const VdpSpriteArt *vdp_sprite_art;
 /* Other pixels for tiles, where sprites are drawn from them (a mod's: what an enemy's attacks are drawn with). NULL, or
  * 2048 entries by tile; where one is set, a sprite's pixel from that tile is that picture's (64 bytes, 8 x 8 as the

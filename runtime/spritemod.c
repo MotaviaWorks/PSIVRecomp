@@ -2,6 +2,7 @@
  * Sprites from a mod: see spritemod.h.
  */
 #include "spritemod.h"
+#include "cart.h"
 #include "enemyart.h"
 #include "m68k.h"
 #include "vdp.h"
@@ -17,8 +18,10 @@
 #define OBJ_SIZE     0x40
 #define OBJ_COUNT    64
 #define O_ID         0x00
+#define O_FLAGS      0x02              /* bit 1: not shown; bit 5: mirrored */
 #define O_FACING     0x06              /* 0 down, 4 up, 8 right, $C left */
 #define O_SCRIPTS    0x08              /* a table of four animations, one a facing */
+#define O_PIECES     0x0C              /* the frame's list of pieces, in the ROM */
 #define O_FRAME      0x10              /* the animation's frame showing */
 #define O_HOLD_LEFT  0x11              /* ticks of it still to come */
 #define O_ART_TILE   0x16
@@ -47,7 +50,9 @@ static uint32_t rom32(uint32_t a) {
  * P or D and a party member's number, their portraits (spritemod_still); S and a story panel's number, the
  * panel (below -- its pixels say which of its two layers they are on). E and an enemy's number has a picture for
  * each of its poses (below); X, its number and a palette line, the tiles of its attack's art, 8 wide and 8 high
- * each, one under the other (fx_frame).
+ * each, one under the other (fx_frame). V and the address of an animation in the ROM (the USA cartridge's), what the
+ * game draws for one scene only: a picture for each of the animation's drawings, once each in the order they first
+ * show, the size of the box round the pieces of them all (scene_frame).
  * After the pictures a file may carry colours of its own (the workshop's colour wheel; spritemod.h): "COLOURS N\n",
  * N records of six bytes -- red, green, blue; the game's colour it goes by (its anchor, as the pictures count
  * colours); that colour's word as the game had it when the file was made, high byte first -- then the pictures again
@@ -153,7 +158,7 @@ static struct { int id, col, row, pose, strange, ncells, lo, alo, ntiles, natt, 
 static unsigned generation;
 static unsigned ticks_gone;                          /* the game's frames gone by: the clock a still's frames play to */
 
-static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'S' || k == 'X'; }
+static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'S' || k == 'X' || k == 'V'; }
 
 /* The colours of its own a file carries after its pictures (above), into a->cols and a->ncols: the pictures with
  * them in (a new buffer of n bytes, `main`'s pixel wherever none is), or NULL when it has none, or they cannot be
@@ -225,6 +230,7 @@ static int load(Art *a, const char *path) {
     /* (an enemy: at the game's pixels. Its size and poses are held against the ROM's where it is drawn: the mods
      * may be read before the ROM is) */
     if (ok && key[0] == 'E') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1 && res == 1;
+    if (ok && key[0] == 'V') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1;   /* (held against the ROM's where it is drawn) */
     if (ok && key[0] == 'X') ok = a->w == 8 && !(a->h & 7) && a->frames == 1 && a->mult == 1 && res == 1;
     if (ok) {
         size_t pics = (still_kind(key[0]) ? 1u : 4u) * (size_t)a->frames * (size_t)a->mult, small = (size_t)a->w * (size_t)a->h;
@@ -862,6 +868,94 @@ static unsigned o8(unsigned a) { return objects[a - OBJECTS]; }
 static unsigned o16(unsigned a) { return o8(a) << 8 | o8(a + 1); }
 static uint32_t o32(unsigned a) { return (uint32_t)o16(a) << 16 | o16(a + 2); }
 
+/* ---- the scenes' own drawings
+ * For a moment of the story the game now and then has a drawing of its own: Alys punching Grandfather Dorin, with
+ * Alys as they walk hidden meanwhile. It is an object like the others, but its animation is no walk: a list of
+ * drawings, each a list of pieces about the object's place. A file is for one animation, by its address, and has the
+ * drawings of it in the order they first show; which of them is up, the object says (O_PIECES). */
+typedef struct { int x, y, w, h, tile, pal, owner, far; } Sprite;    /* the sprite table, as the game left it */
+
+/* the drawings of an animation (its script's address, in the cartridge playing), once each in the order they first
+ * show, and the box round the pieces of them all, about the object's place. How many; 0: that is no animation */
+static int scene_drawings(uint32_t script, uint32_t *draw, int most, int *bx, int *by, int *bw, int *bh) {
+    int n = (int)(rom8(script) & 0x7F), count = 0, x0 = 999, y0 = 999, x1 = -999, y1 = -999;
+    uint32_t at = script + ((rom8(script) & 0x80) ? (uint32_t)((n + 2) & ~1) : 2u);   /* (a time for each step, or one for all) */
+    if (!script || n < 1) return 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t d = rom32(at + (uint32_t)i * 4u);
+        int k = 0;
+        while (k < count && draw[k] != d) k++;
+        if (k < count) continue;
+        if (count == most || (d & 1) || d >= 0x400000) return 0;
+        draw[count++] = d;
+        for (int p = 0; p <= (int)rom8(d); p++) {                      /* Y, size, tile (2), X, X mirrored */
+            uint32_t q = d + 2u + (uint32_t)p * 6u;
+            int y = (int8_t)rom8(q), x = (int8_t)rom8(q + 4), s = (int)rom8(q + 1);
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x + ((s >> 2 & 3) + 1) * 8 > x1) x1 = x + ((s >> 2 & 3) + 1) * 8;
+            if (y + ((s & 3) + 1) * 8 > y1) y1 = y + ((s & 3) + 1) * 8;
+        }
+    }
+    *bx = x0; *by = y0; *bw = x1 - x0; *bh = y1 - y0;
+    return count;
+}
+
+/* the files' pictures onto the pieces of the drawings that are up: how many */
+static int scene_frame(const Sprite *sp, const int *entry, int nsp) {
+    static uint32_t said[OBJ_COUNT];
+    int shown = 0, wanted = 0;
+    for (int k = 0; k < narts && !wanted; k++) wanted = arts[k].kind == 'V';
+    if (!wanted) return 0;
+    for (int i = 0; i < OBJ_COUNT; i++) {
+        unsigned o = OBJECTS + (unsigned)i * OBJ_SIZE;
+        if (!o16(o + O_ID) || (o8(o + O_FLAGS) & 0x22)) continue;     /* (none of them is ever mirrored) */
+        uint32_t script = rom32(o32(o + O_SCRIPTS) + (uint32_t)(o16(o + O_FACING) & 0x3C)), usa = script, draw[8];
+        const Art *a = NULL;
+        if (psiv_cart && script < 0x400000) usa = cart_usa(script);
+        for (int k = 0; k < narts && !a && usa; k++)
+            if (arts[k].kind == 'V' && arts[k].target == usa) a = &arts[k];
+        if (!a) continue;
+        int bx = 0, by = 0, bw = 0, bh = 0, n = scene_drawings(script, draw, 8, &bx, &by, &bw, &bh), d = 0;
+        uint32_t now = o32(o + O_PIECES);
+        while (d < n && draw[d] != now) d++;
+        if (d == n || n != a->frames || bw != a->w || bh != a->h) {
+            if (said[i] != usa) fprintf(stderr, "spritemod: V%X: the game's is %d drawings of %d x %d%s\n", (unsigned)usa, n, bw, bh, d == n && n ? ", none of them up" : "");
+            said[i] = usa;
+            continue;
+        }
+        if (logging && said[i] != now) {
+            said[i] = now;
+            fprintf(stderr, "spritemod: object %d: V%X, drawing %d of %d: replaced\n", i, (unsigned)usa, d + 1, n);
+        }
+        const uint8_t *px = a->px + (size_t)d * (size_t)(a->w * a->h);
+        int last = -1;
+        for (int p = 0; p <= (int)rom8(now); p++) {
+            uint32_t q = now + 2u + (uint32_t)p * 6u;
+            int tile = (int)((o16(o + O_ART_TILE) + (rom8(q + 2) << 8 | rom8(q + 3))) & 0x7FF), s = (int)rom8(q + 1);
+            for (int k = 0; k < nsp; k++) {
+                if (sp[k].tile != tile || sp[k].w != ((s >> 2 & 3) + 1) * 8 || sp[k].h != ((s & 3) + 1) * 8) continue;
+                VdpSpriteArt *v = &slots[entry[k]];
+                v->px = px;
+                v->x0 = (int16_t)(sp[k].x - (int8_t)rom8(q + 4) + bx);
+                v->y0 = (int16_t)(sp[k].y - (int8_t)rom8(q) + by);
+                v->w = (int16_t)a->w;
+                v->h = (int16_t)a->h;
+                if (a->fine) {
+                    fine_slots[entry[k]].px = a->fine + (size_t)(px - a->px) * (size_t)(a->res * a->res);
+                    fine_slots[entry[k]].cols = a->cols;
+                    fine_slots[entry[k]].res = a->res;
+                    fine_any = 1;
+                }
+                if (k > last) last = k;
+                break;
+            }
+        }
+        if (last >= 0) { slots[entry[last]].around = 1; shown++; }     /* (the last drawn: the rest of the picture with it) */
+    }
+    return shown;
+}
+
 void spritemod_frame(void) {
     ticks_gone++;
     vdp_sprite_art = NULL;
@@ -902,7 +996,7 @@ void spritemod_frame(void) {
     }
 
     /* the sprite table as the game left it */
-    struct { int x, y, w, h, tile, pal, owner, far; } sp[80];
+    Sprite sp[80];
     int nsp = 0, entry[80];
     uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
     for (int link = 0, count = 0; count < 80; count++) {
@@ -921,6 +1015,11 @@ void spritemod_frame(void) {
         if (!link) break;
     }
 
+    memset(slots, 0, sizeof slots);
+    memset(fine_slots, 0, sizeof fine_slots);
+    int any = scene_frame(sp, entry, nsp) > 0;
+    if (any) vdp_sprite_art = slots;
+
     /* the objects with art: their tiles (from each one's art tile up to the next one's) */
     int tile0[OBJ_COUNT], tile1[OBJ_COUNT];
     for (int i = 0; i < OBJ_COUNT; i++) {
@@ -933,14 +1032,19 @@ void spritemod_frame(void) {
             if (tile0[k] > tile0[i] && tile0[k] < tile1[i]) tile1[i] = tile0[k];
     }
     /* Where an object's pieces stand on the screen: the leader's own piece gives the step from the map's
-     * coordinates to the screen's (it has tiles of its own). Without it (a scene with no leader) nothing
-     * is replaced. */
-    int lx = 9999, ly = 9999;
-    for (int k = 0; k < nsp; k++)
-        if (tile0[0] >= 0 && sp[k].tile >= tile0[0] && sp[k].tile < tile1[0] && sp[k].y > -64 && sp[k].y < 240) {
-            if (sp[k].x < lx) lx = sp[k].x;
-            if (sp[k].y < ly) ly = sp[k].y;
-        }
+     * coordinates to the screen's (it has tiles of its own). While a scene has the leader hidden (Alys, as they
+     * punch Dorin), the next of the party that shows gives it: they are drawn about their places alike. With none
+     * of them (a scene with no party) nothing is replaced. */
+    int lx = 9999, ly = 9999, lead = 0;
+    for (int i = 0; i < 5 && lx == 9999; i++) {
+        lead = i;
+        if (tile0[i] < 0 || (i && !o32(OBJECTS + (unsigned)i * OBJ_SIZE + O_ART_ROM))) continue;
+        for (int k = 0; k < nsp; k++)
+            if (sp[k].tile >= tile0[i] && sp[k].tile < tile1[i] && sp[k].y > -64 && sp[k].y < 240) {
+                if (sp[k].x < lx) lx = sp[k].x;
+                if (sp[k].y < ly) ly = sp[k].y;
+            }
+    }
     static int lost = -1;
     if (logging && lost != (lx == 9999)) {
         lost = lx == 9999;
@@ -948,7 +1052,8 @@ void spritemod_frame(void) {
                 lost ? "not found: the game's own" : "found", o16(OBJECTS + O_ID), (unsigned)(tile0[0] < 0 ? 0xFFF : tile0[0]), nsp);
     }
     if (lx == 9999) return;
-    int dx = lx - (int)(int16_t)o16(OBJECTS + O_X), dy = ly - (int)(int16_t)o16(OBJECTS + O_Y);
+    unsigned lo = OBJECTS + (unsigned)lead * OBJ_SIZE;
+    int dx = lx - (int)(int16_t)o16(lo + O_X), dy = ly - (int)(int16_t)o16(lo + O_Y);
     /* each piece to the nearest object that has its tiles (two townspeople of a kind share theirs) */
     for (int i = 0; i < OBJ_COUNT; i++) {
         if (tile0[i] < 0) continue;
@@ -963,9 +1068,6 @@ void spritemod_frame(void) {
         }
     }
 
-    memset(slots, 0, sizeof slots);
-    memset(fine_slots, 0, sizeof fine_slots);
-    int any = 0;
     static uint32_t logged[OBJ_COUNT];
     for (int i = 0; i < OBJ_COUNT; i++) {
         if (tile0[i] < 0) continue;

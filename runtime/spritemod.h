@@ -2,7 +2,8 @@
  * Sprites from a mod: the characters walking on the field (the party and the townspeople), stills (the
  * party's portraits, see spritemod_still), the party standing in battle, the story's panels (the manga
  * illustrations of its cutscenes, keyed S and the panel's number in hex), and the enemies (enemyart.h: a file
- * has a picture for each pose, keyed E and the enemy's number in hex, E00 .. E99).
+ * has a picture for each pose, keyed E and the enemy's number in hex, E00 .. E99), and what the game draws for
+ * one scene only (Alys's punch in Tonoe: a file has a picture for each drawing, keyed V and the animation's address).
  *
  * The game goes on exactly as it does: it moves its party, steps its two walking frames and
  * builds its sprites. The port only draws other pictures where the leader's pieces are, and

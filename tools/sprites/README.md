@@ -147,6 +147,19 @@ Limits for now: where the port leaves the dialogue's portrait to the game (the t
 own font, and the Talk command chosen from the menu), the game's own portrait shows, not a mod's; and
 Alys's wounded portrait and the story's illustrations are not in the editor.
 
+## Scenes
+
+Under **Scenes** are drawings the game shows in one scene only, with art and an animation nobody else uses:
+
+- **Alys punching Dorin**: six drawings of 40 x 32, from Grandfather Dorin's house in Tonoe. If you redraw Alys's
+  walk, redraw these as well, or the game's Alys throws the punch.
+- **Dorin, punched**: Dorin as it lands, 24 x 24. The yellow spark at the fist is part of this picture, not of Alys's.
+
+**Side by side** plays the scene at the game's pace. You may draw anywhere in the picture, past the game's own drawing
+too, and at 2 or 4 pixels to each of the game's. A file has each drawing once, in the order they first show; its key is
+V and where the animation is in the ROM. They show in PSIV Recomp 0.9.2-beta and later; an earlier one passes the file
+by and shows the game's own.
+
 ## In battle
 
 Under **In battle** is each of the party as the battle screen shows them, from behind: one picture, 48 x 48,

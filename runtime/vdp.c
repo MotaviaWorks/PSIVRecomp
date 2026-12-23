@@ -435,6 +435,17 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint
                 if (x >= x0 && x < x0 + width) { out[x - x0] = p; who[x - x0] = (uint8_t)me; }
             }
         }
+        if (art && art->around && y >= art->y0 && y < art->y0 + art->h)       /* a mod's picture past the game's pieces */
+            for (int ax = 0; ax < art->w; ax++) {
+                int x = art->x0 + ax;
+                uint8_t v = art->px[(y - art->y0) * art->w + ax];
+                if (v == 0xFF || !(v & 15) || x < x0 || x >= x0 + width || out[x - x0]) continue;
+                out[x - x0] = (uint8_t)((v & 15) | (attr >> 13 & 3) << 4 | (attr & 0x8000 ? 0x80 : 0));
+                who[x - x0] = (uint8_t)me;
+                own[x - x0] = 0;
+                tile_at[x - x0] = 0xFFFF;
+                txy_at[x - x0] = 0;
+            }
     } while (link && ++count < max_sprites);
 }
 

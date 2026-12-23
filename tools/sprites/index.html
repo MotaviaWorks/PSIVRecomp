@@ -88,6 +88,7 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #who .group { margin-bottom: 8px; }
 #who .group.party { --head: var(--party); } #who .group.story { --head: var(--story); }
 #who .group.town { --head: var(--town); } #who .group.still { --head: var(--still); } #who .group.foe { --head: var(--foe); }
+#who .group.scene { --head: var(--story); }
 #who .group.fx { --head: var(--fx); } #who .group.panel { --head: var(--still); }
 #who summary { display: grid; grid-template-columns: auto 1fr auto; gap: 0 9px; align-items: center; cursor: pointer; list-style: none;
                padding: 7px 10px; font-weight: 700; color: var(--ink); background: var(--head); border-radius: 3px; box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 3px 0 var(--ink); }
@@ -106,7 +107,8 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #who .items button[aria-current=true] { background: var(--body); box-shadow: inset 0 0 0 3px var(--head); }
 #who canvas { width: 32px; transition: transform .1s; }
 #who .group.still canvas { width: 48px; height: 48px !important; }
-#who .group.panel .items button { min-height: 0; }
+#who .group.panel .items button, #who .group.scene .items button { min-height: 0; }
+#who .group.scene canvas { width: auto; max-width: 62px; height: 46px !important; object-fit: contain; }
 #who .group.panel canvas { width: auto; max-width: 62px; height: 46px !important; object-fit: contain; }
 #who .mark { position: absolute; top: 4px; right: 6px; color: var(--mint); font-size: 13px; line-height: 1; }
 
@@ -445,7 +447,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <h3>Start</h3>
           <ol>
             <li><div><b>Open your ROM.</b> Press <b>Open my ROM</b> and pick your own Phantasy Star IV (USA) ROM: the same file PSIV Recomp plays (.bin, .md, .gen or .smd). It is read here and goes nowhere.<span class="apponly"> The app remembers it.</span></div></li>
-            <li><div><b>Pick someone</b> from the list of characters: the party, the story&rsquo;s characters, the townspeople, the portraits, the enemies and their attacks. A group&rsquo;s heading folds it away.</div></li>
+            <li><div><b>Pick someone</b> from the list of characters: the party, the story&rsquo;s characters, the townspeople, the scenes, the portraits, the enemies and their attacks. A group&rsquo;s heading folds it away.</div></li>
             <li><div><b>Draw over their frames.</b> The game&rsquo;s picture is under yours, and whatever you leave alone stays the game&rsquo;s. <b>Side by side</b> shows the game&rsquo;s and yours moving at the game&rsquo;s pace: one of them or both, closer with the zoom (<kbd>Ctrl</kbd> + the wheel over it, or a double click), and the picture drags about.</div></li>
             <li><div><b>Name your mod</b>: the <b>i</b> at the top right opens <b>Your mod</b>, for its name, yours and a line on what it changes. Then save it.<span class="apponly"> <b>Save to the game</b> (<kbd>Ctrl</kbd> + <kbd>S</kbd>) writes it into your game&rsquo;s mods folder; the first time, it asks where your game is.</span><span class="webonly"> <b>Export mod</b> gives you a zip: unzip it into the <b>mods</b> folder beside your saves.</span></div></li>
             <li><div><b>Switch it on</b> in the game&rsquo;s launcher: <b>Mods</b>, then your mod. Mods play in Enhanced, in PSIV Recomp 0.8.0-beta or later.<span class="apponly"> From then on a running game shows each save a moment later.</span></div></li>
@@ -481,6 +483,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
             <li><b>Mirror the other side</b> draws Right from Left, or Left from Right.</li>
             <li><b>Pixels a game pixel</b>, under the canvas, gives finer detail: at 2 or 4, each of the game&rsquo;s pixels is a block of 2 x 2 or 4 x 4 of yours. The game shows it where it enlarges the picture for your screen.</li>
             <li>A portrait can have up to eight frames: a blink, the eyes, the hair. For a blink, let the first frame rest a few seconds and the others pass quickly.</li>
+            <li>Under <b>Scenes</b> are drawings the game shows in one scene only: Alys punching Grandfather Dorin in Tonoe, and Dorin as the punch lands (the yellow spark is part of Dorin&rsquo;s picture). <b>Side by side</b> plays the scene. If you redraw Alys&rsquo;s walk, redraw these too, or the game&rsquo;s Alys throws the punch. They show in PSIV Recomp 0.9.2-beta and later.</li>
             <li>Under <b>In battle</b> is each of the party as the battle screen shows them, from behind: one picture, which may be 2 or 4 pixels to each of the game&rsquo;s. Yours shows while they stand; as a member acts, the game&rsquo;s own does.</li>
             <li>Under <b>Story panels</b> are the manga illustrations the cutscenes are told in. A panel is drawn in two layers, so it has up to thirty colours: <b>1 to 15 are drawn in front</b>, <b>17 to 31 behind</b>. Nothing shows whatever is behind the panel. Panels take finer pixels too, which is where the detail goes.</li>
             <li><b>Save as PNG</b> and <b>Load a PNG</b> take all of someone&rsquo;s frames to another drawing program and back.</li>
@@ -789,6 +792,44 @@ function stills(rom, pal) {
     const small = cellsPicture(rom, nemesis(rom, r32(FACE_ART + (n + 1) * 4)), FACE_LAYOUT, 6, 6, FACE_FIRST);
     if (small) out.push({key: 'D' + id, name: name + ' (small)', group: 'Portraits', pal, still: small, ticks: 0});
   });
+  return out;
+}
+/* ---- drawings of one scene only. For a moment of the story the game now and then has a drawing of its own, with art
+ * and an animation nobody else uses: Alys punching Grandfather Dorin in Tonoe. The key is V and where the animation
+ * is in the ROM: a list of drawings with the time each is held, a drawing being a list of pieces about the figure's
+ * place. A file has each drawing once, in the order they first show, all in the box round the pieces of every one of
+ * them (SCENE_SHAPES; the port works the same box out from the ROM: runtime/spritemod.c, scene_drawings). play: the
+ * animation's steps, [the drawing, the ticks it is held]. */
+const SCENES = [['V4E00C', 'Alys punching Dorin', 0x1D49B0, PALETTE], ['V4E05A', 'Dorin, punched', 0x140ECE, PEOPLE_PALETTE]];
+const SCENE_SHAPES = {V4E00C: {w: 40, h: 32, faces: 1, holds: 6, fixed: true}, V4E05A: {w: 24, h: 24, faces: 1, holds: 1, fixed: true}};
+function scenes(rom) {
+  const r32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, s8 = v => v > 127 ? v - 256 : v, out = [];
+  for (const [key, name, at, line] of SCENES) {
+    const art = nemesis(rom, at), sh = SCENE_SHAPES[key], script = parseInt(key.slice(1), 16), own = rom[script] & 0x80, n = rom[script] & 0x7F;
+    if (!art) continue;
+    const list = script + (own ? n + 2 & ~1 : 2), seen = [], play = [];
+    for (let i = 0; i < n; i++) {
+      const d = r32(list + i * 4);
+      if (!seen.includes(d)) seen.push(d);
+      play.push([seen.indexOf(d), rom[script + 1 + (own ? i : 0)] + 1]);
+    }
+    const lists = seen.map(d => Array.from({length: rom[d] + 1}, (_, k) => {          /* Y, size, tile (2), X, X mirrored */
+      const q = d + 2 + k * 6;
+      return {y: s8(rom[q]), w: (rom[q + 1] >> 2 & 3) + 1, h: (rom[q + 1] & 3) + 1, t: (rom[q + 2] << 8 | rom[q + 3]) & 0x7FF, x: s8(rom[q + 4])};
+    }));
+    const every = lists.flat(), x0 = Math.min(...every.map(p => p.x)), y0 = Math.min(...every.map(p => p.y));
+    if (Math.max(...every.map(p => p.x + p.w * 8)) - x0 !== sh.w || Math.max(...every.map(p => p.y + p.h * 8)) - y0 !== sh.h || seen.length !== sh.holds) continue;
+    const drawings = lists.map(ps => {
+      const px = new Uint8Array(sh.w * sh.h);
+      for (const p of ps.slice().reverse())                                            /* (the first in front) */
+        for (let y = 0; y < p.h * 8; y++) for (let x = 0; x < p.w * 8; x++) {
+          const b = art[(p.t + (x >> 3) * p.h + (y >> 3)) * 32 + (y & 7) * 4 + (x >> 1 & 3)], v = x & 1 ? b & 15 : b >> 4;
+          if (v) px[(p.y - y0 + y) * sh.w + p.x - x0 + x] = v;
+        }
+      return px;
+    });
+    out.push({key, name, group: 'Scenes', pal: paletteAt(rom, line), still: drawings[0], drawings, play, ticks: 0});
+  }
   return out;
 }
 /* ---- the party standing in battle. At rest a member is no sprite: the game draws them as a block of 6 x 6 cells
@@ -1494,6 +1535,7 @@ function allSprites(rom) {
                                        pal: PARTY_COLOURED.includes(f.at) ? party : people, art: f.art});
   for (const [at, name] of STORY) { const f = found.find(x => x.at === at); if (f) out.push(person(f, name, 'Story characters')); }
   found.forEach((f, i) => { if (!STORY.some(x => x[0] === f.at)) out.push(person(f, 'Townsperson ' + (i + 1), 'Townspeople')); });
+  for (const sc of scenes(rom)) out.push(sc);
   for (const st of stills(rom, party)) out.push(st);
   for (const st of stances(rom)) out.push(st);
   for (const p of panels(rom)) out.push(p);
@@ -1517,13 +1559,14 @@ function drawingOf(art, n) {
 }
 function frameOf(e, face, hold) {
   if (e.poses) return e.poses[Math.min(hold, e.poses.length - 1)];
+  if (e.drawings) return e.drawings[Math.min(hold, e.drawings.length - 1)];
   if (e.still) return e.still;
   const d = drawingOf(e.art, CYCLE[face][hold]);
   return face === 2 ? mirrored(d) : d;
 }
 function usedOf(e) {
   const n = e.pal.length, seen = new Uint8Array(n), out = [];
-  if (e.poses) for (const pose of e.poses) for (const v of pose) seen[v] = 1;
+  if (e.poses || e.drawings) for (const pose of e.poses || e.drawings) for (const v of pose) seen[v] = 1;
   else if (e.still) for (const v of e.still) seen[v] = 1;
   else for (let k = 0; k < 9; k++) for (const v of drawingOf(e.art, k)) seen[v] = 1;
   for (let i = 1; i < n; i++) if (i !== 16 && seen[i]) out.push(i);   /* (16 is the second line's nothing) */
@@ -1628,13 +1671,14 @@ function whoOf(key) {
  * they may be finer than the game's pixels all the same (spritemod.c draws the detail over the enlarged frame).
  * E: an enemy, its poses as the game has them (fixed: not for the artist to choose how many; idle: how many of them
  * are standing; noFine: only ever at the game's own pixels). X: the sheet of an enemy's attack sprites in a
- * palette line. */
+ * palette line. V: a drawing of one scene only, each picture of it (SCENE_SHAPES). */
 const FOE_SHAPES = {};                      /* an enemy's, by its key: known from the ROM, or from a file or kept work read before it */
 function shapeOf(key) {
   const k = String(key)[0];
   if (k === 'E') return FOE_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true, noFine: true};
   if (k === 'X') { const L = fxLayout(key); return {w: L ? L.w : 8, h: L ? L.h : 8, faces: 1, holds: 1, fixed: true, noFine: true}; }
   if (k === 'B') return {w: STANCE_SIDE, h: STANCE_SIDE, faces: 1, holds: 1, fixed: true};
+  if (k === 'V') return SCENE_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true};
   if (k === 'S') return PANEL_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true};
   return k === 'P' ? {w: 80, h: 80, faces: 1, holds: 1} : k === 'D' ? {w: 48, h: 48, faces: 1, holds: 1} : {w: W, h: H, faces: FACES, holds: HOLDS};
 }
@@ -1745,7 +1789,7 @@ function readSpr(bytes) {
     if (!(+f[0] >= 8 && +f[0] <= 320 && +f[1] >= 8 && +f[1] <= 224 && +f[0] % 8 === 0 && +f[1] % 8 === 0)) return null;
     PANEL_SHAPES[key] = {w: +f[0], h: +f[1], faces: 1, holds: 1, fixed: true};
   }
-  const sh = /^([RAPDBS][0-9A-F]+|E[0-9A-F]{2})$/.test(key) ? shapeOf(key) : null;
+  const sh = /^([RAPDBSV][0-9A-F]+|E[0-9A-F]{2})$/.test(key) ? shapeOf(key) : null;
   if (!sh || (v4 && (sh.faces !== 1 || sh.fixed)) || (sh.fixed && +f[2] !== sh.holds) || (sh.noFine && res !== 1)) return null;
   const frames = sh.faces === 1 ? +f[2] : sh.holds, ticks = v4 ? +f[6] : 6, rest = v4 ? +f[7] : 0;
   const need = sh.faces * frames * mult * sh.w * res * sh.h * res;
@@ -1787,7 +1831,7 @@ function zipStore(files) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, nearestGame, readColours, MAX_COLS, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills, foes, foeFrames, foeCells, foeView, FOE_SHAPES, FOE_MOVES, FOE_FX, fxLayout, fxSheet, fxStrip, fxUnstrip, attacks};
+if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, nearestGame, readColours, MAX_COLS, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills, scenes, foes, foeFrames, foeCells, foeView, FOE_SHAPES, FOE_MOVES, FOE_FX, fxLayout, fxSheet, fxStrip, fxUnstrip, attacks};
 </script>
 
 <script>
@@ -1967,7 +2011,7 @@ function whoPicture(n) {
 function whoCount(group) {
   const set = entries.filter(x => x.group === group), n = set.filter(x => changedKey(x.key)).length, c = whoHeads[group];
   c.textContent = n ? n + ' / ' + set.length : set.length;
-  c.title = n ? n + ' of ' + set.length + ' changed' : set.length + ({'Portraits': ' pictures', 'In battle': ' pictures', 'Story panels': ' panels', 'Enemies': ' enemies',
+  c.title = n ? n + ' of ' + set.length + ' changed' : set.length + ({'Scenes': ' of one scene only', 'Portraits': ' pictures', 'In battle': ' pictures', 'Story panels': ' panels', 'Enemies': ' enemies',
        'Attacks': ' sheets of attack sprites'}[group] || ' characters');
 }
 function whoNow() { whoPicture(who); whoCount(entries[who].group); }
@@ -1980,7 +2024,7 @@ function drawWho() {
     const name = en.name;
     if (en.group !== group) {                          /* a heading of its own colour; its caret folds the group away (and it stays folded) */
       group = en.group;
-      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Portraits': 'still', 'In battle': 'still',
+      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Scenes': 'scene', 'Portraits': 'still', 'In battle': 'still',
                      'Story panels': 'panel', 'Enemies': 'foe', 'Attacks': 'fx'}[group] || 'party';
       const g = document.createElement('details'), sm = document.createElement('summary'), box = document.createElement('div');
       g.className = 'group ' + key;
@@ -2463,7 +2507,7 @@ function drawKin() {
   }
 }
 function drawAll() {
-  const m = mine(who), still = !!entries[who].still, foe = !!entries[who].poses, fx = !!entries[who].sheet;
+  const m = mine(who), still = !!entries[who].still, foe = !!entries[who].poses, fx = !!entries[who].sheet, scene = !!entries[who].drawings;
   const acting = foe && hold >= entries[who].idle;
   drawKin();
   if (still) { face = sub = 0; if (hold >= m.holds) hold = m.holds - 1; }
@@ -2475,7 +2519,7 @@ function drawAll() {
   for (const el of document.querySelectorAll('.framesonly')) el.classList.toggle('hidden', still && m.holds < 2);
   $('filmtop').classList.toggle('hidden', !!m.fixed && m.holds < 2);   /* one picture, and not for the artist to add more */
   $('stages').classList.toggle('stills', still);
-  $('stages').classList.toggle('foes', foe || fx);
+  $('stages').classList.toggle('foes', foe || fx || scene);
   stillDirty = true;
   $('frameinfo').title = '';
   if (foe) {
@@ -2497,6 +2541,11 @@ function drawAll() {
     $('pace').textContent = 'The sprites its attacks are drawn with, in the colours its attack gives them.';
     $('title').textContent = entries[who].name;
     $('frameinfo').textContent = entries[who].sheet.sprites.length + (entries[who].sheet.sprites.length === 1 ? ' sprite' : ' sprites') + ' on one sheet, ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+  } else if (scene) {
+    $('pace').textContent = m.holds > 1 ? 'The scene as the game plays it, and yours at the same pace.' : 'The game\'s picture and yours.';
+    $('title').textContent = entries[who].name + (m.holds > 1 ? ', drawing ' + (hold + 1) + ' of ' + m.holds : '');
+    $('frameinfo').textContent = 'The game shows this in one scene only. ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+    $('frameinfo').title = 'At Grandfather Dorin\u2019s, in Tonoe. You may draw anywhere in the picture, past the game\u2019s own too.';
   } else if (still) {
     $('pace').textContent = m.holds > 1 ? 'The game\'s picture, and yours playing as it will in the game.' : 'The game\'s picture and yours.';
     $('title').textContent = entries[who].name + (m.holds > 1 ? ', frame ' + (hold + 1) + ' of ' + m.holds : '');
@@ -2517,10 +2566,10 @@ function drawAll() {
   $('sheetin').textContent = 'Load a PNG';
   $('sheetout').title = still && m.holds > 1 ? 'The frames side by side in one picture, for another drawing program' : 'Every frame of this character as one picture, for another drawing program';
   $('resetchar').textContent = foe ? 'Reset this enemy' : fx ? 'Reset these sprites'
-    : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel'
+    : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel' : scene ? 'Reset these drawings'
     : still ? 'Reset this portrait' : 'Reset this character';
   $('resetchar').title = 'Everything here back to the game\u2019s own pictures';
-  $('resrow').title = 'BS'.includes(K(who)[0])
+  $('resrow').title = 'BSV'.includes(K(who)[0])
     ? 'The port draws the finer detail over the picture it has enlarged for the screen, so how much of it shows depends on how large the game is drawn.'
     : still ? 'The port shows the finer picture wherever it draws the face larger than the game\'s own pixels.'
     : 'The port draws the finer detail where it enlarges the game\'s picture for your screen, so how much of it shows depends on the screen: ' +
@@ -2549,10 +2598,11 @@ function drawAll() {
    * first picture's "before" is the last */
   const ghost = $('ghost'), all = m.holds * m.mult, k = hold * m.mult + sub;
   ghost.width = pw(m); ghost.height = ph(m);
-  ghost.classList.toggle('over', still);
+  const solid = still && !scene;                       /* (a figure is see-through round it, as a walker is) */
+  ghost.classList.toggle('over', solid);
   const tinted = (kk, tint) => {
     const pic = shown(who, face, Math.floor(kk / m.mult), kk % m.mult);
-    if (still) {                                       /* a portrait fills its picture: only what differs from this frame, laid over it */
+    if (solid) {                                       /* a portrait fills its picture: only what differs from this frame, laid over it */
       const cur = shown(who, face, hold, sub).px;
       pic.px = pic.px.map((v, i) => v === cur[i] ? 0 : v || 1);
     }
@@ -2577,9 +2627,9 @@ function drawAll() {
   canvasUnit = unit; canvasRes = m.res; showCanvasZoom();
   for (const b of $('viewrow').querySelectorAll('[data-onion]')) b.setAttribute('aria-pressed', +b.dataset.onion === onion);
   const skins = $('viewrow').querySelectorAll('[data-onion]');
-  skins[1].title = still ? 'What differs in the frame before shows over this one, in blue'
+  skins[1].title = solid ? 'What differs in the frame before shows over this one, in blue'
                          : 'The picture before this one shows, in blue, wherever this one is empty';
-  skins[2].title = still ? 'What differs in the frame before (blue) and in the one after (orange) shows over this one'
+  skins[2].title = solid ? 'What differs in the frame before (blue) and in the one after (orange) shows over this one'
                          : 'The picture before (blue) and the one after (orange) show wherever this one is empty';
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
   for (const b of $('multrow').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.mult === m.mult);
@@ -2593,8 +2643,8 @@ function drawAll() {
   $('mirror').disabled = face < 2;
   $('copyprev').disabled = hold === 0 && sub === 0;
   const strip = $('strip');
-  strip.classList.toggle('faces', still && !foe);
-  strip.classList.toggle('foes', foe);
+  strip.classList.toggle('faces', still && !foe && !scene);
+  strip.classList.toggle('foes', foe || scene);
   strip.textContent = '';
   for (let h = 0; h < m.holds; h++) {
     for (let s = 0; s < m.mult; s++) {
@@ -2604,7 +2654,7 @@ function drawAll() {
       blit(c.getContext('2d'), shown(who, face, h, s), 0, 0, c.width, c.height);
       b.append(c);
       if (s === 0 && !still) b.className = 'key';
-      b.title = still ? (foe ? (h < entries[who].idle ? 'Pose ' + (h + 1) : 'Attack pose ' + (h - entries[who].idle + 1)) : 'Frame ' + (h + 1)) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
+      b.title = still ? (foe ? (h < entries[who].idle ? 'Pose ' + (h + 1) : 'Attack pose ' + (h - entries[who].idle + 1)) : (scene ? 'Drawing ' : 'Frame ') + (h + 1)) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-current', h === hold && s === sub);
       b.onclick = () => { hold = h; sub = s; undo.length = redo.length = 0; filmSel = null; filmView = null; filmHover = ''; drawPalette(); drawAll(); };
@@ -2831,9 +2881,9 @@ function setFrames(n) {
 /* side by side, at the game's pace */
 let ticks = 0, last = 0;
 function drawStill(frame) {                            /* a still: the game's picture and yours (the frame of it showing) */
-  const en = entries[who], sh = shapeOf(en.key), cw = en.sheet ? 320 : 240, ch = en.sheet ? 160 : 240;   /* (a sheet: wide, as an enemy's) */
+  const en = entries[who], sh = shapeOf(en.key), wide = en.sheet || en.drawings, cw = wide ? 320 : 240, ch = wide ? 160 : 240;   /* (a sheet, a scene: wide, as an enemy's) */
   const k0 = Math.min(cw / sh.w, ch / sh.h), k = k0 >= 1 ? Math.floor(k0) : k0, dw = Math.round(sh.w * k), dh = Math.round(sh.h * k);
-  for (const [id, pic] of [['stageGame', {px: en.still, res: 1, pal: en.pal, w: sh.w, h: sh.h}], ['stageMine', shown(who, 0, frame, 0)]]) {
+  for (const [id, pic] of [['stageGame', {px: frameOf(en, 0, frame), res: 1, pal: en.pal, w: sh.w, h: sh.h}], ['stageMine', shown(who, 0, frame, 0)]]) {
     const c = $(id);
     stageSize(c, cw, ch);
     const g = c.getContext('2d');
@@ -2889,8 +2939,15 @@ function tickLoop(t) {
       if (!last) last = t;
       ticks += (t - last) * 0.06 * speed;
       last = t;
-      const each = m.ticks, first = Math.max(m.rest, each), c = Math.floor(ticks) % (first + (m.holds - 1) * each);
-      f = c < first ? 0 : 1 + Math.floor((c - first) / each);
+      const play = entries[who].play;
+      if (play) {                                      /* a scene's: its own steps, round and round */
+        let c = Math.floor(ticks) % play.reduce((sum, st) => sum + st[1], 0), i = 0;
+        while (c >= play[i][1]) c -= play[i++][1];
+        f = play[i][0];
+      } else {
+        const each = m.ticks, first = Math.max(m.rest, each), c = Math.floor(ticks) % (first + (m.holds - 1) * each);
+        f = c < first ? 0 : 1 + Math.floor((c - first) / each);
+      }
     } else last = 0;
     if (stillDirty || f !== stillShown) { stillDirty = false; stillShown = f; drawStill(f); }
     requestAnimationFrame(tickLoop);
