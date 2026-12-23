@@ -729,6 +729,8 @@ static void blit(const VdpLine *lines, int h, uint32_t *out, int stride, int sca
     int ox = (int)lrintf(pen_x) + g->xoff, oy = (int)lrintf(base_y) + g->yoff;
     int fr = (int)(fg >> 16 & 255), fgc = (int)(fg >> 8 & 255), fb = (int)(fg & 255);
     int fa = fg >> 24 ? (int)(fg >> 24) : 255;                   /* top byte: opacity (0 = opaque) */
+    if (cx0 < 0) cx0 = 0;                                        /* (the clip box may reach past the picture's edge) */
+    if (cy0 < 0) cy0 = 0;
     for (int y = 0; y < g->h; y++) {
         int Y = oy + y;
         if (Y < cy0 || Y >= cy1 || (lines && Y / scale >= h)) continue;
@@ -797,12 +799,15 @@ static float roll_of(const Cell *c) {
     return age >= ROLL_FRAMES ? 1.0f : (float)age / (float)ROLL_FRAMES;
 }
 
-/* cells a..b-1 as text flowing from the first one, never wider than the cells */
-static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, int S, int a, int b, float sc,
+/* cells a..b-1 as text flowing from the first one, set closer only where it would pass x1 (0: the end of its own cells).
+ * The dialogue's has its whole line: held to its own cells a word of wide letters ("Hmmph,") had them touching, and
+ * the letters shifted as each one more was typed */
+static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, int S, int a, int b, int x1, float sc,
                        float base_y, uint32_t fg, int ry0, int clip_y1) {
     while (b > a && cells[b - 1].ch == ' ') b--;                 /* trailing spaces don't count */
     if (b <= a) return;
-    int x0 = cells[a].x * S, x1 = (cells[b - 1].x + 8) * S;
+    int x0 = cells[a].x * S;
+    if (!x1) x1 = (cells[b - 1].x + 8) * S;
     float width = 0;
     for (int k = a; k < b; k++) {
         int adv, lsb;
@@ -822,8 +827,8 @@ static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, i
             if (g && u < 1.0f) {
                 float e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u), al = u * 1.5f;
                 uint32_t dim = (fg & 0xFFFFFFu) | (uint32_t)(al >= 1.0f ? 255 : 1 + (int)(al * 254.0f)) << 24;
-                blit(lines, h, out, stride, S, g, pen, base_y + (1.0f - e) * ROLL_RISE * sc * cap_units, dim, x0, ry0, x1 + S, clip_y1);
-            } else if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, x1 + S, clip_y1);
+                blit(lines, h, out, stride, S, g, pen, base_y + (1.0f - e) * ROLL_RISE * sc * cap_units, dim, x0 - S, ry0, x1 + S, clip_y1);
+            } else if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0 - S, ry0, x1 + S, clip_y1);
         }
         float step = (float)adv * sc;
         if (k + 1 < b) step += (float)stbtt_GetCodepointKernAdvance(&font, (int)cells[k].ch, (int)cells[k + 1].ch) * sc;
@@ -937,7 +942,7 @@ static void translation_words(const VdpLine *lines, int h, uint32_t *out, int st
             uint32_t cp = next_codepoint(&c);
             if (cp != ' ') {
                 const Glyph *g = glyph(cp, sc);
-                if (g) blit(lines, h, out, stride, S, g, pen, base, fg, (int)x0 - S, (int)y0, (int)x1 + S, (int)y1 + S);
+                if (g) blit(lines, h, out, stride, S, g, pen, base, fg, (int)x0 - S, (int)y0 - S, (int)x1 + S, (int)y1 + S);
             }
             pen += advance(cp, sc) * q;
         }
@@ -978,8 +983,11 @@ static int draw_known(const VdpLine *lines, int h, uint32_t *out, int stride, in
     }
     if (!known) return 0;
     for (int i = 0; i < n; i++) {
-        if (!part[i].known) { draw_words(lines, h, out, stride, S, part[i].from, part[i].to, sc, base_y, fg, ry0, clip_y1); continue; }
         int x0 = cells[part[i].from].x * S, end = i + 1 < n ? (cells[part[i + 1].from].x - 4) * S : (cells[b - 1].x + 8) * S;
+        if (!part[i].known) {
+            draw_words(lines, h, out, stride, S, part[i].from, part[i].to, cells[a].h == 16 ? end : 0, sc, base_y, fg, ry0, clip_y1);
+            continue;
+        }
         float room = (float)(end - x0) - 0.5f * (float)S, width = 0, k = 1.0f, q = 1.0f;
         for (const char *p = part[i].text; *p;) width += advance(next_codepoint(&p), sc);
         if (width > room) { k = room / width > 0.7f ? room / width : 0.7f; q = width * k > room ? room / (width * k) : 1.0f; }
@@ -987,7 +995,7 @@ static int draw_known(const VdpLine *lines, int h, uint32_t *out, int stride, in
         for (const char *p = part[i].text; *p;) {
             uint32_t cp = next_codepoint(&p);
             const Glyph *g = cp != ' ' ? glyph(cp, sc * k) : NULL;
-            if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, end + S, clip_y1);
+            if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0 - S, ry0, end + S, clip_y1);
             pen += advance(cp, sc * k) * q;
         }
     }
@@ -1044,7 +1052,7 @@ static int draw_row(const VdpLine *lines, int h, uint32_t *out, int stride, int 
     for (const char *p = t; *p;) {
         uint32_t cp = next_codepoint(&p);
         const Glyph *g = cp != ' ' ? glyph(cp, sc * k) : NULL;
-        if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0, ry0, end + S, clip_y1);
+        if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0 - S, ry0, end + S, clip_y1);
         pen += advance(cp, sc * k);
     }
     return 1;
@@ -1071,6 +1079,17 @@ static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int st
                    &out[(size_t)(patches[k].y * scale + y) * (size_t)stride + (size_t)(patches[k].from_x * scale)],
                    (size_t)(8 * scale) * sizeof *out);
     int S = scale;
+    /* cover the original letters (not where a sprite is on top): all of them before any word is drawn, since a word's
+     * tails (g, y, p) reach into the line under it */
+    for (int k = 0; k < ncells; k++) {
+        uint32_t bg = vdp_color(cells[k].pal * 16 + 14);
+        for (int y = cells[k].y; y < cells[k].y + cells[k].h && y < h; y++)
+            for (int x = cells[k].x; x < cells[k].x + cells[k].w && x < w; x++) {
+                if (lines[y].sprite[x] & 0x80) continue;
+                for (int yy = 0; yy < S; yy++)
+                    for (int xx = 0; xx < S; xx++) out[(size_t)(y * S + yy) * (size_t)stride + (size_t)(x * S + xx)] = bg;
+            }
+    }
     for (int i = 0; i < ncells;) {
         /* a run: same row, same height and colour, cell after cell */
         int j = i + 1;
@@ -1078,20 +1097,12 @@ static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int st
                && cells[j].x == cells[j - 1].x + cells[j - 1].w)
             j++;
         const Cell *c0 = &cells[i];
-        uint32_t fg = vdp_color(c0->pal * 16 + 15), bg = vdp_color(c0->pal * 16 + 14);
+        uint32_t fg = vdp_color(c0->pal * 16 + 15);
         if (tr && c0->h == 16) {                             /* (the translation's words instead, below) */
             if (tpal < 0 || c0->y < ty || (c0->y == ty && c0->x < tx)) { tx = c0->x; ty = c0->y; }
             tpal = c0->pal;
         }
         int rx0 = c0->x * S, rx1 = (cells[j - 1].x + cells[j - 1].w) * S, ry0 = c0->y * S, ry1 = (c0->y + c0->h) * S;
-        /* cover the original letters (not where a sprite is on top) */
-        for (int k = i; k < j; k++)
-            for (int y = cells[k].y; y < cells[k].y + cells[k].h && y < h; y++)
-                for (int x = cells[k].x; x < cells[k].x + cells[k].w && x < w; x++) {
-                    if (lines[y].sprite[x] & 0x80) continue;
-                    for (int yy = 0; yy < S; yy++)
-                        for (int xx = 0; xx < S; xx++) out[(size_t)(y * S + yy) * (size_t)stride + (size_t)(x * S + xx)] = bg;
-                }
         /* the original's proportions: 8x16 dialogue capitals are 10 tall on a
          * baseline at 13; 8x8 window capitals 7 tall on a baseline at 7 */
         float cap = c0->h == 16 ? 10.0f : 6.6f, base = c0->h == 16 ? 13.0f : 7.0f;
@@ -1099,21 +1110,23 @@ static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int st
         float sc_jp = 5.4f * (float)S / cap_units, base_jp = ((float)c0->y + 6.9f) * (float)S;   /* ... and 8 x 8: about 7.4 */
         float sc = cap * (float)S / cap_units;
         float base_y = ((float)c0->y + base) * (float)S;
-        int clip_y1 = ry1 + (c0->h == 8 ? S : 0);              /* window text: a pixel of descender room */
+        /* room beyond the cells: for the tails of g, y, p (a third of a pixel in the dialogue, a little over one in a window)
+         * and a translation's accents on capitals (nearly two in a window) */
+        int more = c0->h == 8 ? 2 * S : S, clip_y0 = ry0 - more, clip_y1 = ry1 + more;
         if (c0->w == 16) {
-            draw_cjk(lines, h, out, stride, S, i, j, sc, base_y, fg, ry0, clip_y1 + S);
+            draw_cjk(lines, h, out, stride, S, i, j, sc, base_y, fg, clip_y0, clip_y1);
             i = j;
             continue;
         }
         /* dialogue lines flow as one; in windows, digit groups keep their
          * cells (numbers are right-aligned in columns) and the text between
          * them flows from where it starts */
-        if (translate_lines() && c0->h == 8 && draw_row(lines, h, out, stride, S, i, j, sc, base_y, fg, ry0, clip_y1)) { i = j; continue; }
+        if (translate_lines() && c0->h == 8 && draw_row(lines, h, out, stride, S, i, j, sc, base_y, fg, clip_y0, clip_y1)) { i = j; continue; }
         for (int a = i; a < j;) {
             int b = a + 1;
             if (c0->h == 8 && wide(cells[a].ch)) {             /* Japanese letters (and the blanks among them) */
                 while (b < j && (wide(cells[b].ch) || cells[b].ch == ' ')) b++;
-                draw_cjk(lines, h, out, stride, S, a, b, sc_jp, base_jp, fg, ry0, clip_y1);
+                draw_cjk(lines, h, out, stride, S, a, b, sc_jp, base_jp, fg, clip_y0, clip_y1);
                 a = b;
                 continue;
             }
@@ -1121,12 +1134,12 @@ static void frame_text(const VdpLine *lines, int w, int h, uint32_t *out, int st
                 while (b < j && digit(cells[b].ch) == digit(cells[a].ch) && !wide(cells[b].ch)) b++;
             else
                 b = j;
-            int all_numeric = 1;
+            int all_numeric = c0->h == 8;                       /* (a line of dialogue has no columns to keep) */
             for (int k = a; k < b; k++) all_numeric &= numeric(cells[k].ch);
             if (tr && c0->h == 16) ;
-            else if (translate_lines() && draw_known(lines, h, out, stride, S, a, b, sc, base_y, fg, ry0, clip_y1)) ;
-            else if (all_numeric) draw_cells(lines, h, out, stride, S, a, b, sc, base_y, fg, rx0, ry0, rx1, clip_y1);
-            else draw_words(lines, h, out, stride, S, a, b, sc, base_y, fg, ry0, clip_y1);
+            else if (translate_lines() && draw_known(lines, h, out, stride, S, a, b, sc, base_y, fg, clip_y0, clip_y1)) ;
+            else if (all_numeric) draw_cells(lines, h, out, stride, S, a, b, sc, base_y, fg, rx0, clip_y0, rx1, clip_y1);
+            else draw_words(lines, h, out, stride, S, a, b, c0->h == 16 ? rx1 : 0, sc, base_y, fg, clip_y0, clip_y1);
             a = b;
         }
         i = j;
