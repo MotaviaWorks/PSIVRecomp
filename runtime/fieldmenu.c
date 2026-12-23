@@ -39,6 +39,8 @@
 #define WINDOW_INDEX    0xEC90u   /* the window whose routine runs */
 #define WIN_GROUP       0xEC94u   /* long: the group's table in the ROM */
 #define WINDOWS_OPENED  0xEC9Au
+#define WIN_SAVES       0x6040u   /* the first window's record: its index, the one before's, the cells it covers */
+#define WIN_SAVES_END   0xEC98u   /* word: past the last record */
 #define OPTION_1        0xEC9Eu   /* the main menu's cursor */
 #define OPTION_2        0xEC9Fu   /* equipment: the member; items: the row in the page */
 #define OPTION_3        0xECA0u   /* equipment: the row in the list's page; items: use / look / discard */
@@ -211,12 +213,14 @@ typedef struct {
 #define MAX_WINS 16
 
 static int enabled, active, screen, sideways;
+static int opening;               /* up, and the game still drawing its own first window (first_window) */
 static uint32_t group = WINGROUP_MENU;   /* the table the open windows are from */
 static uint32_t group_us = WINGROUP_MENU;   /* ... as the USA cartridge has it (the WINGROUP_ it is) */
 static Win wins[MAX_WINS];
 static int nwins;
 static char healed[5][12];        /* by party place: what the game has just restored ("88"), "" = nothing shown */
 static uint16_t override[64 * 32];
+static int covering = -1;         /* the first window's index while `override` is what its menu covers; -1 = none */
 static uint8_t hidden[80];
 /* The field behind the menu: one picture, taken (dimmed) as the menu opens
  * and held until it closes. Between two of its windows the game leaves
@@ -373,6 +377,7 @@ static int cursor_cell(int *col, int *row);
 
 static uint8_t drive_step(void) {
     const Hit *h = &drive.h;
+    if (opening) return WAIT;
     if (h->cell_row >= 0) {
         int col, row;
         if (!cursor_cell(&col, &row)) return WAIT;
@@ -884,18 +889,94 @@ static void japanese_window(Win *w) {
         }
 }
 
+/* a window of the game's, from its record at p */
+static void win_at(Win *w, unsigned p) {
+    uint32_t rec = group + r16(p) * 8u;
+    w->index = (int)r16(p);
+    w->w = (int)ui_rom8(rec) + 1;
+    w->h = (int)ui_rom8(rec + 1) + 1;
+    w->x = (int)ui_rom8(rec + 2);
+    w->y = (int)ui_rom8(rec + 3);
+    w->routine = cart_usa(ui_rom32(rec + 4));
+}
+
+/* a window out of the picture: under it, what it saved when it opened (its record at p) ... */
+static void cover(const Win *w, unsigned p) {
+    int col0 = (int)(r16(CAMERA_X) >> 3), row0 = (int)(r16(CAMERA_Y) >> 3);
+    if (p + 4u + (unsigned)(w->w * w->h) * 2u > 0x8000u) return;
+    for (int cy = 0; cy < w->h; cy++)
+        for (int cx = 0; cx < w->w; cx++)
+            override[((row0 + w->y + cy) & 31) * 64 + ((col0 + w->x + cx) & 63)] =
+                (uint16_t)r16(p + 4u + (unsigned)(cy * w->w + cx) * 2u);
+}
+
+/* ... and this frame drawn so, without the red cursor */
+static void cover_show(void) {
+    vdp_plane_a_override = override;
+    memset(hidden, 0, sizeof hidden);
+    uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
+    for (int i = 0; i < 80; i++) {
+        const uint8_t *s = &vdp.vram[(sat + (uint32_t)i * 8) & 0xFFFF];
+        if (((s[4] << 8 | s[5]) & 0x7FF) == T_CURSOR) hidden[i] = 1;
+    }
+    vdp_sprite_hidden = hidden;
+}
+
+/* the game has put back what its windows covered: the plane on the screen has it */
+static int put_back(void) {
+    uint32_t base = (uint32_t)(vdp.reg[2] & 0x38) << 10;
+    for (uint32_t c = 0; c < 64 * 32; c++) {
+        const uint8_t *v = &vdp.vram[(base + c * 2u) & 0xFFFF];
+        if (override[c] != 0xFFFF && (v[0] << 8 | v[1]) != override[c]) return 0;
+    }
+    return 1;
+}
+
+/* The first window, in the frames the game does not count it. A window goes into the count only when it has been
+ * drawn growing, and out of it before it is drawn shrinking away: four to seven frames either way in which this menu
+ * was not up and the game's own was seen (GitHub issue 31). Opening, its record is there from the start, with what it
+ * covers: a screen drawn from the game's figures comes up at once, any other window when it is whole. Closing, what
+ * the last frame's windows covered stays covered until the game has put it back. */
+static void first_window(void) {
+    Win *w = &wins[0];
+    nwins = 0;
+    if ((vdp.reg[1] & 0x40) && (vdp.reg[16] & 3) == 1 && r16(WIN_STACK) == WIN_SAVES) {
+        unsigned end = r16(WIN_SAVES_END);
+        win_at(w, WIN_SAVES);
+        if (w->index == (int)r16(WINDOW_INDEX) && end == WIN_SAVES + 4u + (unsigned)(w->w * w->h) * 2u) {
+            int k = kind_of(w->routine);
+            screen = k == K_MAIN ? SCR_MAIN : k == K_SYSTEM ? SCR_SYSTEM : k == K_SHOP ? SCR_SHOP : SCR_PLAIN;
+            active = opening = screen != SCR_PLAIN || still_ok;   /* (still_ok: straight from another, as Talk is) */
+            covering = w->index;
+            memset(override, 0xFF, sizeof override);
+            cover(w, WIN_SAVES);
+            cover_show();
+            return;
+        }
+        if (w->index == covering && end == WIN_SAVES && !put_back()) {
+            still_ok = 0;
+            cover_show();
+            return;
+        }
+    }
+    covering = -1;
+    still_ok = 0;                                        /* the menu is not up: the next one takes its own picture */
+}
+
 void fieldmenu_frame(void) {
-    active = 0;
+    active = opening = 0;
     sideways = 0;
     int n = (int)r8(WINDOWS_OPENED);
     uint32_t g = ui_ram32(WIN_GROUP), g_us = cart_usa(g);
-    if (!enabled || !ui_ready() || r16(GAME_MODE_INDEX) != 0x0C || n < 1
+    if (!enabled || !ui_ready() || r16(GAME_MODE_INDEX) != 0x0C
         || (g_us != WINGROUP_MENU && g_us != WINGROUP_SHOP && g_us != WINGROUP_CHEST && g_us != WINGROUP_SYSTEM)) {
-        still_ok = 0;                                    /* the menu is not up: the next one takes its own picture */
+        covering = -1;
+        still_ok = 0;                                    /* (as in first_window) */
         return;
     }
     group = g;
     group_us = g_us;
+    if (n < 1) { first_window(); return; }
     if (n > MAX_WINS) { aside("too many windows", (unsigned)n, 0); return; }
     if (!(vdp.reg[1] & 0x40) || (vdp.reg[16] & 3) != 1) { aside("display", vdp.reg[1], vdp.reg[16]); return; }   /* display on, 64-cell planes */
 
@@ -907,13 +988,7 @@ void fieldmenu_frame(void) {
         unsigned p = r16(WIN_STACK + (unsigned)i * 2u);
         if (p < 0x6040 || p >= 0x8000) { aside("record", (unsigned)i, p); return; }
         Win *w = &wins[i];
-        uint32_t rec = group + r16(p) * 8u;
-        w->index = (int)r16(p);
-        w->w = (int)ui_rom8(rec) + 1;
-        w->h = (int)ui_rom8(rec + 1) + 1;
-        w->x = (int)ui_rom8(rec + 2);
-        w->y = (int)ui_rom8(rec + 3);
-        w->routine = cart_usa(ui_rom32(rec + 4));
+        win_at(w, p);
         if (w->w < 3 || w->h < 3 || w->w > 42 || w->h > 30) { aside("size", (unsigned)w->w, (unsigned)w->h); return; }
         kinds |= 1 << kind_of(w->routine);
         recs[i] = p;
@@ -1040,23 +1115,9 @@ void fieldmenu_frame(void) {
     /* the game's windows out of the picture: under each, what it saved when
      * it opened -- the last opened first, so the first one's wins */
     memset(override, 0xFF, sizeof override);
-    for (int i = n - 1; i >= 0; i--) {
-        unsigned p = r16(WIN_STACK + (unsigned)i * 2u);
-        const Win *w = &wins[i];
-        if (p + 4u + (unsigned)(w->w * w->h) * 2u > 0x8000u) continue;
-        for (int cy = 0; cy < w->h; cy++)
-            for (int cx = 0; cx < w->w; cx++)
-                override[((row0 + w->y + cy) & 31) * 64 + ((col0 + w->x + cx) & 63)] =
-                    (uint16_t)r16(p + 4u + (unsigned)(cy * w->w + cx) * 2u);
-    }
-    vdp_plane_a_override = override;
-    memset(hidden, 0, sizeof hidden);
-    uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
-    for (int i = 0; i < 80; i++) {
-        const uint8_t *s = &vdp.vram[(sat + (uint32_t)i * 8) & 0xFFFF];
-        if (((s[4] << 8 | s[5]) & 0x7FF) == T_CURSOR) hidden[i] = 1;
-    }
-    vdp_sprite_hidden = hidden;
+    for (int i = n - 1; i >= 0; i--) cover(&wins[i], r16(WIN_STACK + (unsigned)i * 2u));
+    covering = wins[0].index;
+    cover_show();
 }
 
 /* the game's cursor, in the cells its windows are laid out in; 0 if it has none up */
@@ -2667,7 +2728,8 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
         ui_text(&cv, (cx - (tw + dw) / 2.0f) * S, (cy + cap / 2.0f) * S, cap * S, t, WHITE, 255);
         if (dots) ui_text(&cv, (cx - (tw + dw) / 2.0f + tw) * S, (cy + cap / 2.0f) * S, cap * S, dots == 1 ? "." : dots == 2 ? ".." : "...", WHITE, 255);
     } else if (screen != SCR_PLAIN && screen != SCR_CHEST) {
-        int on_main = screen == SCR_MAIN && routine_of(r16(WINDOW_INDEX)) == R_MENU;
+        /* (also while the game opens its other two, and as it closes them: the row stays lit throughout) */
+        int on_main = screen == SCR_MAIN && kind_of(routine_of(r16(WINDOW_INDEX))) == K_MAIN;
         draw_commands(m, m, m + cmd, (int)r8(OPTION_1), on_main && veh_focus < 0);
         nvhits = 0;
         if (screen == SCR_MAIN) draw_vehicles(m, m + 10.0f + 7 * 13.0f + 3.0f, m + cmd);
