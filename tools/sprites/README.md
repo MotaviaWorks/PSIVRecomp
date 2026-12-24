@@ -256,6 +256,11 @@ on both planes, as the game built it.
 The port shows your panel wherever that panel still stands where the game put it, and the game's own
 elsewhere — so a panel you haven't touched is the game's, as always.
 
+First in the group is **The journey begins**, the wide picture a new game sets out on: Alys and Chaz over the
+valley, with "AW 2284 ..." written across it. The game does not draw it as a panel, so it differs a little: it
+is 320 x 128, in **one layer of fifteen colours**, and the narration always stands in front of it. Its file is
+`S200`. PSIV Recomp shows yours in versions after 0.9.1-beta.
+
 One practical note: a panel at four times the game's pixels is a few hundred kilobytes, and the browser
 keeps your work as you go in a store of a few megabytes. If the line under the picture says your work is not
 being kept, export the mod — the zip is the real copy.

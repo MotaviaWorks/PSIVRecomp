@@ -80,8 +80,9 @@ static int narts;
 /* A cell's finer picture, for spritemod_draw: where it starts in the file's own picture, how many of its
  * pixels go to each of the game's, that picture's row length, and the palette lines the cell is drawn in --
  * the layer in front (colours 1-15) and, for a panel, the one behind (17-31); the file's own colours, and own,
- * whether the cell has one of them in it (at res 1 that is all a cell is kept for). */
-typedef struct { const uint8_t *px; const SpritemodColour *cols; int res, stride, own; uint8_t attr, attr_back; } FineCell;
+ * whether the cell has one of them in it (at res 1 that is all a cell is kept for); behind, that the picture is
+ * plane B's alone, so what plane A shows there (the opening's narration) stays over it. */
+typedef struct { const uint8_t *px; const SpritemodColour *cols; int res, stride, own, behind; uint8_t attr, attr_back; } FineCell;
 static FineCell fine_cells[32 * 64];
 static int fine_cells_any;
 
@@ -425,12 +426,13 @@ int spritemod_still_now(char kind, int who) {
  * Panel_X_Pos, Panel_Y_Pos; Panel_Index says which panel it is and Panel_Num how many are up, since they stack.
  * A file for one (S and its number in hex) holds a picture of the same size: 0 nothing, 1-15 a colour of the
  * front layer's palette line, 17-31 one of the back layer's, 255 the game's own pixel. It is put back as cell
- * art on both planes -- plane A where the picture is a front colour, plane B where it is a back one -- wherever
- * the panel still stands where the game put it. (romart.c reads the same panels out of the ROM for the port's
+ * art on both planes -- plane A where the picture is a front colour, plane B where it is a back one -- in the
+ * cells that still show the panel's own tiles: another panel, or a speaker's portrait, may stand over part of it. (romart.c reads the same panels out of the ROM for the port's
  * own pages; tools/sprites draws them from the ROM the same way.) */
 #define PANEL_INDEX   0xED00u          /* the newest panel's number */
 #define PANEL_NUM     0xED02u          /* how many are up */
 #define PANEL_DEST    0xED10u          /* its record, as Panel_Create copies it: the tile its art went to */
+#define PANEL_ART     0xED12u          /* and that art's address: it says how many tiles it has */
 #define PANEL_COLS    0xED16u
 #define PANEL_ROWS    0xED17u
 #define PANEL_X       0xED18u
@@ -438,12 +440,71 @@ int spritemod_still_now(char kind, int who) {
 #define PANELS_UP     8                /* panels at once: more than the game ever puts up */
 #define PANEL_CELLS   (32 * 64)
 
-static struct { int index, x, y, cols, rows; unsigned dest; } panels[PANELS_UP];
+static struct { int index, x, y, cols, rows; unsigned dest, tiles; } panels[PANELS_UP];
 static int panels_n, said_panel = -1;
 static VdpCellArt panel_a[PANEL_CELLS], panel_b[PANEL_CELLS];
 static uint8_t panel_px_a[PANEL_CELLS][64], panel_px_b[PANEL_CELLS][64];
 
+/* What an earlier picture left in these goes first, or it would show through a later one */
+static void panels_clear(void) {
+    memset(panel_a, 0, sizeof panel_a);
+    memset(panel_b, 0, sizeof panel_b);
+}
+
+/* The picture a new game sets out on: Alys and Chaz over the valley, "AW 2284 ...". It is no panel: the event
+ * itself writes it to plane B, 40 x 16 cells from row 5, all in one palette line, and the narration to plane A
+ * over it (Event_GameStart). So its file is S200, a number past the panels' (they end at 1BF), 320 x 128 in the
+ * colours 1-15. It is told by its cells, a hash of them, so it is found in any cartridge that has it as it is. */
+#define OPENING_ART   0x200u
+#define OPENING_COLS  40
+#define OPENING_ROWS  16
+#define OPENING_ROW   5
+#define OPENING_CELL  0x2010u          /* its first cell, a plain one: most frames are told by it alone */
+#define OPENING_HASH  0x9E949C35u
+
+static int opening_frame(void) {
+    static int said;
+    const Art *a = NULL;
+    for (int k = 0; k < narts && !a; k++)
+        if (arts[k].kind == 'S' && arts[k].target == OPENING_ART && arts[k].w == OPENING_COLS * 8 && arts[k].h == OPENING_ROWS * 8) a = &arts[k];
+    if (!a || vdp_plane_entry(1, 0, OPENING_ROW * 8) != OPENING_CELL) return 0;
+    uint32_t hash = 0x811C9DC5u;
+    for (int cy = 0; cy < OPENING_ROWS; cy++)
+        for (int cx = 0; cx < OPENING_COLS; cx++) {
+            uint16_t e = vdp_plane_entry(1, cx * 8, (OPENING_ROW + cy) * 8);
+            hash = (hash ^ (e >> 8)) * 0x01000193u;
+            hash = (hash ^ (e & 0xFF)) * 0x01000193u;
+        }
+    if (hash != OPENING_HASH) return 0;
+    panels_clear();
+    for (int cy = 0; cy < OPENING_ROWS; cy++)
+        for (int cx = 0; cx < OPENING_COLS; cx++) {
+            int at = (OPENING_ROW + cy) * 64 + cx;
+            for (int p = 0; p < 64; p++) {
+                uint8_t v = a->px[(size_t)(cy * 8 + p / 8) * (size_t)a->w + (size_t)(cx * 8 + p % 8)];
+                panel_px_b[at][p] = v == 0xFF ? 0xFF : (uint8_t)(v & 15);
+            }
+            panel_b[at].px = panel_px_b[at];
+            panel_b[at].attr = (uint8_t)((OPENING_CELL >> 13 & 3) << 4);
+            fine_cell(at, a, cx, cy, panel_b[at].attr, panel_b[at].attr);
+            fine_cells[at].behind = 1;
+        }
+    vdp_plane_b_art = panel_b;
+    if (logging && !said) { said = 1; fprintf(stderr, "spritemod: the opening's picture: replaced\n"); }
+    return 1;
+}
+
+/* is tile t, in the cell at column c, row r, panel i's? (not one of a later panel's, should their art overlap) */
+static int panel_owns(int i, unsigned t, int c, int r) {
+    if (t < panels[i].dest || t >= panels[i].dest + panels[i].tiles) return 0;
+    for (int j = i + 1; j < panels_n && j < PANELS_UP; j++)
+        if (panels[j].index >= 0 && c >= panels[j].x && c < panels[j].x + panels[j].cols && r >= panels[j].y &&
+            r < panels[j].y + panels[j].rows && t >= panels[j].dest && t < panels[j].dest + panels[j].tiles) return 0;
+    return 1;
+}
+
 static void panels_frame(void) {
+    if (opening_frame()) return;
     int num = (int)r8(PANEL_NUM);
     if (num < 0 || num > PANELS_UP) num = 0;
     if (num < panels_n) panels_n = num;                        /* some taken down */
@@ -454,6 +515,8 @@ static void panels_frame(void) {
             panels[num - 1].dest = r16(PANEL_DEST);
             panels[num - 1].cols = (int)r8(PANEL_COLS);
             panels[num - 1].rows = (int)r8(PANEL_ROWS);
+            uint32_t art = r32(PANEL_ART);
+            panels[num - 1].tiles = (rom8(art) << 8 | rom8(art + 1)) & 0x7FFFu;   /* (Nemesis: its first word) */
             panels[num - 1].x = (int)r8(PANEL_X);
             panels[num - 1].y = (int)r8(PANEL_Y);
             if (logging)
@@ -474,27 +537,19 @@ static void panels_frame(void) {
             if (arts[k].kind == 'S' && arts[k].target == (uint32_t)panels[i].index &&
                 arts[k].w == cols * 8 && arts[k].h == rows * 8) a = &arts[k];
         if (!a) continue;
-        /* still where it was put? its cells must still be drawn from its own art */
-        int mine = 0, cells = 0;
-        for (int cy = 0; cy < rows; cy++)
-            for (int cx = 0; cx < cols; cx++) {
-                int r = panels[i].y + cy, c = panels[i].x + cx;
-                if (r < 0 || r >= 32 || c < 0 || c >= 64) continue;
-                unsigned t = vdp_plane_entry(0, c * 8, r * 8) & 0x7FFu;   /* a tile of its own art? */
-                cells++;
-                if (t >= panels[i].dest && t < panels[i].dest + (unsigned)(cols * rows)) mine++;
-            }
-        if (!cells || mine * 2 < cells) continue;
         for (int cy = 0; cy < rows; cy++)
             for (int cx = 0; cx < cols; cx++) {
                 int r = panels[i].y + cy, c = panels[i].x + cx;
                 if (r < 0 || r >= 32 || c < 0 || c >= 64) continue;
                 int at = r * 64 + c;
                 uint16_t ea = vdp_plane_entry(0, c * 8, r * 8), eb = vdp_plane_entry(1, c * 8, r * 8);
+                if (!panel_owns(i, ea & 0x7FFu, c, r)) continue;       /* something else stands here now */
+                int back_too = panel_owns(i, eb & 0x7FFu, c, r);       /* (95 of the panels have no layer behind) */
+                if (!drew) panels_clear();
                 for (int p = 0; p < 64; p++) {
                     uint8_t v = a->px[(size_t)(cy * 8 + p / 8) * (size_t)a->w + (size_t)(cx * 8 + p % 8)];
                     panel_px_a[at][p] = v == 0xFF ? 0xFF : v < 16 ? v : 0;
-                    panel_px_b[at][p] = v == 0xFF ? 0xFF : v < 16 ? (uint8_t)(v ? 0xFF : 0) : (uint8_t)(v - 16);
+                    panel_px_b[at][p] = v == 0xFF ? 0xFF : v < 16 ? (uint8_t)(v || !back_too ? 0xFF : 0) : (uint8_t)(v - 16);
                 }
                 panel_a[at].px = panel_px_a[at];
                 panel_a[at].attr = (uint8_t)((ea >> 13 & 3) << 4 | (ea & 0x8000 ? 0x80 : 0));
@@ -1378,7 +1433,8 @@ static void draw_fine_cells(const VdpLine *lines, int w, int h, uint32_t *out, i
             if (cell >= 32 * 64 || !fine_cells[cell].px || l->win_in[x]) continue;
             const FineCell *f = &fine_cells[cell];
             int only_own = f->res < 2 || ds < 2;
-            if (only_own && (!f->own || own_taken)) continue;
+            if (only_own && (!f->own || (own_taken && !f->behind))) continue;
+            if (f->behind && l->plane_a[x]) continue;          /* (the narration, over it) */
             uint8_t shown, under;
             vdp_line_codes(l, x, &shown, &under);
             if (shown != under) continue;                      /* the game put something in front */
@@ -1431,7 +1487,7 @@ int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes
     const VdpLine *lines = lines_;
     depth_drew = 1;
     int cells = 0, tiles = tile_fine_any && vdp_tile_art, men = figures_n && fine_any && vdp_sprite_art;
-    for (int i = 0; i < 32 * 64 && fine_cells_any && !cells; i++) cells = fine_cells[i].px && fine_cells[i].own;
+    for (int i = 0; i < 32 * 64 && fine_cells_any && !cells; i++) cells = fine_cells[i].px && fine_cells[i].own && !fine_cells[i].behind;
     if (!cells && !tiles && !men) return 0;
     if (w > VDP_MAX_W) w = VDP_MAX_W;
     if (h > VDP_MAX_H) h = VDP_MAX_H;
@@ -1441,7 +1497,7 @@ int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes
         for (int x = 0; x < w; x++) {
             pa[x] = ps[x] = 0;
             int cell = l->plane_a_cell[x];
-            if (cells && cell < 32 * 64 && fine_cells[cell].own && !l->win_in[x] && l->plane_a[x]) {
+            if (cells && cell < 32 * 64 && fine_cells[cell].own && !fine_cells[cell].behind && !l->win_in[x] && l->plane_a[x]) {
                 const FineCell *f = &fine_cells[cell];
                 int tx = l->plane_a_txy[x] & 7, ty = l->plane_a_txy[x] >> 3 & 7;
                 /* the game's pixel: at res 1 the file's; finer, the colour most of its block has */

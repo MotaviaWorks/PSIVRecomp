@@ -528,7 +528,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
             <li>Under <b>In battle</b> is each of the party as the battle screen shows them, from behind: one picture, which may be 2 or 4 pixels to each of the game&rsquo;s. Yours shows while they stand; as a member acts, the game&rsquo;s own does.</li>
             <li>Under <b>Party attacks</b> are the seven who strike an enemy up close: Chaz, Hahn, Rune, Gryz, Rika, Raja and Seth, three to ten drawings each. (Alys, Kyra, Demi and Wren attack from where they stand, so they have none.) The <b>Ground</b> line is where the feet stand. The bright slash is the weapon&rsquo;s own picture, which the game draws over these, so leave it room. A dagger in the left hand shows the same drawings turned over. <b>Side by side</b> plays the attack you are on. These show in PSIV Recomp versions after 0.9.1-beta.</li>
             <li>Under <b>Whole body</b> is a taller canvas for each of the party. The game draws them only to the <b>Waist</b> line; below it is empty, down to the <b>Ground</b>, for you to finish. Start with the standing picture: its legs are in every other pose until you draw there too, and a hand that hangs clear of the body is left out where that arm is raised. You may redraw the game&rsquo;s part as well. These are for a battle camera that is still being tried: <b>PSIV Recomp does not show them yet</b>, and passes the files by.</li>
-            <li>Under <b>Story panels</b> are the manga illustrations the cutscenes are told in. A panel is drawn in two layers, so it has up to thirty colours: <b>1 to 15 are drawn in front</b>, <b>17 to 31 behind</b>. Nothing shows whatever is behind the panel. Panels take finer pixels too, which is where the detail goes.</li>
+            <li>Under <b>Story panels</b> are the manga illustrations the cutscenes are told in. A panel is drawn in two layers, so it has up to thirty colours: <b>1 to 15 are drawn in front</b>, <b>17 to 31 behind</b>. Nothing shows whatever is behind the panel. Panels take finer pixels too, which is where the detail goes. First among them is <b>The journey begins</b>, the wide picture of Alys and Chaz a new game sets out on. It is one layer, colours 1 to 15, and the narration is always in front of it. It shows in PSIV Recomp versions after 0.9.1-beta.</li>
             <li><b>Save as PNG</b> and <b>Load a picture</b> take all of someone&rsquo;s frames to another drawing program and back. <b>Load a picture</b> takes a PNG or a JPG of any size: all the frames, laid out as Save as PNG lays them, or one picture for the one you are on. It shows you the picture as it will be drawn first, to choose its <b>pixels a game pixel</b> and whether it may add <b>new colours</b> of its own to match. A JPG has nothing see-through, so where the game&rsquo;s picture has nothing its background is left out. <kbd>Ctrl</kbd> + <kbd>Z</kbd> takes it back.</li>
           </ul>
         </section>
@@ -1090,8 +1090,30 @@ function panelAt(rom, index) {
   }
   return any ? {w: W, h: H, px, pal} : null;
 }
+/* the picture a new game sets out on. It is no panel: the event writes it to plane B itself, 40 x 16 cells in one
+ * palette line, and the narration over it on plane A (Event_GameStart). S200: a number past the panels', which end at
+ * 1BF; the port tells the picture by its cells (runtime/spritemod.c, opening_frame) */
+const OPENING = {key: 'S200', art: 0x1CF1F2, map: 0x1D25BE, pal: 0x1D2A3C + 32, first: 0x2010, cols: 40, rows: 16};
+function opening(rom) {
+  const o = OPENING, W = o.cols * 8, H = o.rows * 8;
+  if (o.pal + 32 > rom.length) return null;
+  const tiles = nemesis(rom, o.art, PANEL_TILES), cells = tiles && enigma(rom, o.map, o.first, o.cols * o.rows);
+  if (!cells || cells.length < o.cols * o.rows) return null;
+  const px = new Uint8Array(W * H);
+  for (let i = 0; i < o.cols * o.rows; i++) {
+    const e = cells[i], t = (e & 0x7FF) - (o.first & 0x7FF), cx = i % o.cols, cy = (i / o.cols) | 0;
+    if (t < 0 || (t + 1) * 32 > tiles.length) return null;               /* another ROM: not this picture */
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const sx = e & 0x800 ? 7 - x : x, sy = e & 0x1000 ? 7 - y : y, b = tiles[t * 32 + sy * 4 + (sx >> 1)];
+      px[(cy * 8 + y) * W + cx * 8 + x] = sx & 1 ? b & 15 : b >> 4;
+    }
+  }
+  PANEL_SHAPES[o.key] = {w: W, h: H, faces: 1, holds: 1, fixed: true};
+  return {key: o.key, name: 'The journey begins', group: 'Story panels', pal: paletteAt(rom, o.pal), still: px, ticks: 0};
+}
 function panels(rom) {
-  const out = [];
+  const out = [], first = opening(rom);
+  if (first) out.push(first);
   for (let i = 0; i < PANEL_TABLES * 64; i++) {
     const p = panelAt(rom, i);
     if (!p) continue;
@@ -2744,6 +2766,7 @@ function drawAll() {
     $('eachticks').value = m.ticks; $('restticks').value = m.rest;
     $('frameinfo').textContent = (K(who)[0] === 'P' ? 'The Status page\'s picture, shown large. '
                                   : K(who)[0] === 'B' ? 'Standing in battle, drawn as cells of a block: at the game\u2019s own pixels, no finer. '
+                                  : K(who) === OPENING.key ? 'What a new game sets out on. The narration is written over it. '
                                   : K(who)[0] === 'S' ? 'One of the story\u2019s panels, in two layers: colours 1-15 are drawn in front, 17-31 behind. '
                                                       : 'The dialogue\'s portrait, shown small. ') + pw(m) + ' x ' + ph(m) + ' pixels.';
   } else {
@@ -2759,7 +2782,7 @@ function drawAll() {
                                          : 'A PNG or a JPG from another drawing program, of any size: all the frames as Save as PNG lays them out, or one for the picture you are on';
   $('sheetout').title = still && m.holds > 1 ? 'The frames side by side in one picture, for another drawing program' : 'Every frame of this character as one picture, for another drawing program';
   $('resetchar').textContent = foe ? 'Reset this enemy' : fx ? 'Reset these sprites'
-    : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel' : body ? 'Reset all of these poses' : strike ? 'Reset all of these drawings' : scene ? 'Reset these drawings'
+    : K(who)[0] === 'B' || K(who) === OPENING.key ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel' : body ? 'Reset all of these poses' : strike ? 'Reset all of these drawings' : scene ? 'Reset these drawings'
     : still ? 'Reset this portrait' : 'Reset this character';
   $('resetchar').title = 'Everything here back to the game\u2019s own pictures';
   $('resrow').title = 'BSVWK'.includes(K(who)[0])
