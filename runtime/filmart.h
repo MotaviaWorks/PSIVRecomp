@@ -37,5 +37,7 @@ uint8_t *filmart_enemy(int id, int *w, int *h);
 /* ... one of its standing poses (0 the first; see enemyart.h), and how many it has (0: no such enemy) */
 uint8_t *filmart_enemy_pose(int id, int pose, int *w, int *h);
 int      filmart_enemy_poses(int id);
+/* a battle's background, by the game's number (0: Motavia's desert): the same, but opaque, 512 x 192 */
+uint8_t *filmart_battle_bg(int bg, int *w, int *h);
 
 #endif

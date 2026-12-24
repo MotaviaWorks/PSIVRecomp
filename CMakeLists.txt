@@ -172,7 +172,7 @@ if(WIN32 AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/SDL3-3.4.20/cmake)
 endif()
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-  set(GAME_SOURCES runtime/main_sdl.c runtime/par_sdl.c runtime/touch.c runtime/unzip.c runtime/un7z.c runtime/sha256.c ${HW_SOURCES})
+  set(GAME_SOURCES runtime/main_sdl.c runtime/mwlogo.c runtime/par_sdl.c runtime/touch.c runtime/unzip.c runtime/un7z.c runtime/sha256.c ${HW_SOURCES})
   if(NOT ANDROID)                       # psiv --headless: the settings' previews made (Android: psiv_headless is shipped
                                         # beside the library as the maker, tools/build_android.sh)
     list(APPEND GAME_SOURCES runtime/headless_app.c runtime/testbot.c)

@@ -293,15 +293,19 @@ the game's own story panels and a few of its monsters, drawn from your
 ROM, each blown up and out of focus somewhere on the screen and shrinking
 away into the black as it comes sharp, ever quicker -- a new pick each
 time, and only from the start of the story (Motavia, up to Zio). Out of
-it comes the MotaviaWorks mark, in gold: its M-over-W monogram fades in,
-shrinking to its size, the letters fan out from behind it one by one, and a
-gleam crosses the gold as they land. Two Rappies waddle in from the edges
-to peck at it until it rocks, then hop up onto its ends: it
-sags under them like a springboard and flings them off the top of the
-screen (a nod to Earthworm Jim's Sega screen). "a fan project by ... and
-fans" comes round it, with "Not affiliated with or endorsed by SEGA." in
-small print at the bottom; then it flashes white into its menu (about 10
-seconds). The launcher's own song plays from its first note (the one
+it comes the MotaviaWorks mark (PsiLok's artwork), a solid block now, in one
+of three ways, the next of them each start: two Rappies peck it out of the
+sand of Motavia (the desert of the game's own battles) and ride it up; it
+flies in over the planet with the two aboard, stops short, and they go on
+without it (once the planets' maps are made, see below); or it lands, an M
+with MOTAVIA under it, a Rappy runs at it and over it goes, a W with WORKS,
+and once more, the M again. "a fan project by ...
+and fans" comes round the name, with "Not affiliated with or endorsed by
+SEGA." in small print at the bottom; then the view goes in through the
+mark, where the menu already is (10 to 11 seconds; any press cuts to the
+menu in a white flash). The desert, the planet, the Rappies and every sound
+are read from your ROM; the mark's shape and its lettering are made from
+`res/launcher/mw-*` by `tools/make_mw_mark.py` (`runtime/mwlogo.c`). The launcher's own song plays from its first note (the one
 chosen for the launcher, if its music is on). A save started -- Continue, or one picked in Load game -- dives down the
 map of the planet it was made on, from the planet whole to the spot it was
 made at, through clouds on the way down, the party's leader standing there

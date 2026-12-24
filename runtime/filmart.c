@@ -302,6 +302,34 @@ int filmart_enemy_poses(int id) {
     return e && e->map && e->art ? e->idle : 0;
 }
 
+/* a battle's background (BattleBGArtPtrs: its tiles, its map of the plane's 64 x 24 cells, thirteen colours from 1 on) */
+#define BG_ART 0x6ED4u
+#define BG_W 64
+#define BG_H 24
+uint8_t *filmart_battle_bg(int bg, int *w, int *h) {
+    static uint16_t map[BG_W * BG_H];
+    uint32_t at = RA(BG_ART), p[3];
+    uint8_t pal[16][3];
+    if (!m68k_rom || !at || bg < 0 || bg > 31 || at + (uint32_t)bg * 12 + 12 > m68k_rom_size) return NULL;
+    for (int i = 0; i < 3; i++) {
+        const uint8_t *o = m68k_rom + at + (uint32_t)bg * 12 + (uint32_t)i * 4;
+        p[i] = (uint32_t)o[0] << 24 | (uint32_t)o[1] << 16 | (uint32_t)o[2] << 8 | o[3];
+        if (p[i] < 0x200 || p[i] + 32 > m68k_rom_size) return NULL;
+    }
+    int have = romart_nemesis(m68k_rom + p[0], m68k_rom_size - p[0], tiles, sizeof tiles) / 32;
+    if (have < 1 || romart_enigma(m68k_rom + p[1], m68k_rom_size - p[1], 0, map, BG_W * BG_H) < BG_W * BG_H) return NULL;
+    memset(pal, 0, sizeof pal);
+    palette(p[2] - 2, pal);
+    pal[14][0] = pal[14][1] = pal[14][2] = pal[15][0] = pal[15][1] = pal[15][2] = 0;
+    uint8_t *px = calloc((size_t)(BG_W * 8 * BG_H * 8), 4);
+    if (!px) return NULL;
+    for (size_t i = 3; i < (size_t)(BG_W * 8 * BG_H * 8) * 4; i += 4) px[i] = 255;   /* (its nothing is black) */
+    cells_draw(px, BG_W * 8, 0, 0, map, BG_W, BG_H, 0, tiles, have, pal);
+    if (w) *w = BG_W * 8;
+    if (h) *h = BG_H * 8;
+    return px;
+}
+
 /* the opening's words, as the game lists them: 0 the first line of the title's story, on through the prologue */
 static void words_read(void) {
     uint32_t at = RA(WORDS_AT), stop = RA(WORDS_END);

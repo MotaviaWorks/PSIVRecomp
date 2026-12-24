@@ -75,7 +75,7 @@
 #include "icon.h"
 #endif
 #include "launcher_logo.h"
-#include "launcher_mark.h"                           /* the MotaviaWorks mark (PsiLok's monogram and name): the opening's credit, the launcher's corner */
+#include "mwlogo.h"                                  /* the MotaviaWorks mark (PsiLok's own), a block in space: the openings, the launcher's corner */
 #include "sfx.h"
 #include "diag.h"
 #include "frame.h"
@@ -3109,8 +3109,10 @@ enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOU
        MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE, MENU_WELCOME };
 static int scene_skip;                /* a Menu transition's scene (MENU_SCENE): a press cuts it to its flash */
 static float scene_credit;            /* the launcher's opening: its credit's strength now, 0..1 (menu_layout draws it) */
-static float scene_wordmark_cap;      /* ... its "MotaviaWorks" drawn by the scene itself (the Rappies' gag), this tall in the
-                                       * launcher's units; 0: menu_layout draws the plain line */
+static int scene_credit_named;        /* ... the opening shows the name itself (mwlogo.c): the lines go round it (2: on red,
+                                       * white; 3: on sand, dark); 0: a plain line too */
+static int scene_through;             /* the opening on its way into the menu, the launcher seen through the M: 1 its sky, logo
+                                       * and mark, 2 its words too */
 static int menu_screen, menu_sel;     /* in Settings, -1 = the page bar */
 static int in_launcher;               /* the launcher is up: the game hasn't started */
 static int launcher_go;               /* its Start game was chosen */
@@ -8025,8 +8027,8 @@ static float launch_switch(float x0, float cy, const char *const lab[2], int on,
     return x1 - x0;
 }
 
-/* PsiLok's mark in the launcher's corner (launcher_mark.h; launcher_backdrop draws it) */
-#define LAUNCH_MARK_H 14.0f                      /* units tall */
+/* the MotaviaWorks mark in the launcher's corner (mwlogo.c; launcher_backdrop draws it) */
+#define LAUNCH_MARK_W 33.0f                      /* units wide */
 #define LAUNCH_MARK_EDGE 6.0f                    /* ... this far in from the right and the bottom */
 
 /* the launcher: the logo, a line under it, the two switches, the party; the choices, what the highlighted one means;
@@ -9413,11 +9415,14 @@ static void menu_layout(float W, float H) {
         if (scene_credit > 0.0f) {
             int was = m_alpha;
             m_alpha = (int)(scene_credit * 255.0f);
-            float cap = scene_wordmark_cap;          /* round the scene's own wordmark, or round the plain line */
-            m_text(W / 2.0f, H / 2.0f - (cap > 0.0f ? cap * 0.5f + 6.0f : 11.0f), 5.0f, "a fan project by", C_SOFT, 2);
-            if (cap <= 0.0f) m_text(W / 2.0f, H / 2.0f + 5.5f, 10.0f, "MotaviaWorks", C_GOLD, 2);
-            m_text(W / 2.0f, H / 2.0f + (cap > 0.0f ? cap * 0.5f + 13.0f : 17.5f), 5.0f, "and fans", C_SOFT, 2);   /* (PsiLok, 12-04: a nod) */
-            m_text(W / 2.0f, H - 8.0f, 3.4f, "Not affiliated with or endorsed by SEGA.", C_HINT, 2);   /* the small print */
+            float k = fminf(H / 1080.0f, W / MWLOGO_NARROW), name = H / 2.0f + (MWLOGO_NAME_Y - 540.0f) * k;   /* (its stage) */
+            static const uint32_t SOFT[4] = {C_SOFT, C_SOFT, 0xFFFFFF, 0x1A2148}, SMALL[4] = {C_HINT, C_HINT, 0xFFDCE6, 0x2A315A};
+            uint32_t soft = SOFT[scene_credit_named], small = SMALL[scene_credit_named];
+            if (!scene_credit_named) name = H / 2.0f;
+            m_text(W / 2.0f, scene_credit_named ? name - 53.0f * k : name - 11.0f, 4.8f, "a fan project by", soft, 2);
+            if (!scene_credit_named) m_text(W / 2.0f, name + 5.5f, 10.0f, "MotaviaWorks", C_GOLD, 2);
+            m_text(W / 2.0f, scene_credit_named ? name + 77.0f * k : name + 17.5f, 4.8f, "and fans", soft, 2);   /* (PsiLok, 12-04: a nod) */
+            m_text(W / 2.0f, H - 8.0f, 3.4f, "Not affiliated with or endorsed by SEGA.", small, 2);   /* the small print */
             m_alpha = was;
         }
         return;
@@ -11000,6 +11005,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             menu_tex = texture = depth_texture = emblem_tex = halo_tex = logo_tex = logo_glow_tex = mote_tex = NULL;
             menu_tex_w = tex_w = depth_tex_w = emblem_n = logo_tw = 0;
             map_textures_lost();
+            mwlogo_lost();
             break;
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_MOTION:
@@ -11882,62 +11888,6 @@ static void draw_lit(SDL_Texture *t, const SDL_FRect *d, float k) {
     SDL_RenderTexture(renderer, t, NULL, d);
 }
 
-/* PsiLok's mark (launcher_mark.h) at the launcher's corner (PsiLok, 2026-12-04: "Place the MotaviaWorks logo at a
- * proper corner"): its pixels, read once, made w pixels wide when the window's size changes (averaged, colours weighed
- * by their alpha) */
-static uint8_t *corner_px;                       /* the PNG's, RGBA */
-static int corner_sw, corner_sh, corner_tw, corner_tried;
-static SDL_Texture *corner_tex;
-static void corner_make(int w) {
-    if (!corner_tried) {
-        corner_tried = 1;
-        SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(LAUNCHER_MARK_PNG, sizeof LAUNCHER_MARK_PNG), true);
-        SDL_Surface *c = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
-        if (png) SDL_DestroySurface(png);
-        if (c && c->w > 0 && c->h > 0 && (corner_px = malloc((size_t)c->w * (size_t)c->h * 4)) != NULL) {
-            for (int y = 0; y < c->h; y++)
-                memcpy(corner_px + (size_t)y * (size_t)c->w * 4, (const uint8_t *)c->pixels + (size_t)y * (size_t)c->pitch, (size_t)c->w * 4);
-            corner_sw = c->w, corner_sh = c->h;
-        }
-        if (c) SDL_DestroySurface(c);
-    }
-    if (!corner_px) return;
-    if (w > corner_sw) w = corner_sw;
-    if (w < 8) w = 8;
-    if (corner_tex && w == corner_tw) return;
-    if (corner_tex) SDL_DestroyTexture(corner_tex);
-    corner_tex = NULL;
-    corner_tw = w;
-    int h = (int)((int64_t)w * corner_sh / corner_sw);
-    if (h < 1) h = 1;
-    uint8_t *px = malloc((size_t)w * (size_t)h * 4);
-    if (!px) return;
-    for (int y = 0; y < h; y++) {
-        int y0 = (int)((int64_t)y * corner_sh / h), y1 = (int)((int64_t)(y + 1) * corner_sh / h);
-        if (y1 <= y0) y1 = y0 + 1;
-        for (int x = 0; x < w; x++) {
-            int x0 = (int)((int64_t)x * corner_sw / w), x1 = (int)((int64_t)(x + 1) * corner_sw / w);
-            if (x1 <= x0) x1 = x0 + 1;
-            uint64_t r = 0, g = 0, b = 0, a = 0;
-            for (int v = y0; v < y1; v++)
-                for (int u = x0; u < x1; u++) {
-                    const uint8_t *p = corner_px + ((size_t)v * (size_t)corner_sw + (size_t)u) * 4;
-                    r += (uint64_t)p[0] * p[3]; g += (uint64_t)p[1] * p[3]; b += (uint64_t)p[2] * p[3]; a += p[3];
-                }
-            uint8_t *d = px + ((size_t)y * (size_t)w + (size_t)x) * 4;
-            uint64_t n = (uint64_t)(y1 - y0) * (uint64_t)(x1 - x0);
-            d[0] = (uint8_t)(a ? r / a : 0); d[1] = (uint8_t)(a ? g / a : 0); d[2] = (uint8_t)(a ? b / a : 0);
-            d[3] = (uint8_t)(a / n);
-        }
-    }
-    if ((corner_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h)) != NULL) {
-        SDL_UpdateTexture(corner_tex, NULL, px, w * 4);
-        SDL_SetTextureBlendMode(corner_tex, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(corner_tex, SDL_SCALEMODE_LINEAR);
-    }
-    free(px);
-}
-
 /* Menu particles (ui.particles): an experiment (PsiLok, 2026-12-20: "fading particles flying in a direction").
  * Lights over the stars, under the logo and the menus, each a soft round texture added to the sky: motes (dust
  * drifting), streaks (shooting stars), embers (sparks rising). Nothing is kept from one frame to the next: where
@@ -12149,16 +12099,9 @@ static void launcher_backdrop(int ow, int oh, float S, float t, const LaunchLayo
     SDL_RenderGeometry(renderer, NULL, v, nv, ix, ni);
     particles_draw(ow, oh, S, t);
     if (hide) return;
-    {   /* PsiLok's mark, bottom right */
-        float mh = LAUNCH_MARK_H * S;
-        corner_make((int)ceilf(mh * 1100.0f / 368.0f));
-        if (corner_tex) {
-            float tw, th;
-            SDL_GetTextureSize(corner_tex, &tw, &th);
-            float mw = mh * tw / th, e = LAUNCH_MARK_EDGE * S;
-            SDL_FRect d = {(float)ow - e - mw, (float)oh - e - mh, mw, mh};
-            SDL_RenderTexture(renderer, corner_tex, NULL, &d);
-        }
+    {   /* the MotaviaWorks mark, bottom right (PsiLok, 2026-12-04: "Place the MotaviaWorks logo at a proper corner") */
+        float w = LAUNCH_MARK_W * S, e = LAUNCH_MARK_EDGE * S;
+        mwlogo_mark(renderer, (float)ow - e - w / 2.0f, (float)oh - e - w * 0.325f, w);
     }
     if (L->logo_w > 0.0f) {
         float lw = L->logo_w * S, lh = L->logo_h * S, k = 1.0f;
@@ -12258,8 +12201,8 @@ static void launcher_paint(uint64_t t0, float shade) {
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     launcher_backdrop(ow, oh, S, test_menu_script ? (float)menu_script_passes / 60.0f : (float)(SDL_GetTicks() - t0) / 1000.0f,
-                      &L, menu_screen != MENU_LAUNCHER);
-    menu_draw();
+                      &L, menu_screen != MENU_LAUNCHER && !scene_through);
+    if (scene_through != 1) menu_draw();
     if (shade > 0.0f) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(fminf(shade, 1.0f) * 255.0f));
@@ -12589,10 +12532,10 @@ static void film_play(void) {
 /* ------------------------------------------------------------------ Menu transitions
  * An option (Settings > Display > Menu transitions: Dramatic; PsiLok's idea, 2026-12-04: "make navigating the menus
  * more dramatic"). The launcher opens on a montage of the game's own story panels and monsters shrinking away into
- * the black, out of which comes "a fan project by MotaviaWorks and fans" (and the small print, "Not affiliated with
- * or endorsed by SEGA."), fading in and out (scene_open; PsiLok, 12-04, in place of a first opening on a battle; the
- * title's four cards that came after it went 12-05, the opening film having them), the launcher's own song from its
- * first note; then the flash and the menu.
+ * the black, out of which comes one of three openings with the MotaviaWorks mark, each in its turn, and "a fan project
+ * by MotaviaWorks and fans" (and the small print, "Not affiliated with or endorsed by SEGA."), the launcher's own song
+ * from its first note; then the view flies through the mark's M into the menu (scene_open, mwlogo.c; the montage PsiLok,
+ * 12-04, in place of a first opening on a battle; the openings 12-23, in place of the gold name the Rappies rode).
  * A save started -- Continue, or one picked in Load game (PsiLok, 12-04: "I'd like to do that [as] a game continues or
  * loads from a save"; before that, Load game itself dived down Motavia to the party walking Uzo's sand spit) -- dives
  * down the map of the planet it was made on, from the planet whole to the spot it was made at, the party's leader
@@ -12610,6 +12553,7 @@ static void film_play(void) {
 #define START_DISSOLVE 0.85f               /* s: a save made in a place: its door nearer and the place through it, from the
                                             * dive's last picture (one on the world map: a flash, the view the same) */
 static int scene_open_done;                /* the opening: once a run */
+static uint64_t open_lt0;                  /* the launcher's clock as the opening leaves it (its sky goes on from there) */
 
 /* (Android too, since 12-04 -- PsiLok: "The odin dosent play the dramatic intro": the opening is drawn from the ROM
  * there as anywhere; the planets' maps can't be made there (no second program), so a save starts as it always did) */
@@ -12667,42 +12611,20 @@ static void scene_wait(uint64_t t0, int shown) {
  *   its monsters, drawn from the ROM, each blown up and out of focus somewhere on the screen, then shrinking away into
  *   the black as it comes sharp, ever more of them ever quicker; a new pick each time. Only the story's start (panels
  *   0x00-0x28: Motavia, up to Zio; PsiLok chose "early story only") and common monsters of that stretch;
- * - out of it, the credit (scene_credit, drawn by menu_layout); then the flash. */
+ * - out of it, the mark: dug out of Motavia's sand, flown in, or tipped over (M, W, M), two Rappies with it each time, and
+ *   the credit's lines (scene_credit, drawn by menu_layout);
+ * - through the M into the menu, its words coming in as it nears. */
 #define OPEN_BITS       19                         /* the montage: how many go by */
 #define OPEN_BIT_FIRST  0.15f                      /* s: the first comes */
 #define OPEN_BIT_GAP    0.34f                      /* ... the next this much later, each gap 0.87 of the last ... */
 #define OPEN_BIT_GAP_MIN 0.075f                    /* ... down to this */
 #define OPEN_BIT_LIFE   1.15f                      /* ... each there this long, from blown up to gone */
-#define OPEN_CREDIT_IN  0.60f                      /* the credit: fades in over this, from the last bit's coming + 0.7 */
-#define OPEN_CREDIT_HOLD 0.90f                     /* ... then is there this long */
-/* The credit's wordmark, with a gag (PsiLok, 12-04: "something creative with the MotaviaWorks logo ... a pair of rappis
- * to each side ... Idea came from Earthworm Jim's Sega intro"): "MotaviaWorks" drops in and lands with a bounce; two
- * Rappies (the game's bird, from the ROM) waddle in from the edges, peck it in turn so it rocks, then both hop up onto
- * its ends: it sags under them like a springboard and flings them off the top of the screen. With PsiLok's mark (12-04,
- * gold: "have the MW fade and scale in then the letters fan out") it comes in so in place of the drop, and a gleam
- * crosses the gold as the letters land and again under the credit's lines. The credit's lines come
- * round it once they are gone. Without a font or the bird it is the plain fading line as before. */
-#define OPEN_LOGO_CAP    26.0f                     /* the wordmark's cap height, in the launcher's units (1/224 of the height) */
-#define OPEN_MW_IN       0.55f                     /* s: the monogram (M over W) fades in, shrinking to its size */
-#define OPEN_FAN_AFTER   0.35f                     /* the letters, from this far into it: fanning out from behind it ... */
-#define OPEN_FAN_GAP     0.06f                     /* ... one after the other, left to right ... */
-#define OPEN_FAN_MOVE    0.42f                     /* ... each out to its place over this, a little past and back */
-#define OPEN_GLEAM       0.75f                     /* the gold's gleam: a light across it as the letters land, and again
-                                                    * as the credit's lines are up */
-#define OPEN_LOGO_WALK   0.70f                     /* the two Rappies come in over this */
-#define OPEN_LOGO_PECKS  3                         /* each pecks it in turn ... */
-#define OPEN_LOGO_PECK   0.26f                     /* ... this far apart */
-#define OPEN_LOGO_JUMP   0.45f                     /* then both jump up onto it */
-#define OPEN_LOGO_SPRING 0.70f                     /* it sags (0.18 s) and springs them off the top of the screen */
-#define OPEN_MARK_H      58.0f                     /* the mark (launcher_mark.h, PsiLok's gold M-W monogram and the name):
-                                                    * this tall in the launcher's units; the typed name (OPEN_LOGO_CAP) without it */
+#define OPEN_AFTER_BITS 0.70f                      /* the mark's opening starts this long after the last bit's coming */
+#define OPEN_CREDIT_IN  0.60f                      /* without the mark (it could not be made): a plain credit fades in over
+                                                    * this, is there for as long and a half, and goes; then the flash */
 #define OPEN_RAPPY       0x93                      /* the game's number of the bird */
-#define OPEN_RAPPY_K     0.95f                     /* its size: game pixels at the launcher's scale, times this */
-#define OPEN_PI          3.14159265f
-#define OPEN_CREDIT_OUTS 0.60f                     /* ... and fades out over this */
-#define OPEN_AFTER       0.25f                     /* the flash, this long after the credit is gone (the title's four
-                                                    * cards were here: gone, PsiLok 2026-12-05, "they appear in the
-                                                    * cinematic opening") */
+#define OPEN_DESERT      0                         /* ... and of the battle background: Motavia's desert */
+#define OPEN_BIRD_UP     8                         /* its pictures, this much enlarged: its pixels stay square however it turns */
 #define OPEN_PAD        36                         /* room round a blurred picture for its edge to spread into */
 #define BIT_BLURS       3                          /* a montage bit's blur: 2, 4, 8 of its pixels */
 static const int OPEN_FOES[] = {0x0C, 0x0E, 0x0F, 0x10, 0x1E, 0x21, 0x22, 0x36, 0x38};   /* Igglanova, Locusta, Fanbite,
@@ -12853,346 +12775,6 @@ static int open_bits_make(OpenBit *bits, float *last) {
     }
 #undef OPEN_RAND
     return n;
-}
-
-/* the credit's wordmark as a picture of its own (the launcher's font, gold), cap pixels tall; NULL without the font */
-static SDL_Texture *open_wordmark(const char *s, float cap, int *w, int *h) {
-    if (!ui_ready() || cap < 4.0f) return NULL;
-    int W = (int)ceilf(ui_text_width(s, cap) + cap * 0.6f), H = (int)ceilf(cap * 1.7f);
-    uint32_t *px = calloc((size_t)W * (size_t)H, 4);
-    if (!px) return NULL;
-    UiCanvas cv = {px, W, 0, 0, W, H};
-    ui_set_straight_alpha(1);
-    ui_text_center(&cv, (float)W / 2.0f, cap * 1.3f, cap, s, C_GOLD, 255);
-    ui_set_straight_alpha(0);
-    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H);
-    if (t) {
-        SDL_UpdateTexture(t, NULL, px, W * 4);
-        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-    }
-    free(px);
-    if (w) *w = W;
-    if (h) *h = H;
-    return t;
-}
-
-/* a piece of a picture (RGBA, w wide): x0..x1, y0..y1 of it, as a texture */
-static SDL_Texture *open_piece(const uint8_t *px, int w, int x0, int y0, int x1, int y1) {
-    int pw = x1 - x0, ph = y1 - y0;
-    if (pw < 1 || ph < 1) return NULL;
-    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, pw, ph);
-    if (!t) return NULL;
-    SDL_UpdateTexture(t, NULL, px + ((size_t)y0 * (size_t)w + (size_t)x0) * 4, w * 4);
-    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-    return t;
-}
-
-/* the gold's gleam: a band of light across the mark (base, w x h, RGBA) at pos (0 its top left, 1 its bottom right,
- * slanting), drawn into tmp and on to the texture t; pos outside -0.2..1.2: the mark as it is */
-static void open_gleam(SDL_Texture *t, const uint8_t *base, uint8_t *tmp, int w, int h, float pos) {
-    if (pos < -0.2f || pos > 1.2f) { SDL_UpdateTexture(t, NULL, base, w * 4); return; }
-    float span = (float)w + 0.45f * (float)h;
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            size_t i = ((size_t)y * (size_t)w + (size_t)x) * 4;
-            const uint8_t *c = base + i;
-            uint8_t *o = tmp + i;
-            o[3] = c[3];
-            if (!c[3]) { o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; continue; }
-            float d = ((float)x + 0.45f * (float)y) / span - pos;
-            float b = 0.85f * expf(-d * d / (0.045f * 0.045f)) + 0.25f * expf(-d * d / (0.16f * 0.16f));
-            static const float TO[3] = {255.0f, 248.0f, 222.0f};   /* (toward a pale gold, not white) */
-            for (int q = 0; q < 3; q++) {
-                float v = (float)c[q] + (TO[q] - (float)c[q]) * (b > 1.0f ? 1.0f : b);
-                o[q] = (uint8_t)(v + 0.5f);
-            }
-        }
-    SDL_UpdateTexture(t, NULL, tmp, w * 4);
-}
-
-/* the opening, before the launcher's menu: once a run. 1 if it played (the menu then comes up out of its flash) */
-static int scene_open(void) {
-    if (scene_open_done || !transitions_on() || !rom_ready) return 0;
-    scene_open_done = 1;
-    if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
-    uint64_t made = SDL_GetTicksNS();
-    OpenBit bits[OPEN_BITS];
-    float last = 0.0f;
-    int nbits = open_bits_make(bits, &last);
-    /* the wordmark and the two Rappies (the gag; see OPEN_LOGO_*) */
-    int ow0, oh0;
-    SDL_GetRenderOutputSize(renderer, &ow0, &oh0);
-    float S0 = launch_scale(ow0, oh0);
-    int mw = 0, mh = 0, rw = 0, rh = 0, nrap = 0, npiece = 0, order[16] = {0};
-    float mark_wu = 0.0f, mark_hu = 0.0f;            /* the mark as drawn, in the launcher's units */
-    SDL_Texture *mark = NULL, *rap[8] = {0}, *piece[16] = {0};
-    SDL_FRect pr[16];                                /* the pieces: the monogram first, then the letters (mark pixels) */
-    uint8_t *mark_px = NULL, *mark_tmp = NULL;       /* the mark's pixels, and room for its gleam */
-    {   /* PsiLok's mark, brought down to about the size it is drawn at (colours weighted by alpha); and in pieces: the
-         * monogram, and each row's letters (launcher_mark.h) */
-        SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(LAUNCHER_MARK_PNG, sizeof LAUNCHER_MARK_PNG), true);
-        SDL_Surface *c = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
-        if (png) SDL_DestroySurface(png);
-        if (c && c->w > 0 && c->h > 0) {
-            float want = OPEN_MARK_H * S0 * (float)c->w / (float)c->h;   /* pixels wide on this screen */
-            int k = (int)floorf((float)c->w / fmaxf(want, 1.0f));
-            if (k < 1) k = 1;
-            int w = c->w / k, h = c->h / k;
-            uint8_t *px = w > 0 && h > 0 ? malloc((size_t)w * (size_t)h * 4) : NULL, *tmp = px ? malloc((size_t)w * (size_t)h * 4) : NULL;
-            if (px && tmp) {
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++) {
-                        unsigned r = 0, g = 0, b = 0, a = 0;
-                        for (int v = 0; v < k; v++)
-                            for (int u = 0; u < k; u++) {
-                                const uint8_t *s = (const uint8_t *)c->pixels + (size_t)(y * k + v) * (size_t)c->pitch + (size_t)(x * k + u) * 4;
-                                r += s[0] * s[3]; g += s[1] * s[3]; b += s[2] * s[3]; a += s[3];
-                            }
-                        uint8_t *d = &px[((size_t)y * w + x) * 4];
-                        d[0] = (uint8_t)(a ? r / a : 0); d[1] = (uint8_t)(a ? g / a : 0); d[2] = (uint8_t)(a ? b / a : 0);
-                        d[3] = (uint8_t)(a / (unsigned)(k * k));
-                    }
-                if ((mark = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h)) != NULL) {
-                    SDL_UpdateTexture(mark, NULL, px, w * 4);
-                    SDL_SetTextureBlendMode(mark, SDL_BLENDMODE_BLEND);
-                    SDL_SetTextureScaleMode(mark, SDL_SCALEMODE_LINEAR);
-                    mw = w, mh = h;
-                    mark_hu = OPEN_MARK_H;
-                    mark_wu = OPEN_MARK_H * (float)c->w / (float)c->h;
-                    mark_px = px, mark_tmp = tmp;
-                    px = tmp = NULL;
-                    /* the pieces, in the mark's pixels here (the table is in the PNG's) */
-                    int xm = (int)((int64_t)LAUNCHER_MARK_MW * w / c->w), yr = (int)((int64_t)LAUNCHER_MARK_ROW * h / c->h);
-                    if ((piece[0] = open_piece(mark_px, w, 0, 0, xm, h)) != NULL) {
-                        pr[0] = (SDL_FRect){0.0f, 0.0f, (float)xm, (float)h};
-                        npiece = 1;
-                    }
-                    for (int r = 0; r < 2 && npiece; r++)
-                        for (int q = 0; q < 7 && LAUNCHER_MARK_CUTS[r][q + 1] >= 0 && npiece < 16; q++) {
-                            int x0 = (int)((int64_t)LAUNCHER_MARK_CUTS[r][q] * w / c->w);
-                            int x1 = (int)((int64_t)LAUNCHER_MARK_CUTS[r][q + 1] * w / c->w);
-                            int y0 = r ? yr : 0, y1 = r ? h : yr;
-                            if (x1 > w) x1 = w;
-                            if ((piece[npiece] = open_piece(mark_px, w, x0, y0, x1, y1)) != NULL)
-                                pr[npiece++] = (SDL_FRect){(float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0)};
-                        }
-                    for (int i = 1; i < npiece; i++) order[i - 1] = i;   /* the letters out left to right, both rows */
-                    for (int i = 1; i < npiece - 1; i++)
-                        for (int j = i; j > 0 && pr[order[j]].x < pr[order[j - 1]].x; j--) {
-                            int x = order[j]; order[j] = order[j - 1]; order[j - 1] = x;
-                        }
-                }
-            }
-            free(px); free(tmp);
-        }
-        if (c) SDL_DestroySurface(c);
-        if (!mark) {                                 /* (the PNG did not load: the name in the launcher's font) */
-            SDL_Log("menu transitions: the mark did not load (%s): the name typed instead", SDL_GetError());
-            mark = open_wordmark("MotaviaWorks", OPEN_LOGO_CAP * S0, &mw, &mh);
-            mark_wu = (float)mw / S0;
-            mark_hu = (float)mh / S0;
-        }
-    }
-    for (int p = 0, np = filmart_enemy_poses(OPEN_RAPPY); p < np && p < 8; p++) {
-        int w = 0, h = 0;
-        uint8_t *px = filmart_enemy_pose(OPEN_RAPPY, p, &w, &h);
-        if (!px) break;
-        SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
-        if (t) {
-            SDL_UpdateTexture(t, NULL, px, w * 4);
-            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
-            rap[nrap++] = t;
-            rw = w, rh = h;
-        }
-        free(px);
-    }
-    int gag = mark && nrap > 0;
-    /* the gag out of the montage's end; the credit's lines once the birds are gone (or, plain, out of the montage); then
-     * the flash */
-    int nfan = npiece > 1 ? npiece - 1 : 0;          /* the letters (none: the mark comes in whole) */
-    float g0 = nbits ? last + 0.70f : 0.0f, gf0 = g0 + OPEN_FAN_AFTER,
-          gd = nfan ? gf0 + (float)(nfan - 1) * OPEN_FAN_GAP + OPEN_FAN_MOVE : g0 + OPEN_MW_IN,   /* all in place */
-          gw0 = gd, gp0 = gw0 + OPEN_LOGO_WALK,
-          gj0 = gp0 + (float)OPEN_LOGO_PECKS * OPEN_LOGO_PECK, gs0 = gj0 + OPEN_LOGO_JUMP, ge0 = gs0 + OPEN_LOGO_SPRING;
-    float cred0 = gag ? ge0 : g0, cred1 = cred0 + OPEN_CREDIT_IN, cred2 = cred1 + OPEN_CREDIT_HOLD,
-          cred3 = cred2 + OPEN_CREDIT_OUTS;
-    scene_wordmark_cap = gag ? (mark_px ? OPEN_MARK_H : OPEN_LOGO_CAP) : 0.0f;   /* (the credit's lines clear it) */
-    int gleaming = 0;                                /* the mark's texture shows a gleam just now */
-    unsigned sfx_done = 0;                           /* the gag's sounds, each once */
-#define GAG_SFX(bit, id) do { if (!(sfx_done & (1u << (bit)))) { sfx_done |= 1u << (bit); launcher_sfx((id), 300); } } while (0)
-    const float end = cred3 + OPEN_AFTER;
-    SDL_Log("menu transitions: the opening's %d montage pictures made in %.2f s", nbits,
-            (double)(SDL_GetTicksNS() - made) / 1e9);
-    int was = menu_screen;
-    menu_screen = MENU_SCENE;
-    n_menu_hits = 0;                                 /* (a tap anywhere is a press) */
-    scene_skip = 0;
-    scene_credit = 0.0f;
-    uint64_t t0 = SDL_GetTicksNS(), passes = 0;
-    int shown = 0;
-    for (;;) {
-        handle_events(NULL, 0, 0);
-        if (test_menu_script) menu_script_step();
-        float t = (float)scene_time(t0, &passes);
-        if (scene_skip || t >= end) break;
-        launcher_music_run();
-        scene_credit = t < cred0 ? 0.0f : t < cred2 ? clamp01((t - cred0) / OPEN_CREDIT_IN) : clamp01((cred3 - t) / OPEN_CREDIT_OUTS);
-        scene_credit *= scene_credit * (3.0f - 2.0f * scene_credit);   /* (eased) */
-        int ow, oh;
-        SDL_GetRenderOutputSize(renderer, &ow, &oh);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-        /* the montage: each from blown up to a speck, toward the middle; sharp by 30% of its time; going at the end */
-        for (int i = 0; i < nbits; i++) {
-            const OpenBit *b = &bits[i];
-            float v = (t - b->t0) / OPEN_BIT_LIFE;
-            if (v < 0.0f || v >= 1.0f) continue;
-            float fit = fminf((float)ow / (float)b->w, (float)oh / (float)b->h) * (b->panel ? 0.80f : 0.60f);
-            float k = expf(logf(b->k0) + (logf(0.10f) - logf(b->k0)) * powf(v, 0.70f));   /* (away, quickest at first) */
-            float sc = fit * k, pull = 1.0f - 0.85f * v;
-            float cx = (float)ow * (0.5f + b->ox * pull), cy = (float)oh * (0.5f + b->oy * pull);
-            SDL_FRect d = {cx - (float)b->w * sc / 2.0f, cy - (float)b->h * sc / 2.0f, (float)b->w * sc, (float)b->h * sc};
-            float f = 1.0f - clamp01(v / 0.30f), at = f * f * (float)BIT_BLURS;
-            float A = clamp01((t - b->t0) / 0.10f) * (1.0f - clamp01((v - 0.55f) / 0.45f));
-            SDL_SetTextureScaleMode(b->sharp, sc >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-            open_focus_draw(b->sharp, NULL, b->w, b->h, b->blur, BIT_BLURS, &d, (float)OPEN_PAD * sc, at, A);
-        }
-        /* the gag: the wordmark (in the launcher's units, S pixels each) and the two Rappies */
-        if (gag && t >= g0 && t < cred3) {
-            float S = launch_scale(ow, oh), Wu = (float)ow / S, Hu = (float)oh / S;
-            float ww = mark_wu, wh = mark_hu;        /* the mark, in units */
-            float cx = Wu / 2.0f, cy = Hu / 2.0f;    /* where it comes to rest (its middle) */
-            float mx = cx, my = cy, ang = 0.0f, sx = 1.0f, sy = 1.0f, A = 1.0f;
-            int whole = t >= gd || !nfan;            /* the mark in one piece (its letters all in place) */
-            if (!nfan && t < gd) {                   /* (no pieces: the whole of it fades in, shrinking) */
-                float u = clamp01((t - g0) / OPEN_MW_IN), e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
-                sx = sy = 1.9f - 0.9f * e;
-                A = u;
-            }
-            for (int k = 0; k < OPEN_LOGO_PECKS; k++) {   /* each peck: shoved a little, rocking back */
-                float dt = t - (gp0 + (float)k * OPEN_LOGO_PECK) - 0.06f;
-                if (dt < 0.0f) continue;
-                float push = k % 2 ? -1.0f : 1.0f, w = expf(-7.0f * dt) * cosf(20.0f * dt);
-                ang += -push * 5.0f * w;
-                mx += push * ww * 0.025f * w;
-            }
-            if (t >= gs0) {                          /* under the birds: sagging, then springing back */
-                float dt = t - gs0;
-                if (dt < 0.18f) {
-                    float v = sinf(OPEN_PI * dt / 0.18f);
-                    sy = 1.0f - 0.30f * v;
-                    sx = 1.0f + 0.12f * v;
-                } else {
-                    float v = dt - 0.18f, w = expf(-5.0f * v) * sinf(16.0f * v);
-                    sy = 1.0f + 0.22f * w;
-                    sx = 1.0f - 0.08f * w;
-                    GAG_SFX(5, 0xDE);
-                }
-                my = cy + wh / 2.0f * (1.0f - sy);   /* (its floor stays put) */
-            }
-            if (t >= cred2) A = scene_credit;        /* going with the credit's lines */
-            SDL_FRect md = {(mx - ww * sx / 2.0f) * S, (my - wh * sy / 2.0f) * S, ww * sx * S, wh * sy * S};
-            if (whole) {
-                if (mark_px) {                       /* its gleams: as the letters land, and as the credit's lines are up */
-                    float u1 = (t - gd) / OPEN_GLEAM, u2 = (t - cred1) / OPEN_GLEAM;
-                    float pos = u1 >= 0.0f && u1 < 1.0f ? -0.15f + 1.3f * u1 : u2 >= 0.0f && u2 < 1.0f ? -0.15f + 1.3f * u2 : -9.0f;
-                    if (pos > -9.0f || gleaming) {
-                        open_gleam(mark, mark_px, mark_tmp, mw, mh, pos);
-                        gleaming = pos > -9.0f;
-                    }
-                }
-                SDL_SetTextureAlphaModFloat(mark, A);
-                SDL_RenderTextureRotated(renderer, mark, NULL, &md, ang, NULL, SDL_FLIP_NONE);
-            } else {                                 /* the monogram coming, its letters fanning out from behind it */
-                float fx = md.w / (float)mw, fy = md.h / (float)mh;
-                float mcx = md.x + (pr[0].x + pr[0].w / 2.0f) * fx;   /* the monogram's middle, where they come from */
-                for (int j = 0; j < nfan; j++) {
-                    int i = order[j];
-                    float st = gf0 + (float)j * OPEN_FAN_GAP, u = clamp01((t - st) / OPEN_FAN_MOVE);
-                    if (t < st) continue;
-                    GAG_SFX(8 + j, 0xF2);
-                    float v = u - 1.0f, e = 1.0f + 2.70f * v * v * v + 1.70f * v * v;   /* (out a little past, and back) */
-                    float fcx = md.x + (pr[i].x + pr[i].w / 2.0f) * fx, fcy = md.y + (pr[i].y + pr[i].h / 2.0f) * fy;
-                    float pcx = mcx + (fcx - mcx) * e, k = 0.55f + 0.45f * e;
-                    float pw = pr[i].w * fx * k, ph = pr[i].h * fy * k;
-                    SDL_FRect d = {pcx - pw / 2.0f, fcy - ph / 2.0f, pw, ph};
-                    SDL_SetTextureAlphaModFloat(piece[i], clamp01(u / 0.30f) * A);
-                    SDL_RenderTextureRotated(renderer, piece[i], NULL, &d, -24.0f * (1.0f - e), NULL, SDL_FLIP_NONE);
-                }
-                float u = clamp01((t - g0) / OPEN_MW_IN), e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
-                float k = 1.9f - 0.9f * e, pw = pr[0].w * fx * k, ph = pr[0].h * fy * k;
-                SDL_FRect d = {mcx - pw / 2.0f, md.y + md.h / 2.0f - ph / 2.0f, pw, ph};
-                SDL_SetTextureAlphaModFloat(piece[0], u * u * A);
-                SDL_RenderTexture(renderer, piece[0], NULL, &d);
-            }
-            float rwu = (float)rw * OPEN_RAPPY_K, rhu = (float)rh * OPEN_RAPPY_K;   /* a bird, in units */
-            int cycle = nrap > 1 ? 2 * nrap - 2 : 1, pose = (int)(t * 6.0f) % cycle;
-            if (pose >= nrap) pose = cycle - pose;   /* its standing poses, to and fro */
-            for (int i = 0; i < 2 && t >= gw0 && t < ge0; i++) {   /* the left one, the right one */
-                float dir = i ? -1.0f : 1.0f;        /* toward the middle */
-                float stand = cx - dir * (ww / 2.0f + rwu * 0.55f), floor_y = cy + wh / 2.0f;
-                float x = stand, yb = floor_y, ra = 0.0f;
-                if (t < gp0) {                       /* waddling in from the edge */
-                    float u = clamp01((t - gw0) / OPEN_LOGO_WALK), e = u * (2.0f - u);
-                    float from = i ? Wu + rwu : -rwu;
-                    x = from + (stand - from) * e;
-                    yb -= rhu * 0.10f * fabsf(sinf(u * OPEN_PI * 5.0f)) * (1.0f - 0.5f * u);
-                } else if (t < gj0) {                /* its pecks: a lunge each, leaning in */
-                    for (int k = i; k < OPEN_LOGO_PECKS; k += 2) {
-                        float dt = t - (gp0 + (float)k * OPEN_LOGO_PECK);
-                        if (dt < 0.0f || dt > 0.16f) continue;
-                        float l = sinf(OPEN_PI * dt / 0.16f);
-                        x += dir * rwu * 0.28f * l;
-                        ra = dir * 12.0f * l;
-                        if (dt >= 0.06f) GAG_SFX(1 + k, 0xE8);
-                    }
-                } else if (t < gs0) {                /* the jump, up onto its end */
-                    float u = clamp01((t - gj0) / OPEN_LOGO_JUMP), to = cx - dir * ww * 0.36f, top = cy - wh / 2.0f;
-                    x = stand + (to - stand) * u;
-                    yb = floor_y + (top - floor_y) * u - rhu * 0.9f * 4.0f * u * (1.0f - u);
-                    ra = dir * 8.0f * sinf(u * OPEN_PI);
-                } else {                             /* riding the sag; flung up and out, spinning */
-                    float dt = t - gs0;
-                    x = cx - dir * ww * 0.36f;
-                    if (dt < 0.18f) yb = my - wh * sy / 2.0f;
-                    else {
-                        float v = dt - 0.18f;
-                        yb = (cy - wh / 2.0f) - rhu * 10.0f * v + rhu * 4.0f * v * v;
-                        x -= dir * rwu * 1.2f * v;
-                        ra = -dir * 540.0f * v;
-                    }
-                }
-                SDL_FRect rd = {(x - rwu / 2.0f) * S, (yb - rhu) * S, rwu * S, rhu * S};
-                SDL_SetTextureAlphaModFloat(rap[pose], 1.0f);
-                SDL_RenderTextureRotated(renderer, rap[pose], NULL, &rd, ra, NULL, i ? SDL_FLIP_NONE : SDL_FLIP_HORIZONTAL);
-            }
-        }
-        menu_draw();                                 /* the credit */
-        test_shots();
-        SDL_RenderPresent(renderer);
-        scene_wait(t0, ++shown);
-    }
-    SDL_Log("menu transitions: the opening %s after %.1f s (%d pictures)", scene_skip ? "skipped" : "over",
-            (double)(SDL_GetTicksNS() - t0) / 1e9, shown);
-    scene_credit = 0.0f;
-    scene_wordmark_cap = 0.0f;
-    scene_flash_ns = SDL_GetTicksNS();
-    menu_screen = was;
-#undef GAG_SFX
-    if (mark) SDL_DestroyTexture(mark);
-    for (int i = 0; i < npiece; i++) if (piece[i]) SDL_DestroyTexture(piece[i]);
-    free(mark_px);
-    free(mark_tmp);
-    for (int i = 0; i < nrap; i++) SDL_DestroyTexture(rap[i]);
-    for (int i = 0; i < nbits; i++) {
-        SDL_DestroyTexture(bits[i].sharp);
-        for (int q = 0; q < BIT_BLURS; q++) SDL_DestroyTexture(bits[i].blur[q]);
-    }
-    return 1;
 }
 
 /* The save's spot: where on which planet. Made on the world map, where the leader stood (Saved_Char_X/Y_Pos: the
@@ -13792,6 +13374,210 @@ static int scene_start(uint64_t lt0) {
     return 1;
 }
 
+/* the Rappy's standing poses, from the ROM, for the opening: each enlarged, its pixels sharp squares, a clear one round it */
+static void open_birds(MwlogoArt *art) {
+    enum { UP = OPEN_BIRD_UP };
+    for (int p = 0, np = filmart_enemy_poses(OPEN_RAPPY); p < np && art->birds < 8; p++) {
+        int w = 0, h = 0, low = 0;
+        uint8_t *px = filmart_enemy_pose(OPEN_RAPPY, p, &w, &h);
+        if (!px) break;
+        int W = (w + 2) * UP, H = (h + 2) * UP;
+        uint8_t *up = calloc((size_t)W * (size_t)H, 4);
+        SDL_Texture *t = up ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, W, H) : NULL;
+        if (t) {
+            for (int y = 0; y < h * UP; y++)
+                for (int x = 0; x < w * UP; x++) {
+                    const uint8_t *c = &px[((size_t)(y / UP) * (size_t)w + (size_t)(x / UP)) * 4];
+                    memcpy(up + ((size_t)(y + UP) * (size_t)W + (size_t)(x + UP)) * 4, c, 4);
+                    if (c[3] && y / UP > low) low = y / UP;
+                }
+            SDL_UpdateTexture(t, NULL, up, W * 4);
+            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+            if (!art->birds) {
+                art->bird_w = (float)(w + 2), art->bird_h = (float)(h + 2);
+                art->foot_x = art->bird_w / 2.0f, art->foot_y = (float)(low + 2);
+            }
+            art->bird[art->birds++] = t;
+        }
+        free(up);
+        free(px);
+    }
+}
+
+/* a battle's background for it, enlarged, its pixels sharp squares */
+static void open_land(MwlogoArt *art) {
+    enum { UP = 4 };
+    int w = 0, h = 0;
+    uint8_t *px = filmart_battle_bg(OPEN_DESERT, &w, &h), *up = px ? malloc((size_t)(w * h) * UP * UP * 4) : NULL;
+    SDL_Texture *t = up ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w * UP, h * UP) : NULL;
+    if (t) {
+        for (int y = 0; y < h * UP; y++)
+            for (int x = 0; x < w * UP; x++) memcpy(up + ((size_t)y * (size_t)(w * UP) + (size_t)x) * 4, px + ((size_t)(y / UP) * (size_t)w + (size_t)(x / UP)) * 4, 4);
+        SDL_UpdateTexture(t, NULL, up, w * UP * 4);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+        art->desert = t;
+        art->desert_w = (float)w, art->desert_h = (float)h;
+    }
+    free(up);
+    free(px);
+}
+
+/* which opening this time: each in turn, from one start to the next (the last one is noted in the previews' folder);
+ * the one over Motavia only once the planet's map has been made (a first start hasn't one yet) */
+static int test_opening = -1;                        /* testing: --opening N (1 to 3) */
+static int open_turn(int planet) {
+    char dir[1100], path[1200];
+    path_in_home(dir, sizeof dir, "previews");
+    snprintf(path, sizeof path, "%s/opening.txt", dir);
+    int last = MWLOGO_OPENINGS - 1, n;
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%d", &n) == 1 && n >= 0 && n < MWLOGO_OPENINGS) last = n;
+        fclose(f);
+    }
+    int which = test_opening >= 0 ? test_opening % MWLOGO_OPENINGS : (last + 1) % MWLOGO_OPENINGS;
+    if (which == MWLOGO_FLOWN && !planet) which = (which + 1) % MWLOGO_OPENINGS;
+    SDL_CreateDirectory(dir);
+    if ((f = fopen(path, "w")) != NULL) {
+        fprintf(f, "%d\n", which);
+        fclose(f);
+    }
+    return which;
+}
+
+/* the opening, before the launcher's menu: once a run. 1 if it played: the menu then goes on from it (open_lt0: its
+ * clock), or, cut short by a press, comes up out of the flash */
+static int scene_open(void) {
+    static const char *const NAMES[MWLOGO_OPENINGS] = {"dug up", "flown in", "tipped over"};
+    if (scene_open_done || !transitions_on() || !rom_ready) return 0;
+    scene_open_done = 1;
+    if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
+    uint64_t made = SDL_GetTicksNS();
+    int ow, oh;
+    SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    int which = open_turn(transition_clip("lmota", dive_bg.path, sizeof dive_bg.path));
+    SDL_Thread *map = which == MWLOGO_FLOWN ? SDL_CreateThread(dive_unpack, "psiv-open-map", NULL) : NULL;   /* (read beside the rest) */
+    OpenBit bits[OPEN_BITS];
+    float last = 0.0f;
+    int nbits = open_bits_make(bits, &last);
+    MwlogoArt art = {0};
+    open_birds(&art);
+    if (which == MWLOGO_DUG) open_land(&art);
+    if (map) {
+        int ok = 0;
+        SDL_WaitThread(map, &ok);
+        if (ok) {
+            int w = dive_bg.map.w / 4, h = dive_bg.map.h / 4;
+            if ((art.world = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h)) != NULL) {
+                SDL_UpdateTexture(art.world, NULL, dive_bg.far, w * 4);
+                SDL_SetTextureScaleMode(art.world, SDL_SCALEMODE_LINEAR);
+            }
+            free(dive_bg.far);
+            dive_bg.far = NULL;
+            clip_free(&dive_bg.map);
+        }
+    }
+    if ((which == MWLOGO_FLOWN && !art.world) || (which == MWLOGO_DUG && !art.desert)) which = MWLOGO_OVER;   /* (it needs neither) */
+    int mark = mwlogo_begin(renderer, which, &art, ow, oh);
+    if (!mark) SDL_Log("menu transitions: the mark can't be shown (%s): the credit alone", SDL_GetError());
+    /* the launcher, as it will be seen through the M: drawn once now, so its pictures are made before they are needed */
+    SDL_Texture *menu = mark ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh) : NULL;
+    int mow = ow, moh = oh, was = menu_screen;
+    menu_screen = MENU_SCENE;
+    if (menu) {
+        SDL_SetTextureScaleMode(menu, SDL_SCALEMODE_LINEAR);
+        SDL_SetRenderTarget(renderer, menu);
+        scene_through = 1;
+        launcher_paint(SDL_GetTicks(), 0.0f);
+        scene_through = 0;
+        SDL_SetRenderTarget(renderer, NULL);
+    }
+    float m0 = nbits ? last + OPEN_AFTER_BITS : 0.0f, end = m0 + (mark ? mwlogo_over() : 3.5f * OPEN_CREDIT_IN + 0.25f);
+    SDL_Log("menu transitions: the opening (%s): its %d montage pictures and the mark made in %.2f s", NAMES[which], nbits,
+            (double)(SDL_GetTicksNS() - made) / 1e9);
+    n_menu_hits = 0;                                 /* (a tap anywhere is a press) */
+    scene_skip = 0;
+    scene_credit = 0.0f;
+    scene_credit_named = !mark ? 0 : which == MWLOGO_OVER ? 2 : which == MWLOGO_DUG ? 3 : 1;
+    uint64_t t0 = SDL_GetTicksNS(), passes = 0, lt0 = 0;
+    int shown = 0;
+    for (;;) {
+        handle_events(NULL, 0, 0);
+        if (test_menu_script) menu_script_step();
+        float t = (float)scene_time(t0, &passes), m = t - m0;
+        if (scene_skip || t >= end) break;
+        launcher_music_run();
+        SDL_GetRenderOutputSize(renderer, &ow, &oh);
+        int words = 0;                               /* the menu's own words are coming in: the credit's are gone */
+        if (menu && mark && m >= mwlogo_out()) {     /* flying in: the launcher as it is by now, to be seen through the M */
+            if (!lt0) lt0 = SDL_GetTicks() - 1000;
+            if (ow != mow || oh != moh) {
+                SDL_DestroyTexture(menu);
+                menu = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ow, oh);
+                if (menu) SDL_SetTextureScaleMode(menu, SDL_SCALEMODE_LINEAR);
+                mow = ow, moh = oh;
+            }
+            words = m >= mwlogo_out() + 0.40f * MWLOGO_FLIGHT;
+            if (menu) {
+                SDL_SetRenderTarget(renderer, menu);
+                scene_through = words ? 2 : 1;
+                if (words) menu_screen = was;
+                launcher_paint(lt0, 0.0f);
+                menu_screen = MENU_SCENE;
+                scene_through = 0;
+                n_menu_hits = 0;
+                SDL_SetRenderTarget(renderer, NULL);
+            }
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        if (mark && m >= 0.0f) {
+            scene_credit = mwlogo_draw(ow, oh, m, menu);
+            /* (asked for early, so that it is heard with its picture: first the music queued before it plays, and the
+             * device's own buffer, about half of that again; then the game's driver takes a moment to start it) */
+            int id = mwlogo_sound(m + 0.06f + 1.5f * (float)audio_target / (4.0f * (float)SOUND_RATE));
+            if (id) launcher_sfx(id, 300);
+        } else if (!mark && m >= 0.0f) scene_credit = sstep(0.0f, OPEN_CREDIT_IN, m) * (1.0f - sstep(2.5f * OPEN_CREDIT_IN, 3.5f * OPEN_CREDIT_IN, m));
+        /* the montage: each from blown up to a speck, toward the middle; sharp by 30% of its time; going at the end */
+        for (int i = 0; i < nbits; i++) {
+            const OpenBit *b = &bits[i];
+            float v = (t - b->t0) / OPEN_BIT_LIFE;
+            if (v < 0.0f || v >= 1.0f) continue;
+            float fit = fminf((float)ow / (float)b->w, (float)oh / (float)b->h) * (b->panel ? 0.80f : 0.60f);
+            float k = expf(logf(b->k0) + (logf(0.10f) - logf(b->k0)) * powf(v, 0.70f));   /* (away, quickest at first) */
+            float sc = fit * k, pull = 1.0f - 0.85f * v;
+            float cx = (float)ow * (0.5f + b->ox * pull), cy = (float)oh * (0.5f + b->oy * pull);
+            SDL_FRect d = {cx - (float)b->w * sc / 2.0f, cy - (float)b->h * sc / 2.0f, (float)b->w * sc, (float)b->h * sc};
+            float f = 1.0f - clamp01(v / 0.30f), at = f * f * (float)BIT_BLURS;
+            float A = clamp01((t - b->t0) / 0.10f) * (1.0f - clamp01((v - 0.55f) / 0.45f));
+            SDL_SetTextureScaleMode(b->sharp, sc >= 1.5f ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+            open_focus_draw(b->sharp, NULL, b->w, b->h, b->blur, BIT_BLURS, &d, (float)OPEN_PAD * sc, at, A);
+        }
+        if (!words) menu_draw();                     /* the credit's lines */
+        test_shots();
+        SDL_RenderPresent(renderer);
+        scene_wait(t0, ++shown);
+    }
+    int through = lt0 && menu && !scene_skip;
+    SDL_Log("menu transitions: the opening %s after %.1f s (%d pictures)", scene_skip ? "skipped" : "over",
+            (double)(SDL_GetTicksNS() - t0) / 1e9, shown);
+    scene_credit = 0.0f;
+    scene_flash_ns = through ? 0 : SDL_GetTicksNS();
+    open_lt0 = through ? lt0 : SDL_GetTicks() - 1000;
+    menu_screen = was;
+    if (mark) mwlogo_done();
+    if (menu) SDL_DestroyTexture(menu);
+    if (art.world) SDL_DestroyTexture(art.world);
+    if (art.desert) SDL_DestroyTexture(art.desert);
+    for (int i = 0; i < art.birds; i++) SDL_DestroyTexture(art.bird[i]);
+    for (int i = 0; i < nbits; i++) {
+        SDL_DestroyTexture(bits[i].sharp);
+        for (int q = 0; q < BIT_BLURS; q++) SDL_DestroyTexture(bits[i].blur[q]);
+    }
+    return 1;
+}
+
 /* The launcher left alone on its title (PsiLok, 2026-12-04: "make the opening cinematic automatically play at the
  * title screen after 30 seconds idle"): with the opening film in the opening folder, after LAUNCH_IDLE_MS with no key,
  * button, click, tap or mouse move -- the window in front, Enhanced, no Jukebox song chosen -- the picture and the
@@ -13840,8 +13626,7 @@ static void launcher(void) {
     stars_init();
     logo_load();
     uint64_t t0 = SDL_GetTicks();
-    if (menu_screen == MENU_LAUNCHER && scene_open()) t0 = SDL_GetTicks() - 1000;    /* Menu transitions: the opening first, the menu out of its flash
-                                                      * (not out of black) */
+    if (menu_screen == MENU_LAUNCHER && scene_open()) t0 = open_lt0;   /* Menu transitions: the opening first, the menu out of it (not out of black) */
     uint64_t back_at = 0;                            /* the idle film over: the launcher out of black from then */
     input_at = SDL_GetTicks();
     for (;;) {
@@ -13865,7 +13650,7 @@ static void launcher(void) {
         }
         if (welcome_open && menu_screen == MENU_LAUNCHER) {   /* the first start's ROM in: the opening it couldn't have */
             welcome_open = 0;
-            if (scene_open()) t0 = SDL_GetTicks() - 1000;
+            if (scene_open()) t0 = open_lt0;
         }
         if (test_menu_script) menu_script_step();
         if (menu_screen == MENU_WELCOME && welcome_step == 1 && menu_sel >= 0 && menu_sel < N_LANGS && menu_sel != ui_lang)
@@ -14038,6 +13823,7 @@ int main(int argc, char **argv) {
         /* testing the rumble: --test-rumble F (see test_pad_rumble) */
         else if (!strcmp(argv[i], "--test-rumble") && i + 1 < argc) test_rumble_frame = strtoull(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--test-surprise")) test_surprise = 1;
+        else if (!strcmp(argv[i], "--opening") && i + 1 < argc) test_opening = atoi(argv[++i]) - 1;   /* that one of the launcher's openings */
         else if (!strcmp(argv[i], "--test-help")) test_help = 1;       /* (settings_help_check, as Settings is drawn) */
         else if (!strcmp(argv[i], "--test-ff") && i + 1 < argc) {   /* F:N: fast forward held N frames from F */
             char *e;
