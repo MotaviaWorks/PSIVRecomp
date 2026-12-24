@@ -20,6 +20,7 @@
 #include "bus.h"
 #include "m68k.h"
 #include "cart.h"
+#include "uikit.h"
 #include "vdp.h"
 
 #include <stdio.h>
@@ -391,7 +392,7 @@ int walkto_click_button(int right) {
     if (!enabled || r16(GAME_MODE) != MODE_FIELD) return 0;
     if (r16(WIN_END) <= 0x6040 && r16(GAME_ROUTINE) != 0x0C) return 0;   /* nothing up */
     active = 0;
-    pulse_button = right ? PAD_B : PAD_C;
+    pulse_button = right ? ui_back_pad() : ui_ok_pad();
     pulse_frames = 3;
     return 1;
 }
@@ -531,7 +532,7 @@ uint8_t walkto_pad(uint8_t user, uint8_t pad) {
             press_frames = 0;
         } else return PADS[dir];
     }
-    if (++press_frames <= 3) return PAD_C;               /* talk, open, examine */
+    if (++press_frames <= 3) return ui_ok_pad();         /* talk, open, examine */
     active = 0;
     return 0;
 }

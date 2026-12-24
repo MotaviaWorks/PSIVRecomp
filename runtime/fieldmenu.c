@@ -65,6 +65,7 @@
 #define EQUIP_FLAGS     0xE3FDu   /* bit 0: the cursor is on the slots, come from "No equippable item"; bit 1:
                                      something was put on or taken off, the list is being made again */
 #define EQUIP_MEMBERS   0xE3F0u   /* how many are in the menu's party */
+#define EQUIP_TRIED     0xE3FAu   /* the item of the list whose stats the game has worked out last */
 #define MACRO_DATA      0xF444u   /* 8 macros of 5 turns: who (character ID), what (1 attack, 2 technique,
                                      3 skill, 4 item, 5 defend; 0 = no turn), which (its ID), a spare byte */
 #define MACRO_WORK      0xE310u   /* the macro being set up, the same way */
@@ -134,7 +135,7 @@
 #define R_SYS_NOTE   0x059848u    /* its line of words */
 #define MESSAGE_SPEED 0xF441u     /* 0 fast .. 4 slow (the low byte of Message_Speed) */
 #define BATTLE_SPEED  0xF443u
-#define BUTTON_LAYOUT 0xF43Fu     /* Button_Mappings_Index, 0-5 */
+#define BUTTON_LAYOUT 0xF43Fu     /* Button_Mappings_Index: twice the row of its page, 0-5 */
 #define R_TECH_WHO      0x05FDEEu /* techniques: whose, the list, on whom */
 #define R_TECH_LIST     0x06002Au
 #define R_TECH_TARGET   0x060552u
@@ -315,7 +316,8 @@ static int open_now(uint32_t r) {
  * `routine` has the cursor, the game's cursor byte `var` is walked to
  * `target` -- a press of `dec` or `inc` at a time, each let go before the
  * next (the menus act on new presses), after its page word `page_var` (0:
- * it has none) has been turned to `page` with Left / Right -- and then C is
+ * it has none) has been turned to `page` with Left / Right -- and then C (or
+ * whichever button chooses, ui_ok_pad) is
  * pressed: the game's own choosing, played as the pad. A row of a window
  * drawn as it stands has no cursor byte known here: its hit is the cell row
  * the game's cursor is to be walked to. */
@@ -328,7 +330,19 @@ typedef struct {
 } Hit;
 static Hit hits[200];
 static int nhits;
-static struct { int on, hold, rest, presses, waited, nopick, ticks, paged; uint8_t press; Hit h; } drive;
+/* (then: the button pressed when it is there -- OK of a row clicked, or what the player pressed meanwhile; 0: none) */
+static struct { int on, hold, rest, presses, waited, ticks, paged; uint8_t press, then; Hit h; } drive;
+/* Where a list's bar stands, and the words that go with it: on the row the game's cursor is at (`cur`) -- or, while the
+ * port walks that cursor somewhere (a click, an arrow in the grouped items or over a page's edge, the wheel), on the row
+ * it is going to. The walk is a press at a time, and to another column by way of its top: shown as it went, the bar or
+ * the line at the foot ran through everything in between (croissantoast and Nyao, 0.9.1-beta). */
+static int shown_cur(uint32_t routine, unsigned var, int cur) {
+    const Hit *h = &drive.h;
+    if (!drive.on || h->cell_row >= 0 || h->target < 0 || h->routine != routine || h->var != var) return cur;
+    return (h->page_var ? h->page * 8 : 0) + h->target;
+}
+static uint8_t kept;              /* the buttons the player pressed while the port was walking the cursor: kept from
+                                   * the game until they are let go (fieldmenu_pad) */
 /* the vehicle shortcuts (below, by the item code): what the click and the pad need of them */
 typedef struct { int n, slot[3], kind[3], ok[3]; } Vehicles;
 static int veh_focus = -1;                                       /* the box's row the keys are on; -1: none */
@@ -394,7 +408,7 @@ int fieldmenu_click(float fx, float fy, int right) {
     if (vseq.n) return 1;                                /* (a vehicle's walk under way) */
     drive.on = 0;
     wheel = 0;
-    if (right) { pulse = 1; pulse_key = PAD_B; return 1; }
+    if (right) { pulse = 1; pulse_key = ui_back_pad(); return 1; }
     for (int i = 0; i < nqhits; i++)                     /* a shop: fewer, more */
         if (fx >= qhits[i].x0 && fx < qhits[i].x1 && fy >= qhits[i].y0 && fy < qhits[i].y1) { buy_step(qhits[i].d); return 1; }
     for (int i = 0; i < nvhits; i++)                     /* a vehicle */
@@ -411,13 +425,14 @@ int fieldmenu_click(float fx, float fy, int right) {
         if (h->cell_row < 0 && h->target < 0) { pulse = 1; pulse_key = h->dec; return 1; }   /* a press: a page's arrow */
         drive.h = *h;
         drive.on = 1;
-        drive.hold = drive.rest = drive.presses = drive.waited = drive.nopick = drive.paged = 0;
+        drive.hold = drive.rest = drive.presses = drive.waited = drive.paged = 0;
         drive.ticks = 1;
         drive.press = 0;
+        drive.then = ui_ok_pad();
         return 1;
     }
     pulse = 1;                                           /* on nothing: C, as a button would be */
-    pulse_key = PAD_C;
+    pulse_key = ui_ok_pad();
     return 1;
 }
 
@@ -451,8 +466,7 @@ static int items_grouped_now(void) {
 }
 /* the slot the cursor is on, or is being walked to */
 static int items_slot(void) {
-    if (drive.on && drive.nopick && drive.h.routine == R_ITEMS_AT) return drive.h.page * 8 + drive.h.target;
-    return (int)r16(ITEM_PAGE_AT) * 8 + ((int)r8(OPTION_2) & 7);
+    return shown_cur(R_ITEMS_AT, OPTION_2, (int)r16(ITEM_PAGE_AT) * 8 + ((int)r8(OPTION_2) & 7));
 }
 /* the row an arrow leads to in rows laid out in columns of `per`, each column a page as the game's own
  * lists have it: Up / Down wrap inside the column, Right / Left go to the next / previous column's top (and
@@ -472,10 +486,10 @@ static int page_step(int row, int n, int per, uint8_t key) {
 /* the game's item cursor walked to a slot, nothing chosen; one tick of the cursor heard for it */
 static void walk_items_to(int slot) {
     drive.h = (Hit){0, 0, 0, 0, R_ITEMS_AT, OPTION_2, ITEM_PAGE_AT, slot % 8, slot / 8, -1, PAD_UP, PAD_DOWN};
-    drive.on = drive.nopick = 1;
+    drive.on = 1;
     drive.hold = drive.rest = drive.presses = drive.waited = drive.paged = 0;
     drive.ticks = 1;
-    drive.press = 0;
+    drive.press = drive.then = 0;
 }
 
 /* the kind an arrow leads to (columns of eight, as the game's pages): its first slot */
@@ -656,8 +670,9 @@ static void vehicle_go(const Vehicles *v, int row) {
     }
     drive.h = vseq.step[0];
     drive.on = 1;
-    drive.hold = drive.rest = drive.presses = drive.waited = drive.nopick = drive.ticks = drive.paged = 0;
+    drive.hold = drive.rest = drive.presses = drive.waited = drive.ticks = drive.paged = 0;
     drive.press = 0;
+    drive.then = ui_ok_pad();
     veh_focus = -1;
 }
 
@@ -671,7 +686,7 @@ int fieldmenu_quiet_cursor(void) {
 }
 
 void fieldmenu_wheel(int down) {
-    if (!active || (drive.on && !drive.nopick)) return;
+    if (!active || (drive.on && drive.then)) return;
     if (screen == SCR_ITEMS && routine_of(r16(WINDOW_INDEX)) == R_ITEMS_AT) { items_wheel(down ? 1 : -1); return; }
     wheel += down ? 1 : -1;
     if (wheel > 6) wheel = 6;
@@ -682,7 +697,7 @@ void fieldmenu_wheel(int down) {
  * page's edge, and, with `round`, from either end of the list to the other (without: an end stops it). The
  * port walks the game's cursor there, nothing chosen. 1: taken (or stopped at an end); 0: the game's own
  * arrow does it */
-static int equip_walking(void) { return drive.on && drive.nopick && drive.h.routine == R_LIST; }
+static int equip_walking(void) { return drive.on && !drive.then && drive.h.routine == R_LIST; }
 static int equip_step(int d, int round) {
     int count = (int)r16(EQUIP_COUNT), walking = equip_walking();
     if (count > 40) count = 40;
@@ -694,22 +709,28 @@ static int equip_step(int d, int round) {
         to = (to + count) % count;
     } else if (!walking && to / 8 == cur / 8) return 0;
     drive.h = (Hit){0, 0, 0, 0, R_LIST, OPTION_3, EQUIP_PAGE, to % 8, to / 8, -1, PAD_UP, PAD_DOWN};
-    drive.on = drive.nopick = 1;
+    drive.on = 1;
     drive.hold = drive.rest = drive.presses = drive.waited = drive.paged = 0;
     drive.ticks = 1;
-    drive.press = 0;
+    drive.press = drive.then = 0;
     return 1;
 }
 
 uint8_t fieldmenu_pad(uint8_t pad) {
     static uint8_t was;
     static int held;
+    const uint8_t arrows = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, buttons = PAD_A | PAD_B | PAD_C | PAD_START, back = ui_back_pad();
     uint8_t fresh = pad & (uint8_t)~was;
     was = pad;
+    kept &= pad;                                     /* (let go: the next press of it is the game's again) */
+    pad &= (uint8_t)~kept;
     if (!active) { drive.on = 0; pulse = 0; wheel = 0; vseq.n = 0; veh_focus = -1; return pad; }
     if (vseq.n) {                                    /* a vehicle's walk: the player's buttons wait (B stops it) */
-        if (fresh & PAD_B) { vseq.n = 0; drive.on = 0; return pad; }
+        if (fresh & back) { vseq.n = 0; drive.on = 0; return pad; }
         pad = 0;
+    } else if (drive.on && drive.then) {             /* a choice on its way: the arrows wait for it */
+        fresh &= (uint8_t)~arrows;
+        pad &= (uint8_t)~arrows;
     }
     buy_watch(fresh, &pad);
     uint8_t out = pad;
@@ -728,19 +749,18 @@ uint8_t fieldmenu_pad(uint8_t pad) {
             if ((fresh & PAD_DOWN) && r8(OPTION_1) == 6 && !drive.on) { veh_focus = 0; out &= (uint8_t)~PAD_DOWN; pad = out; }
         } else {
             if (veh_focus >= v.n) veh_focus = v.n - 1;
-            if (fresh & PAD_B) veh_focus = -1;                   /* (and B goes on to the game: the menu closes) */
+            if (fresh & back) veh_focus = -1;                    /* (and B goes on to the game: the menu closes) */
             else {
                 if (fresh & PAD_UP) veh_focus--;
                 else if ((fresh & PAD_DOWN) && veh_focus < v.n - 1) veh_focus++;
-                else if ((fresh & PAD_C) && v.ok[veh_focus]) vehicle_go(&v, veh_focus);
-                out &= (uint8_t)~(PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_A | PAD_C);
+                else if ((fresh & ui_ok_pad()) && v.ok[veh_focus]) vehicle_go(&v, veh_focus);
+                out &= (uint8_t)~(arrows | ui_ok_pads());
                 pad = out;
             }
         }
     }
     /* grouped items: the arrows go as in the game's own pages (page_step); held, they repeat. The game
      * never sees them: the port walks its cursor there */
-    uint8_t arrows = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
     if (items_grouped_now() && (out & arrows)) {
         uint8_t a = out & arrows;
         held = (fresh & arrows) ? 0 : held + 1;
@@ -756,22 +776,36 @@ uint8_t fieldmenu_pad(uint8_t pad) {
      * with ten things to put on the ninth and tenth could not be reached with the arrows.) */
     if (equip_list_now() && (int)r16(EQUIP_COUNT) > 8) {
         if (fresh & (PAD_UP | PAD_DOWN)) equip_step(fresh & PAD_DOWN ? 1 : -1, 1);
-        /* while it walks, the arrows and OK are kept from the game: its cursor is not yet where the bar is */
-        if (equip_walking()) { out &= (uint8_t)~(arrows | PAD_A | PAD_C); pad = out; }
+        /* while it walks, the arrows are kept from the game: its cursor is not yet where the bar is */
+        if (equip_walking()) { out &= (uint8_t)~arrows; pad = out; }
+    }
+    /* A button while the port walks the cursor: meant for the list as it is shown, the walk's end lit. The game's
+     * cursor is on another row yet (its OK took that one: the bar on the Dagger, the Dimate chosen), or it is drawing
+     * a page and hears nothing. So the game is not given it: OK is pressed when the walk is there; Back, or Start,
+     * ends the walk and is pressed as soon as the game can hear it */
+    if (drive.on && !vseq.n && (out & buttons) && !(drive.press & buttons) && drive_step() != WAIT) {
+        uint8_t new_ = fresh & buttons;
+        if (new_) drive.then = new_ & PAD_START ? PAD_START : new_ & back ? back : ui_ok_pad();
+        kept |= out & buttons;
+        out &= (uint8_t)~buttons;
+        pad = out;
     }
     if (pad) { drive.on = 0; pulse = 0; wheel = 0; return out; }   /* the player's own buttons come first */
     if (pulse) { pulse = 0; return pulse_key; }
     if (drive.on) {
         if (drive.hold > 0) { drive.hold--; return drive.press; }
         if (drive.rest > 0) { drive.rest--; return 0; }
-        if (drive.press == PAD_C) {                                  /* chosen */
+        if (drive.press & buttons) {                                 /* chosen */
+            if ((drive.press == back || drive.press == PAD_START) && routine_of(r16(WINDOW_INDEX)) == drive.h.routine
+                && ++drive.waited < 20) return 0;                    /* (left: the list as it was shown, until it is closed) */
             drive.on = 0;
             if (vseq.n && ++vseq.i < vseq.n) {                       /* a vehicle's walk: its next step */
                 drive.h = vseq.step[vseq.i];
                 vseq.settle = 0;
                 drive.on = 1;
-                drive.hold = drive.rest = drive.presses = drive.waited = drive.nopick = drive.ticks = drive.paged = 0;
+                drive.hold = drive.rest = drive.presses = drive.waited = drive.ticks = drive.paged = 0;
                 drive.press = 0;
+                drive.then = ui_ok_pad();
             } else vseq.n = 0;
             return 0;
         }
@@ -791,15 +825,17 @@ uint8_t fieldmenu_pad(uint8_t pad) {
             return 0;
         }
         drive.waited = 0;
+        if (drive.then == back || drive.then == PAD_START) k = 0;    /* leaving: no need to go on */
         /* a vehicle's walk: each window is given a moment once it is up -- a press while it is still opening
          * is lost (the Use / Look / Discard window's was) */
         if (vseq.n && vseq.settle < 12) { vseq.settle++; return 0; }
-        if (!k && drive.nopick) { drive.on = 0; return 0; }          /* there: nothing chosen (grouped items) */
         /* a page just turned to, and its first row the one wanted: the game is still drawing the page, and a
          * choice made now is lost (issue 12: a vehicle first on a later page of the pack was never chosen).
-         * It is given PAGE_SETTLE frames more, and looked at again */
+         * It is given PAGE_SETTLE frames more, and looked at again (a walk that ends there with no choice too: OK
+         * may still come) */
         if (!k && drive.paged) { drive.paged = 0; drive.rest = PAGE_SETTLE; return 0; }
-        if (!k) k = PAD_C;
+        if (!k && !drive.then) { drive.on = 0; return 0; }           /* there: nothing chosen (grouped items) */
+        if (!k) k = drive.then;
         if (++drive.presses > 64) { drive.on = 0; return 0; }
         drive.press = k;
         drive.paged = drive.h.cell_row < 0 && drive.h.page_var && (k & (PAD_LEFT | PAD_RIGHT));
@@ -1599,15 +1635,16 @@ static void draw_items(float x0, float y0, float x1, float y1) {
     int doing = open_now(R_ITEM_DO), whom = open_now(R_ITEM_WHO);
     int count = 0;
     while (count < 40 && r8(INVENTORY + (unsigned)count)) count++;
-    int page = (int)r16(ITEM_PAGE), at = page * 8 + ((int)r8(OPTION_2) & 7);
+    int at = items_slot();
     if (at >= count) at = count - 1;
+    int page = at > 0 ? at / 8 : 0;
     int item = at >= 0 ? (int)r8(INVENTORY + (unsigned)at) : 0;
     float w = x1 - x0;
 
     if (group_items && count > 0) {                      /* one row a kind of item (GitHub issue 9) */
         Kinds k;
         kinds_of_pack(&k);
-        int sel = kind_at(&k, now == R_ITEMS ? items_slot() : at);
+        int sel = kind_at(&k, at);
         int pages = (k.n + 7) / 8, cols = (int)((w - 8.0f) / 70.0f), first = 0;
         if (cols > 5) cols = 5;
         if (cols < 1) cols = 1;
@@ -1660,7 +1697,7 @@ pack_done:;
     static const char *const DO[3] = {"Use", "Look", "Discard"};
     float ly1 = y0 + 10.0f + 8 * 12.2f;
     float my0 = ly1 + 3.0f, my1 = y1 - 30.0f, ax1 = x0 + 62.0f;
-    int choice = (int)r8(OPTION_3);
+    int choice = shown_cur(R_ITEM_DO, OPTION_3, (int)r8(OPTION_3));
     win(x0, my0, ax1, my0 + 10.0f + 3 * 12.5f);
     for (int i = 0; i < 3; i++) {
         float base = my0 + 14.5f + (float)i * 12.5f;
@@ -1676,7 +1713,7 @@ pack_done:;
     float row_h = n ? (my1 - my0 - 9.0f) / (float)n : 12.0f;
     if (row_h > 13.5f) row_h = 13.5f;
     party_routine = whom ? R_ITEM_WHO : 0;
-    draw_party(ax1 + 3.0f, my0, x1, row_h, 0, whom ? (int)r8(OPTION_4) : -1, now == R_ITEM_WHO);
+    draw_party(ax1 + 3.0f, my0, x1, row_h, 0, whom ? shown_cur(R_ITEM_WHO, OPTION_4, (int)r8(OPTION_4)) : -1, now == R_ITEM_WHO);
     party_routine = 0;
 
     char a[200] = "", b[120] = "";
@@ -1711,7 +1748,7 @@ static void draw_arts(float x0, float y0, float x1, float y1, int skills) {
     uint32_t r_target = skills ? R_SKILL_TARGET : R_TECH_TARGET, data = skills ? SKILL_DATA : TECH_DATA;
     uint32_t now = routine_of(r16(WINDOW_INDEX));
     const char *what = TR(skills ? "skill" : "technique");
-    int members[5], n = party(members), sel = (int)r8(OPTION_2);
+    int members[5], n = party(members), sel = shown_cur(r_who, OPTION_2, (int)r8(OPTION_2));
     if (!n) return;
     if (sel >= n) sel = n - 1;
     int id = members[sel];
@@ -1728,7 +1765,7 @@ static void draw_arts(float x0, float y0, float x1, float y1, int skills) {
         count = (int)r16(ART_COUNT);
         if (count > 16) count = 16;
         for (int i = 0; i < count; i++) ids[i] = (uint8_t)r8(ART_LIST + (unsigned)i);
-        cursor = (skills ? 0 : (int)r16(ART_PAGE) * 8) + (int)r8(OPTION_3);
+        cursor = shown_cur(r_list, OPTION_3, (skills ? 0 : (int)r16(ART_PAGE) * 8) + (int)r8(OPTION_3));
         if (cursor >= count) cursor = count - 1;
     } else {
         for (int i = 0; i < held; i++) {
@@ -1794,7 +1831,7 @@ static void draw_arts(float x0, float y0, float x1, float y1, int skills) {
 
     /* the party: who it would be used on */
     party_routine = open_now(r_target) ? r_target : 0;
-    draw_party(px0, py0, x1, row_h, 0, open_now(r_target) ? (int)r8(OPTION_4) : -1, now == r_target);
+    draw_party(px0, py0, x1, row_h, 0, open_now(r_target) ? shown_cur(r_target, OPTION_4, (int)r8(OPTION_4)) : -1, now == r_target);
     party_routine = 0;
 
     char a[200] = "", b[120] = "";
@@ -1852,22 +1889,23 @@ static void draw_status(float x0, float y0, float x1, float y1) {
     if (!open_now(R_STATUS_WHO)) {                       /* status, or the order they stand in */
         static const char *const WHICH[2] = {"Status", "Order"};
         float ox1 = x0 + 62.0f;
+        int which = shown_cur(R_STATE_OPTIONS, OPTION_2, (int)r8(OPTION_2));
         win(x0, y0, ox1, y0 + 10.0f + 2 * 12.5f);
         for (int i = 0; i < 2; i++) {
             float base = y0 + 14.5f + (float)i * 12.5f;
             uint32_t c = WHITE;
             hit(x0 + 4.0f, ox1 - 4.0f, base, R_STATE_OPTIONS, OPTION_2, i, PAD_UP, PAD_DOWN, 0, 0);
-            if (i == (int)r8(OPTION_2)) {
+            if (i == which) {
                 bar(x0 + 4.0f, ox1 - 4.0f, base, now == R_STATE_OPTIONS ? BAR : BAR_OFF);
                 if (now == R_STATE_OPTIONS) c = NAVY;
             }
             text(x0 + 9.0f, base, WHICH[i], c);
         }
         draw_party(ox1 + 3.0f, y0, x1, 16.0f, 1, -1, 0);
-        foot(x0, x1, y1, r8(OPTION_2) ? "The order the party stands in." : "Each member's profile, techniques and skills.", "");
+        foot(x0, x1, y1, which ? "The order the party stands in." : "Each member's profile, techniques and skills.", "");
         return;
     }
-    int sel = (int)r8(OPTION_3);
+    int sel = shown_cur(R_STATUS_WHO, OPTION_3, (int)r8(OPTION_3));
     if (sel >= n) sel = n - 1;
     int id = members[sel];
     unsigned rec = CHAR_STATS + (unsigned)id * 0x80u;
@@ -1997,6 +2035,15 @@ static void draw_status(float x0, float y0, float x1, float y1) {
 static int item_price(int id) { return id > 0 ? (int)ui_rom16(ITEM_DATA + (uint32_t)(id - 1) * 0x16u + I_PRICE) : 0; }
 static int item_price_of(int id) { return item_price(id); }
 
+/* what is worn once `item` is put on, as the game tries it: a weapon in the right hand, one for both hands with the
+ * left emptied, a shield with such a weapon put away */
+static void try_on(uint8_t *worn, int item) {
+    int kind = item_kind(item), both = item_kind(worn[0]) == 3 || item_kind(worn[0]) == 4;
+    if (kind >= 1 && kind <= 4) { worn[0] = (uint8_t)item; if (kind >= 3) worn[1] = 0; }
+    else if (kind == 5) { worn[1] = (uint8_t)item; if (both) worn[0] = 0; }
+    else if (kind == 6 || kind == 7) worn[kind == 6 ? 2 : 3] = (uint8_t)item;
+}
+
 /* what putting `item` on would do for a member: 0 if they cannot wear it */
 static int would_change(int id, unsigned rec, int item, int *attack, int *defense) {
     int kind = item_kind(item);
@@ -2005,11 +2052,7 @@ static int would_change(int id, unsigned rec, int item, int *attack, int *defens
     int have[N_STATS], will[N_STATS];
     for (int i = 0; i < 4; i++) worn[i] = (uint8_t)r8(rec + C_EQUIP + (unsigned)i);
     stats_with(rec, worn, have);
-    int both = item_kind(worn[0]) == 3 || item_kind(worn[0]) == 4;
-    if (kind <= 2) worn[0] = (uint8_t)item;
-    else if (kind <= 4) { worn[0] = (uint8_t)item; worn[1] = 0; }
-    else if (kind == 5) { worn[1] = (uint8_t)item; if (both) worn[0] = 0; }
-    else worn[kind == 6 ? 2 : 3] = (uint8_t)item;
+    try_on(worn, item);
     stats_with(rec, worn, will);
     *attack = will[ST_ATTACK] - have[ST_ATTACK];
     *defense = will[ST_DEFENSE] - have[ST_DEFENSE];
@@ -2040,7 +2083,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
     text_right(lx1 - 30.0f, y0 + 12.6f, t, WHITE);
     text(lx1 - 27.0f, y0 + 12.6f, "mst", SOFT);
     if (face) draw_picture(face, x0 + (84.0f - (float)face->w * 8.0f) / 2.0f, y0 + 23.0f);
-    int trade = open_now(R_SHOP_BUYSELL), buying = open_now(R_SHOP_BUY), selling = open_now(R_SHOP_SELL);
+    int trade = open_now(R_SHOP_BUYSELL), which = shown_cur(R_SHOP_BUYSELL, OPTION_2, (int)r8(OPTION_2)), buying = open_now(R_SHOP_BUY), selling = open_now(R_SHOP_SELL);
     float ty0 = y0 + 23.0f + 48.0f + 4.0f;
     if (trade) {
         static const char *const WHICH[2] = {"Buy", "Sell"};
@@ -2049,7 +2092,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
             float base = ty0 + 14.5f + (float)i * 12.5f;
             uint32_t c = WHITE;
             hit(x0 + 4.0f, lx1 - 4.0f, base, R_SHOP_BUYSELL, OPTION_2, i, PAD_UP, PAD_DOWN, 0, 0);
-            if (i == (int)r8(OPTION_2)) {
+            if (i == which) {
                 bar(x0 + 4.0f, lx1 - 4.0f, base, now == R_SHOP_BUYSELL ? BAR : BAR_OFF);
                 if (now == R_SHOP_BUYSELL) c = NAVY;
             }
@@ -2084,13 +2127,13 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
     if (!trade && !buying && !selling) return;           /* an inn: the keeper, their words, yes or no */
 
     /* the goods, or the pack */
-    int sell = selling || (!buying && r8(OPTION_2) == 1);
+    int sell = selling || (!buying && which == 1);
     uint8_t list[40];
     int count = 0, cursor = -1;
     uint32_t money = ui_ram32(MONEY);
     if (sell) {
         while (count < 40 && r8(INVENTORY + (unsigned)count)) { list[count] = (uint8_t)r8(INVENTORY + (unsigned)count); count++; }
-        if (selling) cursor = (int)r16(SELL_PAGE) * 8 + (int)r8(OPTION_3);
+        if (selling) cursor = shown_cur(R_SHOP_SELL, OPTION_3, (int)r16(SELL_PAGE) * 8 + (int)r8(OPTION_3));
     } else {
         uint32_t a = SHOP_GOODS;
         for (unsigned i = 0; i < r8(SHOP_ID) && i < 64; i++) {
@@ -2098,9 +2141,10 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
             a++;
         }
         while (count < 16 && ui_rom8(a + (uint32_t)count) != 0xFF) { list[count] = (uint8_t)ui_rom8(a + (uint32_t)count); count++; }
-        if (buying) cursor = (int)r8(OPTION_3);
+        if (buying) cursor = shown_cur(R_SHOP_BUY, OPTION_3, (int)r8(OPTION_3));
     }
     if (cursor >= count) cursor = count - 1;
+    int qty = buying && cursor == (int)r8(OPTION_3) ? buy.qty : 1;     /* (how many: of the row the game's cursor is on) */
     int members[5], n = party(members);
     float by1 = y1 - fh - 3.0f, ph = 9.0f + 15.0f + (float)n * 12.6f, gx1, gy1, px0, py0;
     if (w >= 280.0f) { gx1 = rx0 + w * 0.5f - 1.5f; gy1 = by1; px0 = gx1 + 3.0f; py0 = y0; }
@@ -2141,7 +2185,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
                 if (focus) c = pc = NAVY;
                 else c = WHITE;
             }
-            int many = i == cursor && buying ? buy.qty : 1;
+            int many = i == cursor ? qty : 1;
             snprintf(t, sizeof t, "%d", price * many);
             text_room(rx0 + 9.0f, base, ui_item_name(list[i]), c, gx1 - rx0 - 22.0f - ui_text_width(t, CAP * S) / S);
             text_right(gx1 - 9.0f, base, t, pc);
@@ -2149,10 +2193,10 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
                 int most = buy_most(list[i]);
                 float qx = gx1 - 58.0f;
                 if (most > 1) {
-                    snprintf(t, sizeof t, "x%d", buy.qty);
+                    snprintf(t, sizeof t, "x%d", qty);
                     text_mid(qx, base, t, NAVY);
-                    ui_triangle(&cv, (qx - 13.5f) * S, (base - 2.9f) * S, 2.6f * S, 3, buy.qty > 1 ? NAVY : 0x9AA6D0u, 255);
-                    ui_triangle(&cv, (qx + 13.5f) * S, (base - 2.9f) * S, 2.6f * S, 2, buy.qty < most ? NAVY : 0x9AA6D0u, 255);
+                    ui_triangle(&cv, (qx - 13.5f) * S, (base - 2.9f) * S, 2.6f * S, 3, qty > 1 ? NAVY : 0x9AA6D0u, 255);
+                    ui_triangle(&cv, (qx + 13.5f) * S, (base - 2.9f) * S, 2.6f * S, 2, qty < most ? NAVY : 0x9AA6D0u, 255);
                     qhits[0] = (QtyHit){qx - 21.0f, base - 8.6f, qx - 7.0f, base + 3.6f, -1};
                     qhits[1] = (QtyHit){qx + 7.0f, base - 8.6f, qx + 21.0f, base + 3.6f, 1};
                     nqhits = 2;
@@ -2168,7 +2212,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
         int owned = 0;
         for (int i = 0; i < 40; i++) owned += (int)r8(INVENTORY + (unsigned)i) == item;
         if (sell) snprintf(t, sizeof t, item_price(item) ? TRF("Sells for %d mst") : "Cannot be sold", item_price(item) / 2);
-        else if (buy.qty > 1) snprintf(t, sizeof t, TRF("In the pack: %d   Buying %d"), owned, buy.qty);
+        else if (qty > 1) snprintf(t, sizeof t, TRF("In the pack: %d   Buying %d"), owned, qty);
         else snprintf(t, sizeof t, TRF("In the pack: %d"), owned);
         text(px0 + 9.0f, py0 + 13.5f, t, SOFT);
     } else {
@@ -2208,7 +2252,8 @@ static void macro_turn(unsigned at, int brief, char *out, size_t n) {
 static void draw_macros(float x0, float y0, float x1, float y1) {
     static const char *const NTH[5] = {"first", "second", "third", "fourth", "fifth"};
     uint32_t now = routine_of(r16(WINDOW_INDEX));
-    int letter = (int)r8(OPTION_2) & 7;
+    int letter = shown_cur(R_MACRO_LETTERS, OPTION_2, (int)r8(OPTION_2)) & 7;
+    int who = shown_cur(R_MACRO_WHO, OPTION_3, (int)r8(OPTION_3)), what = shown_cur(R_MACRO_DO, OPTION_4, (int)r8(OPTION_4));
     int who_open = open_now(R_MACRO_WHO), do_open = open_now(R_MACRO_DO);
     int setting = who_open || do_open || open_now(R_MACRO_SET) || open_now(R_MACRO_SET_Q);
     int chosen = (int)r16(MACRO_CHOSEN), turns = (int)r16(MACRO_PARTY) + 1;
@@ -2251,10 +2296,10 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
         snprintf(t, sizeof t, "%d", i + 1);
         text(x0 + 9.0f, base, t, SOFT);
         if (in_hand) {                               /* the turn being given: whoever the cursor is on, what it is on */
-            int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + (r8(OPTION_3) % 5u));
+            int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + ((unsigned)who % 5u));
             static const char *const DO[5] = {"Attack", "Technique", "Skill", "Item", "Defend"};
             if (id < 11) text(x0 + 22.0f, base, UI_CHAR_NAMES[id], SOFT);
-            if (do_open) text(x0 + 56.0f, base, DO[r8(OPTION_4) % 5u], SOFT);
+            if (do_open) text(x0 + 56.0f, base, DO[(unsigned)what % 5u], SOFT);
         } else {
             int id = (int)r8(at);
             if (id < 11) text(x0 + 22.0f, base, UI_CHAR_NAMES[id], c);
@@ -2266,7 +2311,7 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
     /* who acts next: those not yet given a turn */
     win(px1 + 3.0f, by0, x1, by1);
     if (who_open && chosen < 5) {
-        int left = turns - chosen, cursor = (int)r8(OPTION_3);
+        int left = turns - chosen;
         snprintf(t, sizeof t, TRF("Acts %s"), TR(NTH[chosen]));
         text(px1 + 12.0f, by0 + 13.5f, t, SOFT);
         for (int i = 0; i < left && i < 5; i++) {
@@ -2274,7 +2319,7 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
             int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + (unsigned)i);
             uint32_t c = WHITE;
             hit(px1 + 7.0f, x1 - 4.0f, base, R_MACRO_WHO, OPTION_3, i, PAD_UP, PAD_DOWN, 0, 0);
-            if (i == cursor) {
+            if (i == who) {
                 bar(px1 + 7.0f, x1 - 4.0f, base, now == R_MACRO_WHO ? BAR : BAR_OFF);
                 if (now == R_MACRO_WHO) c = NAVY;
             }
@@ -2294,7 +2339,7 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
         float cx0 = x0 + 4.0f + (w - 8.0f) * (float)i / 5.0f, cx1 = x0 + 4.0f + (w - 8.0f) * (float)(i + 1) / 5.0f;
         uint32_t c = do_open ? WHITE : FAINT;
         if (do_open) hit(cx0, cx1, y1 - 36.2f, R_MACRO_DO, OPTION_4, i, PAD_LEFT, PAD_RIGHT, 0, 0);
-        if (do_open && i == (int)r8(OPTION_4)) {
+        if (do_open && i == what) {
             bar(cx0, cx1, y1 - 36.2f, now == R_MACRO_DO ? BAR : BAR_OFF);
             if (now == R_MACRO_DO) c = NAVY;
         }
@@ -2310,7 +2355,7 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
     } else if (now == R_MACRO_WHO && chosen < 5) {
         snprintf(a, sizeof a, TRF("Who acts %s?"), TR(NTH[chosen]));
     } else if (now == R_MACRO_DO) {
-        int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + (r8(OPTION_3) % 5u));
+        int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + ((unsigned)who % 5u));
         snprintf(a, sizeof a, TRF("What does %s do?"), id < 11 ? TR(UI_CHAR_NAMES[id]) : TR("this one"));
     } else if (now == R_MACRO_TECHS) snprintf(a, sizeof a, "Which technique?");
     else if (now == R_MACRO_SKILLS) snprintf(a, sizeof a, "Which skill?");
@@ -2348,7 +2393,7 @@ static int equip_list_now(void) { return active && screen == SCR_EQUIP && equip_
 
 static void draw_equip(float x0, float y0, float x1, float y1) {
     int focus = equip_focus();
-    int members[5], n = party(members), sel = (int)r8(OPTION_2);
+    int members[5], n = party(members), sel = shown_cur(R_MEMBERS, OPTION_2, (int)r8(OPTION_2));
     if (!n) return;
     if (sel >= n) sel = n - 1;
     int id = members[sel];
@@ -2371,13 +2416,32 @@ static void draw_equip(float x0, float y0, float x1, float y1) {
     float by0 = y0 + 22.0f, by1 = y1 - 30.0f, lw = w * 0.5f - 1.5f;
     float lx1 = x0 + lw, rx0 = lx1 + 3.0f;
 
+    /* what they could put on: the game's list once it has made it, before that the same from the pack */
+    uint8_t list[40];
+    int count = 0, cursor = -1;
+    if (focus == F_MEMBER || (focus == F_LIST && !open_now(R_LIST))) {
+        for (int i = 0; i < 40; i++) {
+            int item = (int)r8(INVENTORY + (unsigned)i), kind = item_kind(item);
+            if (item && kind >= 1 && kind <= 7 && (ui_rom16(ITEM_DATA + (uint32_t)(item - 1) * 0x16u + I_WHO) >> id & 1))
+                list[count++] = (uint8_t)item;
+        }
+        if (focus == F_LIST && count) cursor = 0;        /* (chosen: the list is opening, on its first) */
+    } else {
+        count = (int)r16(EQUIP_COUNT);
+        if (count > 40) count = 40;
+        for (int i = 0; i < count; i++) list[i] = (uint8_t)r8(EQUIP_LIST + (unsigned)i);
+        if (focus == F_LIST || focus == F_HAND) cursor = shown_cur(R_LIST, OPTION_3, (int)r16(EQUIP_PAGE) * 8 + (int)r8(OPTION_3));
+        if (cursor >= count) cursor = count - 1;
+    }
+
     /* what they wear -- the game's order: head, right hand, left hand, body -- and every stat */
     static const char *const SLOT[4] = {"Head", "R hand", "L hand", "Body"};
     static const int SLOT_AT[4] = {2, 0, 1, 3};          /* into the record's equipment */
     uint8_t worn[4];
     for (int i = 0; i < 4; i++) worn[i] = (uint8_t)r8(rec + C_EQUIP + (unsigned)i);
     int both = item_kind(worn[0]) == 3 || item_kind(worn[0]) == 4;
-    int slot_cursor = focus == F_SLOTS ? (int)r8(OPTION_4) & 3 : focus == F_HAND ? 1 + ((int)r8(OPTION_4) & 1) : -1;
+    int slot_cursor = focus == F_SLOTS ? shown_cur(R_SLOTS, OPTION_4, (int)r8(OPTION_4)) & 3
+                    : focus == F_HAND ? 1 + (shown_cur(R_LIST, OPTION_4, (int)r8(OPTION_4)) & 1) : -1;
     win(x0, by0, lx1, by1);
     for (int i = 0; i < 4; i++) {
         float base = by0 + 14.0f + (float)i * 12.5f;
@@ -2399,6 +2463,16 @@ static void draw_equip(float x0, float y0, float x1, float y1) {
     int have[N_STATS], will[N_STATS];
     stats_with(rec, worn, have);
     stats_shown(rec, will);
+    /* (the port walking the game's cursor somewhere, past other rows: the game tries those on; here, the lit one) */
+    uint8_t with[4];
+    memcpy(with, worn, sizeof with);
+    if (focus == F_LIST && cursor >= 0 && (int)r16(EQUIP_TRIED) != list[cursor]) {
+        try_on(with, list[cursor]);
+        stats_with(rec, with, will);
+    } else if (focus == F_SLOTS && slot_cursor != ((int)r8(OPTION_4) & 3)) {
+        with[SLOT_AT[slot_cursor]] = 0;
+        stats_with(rec, with, will);
+    }
     int trying = focus == F_LIST || focus == F_SLOTS || focus == F_HAND;
     for (int k = 0; k < N_STATS; k++) {
         float base = line + 12.0f + (float)k * 11.6f;
@@ -2414,24 +2488,6 @@ static void draw_equip(float x0, float y0, float x1, float y1) {
         }
     }
 
-    /* what they could put on: the game's list once it has made it, before that the same from the pack */
-    uint8_t list[40];
-    int count = 0, cursor = -1;
-    if (focus == F_MEMBER) {
-        for (int i = 0; i < 40; i++) {
-            int item = (int)r8(INVENTORY + (unsigned)i), kind = item_kind(item);
-            if (item && kind >= 1 && kind <= 7 && (ui_rom16(ITEM_DATA + (uint32_t)(item - 1) * 0x16u + I_WHO) >> id & 1))
-                list[count++] = (uint8_t)item;
-        }
-    } else {
-        count = (int)r16(EQUIP_COUNT);
-        if (count > 40) count = 40;
-        for (int i = 0; i < count; i++) list[i] = (uint8_t)r8(EQUIP_LIST + (unsigned)i);
-        if (focus == F_LIST || focus == F_HAND) cursor = (int)r16(EQUIP_PAGE) * 8 + (int)r8(OPTION_3);
-        /* (walked over a page's edge by the arrows: the bar is where the walk ends) */
-        if (focus == F_LIST && drive.on && drive.nopick && drive.h.routine == R_LIST) cursor = drive.h.page * 8 + drive.h.target;
-        if (cursor >= count) cursor = count - 1;
-    }
     win(rx0, by0, x1, by1);
     int rows = (int)((by1 - by0 - 10.0f) / 12.0f), first = 0;
     if (cursor >= rows) first = cursor - rows + 1;
@@ -2506,7 +2562,7 @@ static void draw_system(float x0, float y0, float x1, float y1) {
     };
     static const char *const WORLDS[6] = {"Motavia", "Dezolis", "Rykros", "Zelan", "Kuran", "The Air Castle"};
     uint32_t at = routine_of(r16(WINDOW_INDEX));
-    int sel = (int)r8(OPTION_1) & 3;
+    int sel = shown_cur(R_SYS, OPTION_1, (int)r8(OPTION_1)) & 3;
     float cmd = 84.0f, rx0 = x0 + cmd + 3.0f, py1 = y1 - 30.0f;
     char t[96];
 
@@ -2528,7 +2584,8 @@ static void draw_system(float x0, float y0, float x1, float y1) {
     win(rx0, y0, x1, py1);
     text(rx0 + 9.0f, y0 + 14.0f, NAMES[sel], SOFT);
     if (sel == 0) {
-        int saving = at == R_SYS_SAVE || at == R_SYS_YESNO, cur = (int)r8(OPTION_2), page = savepages_page();
+        int saving = at == R_SYS_SAVE || at == R_SYS_YESNO, page = savepages_page();
+        int cur = shown_cur(R_SYS_SAVE, OPTION_2, (int)r8(OPTION_2));
         if (savepages_count() > 1) {                     /* which of the twelve these are; Left / Right: the others */
             snprintf(t, sizeof t, TRF("%d to %d of %d"), page * 3 + 1, page * 3 + 3, savepages_count() * 3);
             text_right(x1 - 30.0f, y0 + 14.0f, t, SOFT);
@@ -2583,7 +2640,7 @@ static void draw_system(float x0, float y0, float x1, float y1) {
     } else if (sel == 1 || sel == 2) {
         uint32_t mine = sel == 1 ? R_SYS_MSG : R_SYS_BTL;
         unsigned var = sel == 1 ? MESSAGE_SPEED : BATTLE_SPEED;
-        int cur = (int)r8(var), focus = at == mine;
+        int cur = shown_cur(mine, var, (int)r8(var)), focus = at == mine;
         float base = y0 + 40.0f, x = rx0 + 12.0f;
         x += text(x, base, "Fast", SOFT) + 8.0f;
         for (int i = 0; i < 5; i++) {
@@ -2603,7 +2660,8 @@ static void draw_system(float x0, float y0, float x1, float y1) {
         /* the layouts, in the game's order: what A, B and C do */
         static const uint8_t LAYOUT[6][3] = {{0, 1, 2}, {2, 1, 0}, {0, 2, 1}, {1, 2, 0}, {1, 0, 2}, {2, 0, 1}};
         static const char *const DOES[3] = {"Camp menu", "Cancel", "Talk"};
-        int focus = at == R_SYS_BTN, now = (int)r8(BUTTON_LAYOUT), cur = focus ? (int)r8(OPTION_3) : now;
+        int focus = at == R_SYS_BTN, now = (int)r8(BUTTON_LAYOUT) / 2;
+        int cur = focus ? shown_cur(R_SYS_BTN, OPTION_3, (int)r8(OPTION_3)) : now;
         float colw = fminf(74.0f, (x1 - rx0 - 24.0f) / 3.0f), tx = rx0 + 12.0f;
         for (int b = 0; b < 3; b++) {
             static const char *const KEYS[3] = {"A", "B", "C"};
@@ -2646,7 +2704,7 @@ static void draw_system(float x0, float y0, float x1, float y1) {
     if (!(note && foot_as_drawn(note, rx0, x1, y1, 27.0f, more) > 0.0f)) foot(rx0, x1, y1, said[0] ? said : HELP[sel], more);
     if (at == R_SYS_YESNO) {                             /* its yes and no, at the foot's right */
         static const char *const YN[2] = {"Yes", "No"};
-        int cur = (int)r8(OPTION_3) & 1;
+        int cur = shown_cur(R_SYS_YESNO, OPTION_3, (int)r8(OPTION_3)) & 1;
         float x = x1 - 62.0f, base = y1 - 16.6f;
         for (int i = 0; i < 2; i++) {
             float bw = 26.0f;
@@ -2730,7 +2788,7 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
     } else if (screen != SCR_PLAIN && screen != SCR_CHEST) {
         /* (also while the game opens its other two, and as it closes them: the row stays lit throughout) */
         int on_main = screen == SCR_MAIN && kind_of(routine_of(r16(WINDOW_INDEX))) == K_MAIN;
-        draw_commands(m, m, m + cmd, (int)r8(OPTION_1), on_main && veh_focus < 0);
+        draw_commands(m, m, m + cmd, shown_cur(R_MENU, OPTION_1, (int)r8(OPTION_1)), on_main && veh_focus < 0);
         nvhits = 0;
         if (screen == SCR_MAIN) draw_vehicles(m, m + 10.0f + 7 * 13.0f + 3.0f, m + cmd);
         draw_meseta(m, H - m, m + cmd);

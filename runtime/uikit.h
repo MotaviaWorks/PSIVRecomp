@@ -62,6 +62,11 @@ int   ui_text_lines(float width, float cap, const char *s);   /* the lines it ta
 int   ui_ready(void);                    /* the font is loaded */
 
 /* the game's data */
+/* The pad's buttons as the game has them laid out (its own Buttons page): the one that goes back; the one that talks,
+ * and chooses; and both that choose in a menu (the other opens the camp menu in the field) */
+uint8_t ui_back_pad(void);
+uint8_t ui_ok_pad(void);
+uint8_t ui_ok_pads(void);
 /* Chaz .. Seth, by character ID: the names of the cartridge playing (the Japanese one's: ルディ, ライラ ...; an
  * edition's: Rudy, Lyla ...) */
 const char *const *ui_char_names(void);

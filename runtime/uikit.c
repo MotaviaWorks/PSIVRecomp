@@ -2,6 +2,7 @@
  * The port's UI drawing kit: see uikit.h.
  */
 #include "uikit.h"
+#include "bus.h"
 #include "hdtext.h"
 #include "m68k.h"
 #include "cart.h"
@@ -72,6 +73,20 @@ uint32_t ui_ram32(unsigned a) { return (uint32_t)ui_ram16(a) << 16 | ui_ram16(a 
 unsigned ui_rom8(uint32_t a) { return m68k_rom && a < m68k_rom_size ? m68k_rom[a] : 0; }
 unsigned ui_rom16(uint32_t a) { return ui_rom8(a) << 8 | ui_rom8(a + 1); }
 uint32_t ui_rom32(uint32_t a) { return (uint32_t)ui_rom16(a) << 16 | ui_rom16(a + 2); }
+
+/* what A, B and C do, by the Buttons page's six rows (Button_Mappings_Index: twice the row) */
+#define BUTTON_MAPPINGS 0xF43Eu
+uint8_t ui_back_pad(void) {
+    static const uint8_t KEY[6] = {PAD_B, PAD_B, PAD_C, PAD_A, PAD_A, PAD_C};
+    unsigned row = ui_ram16(BUTTON_MAPPINGS) / 2;
+    return row < 6 ? KEY[row] : PAD_B;
+}
+uint8_t ui_ok_pad(void) {
+    static const uint8_t KEY[6] = {PAD_C, PAD_A, PAD_B, PAD_B, PAD_C, PAD_A};
+    unsigned row = ui_ram16(BUTTON_MAPPINGS) / 2;
+    return row < 6 ? KEY[row] : PAD_C;
+}
+uint8_t ui_ok_pads(void) { return (uint8_t)((PAD_A | PAD_B | PAD_C) & ~ui_back_pad()); }
 
 /* ------------------------------------------------------------------ names */
 void ui_decode_name(const uint8_t *src, int max, char *out, int out_size) {

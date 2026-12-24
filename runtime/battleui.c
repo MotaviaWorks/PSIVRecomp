@@ -1423,9 +1423,10 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
 typedef struct { float x0, y0, x1, y1; int menu, index, confirm; } Hit;
 /* a click (or a step through grouped items) played as the pad: see battleui_pad */
 static struct {
-    int on, menu, fighter, target, confirm;
+    int on, menu, fighter, target;
     int hold, rest, presses, waited, ticks;
-    uint8_t press;
+    uint8_t press, then;             /* then: the button pressed when it is there -- OK of an entry clicked, or what
+                                      * the player pressed meanwhile; 0: none */
 } drive;
 /* The cursor the menus show: the game's own -- or, while the port is walking it somewhere for the mouse, where
  * it is going. (The walk is a press at a time, and to another column of a list by way of that column's top: shown
@@ -2227,7 +2228,7 @@ int battleui_click(float fx, float fy, int right) {
         drive.menu = h->menu;
         drive.fighter = (int)r16(COMD_INPUT);
         drive.target = h->index;
-        drive.confirm = h->confirm;
+        drive.then = h->confirm ? ui_ok_pad() : 0;
         return 1;
     }
     return 0;
@@ -2237,7 +2238,7 @@ int battleui_click(float fx, float fy, int right) {
  * the entry lights and its line shows, as with the pad. Not a page's arrow (resting on one would
  * turn pages), and never in place of a click's presses under way. */
 int battleui_hover(float fx, float fy) {
-    if (!active || pulse_b > 0 || (drive.on && drive.confirm)) return 0;
+    if (!active || pulse_b > 0 || (drive.on && drive.then)) return 0;
     for (int i = nhits - 1; i >= 0; i--) {
         const Hit *h = &hits[i];
         if (fx < h->x0 || fx >= h->x1 || fy < h->y0 || fy >= h->y1) continue;
@@ -2288,7 +2289,32 @@ int battleui_quiet_cursor(void) {
     return 1;
 }
 
+/* the game opening a menu, closing it, or turning a page of a list: a button pressed now is not heard */
+static int menu_busy(void) {
+    unsigned r2 = r16(BATTLE_ROUTINE_2);
+    if ((r2 & 0x8000) || (r2 >= 0x39 && r2 <= 0x43)) return 1;   /* still opening; the item pages being built */
+    switch (r2) {
+    case 0x07: case 0x0B: case 0x0E: case 0x0F:          /* the techniques: opening, closing, the pages either side */
+    case 0x10: case 0x13: case 0x14: case 0x15:          /* the skills */
+    case 0x16: case 0x19: case 0x1A: case 0x1B:          /* the items */
+        return 1;
+    default: return 0;
+    }
+}
+
 uint8_t battleui_pad(uint8_t user, uint8_t pad) {
+    static uint8_t was, kept;                            /* kept: pressed while the port was walking the cursor: kept from
+                                                          * the game until it is let go */
+    const uint8_t arrows = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, buttons = PAD_A | PAD_B | PAD_C, back = ui_back_pad();
+    uint8_t fresh = user & (uint8_t)~was;
+    was = user;
+    kept &= user;
+    user &= (uint8_t)~kept;
+    pad &= (uint8_t)~kept;
+    if (active && drive.on && drive.then) {              /* a choice on its way: the arrows wait for it */
+        user &= (uint8_t)~arrows;
+        pad &= (uint8_t)~arrows;
+    }
     /* the battle's three choices lie across the bar: Left and Right move
      * among them as Up and Down do in the game's own window */
     int across = active && (pad & (PAD_LEFT | PAD_RIGHT)) ? menu_of((int)(r16(BATTLE_ROUTINE_2) & 0x7FFF)) : M_NONE;
@@ -2296,21 +2322,18 @@ uint8_t battleui_pad(uint8_t user, uint8_t pad) {
         pad = (uint8_t)((pad & ~(PAD_LEFT | PAD_RIGHT)) | (pad & PAD_LEFT ? PAD_UP : 0) | (pad & PAD_RIGHT ? PAD_DOWN : 0));
     if (pulse_b > 0) {                                  /* a right click: B */
         if (user) pulse_b = 0;
-        else return --pulse_b > 0 ? PAD_B : 0;
+        else return --pulse_b > 0 ? back : 0;
     }
     /* grouped items: the arrows go as in the game's own pages of four (page_step); held, they repeat.
      * The game never sees them: its cursor is walked to the row's slot, nothing chosen */
     {
-        static uint8_t was;
         static int held;
-        uint8_t arrows = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, fresh = user & (uint8_t)~was;
-        was = user;
         int on_items = active && group_items && groups.valid && groups.n > 0
                        && menu_of((int)(r16(BATTLE_ROUTINE_2) & 0x7FFF)) == M_ITEM && (int)r16(COMD_INPUT) == groups.fighter;
         if (on_items && (user & arrows)) {
             held = (fresh & arrows) ? 0 : held + 1;
             if ((fresh & arrows) || (held >= 18 && held % 5 == 0)) {
-                int from = drive.on && !drive.confirm && drive.menu == M_ITEM ? drive.target
+                int from = drive.on && !drive.then && drive.menu == M_ITEM ? drive.target
                          : (int)r16(ITEM_INDEX + (unsigned)groups.fighter * 2);
                 uint8_t key = user & PAD_DOWN ? PAD_DOWN : user & PAD_UP ? PAD_UP : user & PAD_RIGHT ? PAD_RIGHT : PAD_LEFT;
                 int row = page_step(group_row(from), groups.n, 4, key);
@@ -2326,20 +2349,35 @@ uint8_t battleui_pad(uint8_t user, uint8_t pad) {
         }
     }
     if (!drive.on) return pad;
+    int menu = (r16(BATTLE_ROUTINE_2) & 0x7FFF) == 0x30 ? M_MACRO : menu_of((int)(r16(BATTLE_ROUTINE_2) & 0x7FFF));
+    int here = active && menu == drive.menu && (int)r16(COMD_INPUT) == drive.fighter;
+    /* A button while the port walks the cursor: meant for the entry that is lit, and the game's cursor is on another
+     * yet (its OK took that one: the Dimate lit, a Monomate used). OK is pressed when the walk is there; Back ends
+     * the walk, and is pressed as soon as the game can hear it (as fieldmenu_pad) */
+    if (here && (user & buttons) && !(drive.press & buttons)) {
+        if (fresh & buttons) drive.then = fresh & back ? back : ui_ok_pad();
+        kept |= user & buttons;
+        user &= (uint8_t)~buttons;
+        pad &= (uint8_t)~buttons;
+    }
     if (user || !active) { drive.on = 0; return pad; }  /* the player takes over */
     if (drive.hold > 0) { drive.hold--; return drive.press; }
     if (drive.rest > 0) { drive.rest--; return 0; }     /* let go: the menus act on new presses */
-    if (drive.press == PAD_C) { drive.on = 0; return 0; }   /* chosen */
-    int menu = (r16(BATTLE_ROUTINE_2) & 0x7FFF) == 0x30 ? M_MACRO : menu_of((int)(r16(BATTLE_ROUTINE_2) & 0x7FFF));
-    if (menu != drive.menu || (int)r16(COMD_INPUT) != drive.fighter) {
+    if (drive.press & buttons) {                        /* chosen */
+        if (drive.press == back && here && ++drive.waited < 20) return 0;   /* (left: the list as shown, until it is closed) */
+        drive.on = 0;
+        return 0;
+    }
+    if (!here) {
         if (++drive.waited > 40) drive.on = 0;          /* a page turning, a window opening: wait */
         return 0;
     }
+    uint8_t p = drive.then == back ? 0 : drive_step();   /* (leaving: no need to go on) */
+    if (!p && menu_busy()) { if (++drive.waited > 40) drive.on = 0; return 0; }   /* there, the page still turning */
     drive.waited = 0;
-    uint8_t p = drive_step();
     if (!p) {
-        if (!drive.confirm) { drive.on = 0; return 0; } /* a page arrow: just there */
-        p = PAD_C;
+        if (!drive.then) { drive.on = 0; return 0; }    /* a page arrow, the grouped items: just there */
+        p = drive.then;
     }
     if (++drive.presses > 48) { drive.on = 0; return 0; }
     drive.press = p;
