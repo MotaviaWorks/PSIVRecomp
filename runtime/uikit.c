@@ -566,7 +566,8 @@ void ui_mask(const UiCanvas *cv, const uint8_t *mask, int mw, int mh, float x0, 
  * detail: PsiLok, 2026-11-22, "after 4 or 5 times, it stopped and kept using the smaller sprite version".) */
 #define EVEN_MAX 40
 static struct { const uint8_t *src; int w, n; uint8_t *rgba; unsigned used; } even[EVEN_MAX];
-static struct { const uint8_t *src; int n; } even_seen[32];
+static struct { const uint8_t *src; int n; } even_seen[EVEN_MAX];     /* each picture's last size, the oldest given up */
+static int even_next;
 static unsigned even_clock;
 
 static void even_make(const UiImage *im, int n, uint8_t *out) {
@@ -625,7 +626,9 @@ static const UiImage *image_even(const UiImage *im, int n, UiImage *copy) {
         if (!even[i].rgba) old = i;
         else if (even[old].rgba && even[i].used < even[old].used) old = i;
     }
-    int k = (int)(((uintptr_t)im->rgba >> 4) % (sizeof even_seen / sizeof even_seen[0]));
+    int k = 0;
+    while (k < EVEN_MAX && even_seen[k].src != im->rgba) k++;
+    if (k == EVEN_MAX) { k = even_next; even_next = (even_next + 1) % EVEN_MAX; }
     if (even_seen[k].src != im->rgba || even_seen[k].n != n) {      /* the first time: only noted */
         even_seen[k].src = im->rgba;
         even_seen[k].n = n;
