@@ -88,7 +88,8 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #who .group { margin-bottom: 8px; }
 #who .group.party { --head: var(--party); } #who .group.story { --head: var(--story); }
 #who .group.town { --head: var(--town); } #who .group.still { --head: var(--still); } #who .group.foe { --head: var(--foe); }
-#who .group.scene { --head: var(--story); }
+#who .group.scene { --head: var(--story); } #who .group.whole, #who .group.strike { --head: var(--still); }
+#who .group.whole .items button { min-height: 0; } #who .group.whole canvas { width: 40px; height: 77px !important; }
 #who .group.fx { --head: var(--fx); } #who .group.panel { --head: var(--still); }
 #who summary { display: grid; grid-template-columns: auto 1fr auto; gap: 0 9px; align-items: center; cursor: pointer; list-style: none;
                padding: 7px 10px; font-weight: 700; color: var(--ink); background: var(--head); border-radius: 3px; box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 3px 0 var(--ink); }
@@ -107,7 +108,8 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #who .items button[aria-current=true] { background: var(--body); box-shadow: inset 0 0 0 3px var(--head); }
 #who canvas { width: 32px; transition: transform .1s; }
 #who .group.still canvas { width: 48px; height: 48px !important; }
-#who .group.panel .items button, #who .group.scene .items button { min-height: 0; }
+#who .group.panel .items button, #who .group.scene .items button, #who .group.strike .items button { min-height: 0; }
+#who .group.strike canvas { width: 46px; height: 58px !important; object-fit: cover; }
 #who .group.scene canvas { width: auto; max-width: 62px; height: 46px !important; object-fit: contain; }
 #who .group.panel canvas { width: auto; max-width: 62px; height: 46px !important; object-fit: contain; }
 #who .mark { position: absolute; top: 4px; right: 6px; color: var(--mint); font-size: 13px; line-height: 1; }
@@ -163,6 +165,10 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #canvaswrap canvas, #base { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #base { background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 32px 32px; }
 #edit { cursor: crosshair; touch-action: none; }
+/* lines over the canvas, their names beside it: a whole body's waist, where the game's picture ends, and the ground */
+.guide { position: absolute; left: 0; right: 0; height: 0; pointer-events: none; z-index: 1; border-top: 2px dashed var(--gold); opacity: .8; }
+.guide span { position: absolute; right: calc(100% + 8px); top: 0; transform: translateY(-50%); font-size: 13px; font-weight: 700; color: var(--gold); }
+.guide.inside span { right: auto; left: 6px; top: 3px; transform: none; }   /* (a wide canvas leaves no room beside it) */
 #brushring { position: absolute; pointer-events: none; z-index: 2; box-shadow: 0 0 0 1px rgba(22, 20, 46, .85), inset 0 0 0 1px rgba(241, 243, 255, .9); }
 #brushring.round { border-radius: 50%; } #brushring[hidden] { display: none; }
 #ghost { pointer-events: none; opacity: .55; } #ghost.over { z-index: 1; opacity: .6; }
@@ -215,13 +221,13 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #modpanel { position: fixed; inset: auto; margin: 0; padding: 14px 16px; border: 0; width: min(400px, calc(100vw - 24px)); overflow: visible; z-index: 30;
             color: var(--text); background: var(--panel); box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 12px 0 rgba(8, 30, 26, .45); }
 #modpanel::backdrop { background: transparent; }
-#modpanel::before, #modpanel::after, #picker::before, #picker::after { content: ""; position: absolute; pointer-events: none; }
-#modpanel::before, #picker::before { left: calc(var(--tail, 40px) - 14px); top: -16px; width: 28px; height: 16px; background: var(--ink);
+#modpanel::before, #modpanel::after, #picker::before, #picker::after, #loadpanel::before, #loadpanel::after { content: ""; position: absolute; pointer-events: none; }
+#modpanel::before, #picker::before, #loadpanel::before { left: calc(var(--tail, 40px) - 14px); top: -16px; width: 28px; height: 16px; background: var(--ink);
   clip-path: polygon(12px 0, 16px 0, 16px 4px, 20px 4px, 20px 8px, 24px 8px, 24px 12px, 28px 12px, 28px 16px, 0 16px, 0 12px, 4px 12px, 4px 8px, 8px 8px, 8px 4px, 12px 4px); }
-#modpanel::after, #picker::after { left: calc(var(--tail, 40px) - 10px); top: -12px; width: 20px; height: 12px; background: var(--panel);
+#modpanel::after, #picker::after, #loadpanel::after { left: calc(var(--tail, 40px) - 10px); top: -12px; width: 20px; height: 12px; background: var(--panel);
   clip-path: polygon(8px 0, 12px 0, 12px 4px, 16px 4px, 16px 8px, 20px 8px, 20px 12px, 0 12px, 0 8px, 4px 8px, 4px 4px, 8px 4px); }
-#modpanel.above::before, #picker.above::before { top: auto; bottom: -16px; transform: scaleY(-1); }
-#modpanel.above::after, #picker.above::after { top: auto; bottom: -12px; transform: scaleY(-1); }
+#modpanel.above::before, #picker.above::before, #loadpanel.above::before { top: auto; bottom: -16px; transform: scaleY(-1); }
+#modpanel.above::after, #picker.above::after, #loadpanel.above::after { top: auto; bottom: -12px; transform: scaleY(-1); }
 #modpanel h3 { margin: 0; font-size: 15px; color: var(--cyan); }
 #modpanel > .meta { margin: 2px 0 12px; }
 #modbox { display: grid; gap: 10px; }
@@ -234,7 +240,7 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #picker { position: fixed; inset: auto; margin: 0; padding: 14px 16px; border: 0; width: min(380px, calc(100vw - 24px)); overflow: visible; z-index: 30;
           color: var(--text); background: var(--panel); box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 12px 0 rgba(8, 30, 26, .45); }
 #picker::backdrop { background: transparent; }
-#picker.loose::before, #picker.loose::after { display: none; }
+#picker.loose::before, #picker.loose::after, #loadpanel.loose::before, #loadpanel.loose::after { display: none; }
 #picker h3 { margin: 0; font-size: 15px; color: var(--cyan); }
 #picker > .meta { margin: 2px 0 12px; }
 #pickbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -252,6 +258,28 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #picknear { margin: 0; font-size: 12px; line-height: 1.45; color: var(--soft); }
 #picknear i { display: inline-block; width: 12px; height: 12px; margin: 0 3px; vertical-align: -2px; box-shadow: 0 0 0 2px var(--ink); }
 #pickacts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+/* Load a picture: one from another program, as it came and as it will be drawn, side by side (one over the other, for a
+ * wide one), with its pixels a game pixel and the new colours to choose */
+#loadpanel { position: fixed; inset: auto; margin: 0; padding: 14px 16px; border: 0; width: min(720px, calc(100vw - 24px)); overflow: visible; z-index: 30;
+             color: var(--text); background: var(--panel); box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 12px 0 rgba(8, 30, 26, .45); }
+#loadpanel::backdrop { background: transparent; }
+#loadpanel h3 { margin: 0; font-size: 15px; color: var(--cyan); }
+#loadpanel h3:focus { outline: none; }
+#loadpanel > .meta { margin: 2px 0 10px; overflow-wrap: anywhere; }
+#loadpics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#loadpics.wide { grid-template-columns: minmax(0, 1fr); }
+#loadpics figure { margin: 0; display: grid; gap: 6px; align-content: start; }
+#loadpics .pic { display: grid; place-items: center; height: min(300px, 34vh); overflow: hidden;
+                 background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 16px 16px; box-shadow: inset 0 0 0 2px var(--ink); }
+#loadpics.wide .pic { height: min(170px, 20vh); }
+#loadpics canvas { display: block; }
+#loadpics figcaption { display: grid; gap: 1px; }
+#loadpics figcaption b { font-size: 14px; }
+#loadpics figcaption small { color: var(--soft); font-size: 12px; line-height: 1.35; }
+#loadbar { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; margin-top: 12px; }
+#loadbar button { padding: 4px 9px; font-size: 13px; }
+#loadacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; padding-top: 11px; border-top: 3px solid var(--ink); }
+@media (max-width: 560px) { #loadpics { grid-template-columns: minmax(0, 1fr); } #loadpics .pic { height: 150px; } #loadpanel { max-height: calc(100vh - 16px); overflow-y: auto; } }
 @media (max-width: 440px) { #pickbody { grid-template-columns: 1fr; justify-items: center; } #pickside { width: 100%; } }
 
 /* the film */
@@ -411,9 +439,22 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
       </div>
       <div id="pickacts"><button id="pickdrop" type="button">Remove</button><button id="pickchange" type="button">Change this colour</button><button id="pickadd" type="button" class="main">Add colour</button></div>
     </div>
+    <div id="loadpanel" popover="auto" role="dialog" aria-labelledby="loadhead">
+      <h3 id="loadhead" tabindex="-1" autofocus>Load a picture</h3>
+      <p class="meta" id="loadmeta"></p>
+      <div id="loadpics">
+        <figure><span class="pic"><canvas id="loadsrc" width="1" height="1"></canvas></span><figcaption id="loadsrccap"></figcaption></figure>
+        <figure><span class="pic"><canvas id="loadout" width="1" height="1"></canvas></span><figcaption id="loadoutcap"></figcaption></figure>
+      </div>
+      <div id="loadbar">
+        <div id="loadres" class="row" role="group" aria-label="Pixels a game pixel"><span class="rowlabel">Pixels a game pixel</span><button type="button" data-lres="1">1</button><button type="button" data-lres="2">2</button><button type="button" data-lres="4">4</button></div>
+        <div id="loadcols" class="row" role="group" aria-label="New colours"><span class="rowlabel">New colours</span><button type="button" data-lcols="0">None</button><button type="button" data-lcols="16">Up to 16</button><button type="button" data-lcols="64">Up to 64</button></div>
+      </div>
+      <div id="loadacts"><button type="button" id="loadcancel">Cancel</button><button type="button" id="loadgo" class="main">Load it</button></div>
+    </div>
     <input id="romfile" type="file" accept=".bin,.md,.gen,.smd" class="hidden">
     <input id="sprfile" type="file" accept=".spr" multiple class="hidden">
-    <input id="pngfile" type="file" accept="image/png" class="hidden">
+    <input id="picfile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.avif" class="hidden">
   </header>
   <main id="start">
     <div class="card chip">
@@ -485,8 +526,10 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
             <li>A portrait can have up to eight frames: a blink, the eyes, the hair. For a blink, let the first frame rest a few seconds and the others pass quickly.</li>
             <li>Under <b>Scenes</b> are drawings the game shows in one scene only: Alys punching Grandfather Dorin in Tonoe, and Dorin as the punch lands (the yellow spark is part of Dorin&rsquo;s picture). <b>Side by side</b> plays the scene. If you redraw Alys&rsquo;s walk, redraw these too, or the game&rsquo;s Alys throws the punch. They show in PSIV Recomp 0.9.2-beta and later.</li>
             <li>Under <b>In battle</b> is each of the party as the battle screen shows them, from behind: one picture, which may be 2 or 4 pixels to each of the game&rsquo;s. Yours shows while they stand; as a member acts, the game&rsquo;s own does.</li>
+            <li>Under <b>Party attacks</b> are the seven who strike an enemy up close: Chaz, Hahn, Rune, Gryz, Rika, Raja and Seth, three to ten drawings each. (Alys, Kyra, Demi and Wren attack from where they stand, so they have none.) The <b>Ground</b> line is where the feet stand. The bright slash is the weapon&rsquo;s own picture, which the game draws over these, so leave it room. A dagger in the left hand shows the same drawings turned over. <b>Side by side</b> plays the attack you are on. These show in PSIV Recomp versions after 0.9.1-beta.</li>
+            <li>Under <b>Whole body</b> is a taller canvas for each of the party. The game draws them only to the <b>Waist</b> line; below it is empty, down to the <b>Ground</b>, for you to finish. Start with the standing picture: its legs are in every other pose until you draw there too, and a hand that hangs clear of the body is left out where that arm is raised. You may redraw the game&rsquo;s part as well. These are for a battle camera that is still being tried: <b>PSIV Recomp does not show them yet</b>, and passes the files by.</li>
             <li>Under <b>Story panels</b> are the manga illustrations the cutscenes are told in. A panel is drawn in two layers, so it has up to thirty colours: <b>1 to 15 are drawn in front</b>, <b>17 to 31 behind</b>. Nothing shows whatever is behind the panel. Panels take finer pixels too, which is where the detail goes.</li>
-            <li><b>Save as PNG</b> and <b>Load a PNG</b> take all of someone&rsquo;s frames to another drawing program and back.</li>
+            <li><b>Save as PNG</b> and <b>Load a picture</b> take all of someone&rsquo;s frames to another drawing program and back. <b>Load a picture</b> takes a PNG or a JPG of any size: all the frames, laid out as Save as PNG lays them, or one picture for the one you are on. It shows you the picture as it will be drawn first, to choose its <b>pixels a game pixel</b> and whether it may add <b>new colours</b> of its own to match. A JPG has nothing see-through, so where the game&rsquo;s picture has nothing its background is left out. <kbd>Ctrl</kbd> + <kbd>Z</kbd> takes it back.</li>
           </ul>
         </section>
         <section id="ht-foes">
@@ -562,7 +605,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <div><h2 id="title"></h2><p class="meta" id="frameinfo"></p></div>
           <div id="zoomrow" role="group" aria-label="How close the canvas is"><span class="rowlabel">Canvas</span><button id="czoomout" aria-label="Further" title="Further (the - key, or Ctrl + the wheel over the picture)">&minus;</button><span id="czoomlevel">1&times;</span><button id="czoomin" aria-label="Closer" title="Closer (the + key, or Ctrl + the wheel over the picture). Hold Space and drag, or drag with the middle button, to move about">+</button><button id="czoomfit" title="The whole picture (the 0 key)">Fit</button></div>
         </div>
-        <div id="screen"><div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas><div id="brushring" hidden></div></div></div>
+        <div id="screen"><div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas><div class="guide hidden" id="guidewaist" style="top:52.174%"><span>Waist</span></div><div class="guide hidden" id="guideground"><span>Ground</span></div><div id="brushring" hidden></div></div></div>
         <div id="palbox">
           <div id="palette" role="group" aria-label="Colours"></div>
         </div>
@@ -879,6 +922,129 @@ function stances(rom) {
     out.push({key: 'B' + fnv(pic, pic.length).toString(16).toUpperCase(), name: NAMES[st.who] + ' in battle',
               group: 'In battle', pal, still: pic, ticks: 0});
   }
+  return out;
+}
+/* ---- the party whole. The battle draws a member only down to the waist: the status window hides the rest. Here is
+ * a canvas with room below it, for whoever draws the rest: every pose the battle has of them (the table the game loads
+ * them by: a member's art, then a map packed with Enigma for each pose; the androids' guns have an art of their own in
+ * the middle of it, '+' below), 48 x 48 as in "In battle", with 44 rows more under it. In a pose after the first, a
+ * pixel below the waist that is not drawn on is the standing picture's (wholeLegs), so legs drawn once are in them all.
+ * The key is W and the member. */
+const WHOLE_TABLE = 0x825E, WHOLE_WAIST = 48, WHOLE_H = 92, WHOLE_FEET = 91;
+const WHOLE_POSES = [['Standing', 'Casting'],
+  ['Standing', 'Casting', 'With a slasher', 'Slasher thrown', 'With two slashers', 'Two slashers thrown'],
+  ['Standing', 'Casting', 'Both arms raised'], ['Standing', 'Casting', 'Gathering magic'], ['Standing', 'Casting', 'Both arms raised'],
+  ['Standing', 'Casting'], ['Standing', 'Casting', 'Charging', '+', 'Gun loaded', 'Gun fired'],
+  ['Standing', 'Casting', 'Charging', '+', 'Gun loaded', 'Gun fired'],
+  ['Standing', 'Casting', 'Both arms raised', 'Both arms high'],
+  ['Standing', 'Casting', 'With a slasher', 'Slasher thrown', 'With two slashers', 'Two slashers thrown', 'Gathering magic', 'Casting, again'],
+  ['Standing', 'Casting']];
+const wholePoses = id => (WHOLE_POSES[id] || []).filter(p => p !== '+');
+function wholes(rom) {
+  const r16 = a => rom[a] << 8 | rom[a + 1], r32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, out = [];
+  const pal = paletteAt(rom, STANCE_PAL - 2);
+  pal[0] = [0, 0, 0];
+  WHOLE_POSES.forEach((poses, id) => {
+    let p = WHOLE_TABLE + r16(WHOLE_TABLE + id * 2) + 2, art = r32(p), drawings = [];
+    for (const pose of poses) {
+      p += 4;
+      if (pose === '+') { art = r32(p); continue; }
+      const map = r32(p), cells = map && map < rom.length - 8 ? enigma(rom, map, 0, 64) : null, px = new Uint8Array(STANCE_SIDE * WHOLE_H);
+      if (!cells || cells.length < 36 || art + 0x600 > rom.length) return;       /* (a ROM with another table there) */
+      const cols = cells.length / 6 | 0;             /* six rows; Wren's loaded gun sticks out a seventh column, left out here */
+      cells.forEach((e, i) => {
+        const cx = i % cols, cy = i / cols | 0, t = e & 0x7FF;
+        if (cx > 5 || cy > 5) return;
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          const sx = e & 0x800 ? 7 - x : x, sy = e & 0x1000 ? 7 - y : y, b = rom[art + t * 32 + sy * 4 + (sx >> 1)];
+          px[(cy * 8 + y) * STANCE_SIDE + cx * 8 + x] = sx & 1 ? b & 15 : b >> 4;
+        }
+      });
+      drawings.push(px);
+    }
+    out.push({key: 'W' + id.toString(16).toUpperCase(), name: NAMES[id] + ', whole', group: 'Whole body', pal, still: drawings[0], drawings,
+              poseNames: wholePoses(id), waist: WHOLE_WAIST, play: drawings.map((d, i) => [i, i ? 50 : 100]), ticks: 0});
+  });
+  return out;
+}
+/* ---- the party striking. To strike with what they hold, a member leaves their place in the row and stands at the enemy,
+ * whole: a drawing for each step of the blow, a list of pieces about the place between their feet, with where its art
+ * is in the ROM (plain tiles). The canvas is the same for everyone, STRIKE_W x STRIKE_H with that place at STRIKE_X,
+ * STRIKE_Y, and a file has all of a member's drawings, in this order (runtime/spritemod.c has the same table: STRIKES).
+ * blows: which drawings an attack goes through, and the ticks each is held. The key is K and the member. */
+const STRIKE_W = 96, STRIKE_H = 80, STRIKE_X = 48, STRIKE_Y = 74, STRIKE_REST = 40;
+const STRIKES = {
+  0: {at: [0x25F7D6, 0x25F7F4, 0x25F812, 0x25F830, 0x25F848, 0x25F860, 0x25F87E, 0x25F8A2],
+      names: ['Sword raised', 'Sword over the head', 'After the sword\u2019s blow', 'Dagger drawn back', 'Dagger held up', 'Dagger thrust out', 'Earth, sword raised', 'Earth, sword in the ground'],
+      blows: [{name: 'the sword\u2019s blow', steps: [[0, 10], [1, 5], [2, 20]], of: [0, 1, 2]}, {name: 'the dagger\u2019s blow', steps: [[3, 10], [4, 5], [5, 20]], of: [3, 4, 5]},
+              {name: 'the Earth skill', steps: [[2, 10], [6, 5], [7, 5]], of: [6, 7]}]},
+  2: {at: [0x25F8E2, 0x25F8FA, 0x25F918], names: ['Dagger drawn back', 'Dagger held up', 'Dagger thrust out'],
+      blows: [{name: 'the dagger\u2019s blow', steps: [[0, 10], [1, 5], [2, 20]], of: [0, 1, 2]}]},
+  3: {at: [0x25F976, 0x25F98E, 0x25F9A6, 0x25F9D0, 0x25F9FA],
+      names: ['Staff drawn back', 'Staff raised', 'After the blow, cape flying', 'Cape falling', 'Cape at rest'],
+      blows: [{name: 'the staff\u2019s blow', steps: [[0, 5], [1, 10], [2, 4], [3, 4], [4, 12]], of: [0, 1, 2, 3, 4]}]},
+  4: {at: [0x25FA74, 0x25FA92, 0x25FAAA, 0x25FAD4, 0x25FAFE, 0x25FB22, 0x25FB4C, 0x25FB6A, 0x25FB94, 0x25FBBE],
+      names: ['Axe raised', 'Axe over the head', 'After the axe\u2019s blow, cloak flying', 'Axe, cloak falling', 'Axe, cloak at rest',
+              'Dagger drawn back', 'Dagger held up', 'Dagger thrust out, cloak flying', 'Dagger, cloak falling', 'Dagger, cloak at rest'],
+      blows: [{name: 'the axe\u2019s blow', steps: [[0, 10], [1, 5], [2, 4], [3, 4], [4, 12]], of: [0, 1, 2, 3, 4]},
+              {name: 'the dagger\u2019s blow', steps: [[5, 10], [6, 5], [7, 4], [8, 4], [9, 12]], of: [5, 6, 7, 8, 9]}]},
+  5: {at: [0x25FC22, 0x25FC46, 0x25FC64, 0x25FC88, 0x25FCAC],
+      names: ['Claw drawn back', 'Claw raised', 'After the blow, cape flying', 'Cape falling', 'Cape at rest'],
+      blows: [{name: 'the claw\u2019s blow', steps: [[0, 5], [1, 10], [2, 4], [3, 4], [4, 12]], of: [0, 1, 2, 3, 4]}]},
+  8: {at: [0x25FCF6, 0x25FD0E, 0x25FD26], names: ['Staff drawn back', 'Staff raised', 'After the staff\u2019s blow'],
+      blows: [{name: 'the staff\u2019s blow', steps: [[0, 5], [1, 10], [2, 20]], of: [0, 1, 2]}]},
+  10: {at: [0x25FD78, 0x25FD90, 0x25FDAE], names: ['Dagger drawn back', 'Dagger held up', 'Dagger thrust out'],
+      blows: [{name: 'the dagger\u2019s blow', steps: [[0, 10], [1, 5], [2, 20]], of: [0, 1, 2]}]}};
+function strikes(rom) {
+  const r16 = a => rom[a] << 8 | rom[a + 1], r32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, s8 = v => v > 127 ? v - 256 : v, out = [];
+  const pal = paletteAt(rom, STANCE_PAL - 2);
+  pal[0] = [0, 0, 0];
+  for (const id in STRIKES) {
+    const drawings = [];
+    for (const d of STRIKES[id].at) {
+      const art = r32(d), n = rom[d + 4] + 1, px = new Uint8Array(STRIKE_W * STRIKE_H);
+      if (art + 0x480 > rom.length || n > 32) break;                                  /* (a ROM with something else there) */
+      for (let k = n - 1; k >= 0; k--) {                                               /* (the first in front) */
+        const q = d + 5 + k * 6, y0 = s8(rom[q]) + STRIKE_Y, x0 = s8(rom[q + 4]) + STRIKE_X, cw = (rom[q + 1] >> 2 & 3) + 1, ch = (rom[q + 1] & 3) + 1, e = r16(q + 2);
+        for (let y = 0; y < ch * 8; y++) for (let x = 0; x < cw * 8; x++) {
+          const sx = e & 0x800 ? cw * 8 - 1 - x : x, sy = e & 0x1000 ? ch * 8 - 1 - y : y;
+          const b = rom[art + ((e & 0x7FF) + (sx >> 3) * ch + (sy >> 3)) * 32 + (sy & 7) * 4 + (sx >> 1 & 3)], v = sx & 1 ? b & 15 : b >> 4;
+          if (v && x0 + x >= 0 && x0 + x < STRIKE_W && y0 + y >= 0 && y0 + y < STRIKE_H) px[(y0 + y) * STRIKE_W + x0 + x] = v;
+        }
+      }
+      drawings.push(px);
+    }
+    if (drawings.length !== STRIKES[id].at.length) continue;
+    out.push({key: 'K' + (+id).toString(16).toUpperCase(), name: NAMES[id] + ', attacking', group: 'Party attacks', pal, still: drawings[0], drawings,
+              poseNames: STRIKES[id].names, blows: STRIKES[id].blows, ticks: 0});
+  }
+  return out;
+}
+const blowOf = (e, h) => e.blows.find(b => b.of.includes(h)) || e.blows[0];             /* the attack a drawing is of */
+/* what is below the waist in a pose, from the standing picture (`stand`: `res` pixels to each of the game's): all of it
+ * but a hand that hangs apart from the body, where this pose has no arm down there (`game`: the game's picture of it).
+ * The port does the same (its parts are found the same way), so the preview here is what it shows. */
+function wholeLegs(stand, game, res) {
+  const w = STANCE_SIDE * res, top = WHOLE_WAIST * res, h = (WHOLE_H - WHOLE_WAIST) * res, out = stand.slice(top * w, (top + h) * w);
+  const part = new Uint16Array(w * h), size = [0], over = [0], arm = [0], stack = [];
+  for (let i0 = 0; i0 < w * h; i0++) {
+    if (!out[i0] || part[i0]) continue;
+    const n = size.length;
+    size.push(0); over.push(0); arm.push(0);
+    part[i0] = n; stack.push(i0);
+    while (stack.length) {
+      const i = stack.pop(), x = i % w, y = i / w | 0;
+      size[n]++;
+      if (!y) { over[n]++; if (game[(WHOLE_WAIST - 1) * STANCE_SIDE + (x / res | 0)]) arm[n]++; }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy, j = Y * w + X;
+        if (X < 0 || Y < 0 || X >= w || Y >= h || part[j] || !out[j]) continue;
+        part[j] = n; stack.push(j);
+      }
+    }
+  }
+  const body = size.indexOf(Math.max(...size)), gone = size.map((v, n) => n && n !== body && over[n] && arm[n] * 10 < over[n] * 7);
+  for (let i = 0; i < out.length; i++) if (gone[part[i]]) out[i] = 0;
   return out;
 }
 /* ---- the story's panels: the manga illustrations the cutscenes show. A panel is a block of cells over a run of
@@ -1538,6 +1704,8 @@ function allSprites(rom) {
   for (const sc of scenes(rom)) out.push(sc);
   for (const st of stills(rom, party)) out.push(st);
   for (const st of stances(rom)) out.push(st);
+  for (const b of strikes(rom)) out.push(b);
+  for (const b of wholes(rom)) out.push(b);
   for (const p of panels(rom)) out.push(p);
   const all = foes(rom);
   for (const f of all) out.push(f);
@@ -1671,13 +1839,16 @@ function whoOf(key) {
  * they may be finer than the game's pixels all the same (spritemod.c draws the detail over the enlarged frame).
  * E: an enemy, its poses as the game has them (fixed: not for the artist to choose how many; idle: how many of them
  * are standing; noFine: only ever at the game's own pixels). X: the sheet of an enemy's attack sprites in a
- * palette line. V: a drawing of one scene only, each picture of it (SCENE_SHAPES). */
+ * palette line. V: a drawing of one scene only, each picture of it (SCENE_SHAPES). W: a member whole in battle, a
+ * picture for each of their poses. K: a member striking an enemy, a picture for each drawing of it (STRIKES). */
 const FOE_SHAPES = {};                      /* an enemy's, by its key: known from the ROM, or from a file or kept work read before it */
 function shapeOf(key) {
   const k = String(key)[0];
   if (k === 'E') return FOE_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true, noFine: true};
   if (k === 'X') { const L = fxLayout(key); return {w: L ? L.w : 8, h: L ? L.h : 8, faces: 1, holds: 1, fixed: true, noFine: true}; }
   if (k === 'B') return {w: STANCE_SIDE, h: STANCE_SIDE, faces: 1, holds: 1, fixed: true};
+  if (k === 'W') return {w: STANCE_SIDE, h: WHOLE_H, faces: 1, holds: wholePoses(parseInt(String(key).slice(1), 16)).length || 1, fixed: true};
+  if (k === 'K') return {w: STRIKE_W, h: STRIKE_H, faces: 1, holds: (STRIKES[parseInt(String(key).slice(1), 16)] || {at: [0]}).at.length, fixed: true};
   if (k === 'V') return SCENE_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true};
   if (k === 'S') return PANEL_SHAPES[key] || {w: 8, h: 8, faces: 1, holds: 1, fixed: true};
   return k === 'P' ? {w: 80, h: 80, faces: 1, holds: 1} : k === 'D' ? {w: 48, h: 48, faces: 1, holds: 1} : {w: W, h: H, faces: FACES, holds: HOLDS};
@@ -1789,7 +1960,7 @@ function readSpr(bytes) {
     if (!(+f[0] >= 8 && +f[0] <= 320 && +f[1] >= 8 && +f[1] <= 224 && +f[0] % 8 === 0 && +f[1] % 8 === 0)) return null;
     PANEL_SHAPES[key] = {w: +f[0], h: +f[1], faces: 1, holds: 1, fixed: true};
   }
-  const sh = /^([RAPDBSV][0-9A-F]+|E[0-9A-F]{2})$/.test(key) ? shapeOf(key) : null;
+  const sh = /^([RAPDBSV][0-9A-F]+|[WK][0-9A]|E[0-9A-F]{2})$/.test(key) ? shapeOf(key) : null;
   if (!sh || (v4 && (sh.faces !== 1 || sh.fixed)) || (sh.fixed && +f[2] !== sh.holds) || (sh.noFine && res !== 1)) return null;
   const frames = sh.faces === 1 ? +f[2] : sh.holds, ticks = v4 ? +f[6] : 6, rest = v4 ? +f[7] : 0;
   const need = sh.faces * frames * mult * sh.w * res * sh.h * res;
@@ -1831,7 +2002,7 @@ function zipStore(files) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, nearestGame, readColours, MAX_COLS, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills, scenes, foes, foeFrames, foeCells, foeView, FOE_SHAPES, FOE_MOVES, FOE_FX, fxLayout, fxSheet, fxStrip, fxUnstrip, attacks};
+if (typeof module !== 'undefined') module.exports = {plainRom, drawing, gameFrame, gamePalette, keyOf, whoOf, sprFile, readSpr, nearestGame, readColours, MAX_COLS, zipStore, crc32, frameAt, frameCount, enlarged, reduced, usedColours, nemesis, fnv, allSprites, frameOf, usedOf, drawingOf, paletteAt, tween, shapeOf, stills, scenes, stances, wholes, wholeLegs, wholePoses, foes, foeFrames, foeCells, foeView, FOE_SHAPES, FOE_MOVES, FOE_FX, fxLayout, fxSheet, fxStrip, fxUnstrip, attacks};
 </script>
 
 <script>
@@ -1952,7 +2123,13 @@ function save() {
 
 /* the game's own picture at a character's detail, and the picture that shows: theirs where they drew, the
  * game's own elsewhere */
-function baseAt(n, f, h, res) { const sh = shapeOf(K(n)); return enlarged(frameOf(entries[n], f, h), res, sh.w, sh.h); }
+function baseAt(n, f, h, res) {
+  const sh = shapeOf(K(n)), game = frameOf(entries[n], f, h), out = enlarged(game, res, sh.w, sh.h), m = work[K(n)];
+  if (!entries[n].waist || !h || !m || m.res !== res || !changedKey(K(n))) return out;
+  const both = new Uint8Array(out);                  /* a whole body's pose: under the waist, the legs of the standing one */
+  both.set(wholeLegs(shown(n, f, 0, 0).px, game, res), entries[n].waist * res * sh.w * res);
+  return both;
+}
 /* a character's colours: the game's (1-15; a panel's back line, 17-31) and, from 32, their own */
 function palOf(n) {
   const pal = entries[n].pal, m = work[K(n)];
@@ -2011,7 +2188,7 @@ function whoPicture(n) {
 function whoCount(group) {
   const set = entries.filter(x => x.group === group), n = set.filter(x => changedKey(x.key)).length, c = whoHeads[group];
   c.textContent = n ? n + ' / ' + set.length : set.length;
-  c.title = n ? n + ' of ' + set.length + ' changed' : set.length + ({'Scenes': ' of one scene only', 'Portraits': ' pictures', 'In battle': ' pictures', 'Story panels': ' panels', 'Enemies': ' enemies',
+  c.title = n ? n + ' of ' + set.length + ' changed' : set.length + ({'Scenes': ' of one scene only', 'Portraits': ' pictures', 'In battle': ' pictures', 'Whole body': ' of the party', 'Party attacks': ' of the party', 'Story panels': ' panels', 'Enemies': ' enemies',
        'Attacks': ' sheets of attack sprites'}[group] || ' characters');
 }
 function whoNow() { whoPicture(who); whoCount(entries[who].group); }
@@ -2024,7 +2201,7 @@ function drawWho() {
     const name = en.name;
     if (en.group !== group) {                          /* a heading of its own colour; its caret folds the group away (and it stays folded) */
       group = en.group;
-      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Scenes': 'scene', 'Portraits': 'still', 'In battle': 'still',
+      const key = {'Story characters': 'story', 'Townspeople': 'town', 'Scenes': 'scene', 'Portraits': 'still', 'In battle': 'still', 'Whole body': 'whole', 'Party attacks': 'strike',
                      'Story panels': 'panel', 'Enemies': 'foe', 'Attacks': 'fx'}[group] || 'party';
       const g = document.createElement('details'), sm = document.createElement('summary'), box = document.createElement('div');
       g.className = 'group ' + key;
@@ -2507,7 +2684,7 @@ function drawKin() {
   }
 }
 function drawAll() {
-  const m = mine(who), still = !!entries[who].still, foe = !!entries[who].poses, fx = !!entries[who].sheet, scene = !!entries[who].drawings;
+  const m = mine(who), still = !!entries[who].still, foe = !!entries[who].poses, fx = !!entries[who].sheet, scene = !!entries[who].drawings, body = !!entries[who].waist, strike = !!entries[who].blows;
   const acting = foe && hold >= entries[who].idle;
   drawKin();
   if (still) { face = sub = 0; if (hold >= m.holds) hold = m.holds - 1; }
@@ -2519,7 +2696,11 @@ function drawAll() {
   for (const el of document.querySelectorAll('.framesonly')) el.classList.toggle('hidden', still && m.holds < 2);
   $('filmtop').classList.toggle('hidden', !!m.fixed && m.holds < 2);   /* one picture, and not for the artist to add more */
   $('stages').classList.toggle('stills', still);
-  $('stages').classList.toggle('foes', foe || fx || scene);
+  $('stages').classList.toggle('foes', foe || fx || (scene && !body));
+  $('guidewaist').classList.toggle('hidden', !body);
+  $('guideground').classList.toggle('hidden', !body && !strike);
+  $('guideground').classList.toggle('inside', strike);
+  $('guideground').style.top = (strike ? STRIKE_Y / STRIKE_H : WHOLE_FEET / WHOLE_H) * 100 + '%';
   stillDirty = true;
   $('frameinfo').title = '';
   if (foe) {
@@ -2541,6 +2722,16 @@ function drawAll() {
     $('pace').textContent = 'The sprites its attacks are drawn with, in the colours its attack gives them.';
     $('title').textContent = entries[who].name;
     $('frameinfo').textContent = entries[who].sheet.sprites.length + (entries[who].sheet.sprites.length === 1 ? ' sprite' : ' sprites') + ' on one sheet, ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+  } else if (body) {
+    $('pace').textContent = 'Every pose the battle has of them, one after the other.';
+    $('title').textContent = entries[who].name + ', ' + entries[who].poseNames[hold].toLowerCase() + ' (' + (hold + 1) + ' of ' + m.holds + ')';
+    $('frameinfo').textContent = (hold ? 'The legs are your standing picture’s until you draw here. ' : 'The game stops at the waist: the rest is yours. ') + pw(m) + ' x ' + ph(m) + ' pixels.';
+    $('frameinfo').title = 'What you draw below the waist on the standing picture is in every other pose too. A hand that hangs clear of the body is left out where that arm is raised.';
+  } else if (strike) {
+    $('pace').textContent = 'At the game\u2019s pace, with a rest between: ' + blowOf(entries[who], hold).name + '.';
+    $('title').textContent = entries[who].name + ', ' + entries[who].poseNames[hold].toLowerCase().replace('earth', 'Earth') + ' (' + (hold + 1) + ' of ' + m.holds + ')';
+    $('frameinfo').textContent = 'Shown at the enemy as the blow lands. ' + pw(m) + ' x ' + ph(m) + ' pixels.';
+    $('frameinfo').title = 'You may draw anywhere in the picture, past the game\u2019s own too. The weapon\u2019s slash is a picture of its own, which the game draws over this one.';
   } else if (scene) {
     $('pace').textContent = m.holds > 1 ? 'The scene as the game plays it, and yours at the same pace.' : 'The game\'s picture and yours.';
     $('title').textContent = entries[who].name + (m.holds > 1 ? ', drawing ' + (hold + 1) + ' of ' + m.holds : '');
@@ -2563,13 +2754,15 @@ function drawAll() {
       '. ' + pw(m) + ' x ' + ph(m) + ' pixels.';
   }
   $('sheetout').textContent = 'Save as PNG';
-  $('sheetin').textContent = 'Load a PNG';
+  $('sheetin').textContent = 'Load a picture';
+  $('sheetin').title = still && m.holds < 2 ? 'A PNG or a JPG from another drawing program, of any size: brought to this picture\u2019s size and colours'
+                                         : 'A PNG or a JPG from another drawing program, of any size: all the frames as Save as PNG lays them out, or one for the picture you are on';
   $('sheetout').title = still && m.holds > 1 ? 'The frames side by side in one picture, for another drawing program' : 'Every frame of this character as one picture, for another drawing program';
   $('resetchar').textContent = foe ? 'Reset this enemy' : fx ? 'Reset these sprites'
-    : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel' : scene ? 'Reset these drawings'
+    : K(who)[0] === 'B' ? 'Reset this picture' : K(who)[0] === 'S' ? 'Reset this panel' : body ? 'Reset all of these poses' : strike ? 'Reset all of these drawings' : scene ? 'Reset these drawings'
     : still ? 'Reset this portrait' : 'Reset this character';
   $('resetchar').title = 'Everything here back to the game\u2019s own pictures';
-  $('resrow').title = 'BSV'.includes(K(who)[0])
+  $('resrow').title = 'BSVWK'.includes(K(who)[0])
     ? 'The port draws the finer detail over the picture it has enlarged for the screen, so how much of it shows depends on how large the game is drawn.'
     : still ? 'The port shows the finer picture wherever it draws the face larger than the game\'s own pixels.'
     : 'The port draws the finer detail where it enlarges the game\'s picture for your screen, so how much of it shows depends on the screen: ' +
@@ -2654,7 +2847,7 @@ function drawAll() {
       blit(c.getContext('2d'), shown(who, face, h, s), 0, 0, c.width, c.height);
       b.append(c);
       if (s === 0 && !still) b.className = 'key';
-      b.title = still ? (foe ? (h < entries[who].idle ? 'Pose ' + (h + 1) : 'Attack pose ' + (h - entries[who].idle + 1)) : (scene ? 'Drawing ' : 'Frame ') + (h + 1)) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
+      b.title = still ? (foe ? (h < entries[who].idle ? 'Pose ' + (h + 1) : 'Attack pose ' + (h - entries[who].idle + 1)) : (entries[who].poseNames ? entries[who].poseNames[h] : (scene ? 'Drawing ' : 'Frame ') + (h + 1))) : 'The game\'s frame ' + (h + 1) + (m.mult > 1 ? ', picture ' + (s + 1) : '');
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-current', h === hold && s === sub);
       b.onclick = () => { hold = h; sub = s; undo.length = redo.length = 0; filmSel = null; filmView = null; filmHover = ''; drawPalette(); drawAll(); };
@@ -2740,6 +2933,7 @@ $('edit').addEventListener('contextmenu', e => e.preventDefault());
 $('edit').addEventListener('pointerdown', e => {
   if (!rom || (e.button !== 0 && e.button !== 2)) return;
   if (modOpen()) { closeModPanel(); return; }       /* a press that shuts Your mod is only that */
+  if (loadOpen()) { closeLoad(); return; }         /* (and Load a picture's) */
   const [x, y] = cell(e);
   if (e.button === 2) { pickColour(x, y); return; }    /* a right click takes the colour under it, whatever the tool */
   down = true;
@@ -2769,6 +2963,12 @@ function doRedo() { stepBack(redo, undo); }
 function stepBack(from, to) {                         /* the picture as it was at the top of one pile; as it is now, onto the other */
   const m = mine(who), u = from.pop();
   if (u && u.film) return filmStepBack(from, to, u);
+  if (u && u.whole) {                                /* (a picture loaded: the whole character as it was) */
+    to.push({whole: true, key: u.key, m: work[u.key]});
+    work[u.key] = u.m;
+    drawPalette(); afterEdit();                      /* (its own colours as they were, too) */
+    return;
+  }
   if (!u || u.res !== m.res || u.mult !== m.mult) return;
   const a = at(m, face, hold, sub);
   to.push({res: m.res, mult: m.mult, px: m.data.slice(a, a + fs(m))});
@@ -2881,7 +3081,7 @@ function setFrames(n) {
 /* side by side, at the game's pace */
 let ticks = 0, last = 0;
 function drawStill(frame) {                            /* a still: the game's picture and yours (the frame of it showing) */
-  const en = entries[who], sh = shapeOf(en.key), wide = en.sheet || en.drawings, cw = wide ? 320 : 240, ch = wide ? 160 : 240;   /* (a sheet, a scene: wide, as an enemy's) */
+  const en = entries[who], sh = shapeOf(en.key), wide = en.sheet || (en.drawings && !en.waist), cw = wide ? 320 : 240, ch = wide ? 160 : en.waist ? 276 : 240;   /* (a sheet, a scene: wide, as an enemy's) */
   const k0 = Math.min(cw / sh.w, ch / sh.h), k = k0 >= 1 ? Math.floor(k0) : k0, dw = Math.round(sh.w * k), dh = Math.round(sh.h * k);
   for (const [id, pic] of [['stageGame', {px: frameOf(en, 0, frame), res: 1, pal: en.pal, w: sh.w, h: sh.h}], ['stageMine', shown(who, 0, frame, 0)]]) {
     const c = $(id);
@@ -2939,8 +3139,8 @@ function tickLoop(t) {
       if (!last) last = t;
       ticks += (t - last) * 0.06 * speed;
       last = t;
-      const play = entries[who].play;
-      if (play) {                                      /* a scene's: its own steps, round and round */
+      const blow = entries[who].blows && blowOf(entries[who], hold), play = blow ? blow.steps.map((st, i) => i < blow.steps.length - 1 ? st : [st[0], st[1] + STRIKE_REST]) : entries[who].play;
+      if (play) {                                      /* a scene's, a blow's: its own steps, round and round */
         let c = Math.floor(ticks) % play.reduce((sum, st) => sum + st[1], 0), i = 0;
         while (c >= play[i][1]) c -= play[i++][1];
         f = play[i][0];
@@ -3306,36 +3506,375 @@ function download(name, blob) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-async function loadSheet(file) {
-  const img = await createImageBitmap(file), m = mine(who), cols = m.holds * m.mult, w = pw(m), h = ph(m);
-  if (img.width !== cols * w || img.height !== m.faces * h) {
-    toast('That picture is ' + img.width + ' x ' + img.height + '; ' + entries[who].name + '\'s is ' + cols * w + ' x ' + m.faces * h + ' as it is set now.');
-    return;
+/* ---- Load a picture: a PNG or a JPG (or a WebP, GIF or BMP) from another drawing program. All of a character's pictures,
+ * laid out as Save as PNG lays them (a row a facing, a column a picture), at any size; or, where there is more than one, a
+ * picture for the one showing (the size or the shape of one). At their size, in the swatches' colours exactly and with its
+ * see-through (a sheet saved here and back), it goes straight on. Anything else a panel shows first, as it came and as it
+ * will be drawn: brought to the pictures' size at the pixels a game pixel chosen (a shape not quite theirs cropped about
+ * its middle), each pixel the mean of those it covers, then the nearest of the swatches' colours -- or of those and up to
+ * 16 or 64 new ones of its own (as the wheel's are), found where the swatches are furthest from the picture's. A picture
+ * with nothing see-through in it (a JPG cannot have any) has its background taken out where the game's picture has
+ * nothing. It goes on as one change: one Ctrl + Z takes it all back. */
+const PICTURE_FILE = /\.(png|jpe?g|jfif|webp|gif|bmp|avif)$/i;
+const isPicture = f => PICTURE_FILE.test(f.name || '') || /^image\/(png|jpeg|webp|gif|bmp|avif)$/.test(f.type || '');
+const SAME_SHAPE = 0.03;                             /* (a picture this near a shape is stretched to it, not cropped) */
+const READ_MOST = 4096;                              /* (a bigger one is read at this along its longer side: more than any picture here needs) */
+const KEY_NEAR = 24;                                 /* (as near as this to the background's colour in each of red, green and blue is background) */
+const CLOSE = 324;                                   /* (a colour this near one there is already is no new one: about 9 steps in 255) */
+let loadJob = null, loadRes = 1, loadMore = 64;      /* the picture the panel shows, and its choices */
+function loadSize(n) {                               /* in the game's pixels: one picture, all of them laid out, and how many */
+  const m = mine(n);
+  return {w: m.w, h: m.h, W: m.holds * m.mult * m.w, H: m.faces * m.h, pics: m.faces * m.holds * m.mult};
+}
+/* where a picture loaded goes, at res pixels a game pixel: all the pictures laid out (or the one showing), W x H, and the
+ * game's own under them */
+function loadPlace(n, one, res) {
+  const m = mine(n), w = m.w * res, h = m.h * res, cells = [];
+  if (one) cells.push({f: face, h: hold, s: sub, x: 0, y: 0});
+  else for (let f = 0; f < m.faces; f++) for (let hd = 0; hd < m.holds; hd++) for (let k = 0; k < m.mult; k++) cells.push({f, h: hd, s: k, x: (hd * m.mult + k) * w, y: f * h});
+  const W = one ? w : m.holds * m.mult * w, H = one ? h : m.faces * h, base = new Uint8Array(W * H);
+  for (const c of cells) {
+    const b = baseAt(n, c.f, c.h, res);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) base[(c.y + y) * W + c.x + x] = b[y * w + x];
   }
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
-  const d = ctx.getImageData(0, 0, c.width, c.height).data, own = usedOf(entries[who]), pal = palOf(who);
-  const from = ((allColours && !entries[who].poses) || !own.length ? [...Array(15)].map((_, i) => i + 1) : own).concat(m.cols.map((_, k) => 32 + k));
-  for (let f = 0; f < m.faces; f++) for (let hd = 0; hd < m.holds; hd++) for (let s = 0; s < m.mult; s++) {
-    const base = baseAt(who, f, hd, m.res), a = at(m, f, hd, s), x0 = (hd * m.mult + s) * w, y0 = f * h;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = ((y0 + y) * c.width + x0 + x) * 4;
-      let v = 0;
-      if (d[i + 3] >= 128) {                              /* the nearest of the colours the palette shows */
-        let best = 1e9;
-        for (const k of from) { const e = (d[i] - pal[k][0]) ** 2 + (d[i + 1] - pal[k][1]) ** 2 + (d[i + 2] - pal[k][2]) ** 2; if (e < best) { best = e; v = k; } }
-        /* two of a palette's colours can be the very same: then the one the game's own picture has there */
-        const b = base[y * w + x];
-        if (b && b !== v && pal[b] && (d[i] - pal[b][0]) ** 2 + (d[i + 1] - pal[b][1]) ** 2 + (d[i + 2] - pal[b][2]) ** 2 === best) v = b;
-      }
-      m.data[a + y * w + x] = v === base[y * w + x] ? OWN : v;
+  return {w, h, W, H, cells, base};
+}
+function swatchColours(n) {                          /* what a picture is drawn in: the swatches' colours, the game's as they show, then theirs */
+  const e = entries[n], own = usedOf(e), out = [];
+  if ((allColours && !e.poses) || !own.length) { for (let i = 1; i < Math.min(e.pal.length, 32); i++) if (i !== 16 && e.pal[i]) out.push(i); }
+  else out.push(...own);
+  mine(n).cols.forEach((_, k) => out.push(32 + k));
+  return out;
+}
+function loadCrop(job, W, H) {                       /* the part of the picture used: all of it, or about its middle the shape of W x H */
+  const want = W / H, have = job.w / job.h;
+  if (Math.abs(Math.log(have / want)) <= SAME_SHAPE) return {x: 0, y: 0, w: job.w, h: job.h, cut: ''};
+  if (have > want) { const w = job.h * want; return {x: (job.w - w) / 2, y: 0, w, h: job.h, cut: 'sides'}; }
+  const h = job.w / want;
+  return {x: 0, y: (job.h - h) / 2, w: job.w, h, cut: 'top and bottom'};
+}
+/* the picture (that part of it) at W x H: each pixel the mean of those under it, weighed by how much of each shows
+ * (brought up, the one under its middle); and how much of it shows, 0 to 1 */
+function broughtTo(job, crop, W, H) {
+  const d = job.d, sw = job.w, fx = W / crop.w, fy = H / crop.h, N = W * H, acc = new Float64Array(N * 4), cnt = new Uint32Array(N);
+  const x0 = Math.max(0, Math.floor(crop.x)), x1 = Math.min(sw, Math.ceil(crop.x + crop.w)), y0 = Math.max(0, Math.floor(crop.y)), y1 = Math.min(job.h, Math.ceil(crop.y + crop.h));
+  const tx = new Int32Array(Math.max(0, x1 - x0));
+  for (let x = x0; x < x1; x++) tx[x - x0] = Math.floor((x + 0.5 - crop.x) * fx);
+  for (let y = y0; y < y1; y++) {
+    const ty = Math.floor((y + 0.5 - crop.y) * fy);
+    if (ty < 0 || ty >= H) continue;
+    for (let x = x0; x < x1; x++) {
+      const t = tx[x - x0];
+      if (t < 0 || t >= W) continue;
+      const i = (y * sw + x) * 4, a = d[i + 3], o = (ty * W + t) * 4;
+      acc[o] += d[i] * a; acc[o + 1] += d[i + 1] * a; acc[o + 2] += d[i + 2] * a; acc[o + 3] += a; cnt[ty * W + t]++;
     }
   }
-  undo.length = redo.length = 0;
-  keepLocks(who, true);
-  afterEdit();
-  toast('Loaded the picture for ' + entries[who].name);
+  const rgb = new Uint8ClampedArray(N * 3), cover = new Float32Array(N);
+  for (let o = 0; o < N; o++) {
+    if (!cnt[o]) {
+      const x = Math.min(sw - 1, Math.max(0, Math.floor(crop.x + (o % W + 0.5) / fx))), y = Math.min(job.h - 1, Math.max(0, Math.floor(crop.y + ((o / W | 0) + 0.5) / fy))), i = (y * sw + x) * 4;
+      rgb[o * 3] = d[i]; rgb[o * 3 + 1] = d[i + 1]; rgb[o * 3 + 2] = d[i + 2]; cover[o] = d[i + 3] / 255;
+      continue;
+    }
+    const a = acc[o * 4 + 3];
+    cover[o] = a / (255 * cnt[o]);
+    if (a) { rgb[o * 3] = acc[o * 4] / a; rgb[o * 3 + 1] = acc[o * 4 + 1] / a; rgb[o * 3 + 2] = acc[o * 4 + 2] / a; }
+  }
+  return {rgb, cover};
 }
+/* a picture with nothing see-through: its background out where the game's picture has nothing. The background's colour is
+ * the one most of the picture has there, if near enough of it does (null: none) */
+function keyBackground(p, base) {
+  const spots = [], rgb = p.rgb, bin = i => (rgb[i * 3] >> 4) << 8 | (rgb[i * 3 + 1] >> 4) << 4 | rgb[i * 3 + 2] >> 4;
+  for (let i = 0; i < base.length; i++) if ((base[i] === 0 || base[i] === 16) && p.cover[i] >= 0.5) spots.push(i);
+  if (spots.length < base.length * 0.01) return null;
+  const tally = new Map();
+  for (const i of spots) tally.set(bin(i), (tally.get(bin(i)) || 0) + 1);
+  let top = 0, most = 0;
+  for (const [k, c] of tally) if (c > most) { most = c; top = k; }
+  let r = 0, g = 0, b = 0, n = 0;
+  for (const i of spots) if (bin(i) === top) { r += rgb[i * 3]; g += rgb[i * 3 + 1]; b += rgb[i * 3 + 2]; n++; }
+  const key = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  const hits = spots.filter(i => Math.abs(rgb[i * 3] - key[0]) <= KEY_NEAR && Math.abs(rgb[i * 3 + 1] - key[1]) <= KEY_NEAR && Math.abs(rgb[i * 3 + 2] - key[2]) <= KEY_NEAR);
+  if (hits.length < spots.length * 0.4) return null;
+  for (const i of hits) p.cover[i] = 0;
+  return key;
+}
+/* a JPG keeps each pixel's brightness but shares the hue of four: one near its own size is matched mostly by brightness
+ * (brought down twice or more, the mean of the pixels under each has its hue back) */
+function jpegGap(c, r, g, b) {
+  const dr = c[0] - r, dg = c[1] - g, db = c[2] - b, y = 0.299 * dr + 0.587 * dg + 0.114 * db;
+  const u = -0.1687 * dr - 0.3313 * dg + 0.5 * db, v = 0.5 * dr - 0.4187 * dg - 0.0813 * db;
+  return 9 * y * y + 0.5 * (u * u + v * v);
+}
+/* up to n new colours for a picture, where the colours there are now (`fixed`, [r, g, b] each) are furthest from its own,
+ * weighed by how much of it is so: a k-means over its colours (32 steps a channel), the fixed ones staying put */
+function moreColours(rgb, cover, fixed, n, gap) {
+  if (n <= 0) return [];
+  const cnt = new Uint32Array(32768), sr = new Float64Array(32768), sg = new Float64Array(32768), sb = new Float64Array(32768);
+  for (let i = 0; i < cover.length; i++) {
+    if (cover[i] < 0.5) continue;
+    const r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2], k = (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+    cnt[k]++; sr[k] += r; sg[k] += g; sb[k] += b;
+  }
+  const bins = [];
+  for (let k = 0; k < 32768; k++) if (cnt[k]) bins.push(k);
+  const B = bins.length, cr = new Float64Array(B), cg = new Float64Array(B), cb = new Float64Array(B), wt = new Float64Array(B), near = new Float64Array(B).fill(Infinity);
+  bins.forEach((k, j) => { wt[j] = cnt[k]; cr[j] = sr[k] / cnt[k]; cg[j] = sg[k] / cnt[k]; cb[j] = sb[k] / cnt[k]; });
+  const nearer = c => { for (let j = 0; j < B; j++) { const d = gap(c, cr[j], cg[j], cb[j]); if (d < near[j]) near[j] = d; } };
+  for (const c of fixed) nearer(c);
+  const made = [];
+  while (made.length < n) {                          /* (each where the most of the picture is furthest from what there is) */
+    let best = -1, score = 0;
+    for (let j = 0; j < B; j++) if (near[j] >= CLOSE && wt[j] * near[j] > score) { score = wt[j] * near[j]; best = j; }
+    if (best < 0) break;
+    made.push([cr[best], cg[best], cb[best]]);
+    nearer(made[made.length - 1]);
+  }
+  const all = fixed.concat(made), F = fixed.length;
+  for (let round = 0; round < 10 && made.length; round++) {   /* (then each to the middle of the colours nearest it) */
+    const ar = new Float64Array(made.length), ag = new Float64Array(made.length), ab = new Float64Array(made.length), aw = new Float64Array(made.length);
+    for (let j = 0; j < B; j++) {
+      let q = 0, far = Infinity;
+      for (let k = 0; k < all.length; k++) { const d = gap(all[k], cr[j], cg[j], cb[j]); if (d < far) { far = d; q = k; } }
+      if (q < F) continue;
+      q -= F; ar[q] += cr[j] * wt[j]; ag[q] += cg[j] * wt[j]; ab[q] += cb[j] * wt[j]; aw[q] += wt[j];
+    }
+    let moved = false;
+    for (let q = 0; q < made.length; q++) {
+      if (!aw[q]) continue;
+      const c = [ar[q] / aw[q], ag[q] / aw[q], ab[q] / aw[q]];
+      if (Math.abs(c[0] - made[q][0]) + Math.abs(c[1] - made[q][1]) + Math.abs(c[2] - made[q][2]) > 0.5) moved = true;
+      made[q] = all[F + q] = c;
+    }
+    if (!moved) break;
+  }
+  return made.map(c => c.map(v => Math.max(0, Math.min(255, Math.round(v)))));
+}
+/* the picture as it will be drawn, at res pixels a game pixel and with up to `more` new colours: {place, px, add (the new
+ * colours used, the most used first), used (how many of the swatches'), bg (the background's colour taken out), solid} */
+function loadResult(job, res, more) {
+  const id = res + '/' + more;
+  if (job.made.has(id)) return job.made.get(id);
+  const n = who, m = mine(n), place = loadPlace(n, job.one, res);
+  let p = job.made.get('p' + res);
+  if (!p) { p = broughtTo(job, job.crop, place.W, place.H); job.made.set('p' + res, p); }
+  const q = {rgb: p.rgb, cover: p.cover.slice()};
+  const bg = job.solid ? keyBackground(q, place.base) : null;
+  const pal = palOf(n), from = swatchColours(n), fixed = from.map(v => pal[v]), gap = job.jpeg && job.crop.w < place.W * 2 ? jpegGap : colourGap;
+  const extra = moreColours(q.rgb, q.cover, fixed, Math.min(more, MAX_COLS - m.cols.length), gap), cs = fixed.concat(extra);
+  const where = new Int16Array(256).fill(-1);
+  from.forEach((v, k) => { if (where[v] < 0) where[v] = k; });
+  const N = place.W * place.H, pick = new Int32Array(N).fill(-1), memo = new Map(), used = new Uint32Array(cs.length);
+  for (let i = 0; i < N; i++) {
+    if (q.cover[i] < 0.5) continue;
+    const r = q.rgb[i * 3], g = q.rgb[i * 3 + 1], b = q.rgb[i * 3 + 2], c24 = r << 16 | g << 8 | b;
+    let k = memo.get(c24);
+    if (k === undefined) {
+      let far = Infinity;
+      k = 0;
+      for (let j = 0; j < cs.length; j++) { const d = gap(cs[j], r, g, b); if (d < far) { far = d; k = j; } }
+      memo.set(c24, k);
+    }
+    const j = where[place.base[i]];                  /* (two of the swatches the very same colour: the one the game's picture has there) */
+    if (j >= 0 && j !== k && cs[j][0] === cs[k][0] && cs[j][1] === cs[k][1] && cs[j][2] === cs[k][2]) k = j;
+    pick[i] = k; used[k]++;
+  }
+  const order = extra.map((_, k) => k).filter(k => used[from.length + k]).sort((a, b) => used[from.length + b] - used[from.length + a]);
+  const renum = new Int32Array(extra.length).fill(-1);
+  order.forEach((k, i) => { renum[k] = i; });
+  const px = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const k = pick[i];
+    px[i] = k < 0 ? (place.base[i] === 16 ? 16 : 0) : k < from.length ? from[k] : 32 + m.cols.length + renum[k - from.length];
+  }
+  const out = {place, px, add: order.map(k => extra[k]), used: from.filter((_, k) => used[k]).length, bg,
+               lone: job.solid && !bg && place.base.some(v => v === 0 || v === 16)};
+  job.made.set(id, out);
+  return out;
+}
+/* at its pictures' size, in the swatches' colours exactly, with its see-through (or no call for any): nothing to ask */
+function straightOn(job, n) {
+  const m = mine(n), s = loadSize(n), d = job.d, pal = palOf(n), ok = new Set();
+  if (job.w0 !== (job.one ? s.w : s.W) * m.res || job.h0 !== (job.one ? s.h : s.H) * m.res || job.w !== job.w0) return false;
+  for (const v of swatchColours(n)) if (pal[v]) ok.add(pal[v][0] << 16 | pal[v][1] << 8 | pal[v][2]);
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    if (d[i + 3] !== 255 || !ok.has(d[i] << 16 | d[i + 1] << 8 | d[i + 2])) return false;
+  }
+  return !job.solid || !loadPlace(n, job.one, m.res).base.some(v => v === 0 || v === 16);
+}
+function bestRes(job, n) {                           /* the most pixels a game pixel the picture holds (its own, if it is the size of one) */
+  const m = mine(n), s = loadSize(n), kx = job.w0 / job.w, ky = job.h0 / job.h;
+  if (m.noFine) return 1;
+  for (const r of [1, 2, 4]) if (job.w0 === s.W * r && job.h0 === s.H * r) return r;
+  for (const r of [4, 2]) if (job.crop.w * kx >= s.W * r && job.crop.h * ky >= s.H * r) return r;
+  return 1;
+}
+async function loadPicture(file) {
+  if (!rom) return;
+  if (filmView) { toast('A picture goes on a pose or a sheet, not on a step of the attack: pick one in the Frames strip first.'); return; }
+  let img;
+  try { img = await createImageBitmap(file); }
+  catch (e) { toast((file.name || 'That picture') + ' can’t be read here. Save it as a PNG or a JPG and try again.'); return; }
+  const w0 = img.width, h0 = img.height;
+  if (Math.max(w0, h0) > READ_MOST) {
+    const k = READ_MOST / Math.max(w0, h0);
+    try {
+      const less = await createImageBitmap(img, {resizeWidth: Math.max(1, Math.round(w0 * k)), resizeHeight: Math.max(1, Math.round(h0 * k)), resizeQuality: 'high'});
+      img.close(); img = less;
+    } catch (e) { /* (read as it is) */ }
+  }
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', {willReadFrequently: true});
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let solid = true;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { solid = false; break; }
+  const n = who, m = mine(n), s = loadSize(n), sizeOf = (W, H) => [1, 2, 4].some(r => w0 === W * r && h0 === H * r);
+  const job = {name: file.name || 'the picture', w0, h0, w: c.width, h: c.height, d, img, solid, made: new Map(),
+               jpeg: /jpeg/.test(file.type || '') || /\.(jpe?g|jfif)$/i.test(file.name || '')};
+  job.one = s.pics > 1 && !sizeOf(s.W, s.H) && (sizeOf(s.w, s.h) || Math.abs(Math.log(w0 / h0 / (s.W / s.H))) > SAME_SHAPE);
+  job.crop = loadCrop(job, job.one ? s.w : s.W, job.one ? s.h : s.H);
+  if (straightOn(job, n)) { putLoaded(job, m.res, 0); img.close(); return; }
+  if (loadJob && loadJob !== job && loadJob.img) loadJob.img.close();
+  loadJob = job;
+  loadRes = job.one ? m.res : bestRes(job, n);
+  const P = job.one ? [s.w, s.h] : [s.W, s.H], k = w0 / P[0];
+  /* (a JPG a whole number of times its pictures' size is a sheet saved here, its colours blurred by the JPG: new ones would
+   * only keep the blur. Anything else may add the colours it has that the swatches haven't: a PNG in theirs adds none) */
+  loadMore = job.jpeg && Number.isInteger(k) && h0 === P[1] * k ? 0 : 64;
+  openLoad();
+}
+function putLoaded(job, res, more) {
+  const n = who, key = K(n), m = mine(n), r = loadResult(job, res, more), P = r.place, anim = Object.assign(animOf(m), {cols: m.cols.concat(r.add)});
+  const to = job.one ? fresh(key, m.mult, m.res, m.data.slice(), anim) : fresh(key, m.mult, res, null, anim);
+  for (const c of P.cells) {
+    const a = at(to, c.f, c.h, c.s), base = baseAt(n, c.f, c.h, res);
+    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+      const v = r.px[(c.y + y) * P.W + c.x + x];
+      to.data[a + y * P.w + x] = v === base[y * P.w + x] ? OWN : v;
+    }
+  }
+  undo.push({whole: true, key, m: work[key]});
+  if (undo.length > 60) undo.shift();
+  redo.length = 0;
+  work[key] = to;
+  keepLocks(n, true);
+  drawPalette(); afterEdit();
+  toast('Loaded ' + job.name + (job.one ? ' on this picture of ' : ' for ') + entries[n].name +
+        (r.add.length ? ', with ' + r.add.length + (r.add.length === 1 ? ' new colour' : ' new colours') : '') + '. Ctrl + Z takes it back.');
+}
+/* the panel: over Load a picture (under it, if there is more room there), its tail to it; in the window's middle when the
+ * button is out of sight (a picture dropped) */
+const loadPop = 'popover' in HTMLElement.prototype;
+function loadOpen() { const p = $('loadpanel'); return loadPop ? p.matches(':popover-open') : !p.classList.contains('hidden'); }
+function placeLoad() {
+  const p = $('loadpanel'), r = $('sheetin').getBoundingClientRect(), w = p.offsetWidth || Math.min(720, window.innerWidth - 24), h = p.offsetHeight || 480;
+  if (!r.width || r.bottom < 0 || r.top > window.innerHeight) {
+    p.classList.add('loose'); p.classList.remove('above');
+    p.style.left = Math.max(8, (window.innerWidth - w) / 2) + 'px'; p.style.top = Math.max(8, (window.innerHeight - h) / 2) + 'px';
+    return;
+  }
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - 8 - w));
+  const roomBelow = window.innerHeight - 8 - (r.bottom + 16), roomAbove = r.top - 16 - 8;
+  const below = h <= roomBelow && roomBelow >= roomAbove;
+  const want = below ? r.bottom + 16 : r.top - 16 - h, top = Math.max(8, Math.min(want, window.innerHeight - 8 - h));
+  p.classList.toggle('above', !below);
+  p.classList.toggle('loose', Math.abs(top - want) > 1);
+  p.style.left = left + 'px'; p.style.top = top + 'px';
+  p.style.setProperty('--tail', Math.round(r.left + r.width / 2 - left) + 'px');
+}
+function shownAt(c, w, h) {                          /* a canvas of w x h as large as its box shows it (enlarged, by whole steps); how much larger */
+  const box = c.parentElement, bw = Math.max(16, box.clientWidth - 8), bh = Math.max(16, box.clientHeight - 8), k0 = Math.min(bw / w, bh / h), k = k0 >= 1 ? Math.floor(k0) : k0;
+  c.style.width = Math.max(1, Math.round(w * k)) + 'px'; c.style.height = Math.max(1, Math.round(h * k)) + 'px';
+  c.style.imageRendering = k >= 1 ? 'pixelated' : 'auto';
+  return k;
+}
+function showLoad() {                                /* the panel as its choices stand */
+  const job = loadJob;
+  if (!job) return;
+  const n = who, m = mine(n), res = job.one ? m.res : loadRes, room = MAX_COLS - m.cols.length, more = room > 0 ? loadMore : 0;
+  const r = loadResult(job, res, more), P = r.place, small = t => { const e = document.createElement('small'); e.textContent = t; return e; };
+  $('loadhead').textContent = 'Load a picture for ' + entries[n].name;
+  const where = (m.faces > 1 ? 'facing ' + FACE_NAMES[face].toLowerCase() + ', ' : '') + (entries[n].poses ? 'pose ' : entries[n].drawings ? 'drawing ' : 'frame ') + (hold + 1) + (m.mult > 1 ? ', picture ' + (sub + 1) : '');
+  const size = job.w0 === P.W && job.h0 === P.H ? 'already the right size'
+             : (job.crop.cut ? 'its ' + job.crop.cut + ' cropped, ' : '') + (job.crop.w * job.w0 / job.w > P.W ? 'brought down to ' : 'brought up to ') + P.W + ' x ' + P.H;
+  $('loadmeta').textContent = job.name + ', ' + job.w0 + ' x ' + job.h0 + ': ' + size + '.' +
+    (job.one ? ' It goes on the picture you are on (' + where + '), at ' + res + (res === 1 ? ' pixel' : ' pixels') + ' a game pixel as the others are.' : '');
+  $('loadres').classList.toggle('hidden', job.one || !!m.noFine);
+  for (const b of $('loadres').querySelectorAll('[data-lres]')) {
+    const v = +b.dataset.lres;
+    b.setAttribute('aria-pressed', v === res);
+    b.title = P.W / res * v + ' x ' + P.H / res * v + (v === 1 ? ': the game’s own' : ': each of the game’s pixels a block of ' + v + ' x ' + v);
+  }
+  for (const b of $('loadcols').querySelectorAll('[data-lcols]')) {
+    const v = +b.dataset.lcols;
+    b.setAttribute('aria-pressed', v === more);
+    b.disabled = v > 0 && room <= 0;
+  }
+  $('loadcols').title = room > 0 ? 'Colours of its own, as the wheel’s are, found in the picture where the swatches are furthest from it'
+                                  : entries[n].name + ' has as many colours of their own as a file holds';
+  $('loadpics').classList.toggle('wide', P.W / P.H > 2.2);
+  const sc = $('loadsrccap'), oc = $('loadoutcap'), you = document.createElement('b'), it = document.createElement('b');
+  you.textContent = 'Your picture'; it.textContent = 'As it will be drawn';
+  sc.replaceChildren(you); oc.replaceChildren(it);
+  if (job.crop.cut) sc.append(small('Its ' + job.crop.cut + ', dimmed, are cropped to fit.'));
+  oc.append(small('In ' + r.used + ' of the swatches’ colours' + (r.add.length ? ' and ' + r.add.length + ' new' + (r.add.length === 1 ? ' one' : ' ones') : '') + '.' +
+                  (r.bg ? ' It has nothing see-through: its background, ' + hexOf(r.bg) + ', is left out where the game’s picture has nothing.'
+                   : r.lone ? ' It has nothing see-through, and no one colour around the game’s picture to take for its background.' : '')));
+  drawLoadSrc(job); drawLoadOut(r);
+}
+function drawLoadSrc(job) {
+  const c = $('loadsrc'), k = shownAt(c, job.w, job.h), dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = k >= 1 ? job.w : Math.max(1, Math.round(job.w * k * dpr)); c.height = k >= 1 ? job.h : Math.max(1, Math.round(job.h * k * dpr));
+  const g = c.getContext('2d'), cr = job.crop, sx = c.width / job.w, sy = c.height / job.h;
+  g.imageSmoothingEnabled = k < 1; g.imageSmoothingQuality = 'high';
+  g.drawImage(job.img, 0, 0, c.width, c.height);
+  if (!cr.cut) return;
+  g.fillStyle = 'rgba(22, 20, 46, .66)';               /* (what is cropped, dimmed) */
+  if (cr.cut === 'sides') { g.fillRect(0, 0, cr.x * sx, c.height); g.fillRect((cr.x + cr.w) * sx, 0, c.width, c.height); }
+  else { g.fillRect(0, 0, c.width, cr.y * sy); g.fillRect(0, (cr.y + cr.h) * sy, c.width, c.height); }
+}
+function drawLoadOut(r) {
+  const c = $('loadout'), P = r.place, pal = palOf(who).slice();
+  while (pal.length < 32) pal.push(null);
+  pal.push(...r.add);
+  c.width = P.W; c.height = P.H;
+  blit(c.getContext('2d'), {px: r.px, res: 1, pal, w: P.W, h: P.H}, 0, 0, P.W, P.H);
+  shownAt(c, P.W, P.H);
+}
+function openLoad() {
+  if (!loadPop) $('loadpanel').classList.remove('hidden');
+  else if (!loadOpen()) $('loadpanel').showPopover();
+  showLoad(); placeLoad();
+}
+function loadDone() { if (loadJob && loadJob.img) loadJob.img.close(); loadJob = null; }
+function closeLoad() {
+  if (!loadOpen()) return;
+  if (loadPop) $('loadpanel').hidePopover();
+  else { $('loadpanel').classList.add('hidden'); loadDone(); }
+}
+if (loadPop) {
+  $('loadpanel').addEventListener('beforetoggle', e => { if (e.newState === 'closed') loadDone(); });
+  $('loadpanel').addEventListener('toggle', e => { if (e.newState === 'open') placeLoad(); });
+} else {
+  $('loadpanel').classList.add('hidden');
+  document.addEventListener('pointerdown', e => { if (loadOpen() && !$('loadpanel').contains(e.target)) closeLoad(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLoad(); });
+}
+window.addEventListener('resize', () => { if (loadOpen()) { showLoad(); placeLoad(); } });
+for (const b of $('loadres').querySelectorAll('[data-lres]')) b.onclick = () => { loadRes = +b.dataset.lres; showLoad(); placeLoad(); };
+for (const b of $('loadcols').querySelectorAll('[data-lcols]')) b.onclick = () => { loadMore = +b.dataset.lcols; showLoad(); };
+$('loadcancel').onclick = closeLoad;
+$('loadgo').onclick = () => {
+  const job = loadJob, m = mine(who);
+  if (!job) return;
+  putLoaded(job, job.one ? m.res : loadRes, MAX_COLS - m.cols.length > 0 ? loadMore : 0);
+  closeLoad();
+};
 
 /* the mod: mod.txt and a sprite file for each character changed, in a folder, zipped */
 function exportMod() {
@@ -3509,11 +4048,11 @@ $('draft').onclick = () => {
   toast('Drafted ' + FACES * HOLDS * (m.mult - 1) + ' in-between pictures for ' + entries[who].name + ': a rough start to tidy by hand');
 };
 $('sheetout').onclick = () => { const m = mine(who); sheetCanvas().toBlob(b => download(slug(entries[who].name) + (entries[who].poses ? '-poses-' : !entries[who].still ? '-walk-' + m.mult + 'x-frames-' : m.holds > 1 ? '-' + m.holds + '-frames-' : '-') + m.res + 'x-pixels.png', b)); };
-$('sheetin').onclick = () => $('pngfile').click();
-$('pngfile').onchange = e => { if (e.target.files[0]) loadSheet(e.target.files[0]); e.target.value = ''; };
+$('sheetin').onclick = () => $('picfile').click();
+$('picfile').onchange = e => { if (e.target.files[0]) loadPicture(e.target.files[0]); e.target.value = ''; };
 for (const id of ['modname', 'modauthor', 'modabout']) $(id).oninput = save;
 document.addEventListener('keydown', e => {
-  if (!rom || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (!rom || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || loadOpen()) return;
   const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
   const arrow = {arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1]}[key];
   if (ctrl && key === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
@@ -3540,7 +4079,7 @@ document.addEventListener('drop', e => {
   const fl = e.dataTransfer ? [...e.dataTransfer.files] : [];
   if (!fl.length) return;
   if (fl.every(f => /\.spr$/i.test(f.name))) openSprs(fl);
-  else if (/\.png$/i.test(fl[0].name) && rom) loadSheet(fl[0]);
+  else if (isPicture(fl[0]) && rom) loadPicture(fl[0]);
   else openRom(fl[0]);
 });
 window.psivOpenRomBytes = bytes => openRom({name: 'the ROM', arrayBuffer: async () => bytes.buffer});   /* (the tool's own checks) */

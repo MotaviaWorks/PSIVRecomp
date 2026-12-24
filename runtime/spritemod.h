@@ -3,7 +3,8 @@
  * party's portraits, see spritemod_still), the party standing in battle, the story's panels (the manga
  * illustrations of its cutscenes, keyed S and the panel's number in hex), and the enemies (enemyart.h: a file
  * has a picture for each pose, keyed E and the enemy's number in hex, E00 .. E99), and what the game draws for
- * one scene only (Alys's punch in Tonoe: a file has a picture for each drawing, keyed V and the animation's address).
+ * one scene only (Alys's punch in Tonoe: a file has a picture for each drawing, keyed V and the animation's address),
+ * and the party striking (whole figures at an enemy: a picture for each drawing, keyed K and who, K0 Chaz).
  *
  * The game goes on exactly as it does: it moves its party, steps its two walking frames and
  * builds its sprites. The port only draws other pictures where the leader's pieces are, and
@@ -40,6 +41,8 @@ void spritemod_vint(void);
  * at any size. spritemod_fine: this frame has some. spritemod_draw: `lines` the frame's w x h lines, `out` the
  * picture at ds times the game's size, `stride` its row length. */
 struct VdpLine;
+#define SPRITEMOD_COLOURS_MAX 223                     /* (32 to 254: 255 is the game's own pixel) */
+typedef struct { uint8_t r, g, b, anchor; uint32_t was; } SpritemodColour;
 int  spritemod_fine(void);
 void spritemod_draw(const void *lines, int w, int h, uint32_t *out, int stride, int ds);
 /* For a picture put together from the frame's layers apart, each through a camera of its own (the battle's depth,
@@ -49,6 +52,19 @@ void spritemod_draw(const void *lines, int w, int h, uint32_t *out, int stride, 
  * leaves those be this frame (a finer picture's detail it still draws). 0, and planes untouched, when the frame
  * has none. */
 int  spritemod_own_take(const void *lines, int w, int h, const uint32_t **planes);
+/* One of the party at an enemy as a mod draws them, whole, for depth.c, which shows that figure through a camera and
+ * on its way there: the picture that sprite `no` of the game's is a part of this frame, or NULL. px: w x h of the
+ * game's pixels with res to each along a side, every one a colour of palette line `line` >> 4 (1-15), 32 + i one of
+ * `cols`, or 0 nothing (the game's own pixels are filled in, a left hand's blow is already turned over); small: the
+ * same at the game's size, in the game's colours. x0, y0: where it is, as sprites' places are counted. px stands
+ * until spritemod_generation changes. */
+typedef struct { const uint8_t *px, *small; const SpritemodColour *cols; int w, h, res, ncols, line, x0, y0; } SpritemodFigure;
+const SpritemodFigure *spritemod_figure(int no);
+/* ... and fighter k (0-4) standing in the row, as a mod draws them: NULL when none does. x0, y0: where their block is,
+ * or was last, on plane A. *kept: the port's kept copy of their tiles (vdp_tile_shadow) is this very picture.
+ * spritemod_stand_cell: whose standing picture (1-5) plane A's cell (row x 64 + column) shows this frame; 0: nobody's */
+const SpritemodFigure *spritemod_stand(int k, int *kept);
+int  spritemod_stand_cell(int cell);
 
 /* A mod's stills: pictures with no walk. kind 'P': the Status page's picture of a party member (80 x 80, the
  * face the port shows large); 'D': the dialogue's portrait of them (48 x 48). who: 0 Chaz .. 10 Seth (the file's
@@ -73,8 +89,6 @@ unsigned spritemod_generation(void);
  * spritemod_still_colours: a still's (kind and who as spritemod_still), *count of them; NULL when it has none.
  * spritemod_still_coloured: frame `frame` of the still at the game's size with its own colours in (32 and up; the
  * rest as spritemod_still has it), or NULL when it has none. */
-#define SPRITEMOD_COLOURS_MAX 223                     /* (32 to 254: 255 is the game's own pixel) */
-typedef struct { uint8_t r, g, b, anchor; uint32_t was; } SpritemodColour;
 const SpritemodColour *spritemod_still_colours(char kind, int who, int *count);
 const uint8_t *spritemod_still_coloured(char kind, int who, int frame);
 /* own colour c as it shows while its anchor shows as `now` (0xFFRRGGBB, as vdp_color gives it) */

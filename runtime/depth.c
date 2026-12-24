@@ -627,13 +627,165 @@ typedef struct {
     const uint32_t *own_a, *own_s;                   /* a mod's own colours at the game's size, plane A's and the sprites'
                                                       * (spritemod_own_take); NULL: none */
     int moves;                                       /* the party's moves are on: mv_off says which row a pixel of theirs is from */
+    const uint32_t *own_m;                           /* ... and those of the others the port puts back (mimg) */
+    int stands;                                      /* someone standing, finer in a mod than the game's (st_find) */
+    int figs;                                        /* one of the party striking, finer in a mod than the game's (fig_find) */
     int w, h;                                                 /* the picture's size (soft shadows) */
 } Rows;
-static int8_t mv_off[VDP_MAX_H][VDP_MAX_W];      /* how many rows further up it comes from (mv_shift) */
+static int8_t mv_off[2][VDP_MAX_H][VDP_MAX_W];   /* how many rows further up it comes from (mv_shift): the layer's; mimg's */
+static int8_t mv_rowoff[5][VDP_MAX_H];           /* ... by whose it is, and the row */
+
+/* One of the party at an enemy as a mod draws them (spritemod_figure): what each number of its picture is as a colour
+ * this frame, under the storm's light as the palette is */
+#define FIG_LUTS 16
+static struct { const SpritemodColour *cols; int line; uint32_t c[256]; } fig_luts[FIG_LUTS];
+static int fig_luts_n;
+static const uint32_t *fig_pal, *fig_tpal;               /* (the palette, and under that light: depth_compose) */
+static int bd_tint, bd_tm[3], bd_ta[3];
+static const uint32_t *fig_lut(const SpritemodFigure *g) {
+    for (int i = 0; i < fig_luts_n; i++) if (fig_luts[i].cols == g->cols && fig_luts[i].line == g->line) return fig_luts[i].c;
+    int at = fig_luts_n < FIG_LUTS ? fig_luts_n++ : FIG_LUTS - 1;
+    uint32_t *c = fig_luts[at].c;
+    fig_luts[at].cols = g->cols;
+    fig_luts[at].line = g->line;
+    for (int i = 0; i < 256; i++) c[i] = fig_tpal[g->line | (i & 15)];
+    for (int i = 0; i < g->ncols && i < SPRITEMOD_COLOURS_MAX; i++) {
+        uint32_t v = spritemod_colour_now(&g->cols[i], fig_pal[g->line | (g->cols[i].anchor & 15)]);
+        c[32 + i] = bd_tint ? tinted(v, bd_tm[0], bd_tm[1], bd_tm[2], bd_ta[0], bd_ta[1], bd_ta[2]) : v;
+    }
+    return c;
+}
+/* ... and, with more than one pixel to each of the game's, where in the picture of the enemies' layer they are: which of
+ * fig_up + 1, and the output's columns and rows in quarters of a game pixel */
+static uint8_t fig_at[VDP_MAX_H][VDP_MAX_W];
+static struct { const uint8_t *px; const uint32_t *lut; int x0, y0, w, h, res; } fig_up[FIG_LUTS];
+static int16_t fig_cx[VDP_MAX_W * MAX_SCALE], fig_cy[VDP_MAX_H * MAX_SCALE];
+static int fig_find(const VdpLine *lines, int w, int h) {
+    int n = 0, any = 0;
+    uint8_t of[128];
+    memset(of, 0, sizeof of);
+    for (int i = 0; i < 80; i++) {
+        const SpritemodFigure *g = spritemod_figure(i);
+        if (!g || g->res < 2) continue;
+        int k = 0;
+        while (k < n && (fig_up[k].px != g->px || fig_up[k].x0 != g->x0 - vdp_view_x0 || fig_up[k].y0 != g->y0)) k++;
+        if (k == FIG_LUTS) continue;
+        if (k == n) {
+            fig_up[n].px = g->px; fig_up[n].lut = fig_lut(g); fig_up[n].res = g->res; fig_up[n].w = g->w * g->res; fig_up[n].h = g->h * g->res;
+            fig_up[n].x0 = g->x0 - vdp_view_x0; fig_up[n].y0 = g->y0;
+            n++;
+        }
+        of[i] = (uint8_t)(k + 1);
+    }
+    if (!n) return 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t s = lines[y].sprite[x];
+            fig_at[y][x] = s && layer[L_ACTION][y][x] == s ? of[lines[y].sprite_no[x] & 127] : 0;
+            any |= fig_at[y][x];
+        }
+    return any;
+}
+/* figure k's pixel at the output's X, Y: its colour in *to; 0: nothing there */
+/* The party in their row as a mod draws them (spritemod_stand). Their cells are in the party's layer at the game's size
+ * already. What is done here: the others, whom the port puts back while the view turns to one of them (mimg), get the
+ * mod's picture in place of the game's; and where a mod has more than one pixel to each of the game's, the picture is
+ * read as the mod has it, through the party's camera. x0, y0: the picture's corner on the screen, game pixels */
+static struct { const SpritemodFigure *g; const uint32_t *lut; int x0, y0, under, back; } st_up[5];
+static uint8_t st_at[2][VDP_MAX_H][VDP_MAX_W];           /* whose finer picture is there (1-5): the layer's; mimg's */
+static int16_t st_cx[VDP_MAX_W * MAX_SCALE], st_cy[VDP_MAX_H * MAX_SCALE];   /* the output's, quarters of a game pixel */
+static uint32_t st_own[VDP_MAX_H * VDP_MAX_W];           /* mimg's: a mod's own colours at the game's size, as own_or reads them */
+
+static void st_begin(void) {
+    for (int k = 0; k < 5; k++) {
+        int kept = 0, px, py;
+        const SpritemodFigure *g = spritemod_stand(k, &kept);
+        st_up[k].g = g;
+        st_up[k].under = 0;
+        st_up[k].back = kept;
+        if (!g) continue;
+        vdp_plane_xy(0, vdp_view_x0, 128, &px, &py);          /* (their row: a plane moves as one there) */
+        st_up[k].x0 = ((g->x0 - px + 64) & 511) - 64;
+        st_up[k].y0 = ((g->y0 - py + 128) & 255);
+    }
+}
+/* the picture of the others: each the port puts back, as the mod has them. Returns the plane of own colours, or NULL */
+static const uint32_t *st_back(uint8_t img[VDP_MAX_H][VDP_MAX_W], uint8_t whose[VDP_MAX_H][VDP_MAX_W], int w, int h) {
+    int seen[6] = {0}, own = 0;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) seen[whose[y][x]] = 1;
+    for (int k = 0; k < 5; k++) {
+        const SpritemodFigure *g = st_up[k].g;
+        if (!seen[k + 1]) st_up[k].back = 0;
+        if (!g || !st_up[k].back) continue;
+        for (int y = 0; y < g->h; y++)
+            for (int x = 0; x < g->w; x++) {
+                int X = st_up[k].x0 + x, Y = st_up[k].y0 + y, v = g->small[y * g->w + x], c;
+                if (X < 0 || Y < 0 || X >= w || Y >= h || (whose[Y][X] && whose[Y][X] != k + 1)) continue;
+                img[Y][X] = v ? (uint8_t)(0x80 | g->line | v) : 0;
+                whose[Y][X] = v ? (uint8_t)(k + 1) : 0;
+                if (!g->ncols || g->res > 1) continue;
+                if (!own) { own = 1; memset(st_own, 0, sizeof st_own); }
+                c = g->px[y * g->w + x];
+                if (c >= 32 && c - 32 < g->ncols)
+                    st_own[(size_t)Y * VDP_MAX_W + (size_t)X] = (uint32_t)img[Y][X] << 24
+                        | (spritemod_colour_now(&g->cols[c - 32], vdp_color(g->line | (g->cols[c - 32].anchor & 15))) & 0xFFFFFFu);
+            }
+    }
+    return own ? st_own : NULL;
+}
+/* where the finer ones are, now all have been moved; gone: bit k, not at their place. 0: none */
+static int st_find(const VdpLine *lines, int w, int h, int panning, int pan_m, unsigned gone) {
+    int any = 0;
+    memset(st_at, 0, sizeof st_at);
+    for (int k = 0; k < 5; k++) {
+        const SpritemodFigure *g = st_up[k].g;
+        if (!g || g->res < 2 || (gone >> k & 1)) continue;
+        st_up[k].lut = fig_lut(g);
+        int under = 0, all = 0;
+        for (int Y = st_up[k].y0 - 8; Y < st_up[k].y0 + g->h + 8; Y++) {
+            if (Y < 0 || Y >= h) continue;
+            int y = Y - mv_rowoff[k][Y];
+            if (y < st_up[k].y0 || y >= st_up[k].y0 + g->h || y < 0 || y >= h) continue;
+            for (int x = st_up[k].x0; x < st_up[k].x0 + g->w; x++) {
+                int cx = x - st_up[k].x0, cy = y - st_up[k].y0;
+                if (x < 0 || x >= w) continue;
+                if (panning && st_up[k].back) { st_at[1][Y][x] = (uint8_t)(k + 1); any = 1; continue; }
+                if ((panning && k != pan_m) || lines[y].win_in[x]
+                    || spritemod_stand_cell(((g->y0 + cy) >> 3 & 31) * 64 + ((g->x0 + cx) >> 3 & 63)) != k + 1) continue;
+                st_at[0][Y][x] = (uint8_t)(k + 1);
+                if (layer[L_PARTY][Y][x]) { all++; under += party_under[Y][x] != 0; }
+                any = 1;
+            }
+        }
+        st_up[k].under = under * 2 > all;
+    }
+    return any;
+}
+/* the party's pixel at the output's X, Y (of the layer, m 0, or of mimg, 1), c the number it has at the game's size.
+ * Returns c; or, where a finer picture is, nothing (0), or a number with the colour in *to and *k whose it is (less than 0:
+ * the picture at the game's size has nothing there) */
+static inline int st_pixel(int m, int X, int Y, int c, uint32_t *to, int *k) {
+    int x = st_cx[X], y = st_cy[Y], i, v;
+    if (x < 0 || y < 0 || !(i = st_at[m][y >> 2][x >> 2])) return c;
+    const SpritemodFigure *g = st_up[i - 1].g;
+    x = ((x - st_up[i - 1].x0 * 4) * g->res) >> 2;
+    y = ((y - (st_up[i - 1].y0 + mv_rowoff[i - 1][y >> 2]) * 4) * g->res) >> 2;
+    if (x < 0 || y < 0 || x >= g->w * g->res || y >= g->h * g->res || !(v = g->px[y * g->w * g->res + x])) return 0;
+    *to = st_up[i - 1].lut[v];
+    *k = c ? i : -i;
+    return c ? c : 1;
+}
+
+static inline int fig_pixel(int k, int X, int Y, uint32_t *to) {
+    int res = fig_up[k].res, x = (fig_cx[X] * res >> 2) - fig_up[k].x0 * res, y = (fig_cy[Y] * res >> 2) - fig_up[k].y0 * res, c;
+    if (x < 0 || y < 0 || x >= fig_up[k].w || y >= fig_up[k].h || !(c = fig_up[k].px[(size_t)y * (size_t)fig_up[k].w + (size_t)x])) return 0;
+    *to = fig_up[k].lut[c];
+    return 1;
+}
 
 /* the storm's light this frame (weather.c), for what the port draws of a stage itself: on, each channel's share
  * of 256, what is added */
-static int bd_tint, bd_tm[3] = {256, 256, 256}, bd_ta[3];
+static int bd_tm[3] = {256, 256, 256};                   /* (bd_tint, bd_ta: above) */
 
 /* Zio's stage (depth_set_backdrops). The game's own is a band of blue cloud 320 wide and 112 high: black bars at
  * the sides in widescreen, and a black notch under it that shows whenever the party's windows are away. The
@@ -1616,7 +1768,7 @@ static void compose_rows(void *ctx, int y0, int y1) {
         const uint8_t *nrow1 = noise[fog_row1[Y]], *nrow2 = noise[fog_row2[Y]];
         int prof = fog_on ? fog_profile[Y] : 0, shade = sh_row(Y);
         if (Y > y0 && !step && vu == (Y - 1) / ui_div && fe == re[Y - 1] && fp == rp[Y - 1] && fb == rb[Y - 1]
-            && (!(zf_on || oc_on) || zf_row[Y] == zf_row[Y - 1]) && (!s3 || s3_same_row(Y)) && !shade && !sh_row(Y - 1)
+            && (!(zf_on || oc_on) || zf_row[Y] == zf_row[Y - 1]) && (!q->figs || fig_cy[Y] == fig_cy[Y - 1]) && (!q->stands || st_cy[Y] == st_cy[Y - 1]) && (!s3 || s3_same_row(Y)) && !shade && !sh_row(Y - 1)
             && prof == (fog_on ? fog_profile[Y - 1] : 0)
             && (!prof || (fog_row1[Y] == fog_row1[Y - 1] && fog_row2[Y] == fog_row2[Y - 1]))) {
             memcpy(dst, dst - out_stride, (size_t)ow * sizeof *dst);      /* the row above, again */
@@ -1649,22 +1801,45 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 continue;
             }
             if ((c = l_ui[cu[X]]) != 0) { dst[X] = pal[c & 0x3F]; fr[X] = 3; continue; }
-            int pu = 0, pv = -1;                              /* the party here, and if put back (under action); its row */
+            int pu = 0, pv = -1, pm = 0, sk = 0, st = q->stands;      /* the party here, and if put back (under action); its row; */
+            uint32_t pc = 0;                                  /* (a finer picture's: whose, and its colour) */
+            const uint32_t *po = q->own_a;
             c = 0;
             if (step) {                                       /* the others in front, a step down; the one up */
-                if (l_mo && (u = col_pa[X]) >= 0 && (c = l_mo[cp[X]]) != 0) pu = 1;
-                if (!c && l_pt && (u = col_pa[X]) >= 0 && (c = l_pt[cp[X]]) != 0) { pu = party_under[vpt][u]; pv = vpt; }
+                if (l_mo && (u = col_pa[X]) >= 0) {
+                    c = l_mo[cp[X]];
+                    if (st) c = st_pixel(1, X, YO, c, &pc, &sk);
+                    if (c) { pu = pm = 1; pv = vpo; po = q->own_m; }
+                }
+                if (!c && l_pt && (u = col_pa[X]) >= 0) {
+                    c = l_pt[cp[X]];
+                    if (st) c = st_pixel(0, X, YT, c, &pc, &sk);
+                    if (c) { pu = party_under[vpt][u]; pv = vpt; }
+                }
             } else if (vp >= 0) {
                 if (!panning) {
-                    if ((u = col_pa[X]) >= 0 && (c = l_pa[cp[X]]) != 0) { pu = party_under[vp][u]; pv = vp; }
+                    if ((u = col_pa[X]) >= 0) {
+                        c = l_pa[cp[X]];
+                        if (st) c = st_pixel(0, X, Y, c, &pc, &sk);
+                        if (c) { pu = party_under[vp][u]; pv = vp; }
+                    }
                 } else {
                     int XT = X - t_out, XO = X - a_out;
-                    if (XT >= 0 && XT < ow && (u = col_pa[XT]) >= 0 && (c = l_pa[cp[XT]]) != 0) { pu = party_under[vp][u]; pv = vp; }
-                    if (!c && XO >= 0 && XO < ow && (u = col_pa[XO]) >= 0 && (c = l_mi[cp[XO]]) != 0) pu = 1;
+                    if (XT >= 0 && XT < ow && (u = col_pa[XT]) >= 0) {
+                        c = l_pa[cp[XT]];
+                        if (st) c = st_pixel(0, XT, Y, c, &pc, &sk);
+                        if (c) { pu = party_under[vp][u]; pv = vp; }
+                    }
+                    if (!c && XO >= 0 && XO < ow && (u = col_pa[XO]) >= 0) {
+                        c = l_mi[cp[XO]];
+                        if (st) c = st_pixel(1, XO, Y, c, &pc, &sk);
+                        if (c) { pu = pm = 1; pv = vp; po = q->own_m; }
+                    }
                 }
             }
+            if (sk < 0) pu |= st_up[-sk - 1].under;            /* (nothing there at the game's size: as most of theirs) */
             if (c && !(pu && ve >= 0 && col_en[X] >= 0 && l_ac[ce[X]])) {
-                uint32_t pc = pv >= 0 ? own_or(q->own_a, q->moves ? pv - mv_off[pv][u] : pv, u, (uint8_t)c, tpal) : tpal[c & 0x3F];
+                if (!sk) pc = po ? own_or(po, q->moves ? pv - mv_off[pm][pv][u] : pv, u, (uint8_t)c, tpal) : tpal[c & 0x3F];
                 if (lit && ve >= 0 && col_en[X] >= 0) {                /* the party catches some of the light */
                     const uint8_t *lp = light_px[ve][col_en[X]];
                     int r = (int)(pc >> 16 & 255) + lp[0] / 3, g = (int)(pc >> 8 & 255) + lp[1] / 3, b = (int)(pc & 255) + lp[2] / 3;
@@ -1675,9 +1850,11 @@ static void compose_rows(void *ctx, int y0, int y1) {
                 continue;
             }
             /* behind it: action, enemies, background */
-            uint32_t far;
+            uint32_t far = 0;
             uint8_t what = WX_FRONT_ENEMY;
-            if (ve >= 0 && (u = col_en[X]) >= 0 && (c = l_ac[ce[X]]) != 0) far = own_or(q->own_s, ve, u, (uint8_t)c, tpal);
+            int man = q->figs && ve >= 0 && (u = col_en[X]) >= 0 ? fig_at[ve][u] : 0;   /* (a mod's finer picture of one who strikes) */
+            if (man && fig_pixel(man - 1, X, Y, &far)) ;
+            else if (!man && ve >= 0 && (u = col_en[X]) >= 0 && (c = l_ac[ce[X]]) != 0) far = own_or(q->own_s, ve, u, (uint8_t)c, tpal);
             else if (ve >= 0 && u >= 0 && (c = l_en[ce[X]]) != 0) far = own_or(q->own_a, ve, u, (uint8_t)c, tpal);
             /* (Profound Darkness: what the plane holds of the boss itself stays, and is seen through the enemies'
              * camera as the rest of the boss is, so its two halves never part) */
@@ -1746,6 +1923,8 @@ typedef struct {
     uint8_t ix[MV_H][MV_W];              /* the palette's numbers, bit 6 set: 0 is nothing there */
     int any, x0, x1, y0, y1, mid;        /* the box of what is; the middle of its weight, across */
     uint32_t sum;                        /* tells one drawing from another */
+    SpritemodFigure art;                 /* a mod's picture of it (px NULL: the game's), its corner at ax, ay in this one */
+    int ax, ay;
 } MvPose;
 typedef struct {
     MvPose first, now, last;             /* the drawing they came in, the one now, the one they leave in */
@@ -1819,10 +1998,24 @@ static void mv_capture(MvPose *o, int fig, int ax, int ay) {
     uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
     int order[80], n = 0, link = 0;
     memset(o->ix, 0, sizeof o->ix);
+    o->art.px = NULL;
     do { if (link < 80) order[n++] = link; link = vdp.sat_cache[(link * 8 + 3) & 0x3FF] & 0x7F; } while (link && n < 80);
     while (n--) {                                             /* the first in the list is in front: drawn last */
         int id = order[n];
         if (mv_body[id] != fig + 1) continue;
+        const SpritemodFigure *g = spritemod_figure(id);
+        if (g) {                                              /* a mod's: the whole of it at once, for all its pieces */
+            if (o->art.px == g->px) continue;
+            o->art = *g;
+            o->ax = g->x0 - vdp_view_x0 - ax + MV_W / 2;
+            o->ay = g->y0 - ay + MV_FOOT;
+            for (int y = 0; y < g->h; y++)
+                for (int x = 0; x < g->w; x++) {
+                    int v = g->small[y * g->w + x], px = o->ax + x, py = o->ay + y;
+                    if (v && px >= 0 && px < MV_W && py >= 0 && py < MV_H) o->ix[py][px] = (uint8_t)(0x40 | g->line | v);
+                }
+            continue;
+        }
         const uint8_t *s = &vdp.vram[(sat + (uint32_t)id * 8) & 0xFFFF], *c = &vdp.sat_cache[(id * 8) & 0x3FF];
         int y0 = ((c[0] << 8 | c[1]) & 0x3FF) - 128, x0 = vdp_sprite_x((unsigned)(s[6] << 8 | s[7])) - vdp_view_x0;
         int cw = (c[2] >> 2 & 3) + 1, ch = (c[2] & 3) + 1, a = s[4] << 8 | s[5];
@@ -1996,7 +2189,7 @@ static int mv_away(int k) {                                  /* not to be seen a
 
 /* one of the party moved within their picture's place: the head by `hd` rows (down), the shoulders by `bd`, the rest
  * by `all`. own says whose each pixel is */
-static void mv_shift(uint8_t l[VDP_MAX_H][VDP_MAX_W], uint8_t own[VDP_MAX_H][VDP_MAX_W], int k, int hd, int bd, int all, int w, int h) {
+static void mv_shift(uint8_t l[VDP_MAX_H][VDP_MAX_W], uint8_t own[VDP_MAX_H][VDP_MAX_W], int m, int k, int hd, int bd, int all, int w, int h) {
     int x0 = mv_home[k].x0, x1 = mv_home[k].x1, y0 = mv_home[k].y0 - 6, y1 = mv_home[k].y1, hh = y1 - mv_home[k].y0 + 1;
     int neck = mv_home[k].y0 + hh * 42 / 100, waist = mv_home[k].y0 + hh * 78 / 100;
     if (!mv_home[k].ok || (!hd && !bd && !all)) return;
@@ -2007,9 +2200,10 @@ static void mv_shift(uint8_t l[VDP_MAX_H][VDP_MAX_W], uint8_t own[VDP_MAX_H][VDP
     for (int y = y0; y <= y1; y++) memcpy(&mv_tmp[y][x0], &l[y][x0], (size_t)(x1 - x0 + 1));
     for (int y = y0; y <= y1; y++) {
         int off = all + (y < neck + all ? hd : y < waist + all ? bd : 0), v = y - off;
+        mv_rowoff[k][y] = (int8_t)off;
         for (int x = x0; x <= x1; x++) {
             uint8_t c = v >= y0 && v <= y1 && own[v][x] == k + 1 ? mv_tmp[v][x] : 0;
-            if (c) { l[y][x] = c; mv_off[y][x] = (int8_t)off; if (!own[y][x]) party_under[y][x] = 1; }
+            if (c) { l[y][x] = c; mv_off[m][y][x] = (int8_t)off; if (!own[y][x]) party_under[y][x] = 1; }
             else if (own[y][x] == k + 1) l[y][x] = 0;
         }
     }
@@ -2020,6 +2214,7 @@ static void mv_shift(uint8_t l[VDP_MAX_H][VDP_MAX_W], uint8_t own[VDP_MAX_H][VDP
 static void mv_party(const VdpLine *lines, int pan_m, int panning, int w, int h) {
     memset(mv_own, 0, sizeof mv_own);
     memset(mv_off, 0, sizeof mv_off);
+    memset(mv_rowoff, 0, sizeof mv_rowoff);
     memset(mv_fresh, 0, sizeof mv_fresh);
     int bx0[5], bx1[5], by0[5], by1[5], n[5] = {0};
     for (int k = 0; k < 5; k++) { bx0[k] = by0[k] = 1 << 20; bx1[k] = by1[k] = -1; }
@@ -2046,6 +2241,7 @@ static void mv_party(const VdpLine *lines, int pan_m, int panning, int w, int h)
             MvPose *o = &mv_stood[k];                         /* as they stand there, for when they are not */
             int mx = (bx0[k] + bx1[k] + 1) / 2;
             memset(o->ix, 0, sizeof o->ix);
+            o->art.px = NULL;
             for (int y = by0[k]; y <= by1[k]; y++)
                 for (int x = bx0[k]; x <= bx1[k]; x++) {
                     int px = x - mx + MV_W / 2, py = y - by1[k] - 1 + MV_FOOT;
@@ -2053,6 +2249,11 @@ static void mv_party(const VdpLine *lines, int pan_m, int panning, int w, int h)
                 }
             mv_measure(o);
             mv_fresh[k] = 1;
+            if (st_up[k].g && st_up[k].g->res > 1) {          /* (finer in a mod: that) */
+                o->art = *st_up[k].g;
+                o->ax = st_up[k].x0 - mx + MV_W / 2;
+                o->ay = st_up[k].y0 - by1[k] - 1 + MV_FOOT;
+            }
         }
     static const int GIVE[MV_LAND + 1] = {0, 5, 6, 5, 3, 2, 1, 0, -1, -1, 0};      /* landing: rows down */
     for (int k = 0; k < 5; k++) {
@@ -2074,8 +2275,8 @@ static void mv_party(const VdpLine *lines, int pan_m, int panning, int w, int h)
         float ph = t * 6.2831853f / 2.7f + (float)k * 1.9f;   /* breath: the shoulders sink a row, the head after them */
         bd = sinf(ph) > 0.25f;
         hd = sinf(ph - 0.45f) > 0.25f;
-        mv_shift(layer[L_PARTY], mv_own, k, hd, bd, all, w, h);
-        if (panning) mv_shift(mimg, mv_mown, k, hd, bd, all, w, h);
+        mv_shift(layer[L_PARTY], mv_own, 0, k, hd, bd, all, w, h);
+        if (panning) mv_shift(mimg, mv_mown, 1, k, hd, bd, all, w, h);
     }
 }
 
@@ -2102,17 +2303,28 @@ static struct { uint8_t *px; uint32_t sum, used; int f; } mv_kept[MV_KEPT];
 static int mv_f = 1;                     /* pixels of an enlarged picture to one of the game's; 1: the game's own */
 static const uint8_t *mv_enlarged(const MvPose *o) {
     static uint32_t now;
+    uint32_t sum = o->sum;
+    const uint8_t *from = &o->ix[0][0];
+    if (o->art.px) {                                          /* (a mod's, at the game's size: its own numbers) */
+        static uint8_t raw[MV_H][MV_W];
+        memset(raw, 0, sizeof raw);
+        for (int y = 0; y < o->art.h; y++)
+            for (int x = 0; x < o->art.w; x++)
+                if (o->ax + x >= 0 && o->ax + x < MV_W && o->ay + y >= 0 && o->ay + y < MV_H) raw[o->ay + y][o->ax + x] = o->art.px[y * o->art.w + x];
+        from = &raw[0][0];
+        sum = (sum ^ (uint32_t)((uintptr_t)o->art.px >> 4)) * 16777619u ^ spritemod_generation();
+    }
     int at = 0, x0 = o->x0 > 0 ? o->x0 - 1 : 0, y0 = o->y0 > 0 ? o->y0 - 1 : 0;
     int x1 = o->x1 < MV_W - 1 ? o->x1 + 1 : MV_W - 1, y1 = o->y1 < MV_H - 1 ? o->y1 + 1 : MV_H - 1;
     if (!o->any) return NULL;
     now++;
     for (int i = 0; i < MV_KEPT; i++) {
-        if (mv_kept[i].px && mv_kept[i].f == mv_f && mv_kept[i].sum == o->sum) { mv_kept[i].used = now; return mv_kept[i].px; }
+        if (mv_kept[i].px && mv_kept[i].f == mv_f && mv_kept[i].sum == sum) { mv_kept[i].used = now; return mv_kept[i].px; }
         if (mv_kept[i].used < mv_kept[at].used) at = i;
     }
     if (!mv_kept[at].px && !(mv_kept[at].px = malloc((size_t)(MV_W * MAX_SCALE) * (MV_H * MAX_SCALE)))) return NULL;
-    mv_kept[at].sum = o->sum; mv_kept[at].f = mv_f; mv_kept[at].used = now;
-    scalex_upscale8(&o->ix[y0][x0], MV_W, x1 - x0 + 1, y1 - y0 + 1,
+    mv_kept[at].sum = sum; mv_kept[at].f = mv_f; mv_kept[at].used = now;
+    scalex_upscale8(from + y0 * MV_W + x0, MV_W, x1 - x0 + 1, y1 - y0 + 1,
                     mv_kept[at].px + (size_t)(y0 * mv_f) * (size_t)(MV_W * mv_f) + (size_t)(x0 * mv_f), MV_W * mv_f, mv_f);
     return mv_kept[at].px;
 }
@@ -2124,6 +2336,8 @@ typedef struct {
     int kind;
     const uint8_t *px;                   /* the picture, f pixels to one of the game's */
     const uint32_t *own;                 /* a mod's own colours in it, at the game's size; NULL: none */
+    const uint32_t *lut;                 /* a mod's picture: the colour of each of its numbers; NULL: the game's */
+    int ox, oy, pw, ph;                  /* where px starts in the pose's picture and its size, its own pixels */
     int f, x0, x1, y0, y1, mid;          /* its box, game pixels; the column that is at X */
     float X, Y, sc;                      /* its feet, output pixels; output pixels to one of the game's */
     float lean, sx, sy;                  /* pixels of its own to the right at a man's height; stretched */
@@ -2153,10 +2367,23 @@ static MvItem *mv_put(const MvPose *o, float X, float Y, float sc, int alpha) {
     m->feet = -1;
     m->air = sh_want;
     if (o) {
-        const uint8_t *big = mv_f > 1 ? mv_enlarged(o) : NULL;
+        const uint8_t *big = mv_f > 1 && !(o->art.px && o->art.res > 1) ? mv_enlarged(o) : NULL;
         m->px = big ? big : &o->ix[0][0];
         if (big) m->f = mv_f;
+        if (o->art.px) {
+            m->lut = fig_lut(&o->art);
+            if (!big) {                     /* (finer than the game's: as the mod has it) */
+                m->px = o->art.px;
+                m->f = o->art.res;
+                m->ox = o->ax * m->f; m->oy = o->ay * m->f;
+                m->pw = o->art.w * m->f; m->ph = o->art.h * m->f;
+            }
+        }
+        if (!m->pw) { m->pw = MV_W * m->f; m->ph = MV_H * m->f; }
         m->x0 = o->x0; m->x1 = o->x1; m->y0 = o->y0; m->y1 = o->y1;
+        if (o->art.px && o->art.res > 1) {                    /* (its edge may be a part of a game pixel further out) */
+            m->x0 -= m->x0 > 0; m->x1 += m->x1 < MV_W - 1; m->y0 -= m->y0 > 0; m->y1 += m->y1 < MV_H - 1;
+        }
         if (!o->any) m->alpha = 0;
     }
     return m;
@@ -2188,6 +2415,11 @@ static void mv_light(float X, float Y, float rx, float tall, float a) {
     m->kind = MV_LIGHT; m->rx = rx; m->ry = tall; m->a = a;
 }
 
+/* the number at column i, row j of the pose's picture, its own pixels; 0: nothing there */
+static inline int mv_number(const MvItem *m, int i, int j) {
+    i -= m->ox; j -= m->oy;
+    return i < 0 || j < 0 || i >= m->pw || j >= m->ph ? 0 : m->px[(size_t)j * (size_t)m->pw + (size_t)i];
+}
 static inline uint32_t mv_mix(uint32_t a, uint32_t b, uint32_t k) {   /* a, k of 256 toward b */
     uint32_t rb = (((a & 0xFF00FF) * (256 - k) + (b & 0xFF00FF) * k) >> 8) & 0xFF00FF;
     uint32_t g = (((a & 0xFF00) * (256 - k) + (b & 0xFF00) * k) >> 8) & 0xFF00;
@@ -2211,20 +2443,27 @@ static void mv_pic_row(const MvItem *m, const MvCtx *q, uint32_t *d, const uint8
     if (xa < 0) xa = 0;
     if (xb > R->ow) xb = R->ow;
     if (xa >= xb) return;
-    const uint8_t *px = m->px + (size_t)j * (size_t)(MV_W * m->f);
+    if (j < m->oy || j >= m->oy + m->ph) return;
+    const uint8_t *px = m->px + (size_t)(j - m->oy) * (size_t)m->pw;
     int32_t u = (int32_t)((((float)xa + 0.5f - X0) / wide + (float)m->mid) * (float)m->f * 65536.0f);
-    int32_t du = (int32_t)((float)m->f / wide * 65536.0f), most = MV_W * m->f;
+    int32_t du = (int32_t)((float)m->f / wide * 65536.0f), most = m->pw;
     const uint32_t *own = m->own ? m->own + (size_t)(j / m->f) * MV_W : NULL;
     const uint8_t *act = m->under && row_en[Y] >= 0 ? R->L[L_ACTION] + (size_t)R->re[Y] * (size_t)R->ls : NULL;
     uint32_t glow = 0xFF000000u | (uint32_t)MV_GLOW[0] << 16 | (uint32_t)MV_GLOW[1] << 8 | (uint32_t)MV_GLOW[2];
     int thin = m->air && rr < 5;
     for (int X = xa; X < xb; X++, u += du) {
-        int i = u >> 16, c;
+        int i = (u >> 16) - m->ox, c;
         if (i < 0 || i >= most || !(c = px[i]) || (fr[X] >= WX_FRONT_PARTY && fr[X] <= WX_FRONT_UI)) continue;
-        c &= 0x3F;
-        if (thin && q->dark[c]) continue;
         if (act && col_en[X] >= 0 && act[R->ce[X]]) continue;
-        uint32_t p = own ? own_or(own, 0, i / m->f, (uint8_t)c, R->tpal) : R->tpal[c];
+        uint32_t p;
+        if (m->lut) {
+            p = m->lut[c];
+            if (thin && (p >> 16 & 255) + (p >> 8 & 255) + (p & 255) < 90) continue;
+        } else {
+            c &= 0x3F;
+            if (thin && q->dark[c]) continue;
+            p = own ? own_or(own, 0, i / m->f, (uint8_t)c, R->tpal) : R->tpal[c];
+        }
         if (m->white) p = mv_mix(p, glow, (uint32_t)m->white);
         if (m->feet >= 0) p = zf_over(p, X, Y, m->feet);
         d[X] = al < 256 ? mv_mix(d[X], p, (uint32_t)al) : p;
@@ -2500,8 +2739,8 @@ static void s3_mirror_row(const Rows *R, const MvItem *m, const S3Row *place, in
         if (front[Y][X] != WX_FRONT_BG || px < 0 || px >= MV_W || !s3_at(place, X, &ground) || !ground) continue;
         for (int t = -soft; t <= soft; t++) {
             int py = MV_FOOT - 1 - r - t;
-            if (py < 0 || py >= MV_FOOT - 2 || !(c = m->px[(size_t)(py * m->f + m->f / 2) * (size_t)(MV_W * m->f) + (size_t)(px * m->f + m->f / 2)])) continue;
-            uint32_t v = m->own ? own_or(m->own + (size_t)py * MV_W, 0, px, (uint8_t)(c & 0x3F), R->tpal) : R->tpal[c & 0x3F];
+            if (py < 0 || py >= MV_FOOT - 2 || !(c = mv_number(m, px * m->f + m->f / 2, py * m->f + m->f / 2))) continue;
+            uint32_t v = m->lut ? m->lut[c] : m->own ? own_or(m->own + (size_t)py * MV_W, 0, px, (uint8_t)(c & 0x3F), R->tpal) : R->tpal[c & 0x3F];
             if (m->white) v = mv_mix(v, glow, (uint32_t)m->white);
             cr += (int)(v >> 16 & 255); cg += (int)(v >> 8 & 255); cb += (int)(v & 255); n++;
         }
@@ -2609,6 +2848,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
 
     ease(&fog_cur, FOG_ALPHA[fog_level], k);
     ease(&fx_cur, FX_STRENGTH[fx_level], k);
+    static unsigned mods;
+    if (mods != spritemod_generation()) { mods = spritemod_generation(); mv_reset(); }   /* (other mods: the pictures kept are gone) */
     if (mode != MODE_BATTLE) {
         strike_k = 0.0f;
         strike_gap = 0;
@@ -2969,6 +3210,8 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     if (pan_m < 0 && step_k < 0.02f) step_k = 0.0f;
     int panning = pan_m >= 0 || pan_a != 0.0f || step_k > 0.0f;
     int tx0 = 1 << 20, tx1 = -1, mx0 = 1 << 20, mx1 = -1;   /* columns: the one stood there; the others */
+    const uint32_t *own_back = NULL;
+    st_begin();
     if (panning) {
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
@@ -2990,8 +3233,10 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
                     if (x > mx1) mx1 = x;
                 }
             }
+        own_back = st_back(mimg, mv_mown, w, h);
     }
     if (moves && ik <= 0.0f && !vehicle) mv_party(lines, pan_m, panning, w, h);
+    else memset(mv_rowoff, 0, sizeof mv_rowoff);
     int a_out = (int)lroundf(pan_a * (float)scale);                       /* the others' shift */
     int t_out = pan_m >= 0 ? (int)lroundf((pan_a - (float)pan_to) * (float)scale) : 0;   /* the one stood there */
     int t_dy = (int)lroundf(-STEP_UP * step_k) * scale, a_dy = (int)lroundf(STEP_DOWN * step_k) * scale;   /* the step */
@@ -3429,7 +3674,17 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
         if (shadows) sh_find(w, h, tpal, ik > 0.0f);
         if (s3 && s3->mirror) s3_reflect(w, h, tpal, pal, ik > 0.0f);
     }
+    fig_luts_n = 0;
+    fig_pal = pal; fig_tpal = tpal;
+    rows.own_m = own_back;
     rows.moves = moves && !vehicle;
+    unsigned gone = 0;
+    for (int k = 0; k < 5 && rows.moves; k++) if (mv_away(k)) gone |= 1u << k;
+    if ((rows.stands = !vehicle && st_find(lines, w, h, panning, pan_m, gone)) != 0) {
+        static int16_t none[VDP_MAX_W * MAX_SCALE];
+        build_map_fine(st_cx, none, ow, scale, 4, w, w / 2.0f, F_PARTY, zoom, cam_x, 0, iz, icx);
+        build_map_fine(st_cy, none, oh, scale, 4, h, (float)PARTY_FEET_Y, F_PARTY, zoom, 0.0f, 0, iz, icy_pa);
+    }
     if (rows.moves) mv_dye(rows.own_a);
     if (sh_on) {
         sh_lift(w);
@@ -3442,6 +3697,11 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             sh_col[X].f = (int16_t)((u - (float)x) * 256.0f);
         }
         for (int Y = 0; Y < oh; Y++) sh_v[Y] = icy_en + (((float)Y + 0.5f) / (float)scale - (float)h / 2.0f) / s + F_ENEMY * cam_y - 0.5f;
+    }
+    if ((rows.figs = fig_find(lines, w, h)) != 0) {           /* (after the shadows are lifted out) */
+        static int16_t none[VDP_MAX_W * MAX_SCALE];
+        build_map_fine(fig_cx, none, ow, scale, 4, w, w / 2.0f, F_ENEMY, zoom, cam_en, 0, iz, icx);
+        build_map_fine(fig_cy, none, oh, scale, 4, h, h / 2.0f, F_ENEMY, zoom, cam_y, 0, iz, icy_en);
     }
     const uint8_t *near_fine = NULL;                          /* (Scale2x: the sprites on the party, enlarged) */
     pd_div = fine ? fine : 1;

@@ -51,9 +51,8 @@ shows where each of the game's frames begins.
   sharing one that you have not redrawn.
 - **Mirror the other side** draws Right from Left, or Left from Right. (The game itself draws
   Right as Left mirrored.)
-- **Save as PNG / Load a PNG** pass a character's frames to another drawing program and back as one
-  PNG: a row a facing (down, up, right, left), a column a picture. Colours are matched to the nearest of
-  the sprite's fifteen.
+- **Save as PNG / Load a picture** pass a character's frames to another drawing program and back as one
+  picture: a row a facing (down, up, right, left), a column a picture. See [Loading a picture](#loading-a-picture).
 
 ## Drawing
 
@@ -101,8 +100,8 @@ them by its own pixels.
 
 Under the picture, choose **the character's own colours** (only those the game's sprite of that character
 uses, so a redraw stays in the character's look) or **all fifteen** of their palette. Pick colour
-takes a colour from the picture. Loading a sheet matches its colours to whichever set is showing, and to your
-own.
+takes a colour from the picture. **Load a picture** matches its colours to whichever set is showing and to your
+own, and can add new ones (see [Loading a picture](#loading-a-picture)).
 
 The **wheel** at the end of the swatches holds every other colour. Pick a hue round the wheel and its strength
 out from the middle, set the brightness on the bar (or type a hex), and press **Add colour**: it joins the
@@ -113,6 +112,28 @@ right click removes it. Copy and Paste carry your colours to another character.
 
 The port draws your colours as they are, and keeps them in step with the game's fades: each follows the game
 colour nearest it. PSIV Recomp 0.8.0-beta knows nothing of them and draws that nearest game colour instead.
+
+## Loading a picture
+
+**Load a picture**, beside Save as PNG, takes a PNG or a JPG (or a WebP, GIF or BMP) from another drawing program,
+at any size:
+
+- **All the pictures**, laid out as Save as PNG lays them. A sheet saved here and drawn on elsewhere, at its own
+  size and in the swatches' colours, goes straight on.
+- **One picture**, where there is more than one: a picture the size or the shape of one frame goes on the frame you
+  are on.
+
+Anything else shows a panel first: your picture, and beside it the picture as it will be drawn. It is brought to the
+pictures' size at the **Pixels a game pixel** chosen there (a big picture starts at the most it holds, up to 4; one
+picture goes on at the others' own), and a shape not quite theirs is cropped about its middle. Each pixel becomes the
+nearest of the swatches' colours or, with **New colours**, of those and up to 16 or 64 new colours of its own, found
+in the picture where the swatches are furthest from it. They join the character's own colours, as the wheel's do. A
+redraw brought down to size needs them to keep its shading; a sheet that only needs tidying does not. A JPG a whole
+number of times the pictures' size, a sheet from here, starts at None (new colours would only keep the JPG's blur);
+anything else starts at Up to 64, and a PNG gets only the colours it has that the swatches don't.
+
+A JPG has nothing see-through. Where the game's picture has nothing, the colour most of the picture has there is
+taken for its background and left out. **Load it** puts the picture on; one Ctrl + Z takes it all back.
 
 ## What the game sets
 
@@ -132,8 +153,8 @@ Under **Portraits** each of the party has two pictures. Each starts as a single 
 - **small**, 48 x 48: the game's dialogue portrait. The port shows it where it draws a face small.
 
 They take two or four pixels for each of the game's as the sprites do (up to 320 x 320 for a large one),
-and the party's fifteen colours. **Save as PNG / Load a PNG** pass one to another drawing
-program and back; its colours are matched to the nearest of the swatches showing.
+and the party's fifteen colours. **Save as PNG / Load a picture** pass one to another drawing
+program and back (see [Loading a picture](#loading-a-picture)): a redraw of any size, too.
 
 **A portrait that moves.** Under **Frames**, give a portrait 2 to 8 frames and it plays in the game: a
 blink, the eyes, the hair. A new frame starts as a copy of the last, so you change only what moves. Two
@@ -174,6 +195,48 @@ returns. All five are drawn in one palette line of fifteen colours, the same for
 
 (The workshop finds each member's picture in your ROM from a table of where their tiles are and how their
 block is laid out, measured in staged battles: `tools/sprites/stance_table.py`, `stances.json`.)
+
+## Party attacks
+
+Under **Party attacks** are the seven who go up to an enemy to strike: Chaz, Hahn, Rune, Gryz, Rika, Raja and Seth. They
+leave the row and stand at the enemy whole, drawn as sprites, and those drawings are read from your ROM:
+
+| Who | Drawings |
+| --- | --- |
+| Chaz | eight: the sword raised, over the head, after the blow; a dagger drawn back, held up, thrust out; two for the Earth skill |
+| Hahn, Seth | three: a dagger drawn back, held up, thrust out |
+| Rune | five: the staff drawn back, raised, after the blow, and his cape falling and at rest |
+| Gryz | ten: the axe raised, over the head, after the blow, his cloak falling and at rest; the same five with a dagger |
+| Rika | five: the claw drawn back, raised, after the blow, and her cape falling and at rest |
+| Raja | three: the staff drawn back, raised, after the blow |
+
+A weapon in the left hand is the same drawings turned over, so what you draw is turned over too. Alys, Kyra, Demi and Wren
+attack from their place in the row (**In battle**), so they have none.
+
+Each is on a canvas of 96 x 80, the **Ground** line where the feet stand. You may draw anywhere on it, past the game's own
+drawing too, at 1, 2 or 4 pixels to each of the game's, in your own colours. The bright slash is the weapon's own picture:
+the game draws it over these, and it is not in the workshop. **Side by side** plays the attack you are on, at the game's
+pace with a rest between.
+
+The file's key is K and the member (K0 Chaz, K2 Hahn, K3 Rune, K4 Gryz, K5 Rika, K8 Raja, KA Seth), its pictures in the
+order above. They show in versions after 0.9.1-beta,
+with Party moves on or off; an earlier one passes the file by.
+
+## Whole body
+
+Under **Whole body** is a taller canvas for each of the party, 48 x 92. The battle draws a member only down to the
+waist (the status window hides the rest), so the top 48 rows are the game's picture and the 44 below it are empty, for
+whoever wants to draw the rest. Two lines beside the canvas mark the **Waist** and the **Ground** the feet stand on.
+
+Each member has every pose the battle has of them, from two (Chaz, Rika, Seth) to eight (Kyra): standing, casting, and
+their own (slashers, arms raised, the androids' guns). They are read from your ROM by the table the game loads them
+with. Draw the standing one first: below the waist, a pixel you have not drawn on in another pose is the standing
+picture's, so the legs are in all of them. A hand that hangs clear of the body is left out where that arm is raised;
+one that touches the body stays, and is yours to take out in that pose. The game's part may be redrawn as well, in each
+pose, and the pictures may have 2 or 4 pixels to each of the game's.
+
+**PSIV Recomp does not show these yet.** They are for a battle camera that is still being tried. A file's key is W and
+the member (W0 Chaz .. WA Seth), its pictures in the order of the poses; the port passes such a file by.
 
 ## Story panels
 
@@ -248,8 +311,8 @@ alone and watched as it attacked, frame by frame, the body's pose and every spri
   with sprites — Locusta rears up that way) — or a tile of an extra block eight enemies load for the attack's body
   (Locusta's lowered head in the telegraph). Those extra tiles have no sheet yet: they are drawn as the game has
   them and dimmed, and a stroke there does nothing.
-- Some things stay off while you are on a step: moving, flipping, copying and pasting whole pictures, and the PNGs —
-  those work on a pose or a sheet. Undo takes the stroke back from every piece it touched.
+- Some things stay off while you are on a step: moving, flipping, copying and pasting whole pictures, Save as PNG
+  and Load a picture — those work on a pose or a sheet. Undo takes the stroke back from every piece it touched.
 
 An enemy whose body never changes when it attacks — Locusta is one — is all sprites, and its sheet alone made no
 sense; assembled, it does.

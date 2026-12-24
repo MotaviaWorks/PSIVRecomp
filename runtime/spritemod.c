@@ -52,7 +52,9 @@ static uint32_t rom32(uint32_t a) {
  * each of its poses (below); X, its number and a palette line, the tiles of its attack's art, 8 wide and 8 high
  * each, one under the other (fx_frame). V and the address of an animation in the ROM (the USA cartridge's), what the
  * game draws for one scene only: a picture for each of the animation's drawings, once each in the order they first
- * show, the size of the box round the pieces of them all (scene_frame).
+ * show, the size of the box round the pieces of them all (scene_frame). K and a party member's number, them whole at
+ * an enemy, striking: a picture for each of STRIKES' drawings of them, STRIKE_W x STRIKE_H about their feet
+ * (strikes_frame).
  * After the pictures a file may carry colours of its own (the workshop's colour wheel; spritemod.h): "COLOURS N\n",
  * N records of six bytes -- red, green, blue; the game's colour it goes by (its anchor, as the pictures count
  * colours); that colour's word as the game had it when the file was made, high byte first -- then the pictures again
@@ -63,6 +65,7 @@ typedef struct {
     char kind;
     uint32_t target, drawn;
     uint8_t *px, *fine, *cells, *pxc, *fcells, *owncell;
+    uint8_t *whole[2], *small[2];                     /* (K, made when first shown: as they are, and turned over) */
     SpritemodColour *cols;
 } Art;
 /* (px: the pictures at the game's size, in the game's colours, for its sprite drawing; fine: as the file has them,
@@ -148,7 +151,10 @@ static uint8_t block_colour(const uint8_t *src, int res, size_t row) {
 
 static VdpSpriteArt slots[80];
 static struct { const uint8_t *px; const SpritemodColour *cols; int res; } fine_slots[80];   /* a piece's finer picture (or one with colours of its own) */
+static SpritemodFigure figures[80];   /* one of the party at an enemy, by the sprite: px NULL where it is not of one */
+static int figures_n;                 /* this frame has some */
 static int fine_any;
+static int depth_drew;                /* ... and depth.c is drawing the frame: the party's finer cells too, through its camera */
 static int own_taken;                 /* this frame's own colours were taken to be drawn elsewhere (spritemod_own_take) */
 static struct { int x, y, still; } was[OBJ_COUNT];
 static int logging = -1;
@@ -158,7 +164,33 @@ static struct { int id, col, row, pose, strange, ncells, lo, alo, ntiles, natt, 
 static unsigned generation;
 static unsigned ticks_gone;                          /* the game's frames gone by: the clock a still's frames play to */
 
-static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'S' || k == 'X' || k == 'V'; }
+static int still_kind(char k) { return k == 'B' || k == 'P' || k == 'D' || k == 'E' || k == 'S' || k == 'X' || k == 'V' || k == 'K'; }
+
+/* The party's drawings at an enemy, by member: where each is in the ROM (the USA cartridge's), in the order a file has
+ * them. The picture they are drawn on is the same for all: STRIKE_W x STRIKE_H, the game's place for them (between
+ * their feet) at STRIKE_X, STRIKE_Y in it. */
+#define STRIKE_W 96
+#define STRIKE_H 80
+#define STRIKE_X 48
+#define STRIKE_Y 74
+#define STRIKES_MAX 16
+static const struct { int who, n; uint32_t at[STRIKES_MAX]; } STRIKES[] = {
+    /* Chaz: the sword raised, over the head, after the blow; a dagger drawn back, held up, thrust out; Earth: raised,
+     * into the ground */
+    {0, 8, {0x25F7D6, 0x25F7F4, 0x25F812, 0x25F830, 0x25F848, 0x25F860, 0x25F87E, 0x25F8A2}},
+    {2, 3, {0x25F8E2, 0x25F8FA, 0x25F918}},                                        /* Hahn: a dagger, the same three */
+    {3, 5, {0x25F976, 0x25F98E, 0x25F9A6, 0x25F9D0, 0x25F9FA}},                    /* Rune: the staff; his cape after it */
+    /* Gryz: the axe raised, over the head, after the blow and his cloak settling; then a dagger, the same */
+    {4, 10, {0x25FA74, 0x25FA92, 0x25FAAA, 0x25FAD4, 0x25FAFE, 0x25FB22, 0x25FB4C, 0x25FB6A, 0x25FB94, 0x25FBBE}},
+    {5, 5, {0x25FC22, 0x25FC46, 0x25FC64, 0x25FC88, 0x25FCAC}},                    /* Rika: the claw */
+    {8, 3, {0x25FCF6, 0x25FD0E, 0x25FD26}},                                        /* Raja: the staff */
+    {10, 3, {0x25FD78, 0x25FD90, 0x25FDAE}},                                       /* Seth: a dagger */
+};
+#define STRIKERS (int)(sizeof STRIKES / sizeof STRIKES[0])
+static int strikes_of(uint32_t who) {
+    for (int i = 0; i < STRIKERS; i++) if (STRIKES[i].who == (int)who) return STRIKES[i].n;
+    return 0;
+}
 
 /* The colours of its own a file carries after its pictures (above), into a->cols and a->ncols: the pictures with
  * them in (a new buffer of n bytes, `main`'s pixel wherever none is), or NULL when it has none, or they cannot be
@@ -219,7 +251,7 @@ static int load(Art *a, const char *path) {
     ok = ok && fgetc(f) == '\n' && (key[0] == 'R' || key[0] == 'A' || still_kind(key[0]))
           && a->w > 0 && a->w <= (key[0] == 'E' || key[0] == 'S' ? 512 : 96)
           && a->h > 0 && a->h <= (key[0] == 'E' || key[0] == 'S' ? 224 : key[0] == 'X' ? 8192 : 96)
-          && a->frames > 0 && a->frames <= (key[0] == 'E' ? ENEMYART_POSES : 8)
+          && a->frames > 0 && a->frames <= (key[0] == 'E' ? ENEMYART_POSES : key[0] == 'K' ? STRIKES_MAX : 8)
           && a->mult > 0 && a->mult <= 8 && (res == 1 || res == 2 || res == 4);
     if (ok && key[0] == 'P') ok = a->w == 80 && a->h == 80 && a->mult == 1;
     if (ok && key[0] == 'D') ok = a->w == 48 && a->h == 48 && a->mult == 1;
@@ -231,6 +263,7 @@ static int load(Art *a, const char *path) {
      * may be read before the ROM is) */
     if (ok && key[0] == 'E') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1 && res == 1;
     if (ok && key[0] == 'V') ok = !(a->w & 7) && !(a->h & 7) && a->mult == 1;   /* (held against the ROM's where it is drawn) */
+    if (ok && key[0] == 'K') ok = a->w == STRIKE_W && a->h == STRIKE_H && a->mult == 1 && a->frames == strikes_of((uint32_t)strtoul(key + 1, NULL, 16));
     if (ok && key[0] == 'X') ok = a->w == 8 && !(a->h & 7) && a->frames == 1 && a->mult == 1 && res == 1;
     if (ok) {
         size_t pics = (still_kind(key[0]) ? 1u : 4u) * (size_t)a->frames * (size_t)a->mult, small = (size_t)a->w * (size_t)a->h;
@@ -319,7 +352,9 @@ int spritemod_set_file(const char *paths) {
     for (int i = 0; i < narts; i++) {
         free(arts[i].px); free(arts[i].fine); free(arts[i].cells);
         free(arts[i].pxc); free(arts[i].fcells); free(arts[i].owncell); free(arts[i].cols);
+        for (int k = 0; k < 2; k++) { free(arts[i].whole[k]); free(arts[i].small[k]); arts[i].whole[k] = arts[i].small[k] = NULL; }
     }
+    figures_n = 0;
     vdp_plane_a_art = NULL;
     vdp_tile_art = NULL;
     narts = 0;
@@ -495,6 +530,7 @@ typedef struct {
     uint8_t attr;
     uint32_t key, set;                 /* the picture's hash; the hash of the tiles' bytes it was made from */
     const Art *art;
+    int home, kept;                    /* the column their block is at (or was), -1; vdp_tile_shadow has these tiles */
     int who;                           /* the member standing there (0 Chaz .. 10 Seth), -1 unknown */
     uint8_t pic[48 * 48];              /* the picture the block makes, as it was learned */
     uint8_t bytes[B_TILES_MAX * 32];   /* and the tiles it was made from */
@@ -716,6 +752,31 @@ static void fx_frame(void) {
     if (any) vdp_tile_art = tile_art;
 }
 
+/* the file's picture of each whole, the game's own pixels filled in (stand_make): as the file has it, and at the
+ * game's size in the game's colours; whose cells plane A's are */
+static uint8_t stand_px[5][48 * 4 * 48 * 4], stand_small[5][48 * 48], stand_cells[32 * 64];
+static SpritemodFigure stand_figs[5];
+static void stand_make(int k, const Art *a, const uint8_t *pic) {
+    int res = a->fine ? a->res : 1, row = 48 * res;
+    const uint8_t *src = a->fine ? a->fine : a->px;
+    for (int i = 0; i < row * row; i++) {
+        uint8_t v = src[i];
+        stand_px[k][i] = v == 0xFF ? pic[i / row / res * 48 + i % row / res] : v < 32 ? v & 15 : v;
+    }
+    for (int i = 0; i < 48 * 48; i++) stand_small[k][i] = a->px[i] == 0xFF ? pic[i] : a->px[i] & 15;
+    stand_figs[k] = (SpritemodFigure){stand_px[k], stand_small[k], a->cols, 48, 48, res, a->ncols, 0, 0, 0};
+}
+const SpritemodFigure *spritemod_stand(int k, int *kept) {
+    if (k < 0 || k > 4 || !narts || !stance[k].tiles || !stance[k].art || stance[k].home < 0) return NULL;
+    *kept = stance[k].kept;
+    stand_figs[k].line = stance[k].attr & 0x30;
+    stand_figs[k].x0 = stance[k].home * 8;
+    stand_figs[k].y0 = B_ROW0 * 8;
+    return &stand_figs[k];
+}
+int spritemod_stand_cell(int cell) { return cell >= 0 && cell < 32 * 64 && narts ? stand_cells[cell] : 0; }
+
+static void strikes_frame(void);
 static void battle_frame(void) {
     static unsigned made;
     if (made != generation) { made = generation; memset(stance, 0, sizeof stance); }   /* other mods: learn them again */
@@ -727,6 +788,7 @@ static void battle_frame(void) {
     for (int k = 0; k < 5; k++) {
         Stance *st = &stance[k];
         int lo = bases[k], hi = lo + 0x30;
+        st->kept = 0;
         if (lo < 0) { st->tiles = 0; continue; }
         for (int j = 0; j < 5; j++) if (bases[j] > lo && bases[j] < hi) hi = bases[j];
         if (st->base != lo) { st->tiles = 0; st->base = lo; }
@@ -775,6 +837,8 @@ static void battle_frame(void) {
                 if (st->art)                              /* their picture, cut into the block's cells */
                     for (int i = 0; i < B_CELLS; i++)
                         for (int p = 0; p < 64; p++) cell_px[k][i][p] = st->art->px[(i / 6 * 8 + p / 8) * 48 + i % 6 * 8 + p % 8];
+                if (st->art) stand_make(k, st->art, pic);
+                st->home = col;
                 if (logging)
                     fprintf(stderr, "spritemod: battle: fighter %d stands at column %d: key B%X (48 x 48 from %d tiles at %03X, palette line %d)%s\n",
                             k, col, (unsigned)key, most, (unsigned)lo, st->attr >> 4 & 3, st->art ? ": replaced" : "");
@@ -787,6 +851,7 @@ static void battle_frame(void) {
         /* wherever cells show that layout from those tiles (their own, or the port's kept copy), the picture */
         int vram_ok = bytes_hash(&vdp.vram[((uint32_t)lo * 32u) & 0xFFFF], st->tiles * 32) == st->set;
         int shadow_ok = vdp_tile_shadow && bytes_hash(&vdp_tile_shadow[((uint32_t)lo * 32u) & 0xFFFF], st->tiles * 32) == st->set;
+        st->kept = shadow_ok;
         if (!vram_ok && !shadow_ok) continue;
         int best = -1, most = 0;
         for (int c = 0; c + 6 <= 64; c++) {
@@ -799,6 +864,7 @@ static void battle_frame(void) {
             if (n > most) { most = n; best = c; }
         }
         if (most < 4) continue;
+        st->home = best;
         for (int i = 0; i < B_CELLS; i++) {
             const uint8_t *src;
             int r = B_ROW0 + i / 6, c = best + i % 6;
@@ -807,12 +873,14 @@ static void battle_frame(void) {
             cell_art[(r & 31) * 64 + (c & 63)].px = cell_px[k][i];
             cell_art[(r & 31) * 64 + (c & 63)].attr = st->attr;
             fine_cell((r & 31) * 64 + (c & 63), st->art, i % 6, i / 6, st->attr, st->attr);
+            stand_cells[(r & 31) * 64 + (c & 63)] = (uint8_t)(k + 1);
             any = 1;
         }
     }
     any |= enemies_frame();
     if (any) vdp_plane_a_art = cell_art;
     fx_frame();
+    strikes_frame();
 }
 
 void spritemod_want_stances(int on) { want_stances = on != 0; }
@@ -862,7 +930,14 @@ int spritemod_stance(int k, int *who, uint32_t *key, int *base, int *tiles, int 
  * (255) the wrong part of the game's sprite showed through, at every step (Maxim's Heng and Yi, 2026-12-21). */
 static uint8_t objects[OBJ_SIZE * OBJ_COUNT];
 
-void spritemod_vint(void) { memcpy(objects, &m68k_ram[OBJECTS], sizeof objects); }
+/* (the same of a battle's: what strikes, throws, burns) */
+#define BATTLE_OBJECTS 0xD000
+static uint8_t battle_objects[OBJ_SIZE * OBJ_COUNT];
+
+void spritemod_vint(void) {
+    memcpy(objects, &m68k_ram[OBJECTS], sizeof objects);
+    memcpy(battle_objects, &m68k_ram[BATTLE_OBJECTS], sizeof battle_objects);
+}
 
 static unsigned o8(unsigned a) { return objects[a - OBJECTS]; }
 static unsigned o16(unsigned a) { return o8(a) << 8 | o8(a + 1); }
@@ -874,6 +949,26 @@ static uint32_t o32(unsigned a) { return (uint32_t)o16(a) << 16 | o16(a + 2); }
  * drawings, each a list of pieces about the object's place. A file is for one animation, by its address, and has the
  * drawings of it in the order they first show; which of them is up, the object says (O_PIECES). */
 typedef struct { int x, y, w, h, tile, pal, owner, far; } Sprite;    /* the sprite table, as the game left it */
+static int sprites_now(Sprite *sp, int *entry) {
+    int nsp = 0;
+    uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
+    for (int link = 0, count = 0; count < 80; count++) {
+        const uint8_t *s = &vdp.vram[(sat + (uint32_t)link * 8u) & 0xFFFF];
+        entry[nsp] = link;
+        sp[nsp].y = ((s[0] << 8 | s[1]) & 0x3FF) - 128;
+        sp[nsp].x = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
+        sp[nsp].h = ((s[2] & 3) + 1) * 8;
+        sp[nsp].w = ((s[2] >> 2 & 3) + 1) * 8;
+        sp[nsp].tile = (s[4] << 8 | s[5]) & 0x7FF;
+        sp[nsp].pal = s[4] >> 5 & 3;
+        sp[nsp].owner = -1;
+        sp[nsp].far = 1 << 30;
+        nsp++;
+        link = s[3] & 0x7F;
+        if (!link) break;
+    }
+    return nsp;
+}
 
 /* the drawings of an animation (its script's address, in the cartridge playing), once each in the order they first
  * show, and the box round the pieces of them all, about the object's place. How many; 0: that is no animation */
@@ -956,8 +1051,146 @@ static int scene_frame(const Sprite *sp, const int *entry, int nsp) {
     return shown;
 }
 
+/* ---- battles: the party striking
+ * To strike, one of the party leaves their place: the game takes their block of cells away and has an object at the
+ * enemy show them whole, as sprites -- a list of drawings, each held some frames; its art goes over their own tiles as
+ * it changes. Which drawing is up the object says (O_PIECES: its pieces, four bytes on from where the drawing starts,
+ * with where its art is). Bit 7 of its flags: a blow with the left hand, every piece turned over about the object's
+ * place. The weapon's slash is another object, with art of its own, and stays the game's. */
+
+/* a drawing as the ROM has it, on the picture's canvas */
+static void strike_rom(uint32_t at, uint8_t *px) {
+    uint32_t art = rom32(at);
+    memset(px, 0, STRIKE_W * STRIKE_H);
+    for (int p = (int)rom8(at + 4); p >= 0; p--) {            /* (the first in front: last) */
+        uint32_t q = at + 5u + (uint32_t)p * 6u;
+        int y0 = (int8_t)rom8(q) + STRIKE_Y, x0 = (int8_t)rom8(q + 4) + STRIKE_X, s = (int)rom8(q + 1);
+        int cw = (s >> 2 & 3) + 1, ch = (s & 3) + 1, e = (int)(rom8(q + 2) << 8 | rom8(q + 3));
+        for (int y = 0; y < ch * 8; y++)
+            for (int x = 0; x < cw * 8; x++) {
+                int tx = e & 0x800 ? cw * 8 - 1 - x : x, ty = e & 0x1000 ? ch * 8 - 1 - y : y;
+                unsigned b = rom8(art + (uint32_t)((e & 0x7FF) + (tx >> 3) * ch + (ty >> 3)) * 32u + (uint32_t)((ty & 7) * 4 + ((tx & 7) >> 1)));
+                unsigned v = tx & 1 ? b & 15 : b >> 4;
+                if (v && x0 + x >= 0 && x0 + x < STRIKE_W && y0 + y >= 0 && y0 + y < STRIKE_H) px[(y0 + y) * STRIKE_W + x0 + x] = (uint8_t)v;
+            }
+    }
+}
+/* a file's pictures whole: the game's own pixels where it leaves them, and all of it turned over too. 0: no room */
+static int strike_make(Art *a, const uint32_t *at) {
+    if (a->whole[0]) return 1;
+    size_t W = STRIKE_W, small = W * STRIKE_H, res = (size_t)a->res, row = W * res, big = small * res * res, pics = (size_t)a->frames;
+    static uint8_t rom[STRIKE_W * STRIKE_H];
+    for (int k = 0; k < 2; k++) {
+        a->whole[k] = malloc(pics * big);
+        a->small[k] = malloc(pics * small);
+    }
+    if (!a->whole[0] || !a->whole[1] || !a->small[0] || !a->small[1]) {
+        for (int k = 0; k < 2; k++) { free(a->whole[k]); free(a->small[k]); a->whole[k] = a->small[k] = NULL; }
+        return 0;
+    }
+    const uint8_t *src = a->fine ? a->fine : a->px;
+    for (size_t d = 0; d < pics; d++) {
+        strike_rom(at[d], rom);
+        for (size_t i = 0; i < big; i++) {
+            size_t y = i / row, x = i % row;
+            uint8_t v = src[d * big + i];
+            if (v == 0xFF) v = rom[y / res * W + x / res];
+            else if (v < 32) v &= 15;
+            a->whole[0][d * big + i] = v;
+            a->whole[1][d * big + y * row + row - 1 - x] = v;
+        }
+        for (size_t i = 0; i < small; i++) {
+            uint8_t v = a->px[d * small + i];
+            v = v == 0xFF ? rom[i] : v & 15;
+            a->small[0][d * small + i] = v;
+            a->small[1][d * small + i / W * W + W - 1 - i % W] = v;
+        }
+    }
+    return 1;
+}
+static unsigned b8(unsigned a) { return battle_objects[a & (OBJ_SIZE * OBJ_COUNT - 1)]; }
+static unsigned b16(unsigned a) { return b8(a) << 8 | b8(a + 1); }
+
+static void strikes_frame(void) {
+    static uint32_t said[OBJ_COUNT];
+    int wanted = 0;
+    figures_n = 0;
+    for (int k = 0; k < narts && !wanted; k++) wanted = arts[k].kind == 'K';
+    if (!wanted && !logging) return;
+    Sprite sp[80];
+    int entry[80], nsp = -1;
+    for (int i = 0; i < OBJ_COUNT; i++) {
+        unsigned o = (unsigned)i * OBJ_SIZE;
+        uint32_t pieces = (uint32_t)b16(o + O_PIECES) << 16 | b16(o + O_PIECES + 2), at = pieces - 4u, usa;
+        if (!b16(o + O_ID) || (b8(o + O_FLAGS) & 2) || pieces < 0x1000 || pieces >= 0x400000) { said[i] = 0; continue; }
+        usa = psiv_cart ? cart_usa(at) : at;
+        int m = -1, d = 0;
+        for (int s = 0; s < STRIKERS && m < 0; s++)
+            for (d = 0; d < STRIKES[s].n; d++) if (STRIKES[s].at[d] == usa) { m = s; break; }
+        if (m < 0) continue;
+        Art *a = NULL;
+        for (int k = 0; k < narts && !a; k++) if (arts[k].kind == 'K' && arts[k].target == (uint32_t)STRIKES[m].who) a = &arts[k];
+        int left = b8(o + O_FLAGS) >> 7, found = 0, last = -1;
+        if (a) {
+            uint32_t where[STRIKES_MAX];
+            for (int k = 0; k < STRIKES[m].n; k++) where[k] = RA(STRIKES[m].at[k]);
+            if (!strike_make(a, where)) a = NULL;
+        }
+        if (a) {
+            if (nsp < 0) {
+                nsp = sprites_now(sp, entry);
+                memset(slots, 0, sizeof slots);
+                memset(fine_slots, 0, sizeof fine_slots);
+                memset(figures, 0, sizeof figures);
+            }
+            size_t small = STRIKE_W * STRIKE_H;
+            int first = (int)(b16(o + 0x1E) >> 5), oy = (int)(int16_t)b16(o + 0x2E), ox = (int)(int16_t)b16(o + 0x2C), next = 0;
+            for (int p = 0; p <= (int)rom8(pieces); p++) {
+                uint32_t q = pieces + 1u + (uint32_t)p * 6u;
+                int tile = (first + (int)((rom8(q + 2) << 8 | rom8(q + 3)) & 0x7FF)) & 0x7FF, s = (int)rom8(q + 1);
+                int dx = (int8_t)rom8(q + (left ? 5 : 4)), dy = (int8_t)rom8(q);
+                int x = vdp_sprite_x((unsigned)(ox + dx) & 0xFFFF), y = ((oy + dy) & 0x3FF) - 128;
+                for (int k = next; k < nsp; k++) {
+                    if (sp[k].tile != tile || sp[k].x != x || sp[k].y != y || sp[k].w != ((s >> 2 & 3) + 1) * 8 || sp[k].h != ((s & 3) + 1) * 8) continue;
+                    int e = entry[k];
+                    VdpSpriteArt *v = &slots[e];
+                    v->px = a->small[left] + (size_t)d * small;
+                    v->x0 = (int16_t)(x - dx - STRIKE_X);         /* (the place is the canvas's middle: turned over, the same) */
+                    v->y0 = (int16_t)(y - dy - STRIKE_Y);
+                    v->w = STRIKE_W;
+                    v->h = STRIKE_H;
+                    figures[e] = (SpritemodFigure){a->whole[left] + (size_t)d * small * (size_t)(a->res * a->res), v->px, a->cols,
+                                                   STRIKE_W, STRIKE_H, a->res, a->ncols, sp[k].pal << 4, v->x0, v->y0};
+                    if (a->fine) {
+                        fine_slots[e].px = figures[e].px;
+                        fine_slots[e].cols = a->cols;
+                        fine_slots[e].res = a->res;
+                        fine_any = 1;
+                    }
+                    found++;
+                    last = k;
+                    next = k + 1;                                 /* (they go into the table in order) */
+                    break;
+                }
+            }
+            if (last >= 0) { slots[entry[last]].around = 1; figures_n++; }
+        }
+        uint32_t say = usa * 4u + (uint32_t)left * 2u + (found > 0);
+        if (logging && said[i] != say)
+            fprintf(stderr, "spritemod: battle: tick %u: object %d: K%X, drawing %d of %d%s at %d, %d%s\n", ticks_gone, i, (unsigned)STRIKES[m].who, d + 1, STRIKES[m].n,
+                    left ? " (left hand)" : "", (int)(int16_t)b16(o + 0x2C) - 128, (int)(int16_t)b16(o + 0x2E) - 128, found ? ": replaced" : a ? ": its pieces are not up" : "");
+        said[i] = say;
+    }
+    if (figures_n) vdp_sprite_art = slots;
+}
+
+const SpritemodFigure *spritemod_figure(int no) {
+    return figures_n && vdp_sprite_art && no >= 0 && no < 80 && figures[no].px ? &figures[no] : NULL;
+}
+
 void spritemod_frame(void) {
     ticks_gone++;
+    figures_n = 0;
     vdp_sprite_art = NULL;
     vdp_plane_a_art = NULL;
     vdp_plane_b_art = NULL;
@@ -965,8 +1198,9 @@ void spritemod_frame(void) {
     fine_any = 0;
     fine_cells_any = 0;
     tile_fine_any = 0;
-    own_taken = 0;
+    own_taken = depth_drew = 0;
     memset(fine_cells, 0, sizeof fine_cells);
+    memset(stand_cells, 0, sizeof stand_cells);
     for (int k = 0; k < 4; k++) film_now[k].id = -1;    /* (the film: nothing seen yet this frame) */
     if (logging < 0) logging = getenv("PSIV_SPRITEMOD_LOG") != NULL;
     if ((int)r16(GAME_MODE) / 4 == 5) { battle_frame(); return; }
@@ -997,23 +1231,7 @@ void spritemod_frame(void) {
 
     /* the sprite table as the game left it */
     Sprite sp[80];
-    int nsp = 0, entry[80];
-    uint32_t sat = (uint32_t)(vdp.reg[5] & 0x7E) << 9;
-    for (int link = 0, count = 0; count < 80; count++) {
-        const uint8_t *s = &vdp.vram[(sat + (uint32_t)link * 8u) & 0xFFFF];
-        entry[nsp] = link;
-        sp[nsp].y = ((s[0] << 8 | s[1]) & 0x3FF) - 128;
-        sp[nsp].x = vdp_sprite_x((unsigned)(s[6] << 8 | s[7]));
-        sp[nsp].h = ((s[2] & 3) + 1) * 8;
-        sp[nsp].w = ((s[2] >> 2 & 3) + 1) * 8;
-        sp[nsp].tile = (s[4] << 8 | s[5]) & 0x7FF;
-        sp[nsp].pal = s[4] >> 5 & 3;
-        sp[nsp].owner = -1;
-        sp[nsp].far = 1 << 30;
-        nsp++;
-        link = s[3] & 0x7F;
-        if (!link) break;
-    }
+    int entry[80], nsp = sprites_now(sp, entry);
 
     memset(slots, 0, sizeof slots);
     memset(fine_slots, 0, sizeof fine_slots);
@@ -1211,9 +1429,10 @@ static uint32_t own_px[2][VDP_MAX_H * VDP_MAX_W];     /* spritemod_own_take's: p
 
 int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes) {
     const VdpLine *lines = lines_;
-    int cells = 0, tiles = tile_fine_any && vdp_tile_art;
+    depth_drew = 1;
+    int cells = 0, tiles = tile_fine_any && vdp_tile_art, men = figures_n && fine_any && vdp_sprite_art;
     for (int i = 0; i < 32 * 64 && fine_cells_any && !cells; i++) cells = fine_cells[i].px && fine_cells[i].own;
-    if (!cells && !tiles) return 0;
+    if (!cells && !tiles && !men) return 0;
     if (w > VDP_MAX_W) w = VDP_MAX_W;
     if (h > VDP_MAX_H) h = VDP_MAX_H;
     for (int y = 0; y < h; y++) {
@@ -1232,6 +1451,15 @@ int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes
                     pa[x] = (uint32_t)l->plane_a[x] << 24 | (own_colour(f->cols, c, f->attr & 0x30, f->attr_back & 0x30) & 0xFFFFFFu);
             }
             unsigned t = l->sprite_tile[x];
+            const SpritemodFigure *g = men && l->sprite[x] ? spritemod_figure(l->sprite_no[x] & 0x7F) : NULL;
+            if (g && g->ncols) {                              /* (one of the party striking; finer, as a cell above) */
+                int ax = x + vdp_view_x0 - g->x0, ay = y - g->y0;
+                size_t row = (size_t)(g->w * g->res);
+                if (ax < 0 || ay < 0 || ax >= g->w || ay >= g->h) continue;
+                uint8_t c = block_colour(g->px + (size_t)(ay * g->res) * row + (size_t)(ax * g->res), g->res, row);
+                if (c >= 32 && c != 0xFF) ps[x] = (uint32_t)l->sprite[x] << 24 | (own_colour(g->cols, c, g->line, g->line) & 0xFFFFFFu);
+                continue;
+            }
             if (tiles && l->sprite[x] && t < 2048 && tile_fine[t]) {
                 uint8_t c = tile_fine[t][l->sprite_txy[x] & 63];
                 if (c >= 32) ps[x] = (uint32_t)l->sprite[x] << 24 | (own_colour(tile_cols[t], c, l->sprite[x] & 0x30, l->sprite[x] & 0x30) & 0xFFFFFFu);
@@ -1253,9 +1481,11 @@ int spritemod_own_take(const void *lines_, int w, int h, const uint32_t **planes
 void spritemod_draw(const void *lines_, int w, int h, uint32_t *out, int stride, int ds) {
     const VdpLine *lines = lines_;
     if (!spritemod_fine() || ds < 1) return;
-    if (fine_cells_any) draw_fine_cells(lines, w, h, out, stride, ds);
+    int through = depth_drew;                          /* (the next picture of the same frame may be a flat one) */
+    depth_drew = 0;
+    if (fine_cells_any && !through) draw_fine_cells(lines, w, h, out, stride, ds);
     if (tile_fine_any && vdp_tile_art && !own_taken) draw_fine_tiles(lines, w, h, out, stride, ds);
-    if (!fine_any || !vdp_sprite_art) return;
+    if (!fine_any || !vdp_sprite_art || (figures_n && own_taken)) return;   /* (a battle's camera: depth.c has drawn them) */
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w; x++) {
