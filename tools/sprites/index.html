@@ -136,6 +136,18 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 #brushbox .steps button { width: 26px; height: 26px; padding: 0; font-size: 15px; line-height: 1; }
 #brushbox .steps button:disabled { opacity: .45; }
 #brushbox output { text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Select's own: in the brush's room, so the rail stays the same height */
+#handbox { position: relative; }
+#selbox { position: absolute; inset: 9px 0 0; display: grid; gap: 4px; align-content: start; }
+#selbox[hidden] { display: none; }
+#selbox button { height: 26px; padding: 0; display: grid; place-items: center; font-size: 12px; line-height: 1; }
+#selbox button:disabled { opacity: .45; }
+#selbox canvas { width: 24px; height: 24px; }
+#selbox .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+#selbox .steps { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; }
+#selbox .steps button { font-size: 15px; }
+#selbox .two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+#selbox output { text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #kin { display: flex; flex-direction: column; gap: 5px; align-items: stretch; width: 88px; max-height: 42vh; overflow-y: auto;
        padding-top: 9px; border-top: 3px solid var(--ink); }
 #kin:empty { display: none; }                        /* (only an enemy and its attacks have one: elsewhere it takes no room) */
@@ -171,6 +183,12 @@ header { display: flex; align-items: center; gap: 14px; padding: 2px 26px 0 18px
 .guide.inside span { right: auto; left: 6px; top: 3px; transform: none; }   /* (a wide canvas leaves no room beside it) */
 #brushring { position: absolute; pointer-events: none; z-index: 2; box-shadow: 0 0 0 1px rgba(22, 20, 46, .85), inset 0 0 0 1px rgba(241, 243, 255, .9); }
 #brushring.round { border-radius: 50%; } #brushring[hidden] { display: none; }
+#selring { position: absolute; pointer-events: none; z-index: 2; outline: 2px dashed var(--ink); box-shadow: 0 0 0 2px var(--gold); }
+#selring[hidden] { display: none; }
+#selgrip { position: absolute; left: 50%; top: -27px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px var(--ink);
+           pointer-events: auto; cursor: grab; touch-action: none; }
+#selgrip:active { cursor: grabbing; }
+#selring.low #selgrip { top: auto; bottom: -27px; } #selring.in #selgrip { top: 9px; }
 #ghost { pointer-events: none; opacity: .55; } #ghost.over { z-index: 1; opacity: .6; }
 #palbox { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 #palette { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -359,7 +377,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
   #chipface { width: 80px; height: 80px; margin: -6px 0 -8px; }
   #tools { grid-template-columns: 1fr 1fr; gap: 6px; }
   .tool { width: 38px; height: 38px; } .tool canvas { width: 24px; height: 24px; }
-  #railbox { gap: 7px; } #editrow, #brushbox { padding-top: 6px; } #brushbox { gap: 3px; }
+  #railbox { gap: 7px; } #editrow, #brushbox { padding-top: 6px; } #selbox { inset: 6px 0 0; gap: 3px; } #brushbox { gap: 3px; }
   #draw { padding-top: 9px; padding-bottom: 9px; } #bench { gap: 7px; }
   #film { padding-top: 7px; padding-bottom: 8px; }
   #frameacts2 { gap: 5px; } #frameacts2 button { padding: 3px 9px; font-size: 13px; }
@@ -390,6 +408,8 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
   #kin .kinlab { width: 100%; text-align: left; }
   #tools { grid-template-columns: repeat(4, auto); } #editrow { grid-template-columns: repeat(5, auto); border: 0; padding: 0; } #moverow { margin: 0; }
   #brushbox { grid-template-columns: auto auto; gap: 6px 12px; border: 0; padding: 0; }
+  #selbox { position: static; width: 210px; gap: 6px; } #selbox button { height: 36px; } #selbox .steps { grid-template-columns: 44px 1fr 44px; }
+  #handbox:has(#selbox:not([hidden])) #brushbox { display: none; }
   #shapes { grid-column: 1 / -1; gap: 4px; } #shapes button { height: 34px; } #shapes canvas { width: 24px; height: 24px; }
   .tool { width: 44px; height: 44px; } #editrow button { width: 40px; height: 40px; }
   #bench { grid-template-rows: auto auto auto auto; } #screen { height: min(62vh, 680px); min-height: 300px; }
@@ -505,9 +525,10 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
             <dt data-icon="smudge">Smudge <kbd>S</kbd></dt><dd>Drag to push colours along, like a finger through wet paint. It pushes the see-through about too.</dd>
             <dt data-icon="blur">Blur <kbd>B</kbd></dt><dd>Softens the edges you drag over with the in-between colours you have. Each stroke softens once: go over it again for more.</dd>
             <dt data-icon="sharpen">Sharpen <kbd>H</kbd></dt><dd>The other way: a pixel between a light and a dark takes the nearer of the two, so soft edges come crisp. It starts at half strength, which leaves the game&rsquo;s shading be; turn it up to crisp that too.</dd>
+            <dt data-icon="select">Select <kbd>M</kbd></dt><dd>Drag a box round a part, then drag inside it to move the part (hold <kbd>Alt</kbd> to leave a copy behind). The round handle turns it by any angle, with <kbd>Shift</kbd> by steps of 15 degrees; under the tools are quarter turns, upside down and 5 degrees at a time. The arrow keys move it a pixel, <kbd>Delete</kbd> erases it. With no box, the turns take the whole picture. <kbd>Esc</kbd> or a click outside puts the box away.</dd>
             <dt>Size, Strength</dt><dd>Under the tools, for the tool in hand (<kbd>[</kbd> and <kbd>]</kbd>, and with <kbd>Shift</kbd> for the strength). The Pencil goes up to 64 pixels across; its strength is for Soft (how much colour goes down at the middle), Spray (how thick) and Dither (how much of the pattern). Smudge, Blur and Sharpen put down only the colours under the picture and those it already has. Blur and Sharpen keep its shape: what is see-through stays so.</dd>
             <dt data-icon="undo">Undo, Redo</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd> and <kbd>Ctrl</kbd> + <kbd>Y</kbd>, for the picture you are on.</dd>
-            <dt data-icon="copypic">Copy, Paste, Flip</dt><dd>Carry a whole picture to another frame or another character (<kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd>), or turn it left to right.</dd>
+            <dt data-icon="copypic">Copy, Paste, Flip</dt><dd>Carry a whole picture to another frame or another character (<kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd>), or turn it left to right. With a box up, they take the part in it: a pasted part can be dragged into place.</dd>
             <dt>The cross</dt><dd>Moves the picture a pixel (or <kbd>Shift</kbd> + an arrow key). What leaves one edge comes in at the other.</dd>
           </dl>
           <ul style="margin-top:12px">
@@ -577,12 +598,14 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <button data-tool="smudge" aria-pressed="false" title="Push colours along as you drag, like a finger through wet paint (S)">Smudge</button>
           <button data-tool="blur" aria-pressed="false" title="Soften edges into the in-between colours you have (B)">Blur</button>
           <button data-tool="sharpen" aria-pressed="false" title="Make soft edges crisp: a pixel between a light and a dark takes the nearer (H)">Sharpen</button>
+          <button data-tool="select" aria-pressed="false" title="Drag a box round a part, then move it, turn it, copy it or erase it (M)">Select</button>
         </div>
         <div id="editrow" role="group" aria-label="This picture">
           <button id="undo" title="Undo (Ctrl + Z)">Undo</button><button id="redo" title="Redo (Ctrl + Y)">Redo</button>
-          <button id="copypic" title="Copy this picture (Ctrl + C)">Copy</button><button id="pastepic" title="The copied picture in place of this one (Ctrl + V)" disabled>Paste</button>
-          <button id="flippic" title="This picture turned left to right">Flip</button>
+          <button id="copypic" title="Copy this picture, or the part in the box (Ctrl + C)">Copy</button><button id="pastepic" title="The copied picture in place of this one, or the copied part on it (Ctrl + V)" disabled>Paste</button>
+          <button id="flippic" title="This picture, or the part in the box, turned left to right">Flip</button>
         </div>
+        <div id="handbox">
         <div id="brushbox" class="off" role="group" aria-label="The brush">
           <div id="shapes" role="group" aria-label="The brush's shape">
             <button data-shape="hard" aria-pressed="true" aria-label="Hard" title="Hard: round, with a crisp edge"></button>
@@ -594,8 +617,14 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <div class="steps" id="sizerow"><button id="sizedown" aria-label="Smaller brush" title="Smaller brush ([)">&minus;</button><output id="sizeval" title="The brush across, in the picture's pixels"></output><button id="sizeup" aria-label="Bigger brush" title="Bigger brush (])">+</button></div>
           <div class="steps" id="strrow"><button id="strdown" aria-label="Weaker" title="Weaker (Shift + [)">&minus;</button><output id="strval" title="Strength: how far each stroke goes"></output><button id="strup" aria-label="Stronger" title="Stronger (Shift + ])">+</button></div>
         </div>
+        <div id="selbox" role="group" aria-label="The part in the box" hidden>
+          <div class="three"><button id="selleft" title="A quarter turn to the left (Shift + [)">Turn left</button><button id="selright" title="A quarter turn to the right (Shift + ])">Turn right</button><button id="selover" title="Upside down">Upside down</button></div>
+          <div class="steps"><button id="selless" aria-label="Turn a little to the left" title="5 degrees to the left ([)">&minus;</button><output id="selangle" title="How far it is turned. Drag the round handle for any angle; with Shift, by steps of 15">0&deg;</output><button id="selmore" aria-label="Turn a little to the right" title="5 degrees to the right (])">+</button></div>
+          <div class="two"><button id="selerase" title="Nothing where the part is (Delete)">Erase</button><button id="seldone" title="Put the box away; the part stays where it is (Esc)">Done</button></div>
+        </div>
+        </div>
         <div id="kin" role="group" aria-label="The same creature's other pictures"></div>
-        <div id="moverow" role="group" aria-label="Move the picture" title="Move the picture a pixel (Shift + an arrow key)">
+        <div id="moverow" role="group" aria-label="Move the picture" title="Move the picture a pixel (Shift + an arrow key), or the part in the box">
           <button data-move="-1,0" aria-label="Move the picture a pixel left">&#9664;</button><button data-move="0,-1" aria-label="Move the picture a pixel up">&#9650;</button>
           <button data-move="0,1" aria-label="Move the picture a pixel down">&#9660;</button><button data-move="1,0" aria-label="Move the picture a pixel right">&#9654;</button><span class="hub"></span>
         </div>
@@ -605,7 +634,7 @@ kbd { font: 600 12px var(--ui); padding: 0 6px 1px; border-radius: 3px; backgrou
           <div><h2 id="title"></h2><p class="meta" id="frameinfo"></p></div>
           <div id="zoomrow" role="group" aria-label="How close the canvas is"><span class="rowlabel">Canvas</span><button id="czoomout" aria-label="Further" title="Further (the - key, or Ctrl + the wheel over the picture)">&minus;</button><span id="czoomlevel">1&times;</span><button id="czoomin" aria-label="Closer" title="Closer (the + key, or Ctrl + the wheel over the picture). Hold Space and drag, or drag with the middle button, to move about">+</button><button id="czoomfit" title="The whole picture (the 0 key)">Fit</button></div>
         </div>
-        <div id="screen"><div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas><div class="guide hidden" id="guidewaist" style="top:52.174%"><span>Waist</span></div><div class="guide hidden" id="guideground"><span>Ground</span></div><div id="brushring" hidden></div></div></div>
+        <div id="screen"><div id="canvaswrap"><div id="base"></div><canvas id="ghost" width="16" height="32"></canvas><canvas id="edit" width="16" height="32"></canvas><div class="guide hidden" id="guidewaist" style="top:52.174%"><span>Waist</span></div><div class="guide hidden" id="guideground"><span>Ground</span></div><div id="brushring" hidden></div><div id="selring" hidden><div id="selgrip" title="Drag to turn it; with Shift, by steps of 15 degrees"></div></div></div></div>
         <div id="palbox">
           <div id="palette" role="group" aria-label="Colours"></div>
         </div>
@@ -2036,7 +2065,8 @@ let allColours = false;                              /* the palette shows the ch
 let onion = 0, zoom = 1;                             /* the onion skin (0 off, 1 the picture before, 2 before and after); how close the canvas is */
 const CANVAS_ZOOMS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];  /* (times the size that fits the screen) */
 let canvasUnit = 4, canvasRes = 1;                   /* the screen's pixels to one of the game's, at Fit; the picture's detail */
-let clip = null;                                     /* a picture copied: {res, px, w, h} */
+let clip = null;                                     /* a picture copied: {res, px, w, h}; or a part of one (selCopy) */
+let sel = null, selDrag = null, selRedraw = 0;       /* Select's box, the drag in hand on it, a drawing of it to come */
 let stillDirty = true, stillShown = -1;              /* a still's side-by-side pictures are to be drawn again; its frame showing */
 /* a character's work: {mult, res, data} and its shape {w, h, faces, holds} (shapeOf its key). mult: pictures to
  * each of the game's frames; res: pixels to each of the game's, along a side (1, 2 or 4). data: for each facing,
@@ -2664,7 +2694,7 @@ $('sizedown').onclick = () => brushStep(false, -1);
 $('sizeup').onclick = () => brushStep(false, 1);
 $('strdown').onclick = () => brushStep(true, -1);
 $('strup').onclick = () => brushStep(true, 1);
-let setTool = function (t) { tool = t; for (const b of $('tools').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t); showBrush(); };
+let setTool = function (t) { tool = t; for (const b of $('tools').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t); $('selbox').hidden = t !== 'select'; if (t !== 'select') { selFlush(); selEnd(); } showBrush(); };
 showBrush();                                         /* (the Pencil's, from the start) */
 
 /* An enemy and the sheets of sprites its attacks are drawn with are one creature: whichever is being drawn,
@@ -2840,7 +2870,9 @@ function drawAll() {
   }
   for (const id of ['copyprev', 'resetframe', 'sheetout', 'sheetin', 'copypic', 'pastepic', 'flippic']) $(id).disabled = !!filmL || (id === 'pastepic' ? $(id).disabled : false);
   for (const b of $('moverow').querySelectorAll('button')) b.disabled = !!filmL;
-  canvasUnit = unit; canvasRes = m.res; showCanvasZoom();
+  $('tools').querySelector('[data-tool=select]').disabled = !!filmL;   /* (the attack assembled is many pieces: no box there) */
+  if (filmL && tool === 'select') setTool('pen');
+  canvasUnit = unit; canvasRes = m.res; showCanvasZoom(); selShow();
   for (const b of $('viewrow').querySelectorAll('[data-onion]')) b.setAttribute('aria-pressed', +b.dataset.onion === onion);
   const skins = $('viewrow').querySelectorAll('[data-onion]');
   skins[1].title = solid ? 'What differs in the frame before shows over this one, in blue'
@@ -2912,7 +2944,7 @@ function setPx(x, y, v) {
 function snapshot() {
   if (filmView) return filmSnapshot();
   const m = mine(who), a = at(m, face, hold, sub);
-  undo.push({res: m.res, mult: m.mult, px: m.data.slice(a, a + fs(m))});
+  undo.push({res: m.res, mult: m.mult, px: m.data.slice(a, a + fs(m)), sel});
   if (undo.length > 60) undo.shift();
   redo.length = 0;
 }
@@ -2959,6 +2991,7 @@ $('edit').addEventListener('pointerdown', e => {
   if (loadOpen()) { closeLoad(); return; }         /* (and Load a picture's) */
   const [x, y] = cell(e);
   if (e.button === 2) { pickColour(x, y); return; }    /* a right click takes the colour under it, whatever the tool */
+  if (tool === 'select') { $('edit').setPointerCapture(e.pointerId); selDown(e, x, y); return; }
   down = true;
   $('edit').setPointerCapture(e.pointerId);
   if (tool !== 'pick') snapshot();
@@ -2971,6 +3004,7 @@ $('edit').addEventListener('pointerdown', e => {
 $('edit').addEventListener('pointermove', e => {
   ringEvent = {clientX: e.clientX, clientY: e.clientY}; ringAt(ringEvent);
   if (!down && filmView) { const [x, y] = cell(e); filmHoverAt(x, y); return; }
+  if (tool === 'select') { selMove(e); return; }
   if (!down || tool === 'fill' || tool === 'pick') return;
   const [x, y] = cell(e), n = Math.max(Math.abs(x - lastX), Math.abs(y - lastY));
   for (let i = 1; i <= n; i++) apply(Math.round(lastX + (x - lastX) * i / n), Math.round(lastY + (y - lastY) * i / n), false);
@@ -2978,12 +3012,13 @@ $('edit').addEventListener('pointermove', e => {
   lastX = x; lastY = y;
   if (!redraw) redraw = requestAnimationFrame(() => { redraw = 0; afterEdit(); });
 });
-window.addEventListener('pointerup', () => { down = false; touch = null; });
+window.addEventListener('pointerup', () => { down = false; touch = null; selUp(); });
 $('edit').addEventListener('pointerleave', () => { ringEvent = null; $('brushring').hidden = true; if (filmView) filmHoverAt(-1, -1); });
-window.addEventListener('pointercancel', () => { down = false; touch = null; });
+window.addEventListener('pointercancel', () => { down = false; touch = null; selUp(); });
 function doUndo() { stepBack(undo, redo); }
 function doRedo() { stepBack(redo, undo); }
 function stepBack(from, to) {                         /* the picture as it was at the top of one pile; as it is now, onto the other */
+  selFlush();
   const m = mine(who), u = from.pop();
   if (u && u.film) return filmStepBack(from, to, u);
   if (u && u.whole) {                                /* (a picture loaded: the whole character as it was) */
@@ -2994,29 +3029,266 @@ function stepBack(from, to) {                         /* the picture as it was a
   }
   if (!u || u.res !== m.res || u.mult !== m.mult) return;
   const a = at(m, face, hold, sub);
-  to.push({res: m.res, mult: m.mult, px: m.data.slice(a, a + fs(m))});
+  to.push({res: m.res, mult: m.mult, px: m.data.slice(a, a + fs(m)), sel});
   m.data.set(u.px, a);
+  sel = tool === 'select' ? u.sel || null : null;    /* (the box as it was then, the part in it still in hand) */
   afterEdit();
 }
 
-/* a whole picture in place of the one shown: where it matches the game's own, it is kept as the game's own */
-function putPicture(px) {
+/* ---- Select: a box round a part of the picture, to move, turn, turn over, copy or erase it.
+ * sel: {on: the picture it is on, x, y, w, h: the box, in the picture's pixels}. The first time the part is moved or
+ * turned it is lifted: src is then its pixels, base the picture without it, angle how far it is turned (degrees,
+ * clockwise, about its middle; x, y stay the unturned box's corner), out the picture it was last put down on. What is
+ * see-through in the part covers nothing. The picture always holds the part where it shows, so there is nothing to
+ * apply: dropping it only forgets the box. Every turn starts from src, so turning on and on wears nothing away. A sel is
+ * never changed, only replaced, and an undo step keeps the one of its time. */
+const selHere = () => [K(who), face, hold, sub, mine(who).res].join(' ');
+function selLive() {                                 /* the box, if it still is this picture's and nothing else has drawn on it since */
+  if (!sel || !rom || filmView || sel.on !== selHere()) return sel = null;
+  if (sel.out) {
+    const now = shown(who, face, hold, sub).px, lock = lockedOf(who, hold);
+    for (let i = 0; i < now.length; i++) if (now[i] !== sel.out[i] && !(lock && lock[i])) return sel = null;
+  }
+  return sel;
+}
+function selEnd() { sel = selDrag = null; selShow(); }
+/* twice the size, corners rounded off by their neighbours (Scale2x), no colour that was not there */
+function selDoubled(px, w, h) {
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, p = px[i], a = y ? px[i - w] : p, d = y < h - 1 ? px[i + w] : p, c = x ? px[i - 1] : p, b = x < w - 1 ? px[i + 1] : p, o = (y * w * 2 + x) * 2;
+    out[o] = c === a && c !== d && a !== b ? a : p; out[o + 1] = a === b && a !== c && b !== d ? b : p;
+    out[o + w * 2] = d === c && d !== b && c !== a ? c : p; out[o + w * 2 + 1] = b === d && b !== a && d !== c ? d : p;
+  }
+  return out;
+}
+const selBigs = new WeakMap();                       /* a part's pixels, enlarged to be turned: {px, k} */
+function selBig(s) {
+  let b = selBigs.get(s.src);
+  if (!b) {
+    b = {px: s.src, k: 1};
+    for (const most = s.w * s.h <= 9216 ? 8 : s.w * s.h <= 40960 ? 4 : 2; b.k < most;) b = {px: selDoubled(b.px, s.w * b.k, s.h * b.k), k: b.k * 2};
+    selBigs.set(s.src, b);
+  }
+  return b;
+}
+function selTrig(s) {                                /* (a quarter turn exactly: every pixel lands on a pixel) */
+  const q = s.angle % 90 === 0 ? ((s.angle / 90) % 4 + 4) % 4 : -1, r = s.angle * Math.PI / 180;
+  return q < 0 ? [Math.cos(r), Math.sin(r)] : [[1, 0], [0, 1], [-1, 0], [0, -1]][q];
+}
+function selBounds(s) {                              /* the pixels a turned part can reach: [left, top, right, bottom] */
+  const [c, n] = selTrig(s), cx = s.x + s.w / 2, cy = s.y + s.h / 2, rw = (Math.abs(s.w * c) + Math.abs(s.h * n)) / 2, rh = (Math.abs(s.w * n) + Math.abs(s.h * c)) / 2;
+  return [Math.floor(cx - rw), Math.floor(cy - rh), Math.ceil(cx + rw), Math.ceil(cy + rh)];
+}
+function selPut(s, out, w, h, ox = 0, oy = 0, lock = null) {   /* a lifted part onto a picture whose corner is at ox, oy */
+  const [c, n] = selTrig(s), plain = s.angle % 90 === 0, {px, k} = plain ? {px: s.src, k: 1} : selBig(s), [l, t, r, b] = selBounds(s);
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  for (let Y = Math.max(t, oy); Y < Math.min(b, oy + h); Y++) for (let X = Math.max(l, ox); X < Math.min(r, ox + w); X++) {
+    const dx = X + 0.5 - cx, dy = Y + 0.5 - cy, u = dx * c + dy * n + s.w / 2, v = dy * c - dx * n + s.h / 2;
+    if (u < 0 || v < 0 || u >= s.w || v >= s.h) continue;
+    const p = px[Math.floor(v * k) * s.w * k + Math.floor(u * k)], i = (Y - oy) * w + X - ox;
+    if (p && !(lock && lock[i])) out[i] = p;
+  }
+  return out;
+}
+function selCut(s) {                                 /* the picture with nothing where the box is */
+  const m = mine(who), w = pw(m), out = shown(who, face, hold, sub).px.slice();
+  for (let y = 0; y < s.h; y++) out.fill(0, (s.y + y) * w + s.x, (s.y + y) * w + s.x + s.w);
+  return out;
+}
+function selLift(leave) {                            /* the part comes off the picture (or a copy of it does) */
+  if (sel.src) { if (leave) sel = {...sel, base: sel.out}; return; }
+  const m = mine(who), w = pw(m), now = shown(who, face, hold, sub).px, lock = lockedOf(who, hold), src = new Uint8Array(sel.w * sel.h);
+  for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) { const i = (sel.y + y) * w + sel.x + x; if (!(lock && lock[i])) src[y * sel.w + x] = now[i]; }
+  sel = {...sel, src, base: leave ? now : selCut(sel), angle: 0};
+}
+function selPaint() {                                /* the lifted part down where it is now */
+  const m = mine(who), out = selPut(sel, sel.base.slice(), pw(m), ph(m), 0, 0, lockedOf(who, hold));
+  sel = {...sel, out};
+  writePicture(out);
+}
+function selLater() { if (!selRedraw) selRedraw = requestAnimationFrame(() => { selRedraw = 0; if (sel && sel.src) selPaint(); }); }
+function selFlush() { if (selRedraw) { cancelAnimationFrame(selRedraw); selRedraw = 0; if (sel && sel.src) selPaint(); } }
+function selAll() {
+  if (filmView) return;
+  const m = mine(who);
+  if (tool !== 'select') setTool('select');
+  sel = {on: selHere(), x: 0, y: 0, w: pw(m), h: ph(m)};
+  selShow();
+}
+let selRun = {kind: '', at: 0, out: null};             /* the last small step: more of the same right after it are one to undo */
+function selStep(change, kind = '') {                /* one step of its own to undo; with no box, of the whole picture */
+  if (filmView) return;
+  selFlush();
+  if (!selLive()) selAll();
+  if (!kind || kind !== selRun.kind || !sel.out || sel.out !== selRun.out || performance.now() - selRun.at > 700) snapshot();
+  selLift(false);
+  sel = {...sel, ...change(sel)};
+  selPaint();
+  selRun = {kind, at: performance.now(), out: sel.out};
+}
+const selDegrees = a => { a = Math.round(a) % 360; return a > 180 ? a - 360 : a <= -180 ? a + 360 : a; };
+const selTurn = by => selStep(s => ({angle: selDegrees(s.angle + by)}), Math.abs(by) < 90 ? 'turn' : '');
+function selInside(at, w, h) {                       /* where a part may be: its middle on the picture, so it can always be had again */
+  return {x: Math.max(Math.ceil(-at.w / 2), Math.min(Math.floor(w - at.w / 2), at.x)), y: Math.max(Math.ceil(-at.h / 2), Math.min(Math.floor(h - at.h / 2), at.y))};
+}
+const selNudge = (dx, dy) => selStep(s => { const m = mine(who); return selInside({...s, x: s.x + dx, y: s.y + dy}, pw(m), ph(m)); }, 'nudge');
+const selFlip = down => selStep(s => {               /* as it shows, so a part already turned is turned the other way too */
+  const src = new Uint8Array(s.src.length);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) src[(down ? s.h - 1 - y : y) * s.w + (down ? x : s.w - 1 - x)] = s.src[y * s.w + x];
+  return {src, angle: selDegrees(-s.angle)};
+});
+function selErase() {
+  if (!selLive()) return;
   snapshot();
+  const out = sel.src ? sel.base : selCut(sel);
+  sel = null;
+  writePicture(out);
+}
+function selCopy(quiet) {                            /* the part as it shows, turned and all */
+  selFlush();
+  if (!selLive()) return false;
+  const m = mine(who), W = pw(m), now = sel.src ? null : shown(who, face, hold, sub).px;
+  let [x, y, r, b] = sel.src ? selBounds(sel) : [sel.x, sel.y, sel.x + sel.w, sel.y + sel.h], w = r - x, h = b - y, px = new Uint8Array(w * h);
+  if (sel.src) {                                     /* (without the empty corners a turn leaves round it) */
+    const all = selPut(sel, px, w, h, x, y);
+    let l = w, t = h, e = -1, d = -1;
+    for (let i = 0; i < all.length; i++) if (all[i]) { const X = i % w, Y = (i / w) | 0; if (X < l) l = X; if (X > e) e = X; if (Y < t) t = Y; d = Y; }
+    if (e >= 0) {
+      px = new Uint8Array((e - l + 1) * (d - t + 1));
+      for (let Y = t; Y <= d; Y++) px.set(all.subarray(Y * w + l, Y * w + e + 1), (Y - t) * (e - l + 1));
+      x += l; y += t; w = e - l + 1; h = d - t + 1;
+    }
+  }
+  else for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px[j * w + i] = now[(y + j) * W + x + i];
+  clip = {part: true, res: m.res, x, y, w, h, px, cols: m.cols.map(c => c.slice()), key: K(who)};
+  $('pastepic').disabled = false;
+  if (!quiet) toast('Copied the part in the box');
+  return true;
+}
+function selPaste() {                                /* the copied part, lifted, where it came from: on any frame of anyone */
+  if (filmView) return;
+  if (tool !== 'select') setTool('select');
+  selFlush();
+  const m = mine(who), W = pw(m), H = ph(m);
+  let {x, y, w, h, px} = clip;
+  if (clip.key !== K(who) && clip.cols.length) px = bringColours(px, clip.cols, who);
+  if (clip.res < m.res) { const k = m.res / clip.res; px = enlarged(px, k, w, h); x *= k; y *= k; w *= k; h *= k; }
+  else if (clip.res > m.res) {                       /* (its own blocks of pixels, as the picture has them: empty round it to fill them) */
+    const k = clip.res / m.res, l = Math.floor(x / k), t = Math.floor(y / k), cw = Math.ceil((x + w) / k) - l, ch = Math.ceil((y + h) / k) - t, whole = new Uint8Array(cw * k * ch * k);
+    for (let j = 0; j < h; j++) whole.set(px.subarray(j * w, j * w + w), (y - t * k + j) * cw * k + x - l * k);
+    px = reduced(whole, k, cw * k, ch * k); x = l; y = t; w = cw; h = ch;
+  }
+  if (clip.key !== K(who) || w > W || h > H) { x = w > W ? (W - w) >> 1 : Math.max(0, Math.min(W - w, x)); y = h > H ? (H - h) >> 1 : Math.max(0, Math.min(H - h, y)); }
+  snapshot();
+  sel = {on: selHere(), w, h, src: px.slice(), base: shown(who, face, hold, sub).px, angle: 0, ...selInside({x, y, w, h}, W, H)};
+  selPaint();
+  toast('Pasted. Drag it into place');
+}
+function selOver(x, y) {                             /* is this pixel in the box, turned as it is? */
+  if (!sel) return false;
+  const [c, n] = sel.src ? selTrig(sel) : [1, 0], dx = x + 0.5 - sel.x - sel.w / 2, dy = y + 0.5 - sel.y - sel.h / 2;
+  return Math.abs(dx * c + dy * n) <= sel.w / 2 && Math.abs(dy * c - dx * n) <= sel.h / 2;
+}
+function selDown(e, x, y) {
+  selFlush();
+  const m = mine(who);
+  if (selLive() && selOver(x, y)) { selDrag = {kind: 'move', x, y, sx: sel.x, sy: sel.y, leave: e.altKey || e.ctrlKey}; return; }
+  sel = null;
+  selDrag = {kind: 'box', x: Math.max(0, Math.min(pw(m) - 1, x)), y: Math.max(0, Math.min(ph(m) - 1, y))};
+  selShow();
+}
+function selMove(e) {
+  const [x, y] = cell(e), d = selDrag, m = mine(who);
+  if (!d) { $('edit').style.cursor = selOver(x, y) ? 'move' : ''; return; }
+  if (d.kind === 'box') {
+    const X = Math.max(0, Math.min(pw(m) - 1, x)), Y = Math.max(0, Math.min(ph(m) - 1, y));
+    if (!sel && X === d.x && Y === d.y) return;       /* (a click only drops the box there was) */
+    sel = {on: selHere(), x: Math.min(X, d.x), y: Math.min(Y, d.y), w: Math.abs(X - d.x) + 1, h: Math.abs(Y - d.y) + 1};
+    selShow();
+  } else if (d.kind === 'move' && sel) {
+    if (!d.begun) { if (x === d.x && y === d.y) return; snapshot(); selLift(d.leave); d.begun = true; }
+    sel = {...sel, ...selInside({...sel, x: d.sx + x - d.x, y: d.sy + y - d.y}, pw(m), ph(m))};
+    selLater();
+  }
+}
+function selUp() { if (selDrag) { selDrag = null; selFlush(); } }
+/* the round handle: the part turns with the pointer about its middle (with Shift, by steps of 15 degrees) */
+$('selgrip').addEventListener('pointerdown', e => {
+  if (e.button || !selLive()) return;
+  e.preventDefault(); e.stopPropagation();
+  selFlush();
+  const r = $('canvaswrap').getBoundingClientRect(), m = mine(who), cx = r.left + (sel.x + sel.w / 2) / pw(m) * r.width, cy = r.top + (sel.y + sel.h / 2) / ph(m) * r.height;
+  selDrag = {kind: 'turn', cx, cy, from: Math.atan2(e.clientY - cy, e.clientX - cx), angle: sel.angle || 0};
+  $('selgrip').setPointerCapture(e.pointerId);
+});
+$('selgrip').addEventListener('pointermove', e => {
+  const d = selDrag;
+  if (!d || d.kind !== 'turn' || !sel) return;
+  let a = d.angle + (Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.from) * 180 / Math.PI;
+  a = selDegrees(e.shiftKey ? Math.round(a / 15) * 15 : a);
+  if (a === (sel.angle || 0)) return;
+  if (!d.begun) { snapshot(); selLift(false); d.begun = true; }
+  sel = {...sel, angle: a};
+  selLater();
+});
+function selShow() {                                 /* the box and its handle over the canvas; its angle under the tools */
+  if (!selDrag) selLive();                           /* (the picture reset, or drawn on, under a lifted part: the box goes) */
+  const ring = $('selring'), on = !!sel && tool === 'select' && !filmView && !!rom && sel.on === selHere();
+  if (sel && !on && !selDrag) sel = null;
+  ring.hidden = !on;
+  $('selangle').textContent = (on && sel.angle || 0) + '\u00B0';
+  $('selerase').disabled = $('seldone').disabled = !on;
+  if (!on) { $('edit').style.cursor = ''; return; }
+  const m = mine(who), a = sel.angle || 0;
+  Object.assign(ring.style, {left: sel.x / pw(m) * 100 + '%', top: sel.y / ph(m) * 100 + '%', width: sel.w / pw(m) * 100 + '%', height: sel.h / ph(m) * 100 + '%', transform: a ? 'rotate(' + a + 'deg)' : ''});
+  if (!a) {                                          /* the handle over the box; under it, or in it, where there is no room */
+    const u = $('canvaswrap').offsetHeight / ph(m), top = $('canvaswrap').offsetTop + sel.y * u, under = $('canvaswrap').offsetTop + $('canvaswrap').offsetHeight - (sel.y + sel.h) * u;
+    ring.classList.toggle('low', top < 30 && under >= 30);
+    ring.classList.toggle('in', top < 30 && under < 30);
+  }
+}
+function selKey(e, key, ctrl, arrow) {               /* a key for the box: true if it was */
+  if (ctrl && key === 'a') { selAll(); return !filmView; }
+  if (tool !== 'select' || e.altKey) return false;
+  if (!ctrl && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { selTurn((e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 90 : 5)); return true; }
+  if (!sel) return false;
+  if (ctrl && key === 'x') { if (selCopy(true)) { selErase(); toast('Cut the part in the box'); } return true; }
+  if (ctrl) return false;
+  if (arrow) { selNudge(arrow[0] * (e.shiftKey ? 8 : 1), arrow[1] * (e.shiftKey ? 8 : 1)); return true; }
+  if (key === 'delete' || key === 'backspace') { selErase(); return true; }
+  if (key === 'escape' && !modOpen()) { selFlush(); selEnd(); return true; }
+  return false;
+}
+$('selleft').onclick = () => selTurn(-90);
+$('selright').onclick = () => selTurn(90);
+$('selover').onclick = () => selFlip(true);
+$('selless').onclick = () => selTurn(-5);
+$('selmore').onclick = () => selTurn(5);
+$('selerase').onclick = selErase;
+$('seldone').onclick = () => { selFlush(); selEnd(); };
+
+/* a whole picture in place of the one shown: where it matches the game's own, it is kept as the game's own */
+function putPicture(px) { snapshot(); writePicture(px); }
+function writePicture(px) {
   const m = mine(who), base = baseAt(who, face, hold, m.res), a = at(m, face, hold, sub);
   for (let i = 0; i < px.length; i++) m.data[a + i] = px[i] === base[i] ? OWN : px[i];
   afterEdit();
 }
 function movePicture(dx, dy) {                        /* a pixel over; what leaves one edge comes in at the other, so nothing is lost */
+  if (selLive()) return selNudge(dx, dy);
   const m = mine(who), w = pw(m), h = ph(m), src = shown(who, face, hold, sub).px, out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[((y + dy + h) % h) * w + (x + dx + w) % w] = src[y * w + x];
   putPicture(out);
 }
 function flipPicture() {
+  if (selLive()) return selFlip(false);
   const m = mine(who), w = pw(m), h = ph(m), src = shown(who, face, hold, sub).px, out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + (w - 1 - x)] = src[y * w + x];
   putPicture(out);
 }
 function copyPicture() {
+  if (selCopy()) return;
   const m = mine(who);
   clip = {res: m.res, w: m.w, h: m.h, px: shown(who, face, hold, sub).px.slice(), cols: m.cols.map(c => c.slice()), key: K(who)};
   $('pastepic').disabled = false;
@@ -3024,6 +3296,7 @@ function copyPicture() {
 }
 function pastePicture() {                             /* (a picture copied at another detail is brought to this one's) */
   if (!clip) return;
+  if (clip.part) return selPaste();
   const m = mine(who);
   if (clip.w !== m.w || clip.h !== m.h) { toast('The copied picture is another size (' + clip.w + ' x ' + clip.h + '): it does not fit here.'); return; }
   let px = clip.px;
@@ -4078,6 +4351,7 @@ document.addEventListener('keydown', e => {
   if (!rom || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || loadOpen()) return;
   const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
   const arrow = {arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1]}[key];
+  if (selKey(e, key, ctrl, arrow)) { e.preventDefault(); return; }
   if (ctrl && key === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
   else if (ctrl && key === 'y') { e.preventDefault(); doRedo(); }
   else if (ctrl && key === 'c') { if (!String(getSelection())) { e.preventDefault(); copyPicture(); } }
@@ -4093,7 +4367,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); brushStep(e.shiftKey || '{}'.includes(e.key), e.code === 'BracketRight' || ']}'.includes(e.key) ? 1 : -1);
   }
   else if (key === 'p') setTool('pen'); else if (key === 'f') setTool('fill'); else if (key === 'i') setTool('pick'); else if (key === 'g') setTool('back');
-  else if (key === 's') setTool('smudge'); else if (key === 'b') setTool('blur'); else if (key === 'h') setTool('sharpen');
+  else if (key === 's') setTool('smudge'); else if (key === 'b') setTool('blur'); else if (key === 'h') setTool('sharpen'); else if (key === 'm' && !filmView) setTool('select');
 });
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach(n => document.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -4128,7 +4402,8 @@ const TIPS = {
   pick: 'Pick: click a pixel to take its colour.', back: 'Game’s own: paint the original pixels back.',
   smudge: 'Smudge: drag to push colours along, like a finger through wet paint.',
   blur: 'Blur: drag over hard edges to soften them with the in-between colours you have.',
-  sharpen: 'Sharpen: drag over soft edges to make them crisp.'
+  sharpen: 'Sharpen: drag over soft edges to make them crisp.',
+  select: 'Select: drag a box round a part, then drag it about, or turn it by its round handle.'
 };
 let saidUntil = 0;
 function say(words, hold = 0) {
@@ -4150,6 +4425,10 @@ const ICONS = {
   smudge: ['....##......', '...#++#.....', '...#++#.....', '...#oo#.....', '...#oo####..', '.###oo#oo##.', '#oo#oooooo#.', '#ooooooooo#.', '.#oooooooo#.', '..#ooooooo#.', '...#ooooo#..', '....#####...'],
   blur: ['.....##.....', '....#++#....', '....#++#....', '...#++++#...', '..#++++++#..', '..#++++++#..', '.#+o++++++#.', '.#+o++++++#.', '.#++o+++++#.', '..#++++++#..', '...#++++#...', '....####....'],
   sharpen: ['.....##.....', '.....##.....', '....#++#....', '....#++#....', '...#+o++#...', '...#+o++#...', '..#+o++++#..', '..#+o++++#..', '.#+o++++++#.', '.#++++++++#.', '############', '............'],
+  select: ['###.####.###', '#..........#', '#..........#', '............', '#...oo.....#', '#...ooo....#', '#...oooo...#', '#...ooooo..#', '............', '#...o.oo...#', '#......oo..#', '###.####.###'],
+  selleft:  ['............', '...#........', '..##........', '.#######....', '..##...##...', '...#....##..', '.........#..', '.######..#..', '.#....#..#..', '.#....#.....', '.######.....', '............'],
+  selright: ['............', '........#...', '........##..', '....#######.', '...##...##..', '..##....#...', '..#.........', '..#..######.', '..#..#....#.', '.....#....#.', '.....######.', '............'],
+  selover:  ['.....##.....', '....####....', '...######...', '..########..', '............', '############', '############', '............', '..########..', '...######...', '....####....', '.....##.....'],
   undo: ['............', '...#........', '..##........', '.#######....', '#########...', '.########...', '..##...##...', '...#....##..', '........##..', '.......##...', '....####....', '............'],
   redo: ['............', '........#...', '........##..', '....#######.', '...#########', '...########.', '...##...##..', '..##....#...', '..##........', '...##.......', '....####....', '............'],
   copypic:  ['............', '.#######....', '.#ooooo#....', '.#ooooo####.', '.#ooooo#++#.', '.#ooooo#++#.', '.#ooooo#++#.', '.#######++#.', '....#+++++#.', '....#+++++#.', '....#######.', '............'],
@@ -4171,11 +4450,11 @@ function dress(button, name, label) {
   button.textContent = '';
   button.setAttribute('aria-label', label);
   const c = icon(name);
-  if (['undo', 'redo', 'flippic'].includes(name)) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#f1f3ff'; g.fillRect(0, 0, 12, 12); }
+  if (['undo', 'redo', 'flippic', 'selleft', 'selright', 'selover'].includes(name)) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#f1f3ff'; g.fillRect(0, 0, 12, 12); }
   button.append(c);
 }
 for (const b of $('tools').querySelectorAll('[data-tool]')) { b.classList.add('tool'); dress(b, b.dataset.tool, b.textContent.trim()); }
-for (const id of ['undo', 'redo', 'copypic', 'pastepic', 'flippic']) dress($(id), id, $(id).textContent.trim());
+for (const id of ['undo', 'redo', 'copypic', 'pastepic', 'flippic', 'selleft', 'selright', 'selover']) dress($(id), id, $(id).textContent.trim());
 dress($('modinfo'), 'info', 'Your mod');
 
 /* the board's traces and the stage's floor: drawn here, our own */

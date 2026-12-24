@@ -71,6 +71,18 @@ shows where each of the game's frames begins.
   three put down only the swatches' colours (yours from the wheel among them) and those the picture already has.
   While one is in hand, its size and strength show under the tools ([ and ], and with Shift for the strength).
   Sharpen starts at half, which leaves the game's shading be.
+- **Select** (M) works on a part of the picture. Drag a box round it, then drag inside the box to move the part. The
+  round handle turns it by any angle (with Shift, by steps of 15 degrees). Under the tools are quarter turns, turning
+  it upside down, 5 degrees at a time ([ and ], and with Shift a quarter turn), and **Erase** (Delete). With no box
+  drawn, the turns take the whole picture (Ctrl + A puts the box round all of it).
+  - Moving a part leaves nothing where it was. Hold Alt (or Ctrl) as you start to drag to leave a copy behind.
+  - The arrow keys move the part a pixel, with Shift eight. **Flip** turns it left to right.
+  - **Copy** and **Paste** take the part, not the whole picture, while a box is up; Ctrl + X cuts it. A pasted part lands
+    where it came from, on any frame of anyone, ready to move.
+  - What is see-through in the part covers nothing. Turning never brings in a new colour, and each turn starts from the
+    part as it was lifted, so turning it back and forth wears nothing away.
+  - Every step can be undone. **Done**, Esc, a click outside the box or another tool puts the box away.
+  - An enemy's attack as the Frames strip assembles it has no Select: pick one of the poses, or the sheet of sprites.
 - **Undo** and **Redo** (Ctrl + Z, Ctrl + Y) cover the picture you are on.
 - **Onion skin** shows the picture before this one in blue (with **Both**, the one after too, in orange)
   wherever this one is empty, so you can see where a leg or an arm was. The walk is a loop, so the first
