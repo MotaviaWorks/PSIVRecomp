@@ -12,6 +12,7 @@
  * hardware the Z80 runs during those retries.
  */
 #include "sound.h"
+#include "ffaudio.h"
 #include "algol.h"
 #include "algol2.h"
 #include "mixbus.h"
@@ -139,11 +140,13 @@ static void effect_channels(void) {
     told = on;
 }
 
-void psiv_sound_tick(void) {
+int psiv_sound_tick(void) {
+    if (ffaudio_held()) return 0;
     sound_ticks++;
     if (algol_enabled()) algol_driver_tick();
     music_tick();
     effect_channels();
+    return 1;
 }
 
 static void psg_write(uint8_t v, int from_z80) {

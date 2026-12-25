@@ -9907,7 +9907,10 @@ static void SDLCALL audio_requested(void *ud, SDL_AudioStream *s, int additional
 /* The sound stops on purpose (a menu, the pause, the launcher's end): what
  * the device asks for meanwhile is not a gap, and the next push starts the
  * cushion afresh. */
-static void audio_rest(void) { SDL_SetAtomicInt(&audio_last_push_ms, (int)SDL_GetTicks() - 1000); }
+static void audio_rest(void) {
+    SDL_SetAtomicInt(&audio_last_push_ms, (int)SDL_GetTicks() - 1000);
+    frame_sound_rest();
+}
 
 /* The queue: the game keeps audio_target bytes ahead of the device, a
  * cushion for a frame that runs late (set from the device's buffer when the
@@ -9964,7 +9967,7 @@ static void audio_report(void) {
 }
 
 /* fill the queue up to the target with silence: when sound starts, after a
- * pause, a menu or a long stall, and after fast forward */
+ * pause, a menu or a long stall */
 static void audio_prime(int queued) {
     static const int16_t silence[2 * 1024];
     int want = (audio_target - queued) & ~3;
@@ -10026,24 +10029,10 @@ void platform_audio(const int16_t *samples, int count) {
     if (!astat.pushes || audio_ratio > astat.rmax) astat.rmax = audio_ratio;
     astat.pushes++;
     SDL_SetAtomicInt(&audio_last_push_ms, now);
-    static int ff_until;                                 /* ms: fast forward was held until then, and a little */
-    if (held(IN_FF)) {                                   /* fast forward: some of it, the delay bounded */
-        ff_until = now + 500;
-        if (queued > 2 * audio_target) astat.drops++;
-        else SDL_PutAudioStreamData(audio, samples, bytes);
-        audio_report();
-        return;
-    }
-    static int verbose = -1;                             /* PSIV_AUDIO_LOG=2: each refill and clear */
+    /* (fast forward needs nothing here: its sound comes at its own speed, frame.h) */
+    static int verbose = -1;                             /* PSIV_AUDIO_LOG=2: each refill */
     if (verbose < 0) verbose = SDL_getenv("PSIV_AUDIO_LOG") && SDL_atoi(SDL_getenv("PSIV_AUDIO_LOG")) >= 2;
-    if (now < ff_until && queued > audio_target * 3 / 2) {   /* fast forward just ended: back to the cushion */
-        if (verbose) SDL_Log("audio: cleared at %d ms queued (frame %llu)", queued * 1000 / (SOUND_RATE * 4),
-                             (unsigned long long)frame_count);
-        SDL_ClearAudioStream(audio);
-        queued = 0;
-        idle = 1;
-        ff_until = 0;
-    } else if (queued > 4 * audio_target) {             /* the device stopped taking sound: keep the delay bounded */
+    if (queued > 4 * audio_target) {                     /* the device stopped taking sound: keep the delay bounded */
         astat.drops++;
         audio_report();
         return;
@@ -11453,16 +11442,18 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (now - last > 8000000000ull) { explored_store(); last = now; }
         }
     }
-    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
+    int ff = held(IN_FF);
+    if (ff || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
         next_deadline = now;
-        work_start = SDL_GetTicksNS();
-        perf_frame_start();
-        return;
+    } else {
+        next_deadline += NTSC_FRAME_NS;
+        if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
+        else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
     }
-    next_deadline += NTSC_FRAME_NS;
-    if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
-    else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
     work_start = SDL_GetTicksNS();
+    /* fast forward: the sound keeps its own speed (not the unheard ways in: those play out as fast as they go).
+     * The time is taken after the pacing's wait: the VInt that reads it runs next. */
+    frame_set_fast_forward(ff && !continuing_now && dive_wait != 1 && !arena_scanning, work_start);
     perf_frame_start();
 }
 

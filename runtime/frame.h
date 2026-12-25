@@ -1,6 +1,7 @@
 #ifndef PSIV_FRAME_H
 #define PSIV_FRAME_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "vdp.h"
 
@@ -52,6 +53,16 @@ void frame_lag_vint(void);
 void frame_song_start(int id);
 void frame_song_request(int id);
 void frame_song_tick(void);
+
+/* Fast forward with the music at its own speed (ffaudio.h). The front end says,
+ * in each platform_frame, whether fast forward is running and what time it is;
+ * a front end that never says runs the sound every frame. */
+void frame_set_fast_forward(int on, uint64_t now_ns);
+/* the sound stopped for a while (pause, menu): no catching up */
+void frame_sound_rest(void);
+/* rewind.c: the sound requests not yet handed to the driver */
+size_t frame_sound_state_save(uint8_t *out);
+size_t frame_sound_state_load(const uint8_t *in);
 
 /* Lag VInts to run right after this frame's VInt (reference replay only). */
 extern int frame_pending_lag;

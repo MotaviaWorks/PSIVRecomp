@@ -23,6 +23,11 @@ void     sound_psg_write(uint8_t v);          /* $C00011 */
  * frame after VInt). Returns the number of stereo samples now in *out. */
 int sound_end_frame(const float **out);
 
+/* The 68000 sound driver's tick (UpdateSound). The recompiled driver calls
+ * this as it begins (tools/emit.py) and returns at once on 0: while the driver
+ * is held, on frames that make no sound (ffaudio.h). */
+int  psiv_sound_tick(void);
+
 /* VGM-style write log for checking against the VGM rips: one line per chip
  * write, "sample chip reg value". NULL turns it off. */
 void sound_set_log(FILE *f);

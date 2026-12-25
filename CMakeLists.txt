@@ -53,6 +53,16 @@ if(GEN_JP_SOURCES)
 else()
   set(GEN_ALL_SOURCES ${GEN_SOURCES} ${GEN_DIR}/psiv_table.c)
 endif()
+# Code generated before the sound driver's tick could be held (ffaudio.h) would build, and play the music fast in
+# fast forward: it must be made again
+foreach(DIR build/gen build/gen-jp build/gen-rt)
+  if(EXISTS ${CMAKE_SOURCE_DIR}/${DIR}/psiv_funcs.h)
+    file(STRINGS ${CMAKE_SOURCE_DIR}/${DIR}/psiv_funcs.h GEN_GATE REGEX "^int psiv_sound_tick")
+    if(NOT GEN_GATE)
+      message(FATAL_ERROR "${DIR} is out of date: run tools/emit.py again (for build/gen-jp: PSIV_VERSION=jp python tools/emit.py)")
+    endif()
+  endif()
+endforeach()
 # An edition's program (PSIV_VERSION=rt python tools/emit.py: a fan translation built from its own source), if made
 set(GEN_RT_DIR ${CMAKE_SOURCE_DIR}/build/gen-rt)
 file(GLOB GEN_RT_SOURCES CONFIGURE_DEPENDS ${GEN_RT_DIR}/psiv_*.c)
@@ -147,7 +157,7 @@ else()
 endif()
 
 # Hardware: bus, VDP, sound, frame loop (object files, so the code<->hardware calls link either way)
-set(HW_SOURCES runtime/cart.c runtime/ipsimport.c runtime/bus.c runtime/vdp.c runtime/sound.c runtime/algol.c runtime/algol2.c runtime/snesbank.c runtime/music.c runtime/fpview.c runtime/walkto.c runtime/frame.c runtime/depth.c runtime/scene3d.c runtime/shadowfind.c runtime/sfx.c runtime/sfxsynth.c runtime/hdtext.c runtime/smooth.c runtime/scalex.c
+set(HW_SOURCES runtime/cart.c runtime/ipsimport.c runtime/bus.c runtime/vdp.c runtime/sound.c runtime/algol.c runtime/algol2.c runtime/snesbank.c runtime/music.c runtime/fpview.c runtime/walkto.c runtime/ffaudio.c runtime/frame.c runtime/depth.c runtime/scene3d.c runtime/shadowfind.c runtime/sfx.c runtime/sfxsynth.c runtime/hdtext.c runtime/smooth.c runtime/scalex.c
                runtime/romart.c runtime/uikit.c runtime/panels.c runtime/battleui.c runtime/fieldmenu.c runtime/spritemod.c runtime/enemyart.c runtime/translate.c runtime/battledesc.c runtime/rumble.c runtime/widemap.c runtime/worldmap.c runtime/mixbus.c
                runtime/weather.c runtime/fieldfx.c runtime/battlevox.c runtime/scenevox.c runtime/cheats.c runtime/arena.c runtime/arenapic.c runtime/clip.c runtime/filmart.c runtime/wave.c runtime/journal.c runtime/rewind.c runtime/titleart.c runtime/perf.c runtime/par.c runtime/savepages.c runtime/autosave.c runtime/coro.c ${CORO_ASM})
 set(TEST_SOURCES runtime/headless.c runtime/sha256.c runtime/testbot.c runtime/unzip.c runtime/un7z.c)
