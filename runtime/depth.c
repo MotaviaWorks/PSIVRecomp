@@ -25,6 +25,7 @@
 #include "depth.h"
 #include "battleui.h"
 #include "cart.h"
+#include "four.h"
 #include "frame.h"
 #include "m68k.h"
 #include "par.h"
@@ -134,6 +135,7 @@ static int nhits;
 /* tileable 256x256 value noise, 3 octaves, 0..255 */
 #define NOISE 256
 static uint8_t noise[NOISE][NOISE];
+static uint32_t noise4[NOISE * NOISE];   /* the same for noise_four: a place, the one below it, and those two's neighbours, a byte each */
 static int noise_ready;
 
 static float hash01(int x, int y, int seed) {
@@ -162,7 +164,24 @@ static void make_noise(void) {
                     + 0.15f * value_noise(x / 16.0f, y / 16.0f, 16, 3);
             noise[y][x] = (uint8_t)(fminf(1.0f, fmaxf(0.0f, n)) * 255.0f);
         }
+    for (int y = 0; y < NOISE; y++)
+        for (int x = 0; x < NOISE; x++) {
+            int x1 = (x + 1) & (NOISE - 1), y1 = (y + 1) & (NOISE - 1);
+            noise4[y * NOISE + x] = noise[y][x] | (uint32_t)noise[y1][x] << 8 | (uint32_t)noise[y][x1] << 16 | (uint32_t)noise[y1][x1] << 24;
+        }
     noise_ready = 1;
+}
+
+/* the noise between its places at four points at once (zf_noise is the same for one). x comes in 128ths of a place, y
+ * in 256ths, whole numbers, below 0 too; the answer has NOISE_FOUR_ONE for 1 */
+#define NOISE_FOUR_ONE (255.0f * 128.0f * 256.0f)
+static inline F4 noise_four(I4 x, I4 y) {
+    I4 q = i4_look(noise4, i4_or(i4_and(y, i4(0xFF00)), i4_and(i4_shr(x, 7), i4(0xFF)))), low = i4(0x00FF00FF);
+    I4 kx = i4_and(x, i4(127)), ky = i4_and(y, i4(255));
+    kx = i4_add(i4_sub(i4_shl(kx, 16), kx), i4(128));         /* the two shares, 128 - k and k, as i4_pairs takes them */
+    ky = i4_add(i4_sub(i4_shl(ky, 16), ky), i4(256));
+    I4 here = i4_pairs(i4_and(q, low), kx), below = i4_pairs(i4_and(i4_shr(q, 8), low), kx);
+    return f4_of(i4_pairs(i4_or(here, i4_shl(below, 16)), ky));
 }
 static float ramp;                       /* 0..1, eases the effect in at battle start */
 /* An enemy's own pieces (see depth_compose: sprites in its colours, flush against its picture), remembered where
@@ -292,7 +311,8 @@ static void fx_build_light(const uint32_t *pal, int w, int h, float strength) {
             if (!c) continue;
             uint32_t col = pal[c & 0x3F];
             float r = (float)(col >> 16 & 255), g = (float)(col >> 8 & 255), b = (float)(col & 255);
-            float mx = fmaxf(r, fmaxf(g, b));
+            float mx = r > g ? r : g;                         /* (fmaxf is a slow call with some compilers) */
+            if (b > mx) mx = b;
             if (mx < 170.0f) continue;
             float wgt = (mx - 150.0f) / 105.0f;
             wgt *= wgt;
@@ -303,7 +323,7 @@ static void fx_build_light(const uint32_t *pal, int w, int h, float strength) {
             rgb[0] += r * wgt; rgb[1] += g * wgt; rgb[2] += b * wgt;
         }
     /* box blur, radius 4 cells (16 px), twice each way */
-    for (int ch = 0; ch < 3; ch++)
+    for (int ch = 0; ch < 3 && amount > 0; ch++)
         for (int pass = 0; pass < 2; pass++) {
             for (int y = 0; y < gh; y++)
                 for (int x = 0; x < gw; x++) {
@@ -325,6 +345,7 @@ static void fx_build_light(const uint32_t *pal, int w, int h, float strength) {
                 light_grid[ch][y][x] = light_grid[ch][y][x] * 0.55f + acc[ch][y][x] * 0.45f;
                 if (light_grid[ch][y][x] > peak) peak = light_grid[ch][y][x];
             }
+    if (peak < 1e-6f) memset(light_grid, 0, sizeof light_grid);   /* (else ever smaller, never 0: numbers a processor is very slow with) */
     light_amount = light_amount * 0.7f + amount * 0.3f;
     if (amount > 0) {
         light_cx = light_cx * 0.7f + cx / amount * 0.3f;
@@ -799,7 +820,8 @@ static int bd_tm[3] = {256, 256, 256};                   /* (bd_tint, bd_ta: abo
 #define ZF_MY      8
 #define ZF_W       ((VDP_MAX_W + 2 * ZF_MX) * ZF_RES)
 #define ZF_H       ((VDP_MAX_H + 2 * ZF_MY) * ZF_RES)
-#define ZF_HORIZON 60.0f                 /* game y */
+#define ZF_HORIZON 60                    /* game y */
+#define ZF_FLOOR   ((ZF_HORIZON + ZF_MY) * ZF_RES)      /* ... and its row in the buffer: the floor's furthest */
 #define ZF_FEET    119.0f                /* the foot of his picture */
 #define ZF_HEEL    115.0f                /* his heels: where the fog flows out from, and how near he stands */
 #define ZF_Z0      (2400.0f / (ZF_HEEL - ZF_HORIZON + 6.0f))
@@ -808,14 +830,15 @@ static int bd_tm[3] = {256, 256, 256};                   /* (bd_tint, bd_ta: abo
 #define ZF_WISP_TOP 124.0f               /* how far above his feet the wisps reach, game pixels */
 #define ZF_HIGH    15.0f                 /* a billow's height at most, game pixels at his feet (more nearer, less further) */
 static uint32_t zf_buf[ZF_H][ZF_W];
-static float zf_hgt[ZF_H][ZF_W], zf_amb[ZF_H][ZF_W];   /* the floor seen at each pixel: its billow's height 0..1, its light */
 static uint8_t zf_base[ZF_H][ZF_W];                     /* how near the fog at a pixel stands: its foot's game row + 1 (0: none) */
 static uint8_t zf_feet[VDP_MAX_H][VDP_MAX_W];           /* the feet of what the game drew at a pixel, game row: fog that stands
                                                          * nearer goes over it (the enemies: his; a sprite: its object's) */
 static int16_t zf_col[VDP_MAX_W * MAX_SCALE], zf_row[VDP_MAX_H * MAX_SCALE];
 static int zf_want = 1, zf_on;
 void depth_set_backdrops(int on) { zf_want = on != 0; }
-typedef struct { float t, cx, dim, white; int bw, bh; float wisp; } ZfGen;   /* (wisp: how far the wisps are up, 0..1) */
+/* x0 to x1 - 1: the columns the camera shows, 16 at a time (what is beside them is not drawn); wisp: how far the wisps are
+ * up, 0..1 */
+typedef struct { float t, cx, dim, white; int bh, x0, x1; float wisp; } ZfGen;
 static float zf_wisp;
 
 static inline float zf_noise(float x, float y) {
@@ -839,88 +862,151 @@ static inline uint32_t zf_color(float v, const ZfGen *g) {
     return 0xFF000000u | (uint32_t)cr << 16 | (uint32_t)cg << 8 | (uint32_t)cb;
 }
 
-/* first, a row at a time: the sky and the bank against it as they are; for the floor, what stands at each point of
- * it -- a billow's height (the flow's noise, carried outward from his heels) and
- * the light there */
+/* It is a sum of noises at some 400,000 points a frame, whatever size the port's picture is composed at, so nothing the
+ * app does for a slow machine makes it any smaller (detail_watch in main_sdl.c): it has to be cheap. The points are
+ * taken four at a time (four.h), and what many of them share is worked out once a frame, here: the colours by their
+ * light, how high the bank's tongues stand, and what is the same all along a row of the floor. */
+#define ZF_SHADES 1024                   /* the light's steps, to 1.0 (the brightest billows are a little past it) */
+static uint32_t zf_shade[ZF_SHADES + ZF_SHADES / 4];
+static float zf_tongue[2][ZF_W + ZF_FLOOR];             /* 1 / their height, every quarter of a game pixel (even ones, odd ones) */
+static struct { float fz, side, high, amb; int32_t far; } zf_line[ZF_H - ZF_FLOOR];
+static void zf_ready(const ZfGen *g) {
+    for (int i = 0; i < ZF_SHADES + ZF_SHADES / 4; i++) zf_shade[i] = zf_color(((float)i + 0.5f) / ZF_SHADES, g);
+    /* (tongues of it, tall and short, leaning and drifting; thin at their tips) */
+    for (int i = g->x0 * 2; i < g->x1 * 2 + ZF_FLOOR; i++) {
+        float lean = ((float)i + 0.5f) * 0.25f - ZF_MX - g->cx;
+        zf_tongue[i & 1][i >> 1] = 1.0f / (5.0f + 22.0f * zf_noise(lean * 0.5f + g->t * 2.4f + 300.0f, 40.0f + g->t * 1.0f)
+                                                + 14.0f * zf_noise(lean * 2.3f - g->t * 6.0f, 90.0f + g->t * 2.2f));
+    }
+    for (int by = ZF_FLOOR; by < g->bh; by++) {
+        float d = ((float)by + 0.5f) / ZF_RES - ZF_MY - ZF_HORIZON, zf = 2400.0f / (d + 6.0f);
+        int i = by - ZF_FLOOR;
+        zf_line[i].fz = ZF_Z0 - zf;                           /* how far off, floor units (his heels: 0) */
+        zf_line[i].side = zf * (1.0f / 60.0f);                /* a game pixel, floor units */
+        zf_line[i].high = ZF_HIGH * (d + 6.0f) * (ZF_RES / 65.0f);     /* a billow at most, rows */
+        zf_line[i].amb = 0.22f + 0.10f / (1.0f + d * 0.07f);
+        zf_line[i].far = (int32_t)(((ZF_Z0 - zf) * 2.6f + 140.0f) * 256.0f);
+    }
+}
+
+/* first, a row at a time, the sky and the bank against it */
 static void zf_rows(void *ctx, int y0, int y1) {
+    static const float FIRST[4] = {0.0f, 1.0f, 2.0f, 3.0f};
     const ZfGen *g = ctx;
-    float ph1 = fmodf(g->t / ZF_CYCLE, 1.0f), ph2 = fmodf(ph1 + 0.5f, 1.0f);
-    float w1 = 1.0f - fabsf(2.0f * ph1 - 1.0f), w2 = 1.0f - w1, wn = 1.0f / sqrtf(w1 * w1 + w2 * w2);
-    float a1 = ph1 * ZF_LEN, a2 = ph2 * ZF_LEN;
     for (int by = y0; by < y1; by++) {
         float gy = ((float)by + 0.5f) / ZF_RES - ZF_MY, above = ZF_HORIZON - gy;
         uint32_t *dst = zf_buf[by];
-        memset(zf_base[by], 0, (size_t)g->bw);
-        for (int bx = 0; bx < g->bw; bx++) {
-            float gx = ((float)bx + 0.5f) / ZF_RES - ZF_MX - g->cx, v;
-            if (above > 44.0f) {
-                v = 0.0f;                                     /* the sky */
-            } else if (above > 0.0f) {                        /* the bank's top against it, and its glow */
-                /* (tongues of it, tall and short, leaning and drifting; thin at their tips) */
-                float lean = gx + above * 0.5f;
-                float crest = 5.0f + 22.0f * zf_noise(lean * 0.5f + g->t * 2.4f + 300.0f, 40.0f + g->t * 1.0f)
-                            + 14.0f * zf_noise(lean * 2.3f - g->t * 6.0f, 90.0f + g->t * 2.2f);
-                float k = 1.0f - above / crest;
-                v = 0.09f / (1.0f + above * 0.25f);
-                if (k > 0.0f)
-                    v += 0.70f * k * (0.35f + 0.65f * k)
-                       + (zf_noise(gx * 2.6f - g->t * 7.0f, above * 3.4f + g->t * 3.0f) - 0.5f) * 0.7f * k;
-            } else {                                          /* the floor, from his feet outward */
-                float d = -above, zf = 2400.0f / (d + 6.0f);
-                float fx = gx * zf * (1.0f / 60.0f), fz = ZF_Z0 - zf;
-                float r = sqrtf(fx * fx + fz * fz) + 0.001f, ux = fx / r, uz = fz / r;
-                float p1x = (fx - ux * a1) * 3.0f, p1z = (fz - uz * a1) * 9.0f;
-                float p2x = (fx - ux * a2) * 3.0f + 97.0f, p2z = (fz - uz * a2) * 9.0f + 31.0f;
-                float n1 = zf_noise(p1x, p1z) + 0.45f * zf_noise(p1x * 2.7f + 11.0f, p1z * 2.7f);
-                float n2 = zf_noise(p2x, p2z) + 0.45f * zf_noise(p2x * 2.7f + 11.0f, p2z * 2.7f);
-                float n = ((n1 - 0.725f) * w1 + (n2 - 0.725f) * w2) * wn;
-                float big = zf_noise(fx * 0.9f + g->t * 1.1f, fz * 2.6f + 140.0f) - 0.5f;
-                float hh = 0.48f + n * 1.9f + big * 0.7f;
-                hh = hh < 0.0f ? 0.0f : hh > 1.0f ? 1.0f : hh;
-                hh = hh * hh * (3.0f - 2.0f * hh);
-                zf_hgt[by][bx] = hh;
-                zf_amb[by][bx] = 0.22f + 0.10f / (1.0f + d * 0.07f) + 0.20f / (1.0f + r * r * 0.02f);
-                continue;
-            }
-            dst[bx] = zf_color(v, g);
+        memset(&zf_base[by][g->x0], 0, (size_t)(g->x1 - g->x0));
+        if (by >= ZF_FLOOR) continue;                         /* the floor: zf_cols */
+        if (above > 44.0f) {                                  /* the sky */
+            for (int bx = g->x0; bx < g->x1; bx++) dst[bx] = zf_shade[0];
+            continue;
+        }
+        /* the bank's top against it, and its glow */
+        const float *tongue = &zf_tongue[(ZF_FLOOR - by) & 1][(ZF_FLOOR - by) >> 1];
+        F4 glow = f4(0.09f / (1.0f + above * 0.25f));
+        I4 ny = i4((int32_t)((above * 3.4f + g->t * 3.0f) * 256.0f));
+        for (int bx = g->x0; bx < g->x1; bx += 4) {
+            F4 gx = f4_add(f4_mul(f4_load(FIRST), f4(1.0f / ZF_RES)), f4(((float)bx + 0.5f) / ZF_RES - ZF_MX - g->cx));
+            F4 k = f4_max(f4(0.0f), f4_sub(f4(1.0f), f4_mul(f4(above), f4_load(&tongue[bx]))));
+            F4 n = noise_four(f4_int(f4_mul(f4_sub(f4_mul(gx, f4(2.6f)), f4(g->t * 7.0f)), f4(128.0f))), ny);
+            /* glow + k (0.70 (0.35 + 0.65 k) + (n - 0.5) 0.7) */
+            F4 v = f4_add(f4_mul(k, f4(0.70f * 0.65f)), f4_add(f4_mul(n, f4(0.7f / NOISE_FOUR_ONE)), f4(0.70f * 0.35f - 0.35f)));
+            v = f4_max(f4(0.0f), f4_min(f4(1.0f), f4_add(glow, f4_mul(k, v))));
+            i4_store(&dst[bx], i4_look(zf_shade, f4_int(f4_mul(v, f4(ZF_SHADES)))));
         }
     }
 }
 
-/* then, a column at a time, from the nearest row back: each point's billow stands up from it (taller the nearer),
- * and is drawn where nothing nearer has been -- dark at its foot, pale to white at its top. Each pixel keeps how
- * near its billow stands (zf_base), so he stands in it: zf_over. */
+/* then the floor, sixteen columns at a time, from the nearest row back. At each point of it stands a billow: how high is
+ * the flow's noise, carried outward from his heels, and with that goes the light there. It stands up from its point
+ * (taller the nearer) and shows where nothing nearer does -- dark at its foot, pale to white at its top. So on the way
+ * back only the tops that show are marked, each in its row; then, from the furthest one down, a pixel shows the billow
+ * whose top was passed last. Each pixel keeps how near its billow stands (zf_base), so he stands in it: zf_over. */
+#define ZF_BAND 16
+/* see-through at their tops: where a nearer billow's edge (row y) stands against a further one, the two blend over a few
+ * pixels, the nearer the more, downward */
+static inline void zf_edge(int y, int bx) {
+    uint32_t back = zf_buf[y - 1][bx];
+    for (int j = 0; j < 3 && zf_base[y + j][bx] == zf_base[y][bx]; j++) {
+        uint32_t c = zf_buf[y + j][bx], a = j == 0 ? 150 : j == 1 ? 95 : 45;       /* the further one's share */
+        zf_buf[y + j][bx] = 0xFF000000u | ((((back >> 16 & 255) * a + (c >> 16 & 255) * (255 - a)) / 255) << 16)
+                          | ((((back >> 8 & 255) * a + (c >> 8 & 255) * (255 - a)) / 255) << 8)
+                          | (((back & 255) * a + (c & 255) * (255 - a)) / 255);
+    }
+}
+
 static void zf_cols(void *ctx, int x0, int x1) {
     const ZfGen *g = ctx;
-    int hy = (int)((ZF_HORIZON + ZF_MY) * ZF_RES);
-    for (int bx = x0; bx < x1; bx++) {
-        int ytop = g->bh;
-        for (int by = g->bh - 1; by >= hy; by--) {
-            float d = ((float)by + 0.5f) / ZF_RES - ZF_MY - ZF_HORIZON, hh = zf_hgt[by][bx];
-            float hpx = hh * ZF_HIGH * (d + 6.0f) * (ZF_RES / 65.0f);
-            int top = by - (int)hpx;
-            if (top < 0) top = 0;
-            if (top >= ytop) continue;                        /* behind something nearer */
-            float amb = zf_amb[by][bx], inv = hpx > 0.5f ? 1.0f / hpx : 0.0f, lit = hh > 1.0f ? 1.0f : hh;
-            int row = by / ZF_RES - ZF_MY + 1;
-            uint8_t base = (uint8_t)(row < 1 ? 1 : row > 255 ? 255 : row);
-            for (int y = (by < ytop ? by : ytop - 1); y >= top; y--) {
-                float u = (float)(by - y) * inv;
-                zf_buf[y][bx] = zf_color(amb + lit * (0.10f + 0.56f * u * u), g);
-                zf_base[y][bx] = base;
-            }
-            ytop = top;
+    float ph1 = fmodf(g->t / ZF_CYCLE, 1.0f), ph2 = fmodf(ph1 + 0.5f, 1.0f);
+    float w1 = 1.0f - fabsf(2.0f * ph1 - 1.0f), w2 = 1.0f - w1, wn = 1.0f / sqrtf(w1 * w1 + w2 * w2);
+    F4 a1 = f4(ph1 * ZF_LEN), a2 = f4(ph2 * ZF_LEN), k1 = f4(1.9f * wn * w1 / NOISE_FOUR_ONE), k2 = f4(1.9f * wn * w2 / NOISE_FOUR_ONE);
+    F4 rest = f4(0.48f - 1.9f * wn * 0.725f - 0.35f), finer = f4(2.7f), beside = f4(11.0f * 128.0f), less = f4(0.45f);
+    F4 last = f4(ZF_SHADES + ZF_SHADES / 4 - 1);              /* (the light where nobody stands means nothing: kept in the table) */
+    float light[(ZF_H - ZF_FLOOR) * ZF_BAND * 2];             /* a billow's light at its foot; how it grows up to its top */
+    int32_t tops[ZF_H + 1][ZF_BAND];                          /* whose top is in this row, + 1 (in the one past the last: does not show) */
+    for (x0 += g->x0, x1 += g->x0; x0 < x1; x0 += ZF_BAND) {
+        F4 gx[ZF_BAND / 4];
+        I4 up[ZF_BAND / 4];                                   /* the highest row that anything nearer reaches */
+        for (int i = 0; i < ZF_BAND / 4; i++) {
+            float at[4];
+            for (int j = 0; j < 4; j++) at[j] = ((float)(x0 + i * 4 + j) + 0.5f) / ZF_RES - ZF_MX - g->cx;
+            gx[i] = f4_load(at);
+            up[i] = i4(g->bh);
         }
-        /* see-through at their tops: where a nearer billow's edge stands against a further one, the two blend over
-         * a few pixels (the nearer the more, downward) */
-        for (int y = hy + 1; y < g->bh - 2; y++) {
-            if (!zf_base[y - 1][bx] || zf_base[y][bx] < zf_base[y - 1][bx] + 3) continue;
-            uint32_t back = zf_buf[y - 1][bx];
-            for (int j = 0; j < 3 && zf_base[y + j][bx] == zf_base[y][bx]; j++) {
-                uint32_t c = zf_buf[y + j][bx], a = j == 0 ? 150 : j == 1 ? 95 : 45;       /* the further one's share */
-                zf_buf[y + j][bx] = 0xFF000000u | ((((back >> 16 & 255) * a + (c >> 16 & 255) * (255 - a)) / 255) << 16)
-                                  | ((((back >> 8 & 255) * a + (c >> 8 & 255) * (255 - a)) / 255) << 8)
-                                  | (((back & 255) * a + (c & 255) * (255 - a)) / 255);
+        memset(tops, 0, (size_t)(g->bh + 1) * sizeof tops[0]);
+        for (int row = g->bh - ZF_FLOOR - 1; row >= 0; row--) {
+            float fz = zf_line[row].fz;
+            F4 side = f4(zf_line[row].side), px = f4(3.0f * 128.0f), pz = f4(fz * 9.0f * 256.0f);
+            for (int i = 0; i < ZF_BAND / 4; i++) {
+                /* the point, and where the flow has it from in each of its two phases */
+                F4 fx = f4_mul(gx[i], side), r2 = f4_add(f4_mul(fx, fx), f4(fz * fz));
+                F4 inv = f4_div(f4(1.0f), f4_add(f4_sqrt(r2), f4(0.001f)));
+                F4 s1 = f4_sub(f4(1.0f), f4_mul(a1, inv)), s2 = f4_sub(f4(1.0f), f4_mul(a2, inv));
+                F4 p1x = f4_mul(f4_mul(fx, px), s1), p1z = f4_mul(pz, s1);
+                F4 p2x = f4_add(f4_mul(f4_mul(fx, px), s2), f4(97.0f * 128.0f)), p2z = f4_add(f4_mul(pz, s2), f4(31.0f * 256.0f));
+                F4 n1 = f4_add(noise_four(f4_int(p1x), f4_int(p1z)),
+                               f4_mul(less, noise_four(f4_int(f4_add(f4_mul(p1x, finer), beside)), f4_int(f4_mul(p1z, finer)))));
+                F4 n2 = f4_add(noise_four(f4_int(p2x), f4_int(p2z)),
+                               f4_mul(less, noise_four(f4_int(f4_add(f4_mul(p2x, finer), beside)), f4_int(f4_mul(p2z, finer)))));
+                F4 big = noise_four(f4_int(f4_mul(f4_add(f4_mul(fx, f4(0.9f)), f4(g->t * 1.1f)), f4(128.0f))), i4(zf_line[row].far));
+                /* 0.48 + 1.9 ((n1 - 0.725) w1 + (n2 - 0.725) w2) wn + 0.7 (big - 0.5) */
+                F4 hh = f4_add(f4_add(rest, f4_mul(big, f4(0.7f / NOISE_FOUR_ONE))), f4_add(f4_mul(k1, n1), f4_mul(k2, n2)));
+                hh = f4_min(f4(1.0f), f4_max(f4(0.0f), hh));
+                hh = f4_mul(f4_mul(hh, hh), f4_sub(f4(3.0f), f4_add(hh, hh)));
+                F4 tall = f4_mul(hh, f4(zf_line[row].high));
+                I4 top = i4_sub(i4(row + ZF_FLOOR), f4_int(tall)), shows = i4_less(top, up[i]);
+                /* its light, k rows up: amb + hh (0.10 + 0.56 (k / tall)^2) */
+                F4 amb = f4_add(f4(zf_line[row].amb), f4_div(f4(0.20f), f4_add(f4(1.0f), f4_mul(r2, f4(0.02f)))));
+                int me = row * ZF_BAND + i * 4, at[4];
+                f4_store2(&light[me * 2], f4_mul(f4_add(amb, f4_mul(hh, f4(0.10f))), f4(ZF_SHADES)),
+                          f4_div(f4_mul(hh, f4(0.56f * ZF_SHADES)), f4_max(f4(0.25f), f4_mul(tall, tall))));
+                i4_store(at, i4_pick(shows, top, i4(g->bh)));
+                for (int j = 0; j < 4; j++) tops[at[j]][i * 4 + j] = me + j + 1;
+                up[i] = i4_pick(shows, top, up[i]);
+            }
+        }
+        for (int i = 0; i < ZF_BAND / 4; i++) {
+            I4 who = i4(0), was = i4(0);
+            int edges = 0;                                    /* nearer billows' tops against further ones: 4 bits a row, this one's lowest */
+            for (int y = ZF_FLOOR - 3; y < g->bh; y++) {      /* (the furthest reach up over the bank a little: two rows) */
+                I4 now = i4_load(&tops[y][i * 4]);
+                who = i4_pick(i4_same(now, i4(0)), who, now);
+                I4 nobody = i4_same(who, i4(0)), at = i4_sub(who, i4(1));
+                if (y < ZF_FLOOR) at = i4_pick(nobody, i4(0), at);      /* (from there on every column has one) */
+                I4 row = i4_shr(at, 4), base = i4_add(i4_shr(row, 1), i4(ZF_FLOOR / ZF_RES - ZF_MY + 1));     /* (16 to a row: ZF_BAND; 2 rows to the game's: ZF_RES) */
+                F4 k = f4_of(i4_add(row, i4(ZF_FLOOR - y))), foot, rise;
+                f4_look2(light, at, &foot, &rise);
+                I4 c = i4_look(zf_shade, f4_int(f4_min(f4_add(foot, f4_mul(rise, f4_mul(k, k))), last)));
+                if (y < ZF_FLOOR) {
+                    c = i4_pick(nobody, i4_load(&zf_buf[y][x0 + i * 4]), c);
+                    base = i4_pick(nobody, i4(0), base);
+                }
+                i4_store(&zf_buf[y][x0 + i * 4], c);
+                i4_store_bytes(&zf_base[y][x0 + i * 4], base);
+                edges = (edges << 4 | (y > ZF_FLOOR ? i4_which(i4_less(i4_add(was, i4(2)), base)) : 0)) & 0xFFF;
+                was = base;
+                for (int j = 0, due = edges >> 8; due; j++, due >>= 1) if (due & 1) zf_edge(y - 2, x0 + i * 4 + j);
             }
         }
     }
@@ -942,8 +1028,8 @@ static void zf_wisps(void *ctx, int y0, int y1) {
         if (up < 8.0f) rise *= up * (1.0f / 8.0f);
         float sway = 5.0f * sinf(g->t * 0.9f + up * 0.045f) * (up * (1.0f / ZF_WISP_TOP));
         int b0 = (int)((g->cx - 78.0f + ZF_MX) * ZF_RES), b1 = (int)((g->cx + 78.0f + ZF_MX) * ZF_RES);
-        if (b0 < 0) b0 = 0;
-        if (b1 > g->bw) b1 = g->bw;
+        if (b0 < g->x0) b0 = g->x0;
+        if (b1 > g->x1) b1 = g->x1;
         for (int bx = b0; bx < b1; bx++) {
             if (zf_base[by][bx] >= (int)ZF_HEEL + 2) continue;                    /* fog nearer than he is */
             float gx = ((float)bx + 0.5f) / ZF_RES - ZF_MX - g->cx - sway, ax = fabsf(gx);
@@ -1026,7 +1112,7 @@ static int zf_stage(const VdpLine *lines, int w, int h, float *dim, float *white
 #define PAL_SHOWN  0xFB00u               /* Palette_Table_Buffer: the colours shown */
 #define PAL_SOURCE 0xFB80u               /* Palette_Table_Buffer_2: the ones the game fades from and to */
 static int oc_on;
-typedef struct { float t, cx, dim, white; int bw, bh; } OcGen;
+typedef struct { float t, cx, dim, white; int x0, x1; } OcGen;       /* (x0, x1: as ZfGen's) */
 
 static int oc_cmp(const void *a, const void *b) {
     float x = *(const float *)a, y = *(const float *)b;
@@ -1057,70 +1143,109 @@ static inline float oc_smooth(float e0, float e1, float v) {
     float k = oc_clamp((v - e0) / (e1 - e0));
     return k * k * (3.0f - 2.0f * k);
 }
-static inline uint32_t oc_rgb(float r, float g, float b, const OcGen *q) {
-    r *= q->dim; g *= q->dim; b *= q->dim;
-    r += (255.0f - r) * q->white; g += (255.0f - g) * q->white; b += (255.0f - b) * q->white;
-    r = r < 0.0f ? 0.0f : r > 255.0f ? 255.0f : r;
-    g = g < 0.0f ? 0.0f : g > 255.0f ? 255.0f : g;
-    b = b < 0.0f ? 0.0f : b > 255.0f ? 255.0f : b;
-    return 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+static inline F4 oc_mix4(F4 a, F4 b, F4 k) { return f4_add(a, f4_mul(f4_sub(b, a), k)); }
+static inline F4 oc_clamp4(F4 v) { return f4_min(f4(1.0f), f4_max(f4(0.0f), v)); }
+static inline F4 oc_smooth4(float e0, float e1, F4 v) {
+    F4 k = oc_clamp4(f4_mul(f4_sub(v, f4(e0)), f4(1.0f / (e1 - e0))));
+    return f4_mul(f4_mul(k, k), f4_sub(f4(3.0f), f4_add(k, k)));
+}
+static inline I4 oc_part(F4 c, const OcGen *q) {
+    c = f4_mul(c, f4(q->dim));
+    c = oc_mix4(c, f4(255.0f), f4(q->white));
+    return f4_int(f4_min(f4(255.0f), f4_max(f4(0.0f), c)));
+}
+static inline void oc_put(uint32_t *dst, F4 r, F4 g, F4 b, const OcGen *q) {
+    i4_store(dst, i4_or(i4_or(i4((int32_t)0xFF000000u), i4_shl(oc_part(r, q), 16)), i4_or(i4_shl(oc_part(g, q), 8), oc_part(b, q))));
 }
 
+/* the noise along a row y of it, at n places from x on, dx apart: `much` of it added to v[] */
+static void oc_wave(float *v, int n, float x, float dx, float y, float much) {
+    static const float FIRST[4] = {0.0f, 1.0f, 2.0f, 3.0f};
+    F4 at = f4_mul(f4_add(f4(x), f4_mul(f4_load(FIRST), f4(dx))), f4(128.0f)), on = f4(dx * 4.0f * 128.0f), k = f4(much / NOISE_FOUR_ONE);
+    I4 line = i4((int32_t)((y - floorf(y * (1.0f / NOISE)) * NOISE) * 256.0f));     /* (in a long fight the sea runs far) */
+    for (int i = 0; i < n; i += 4, at = f4_add(at, on)) f4_store(&v[i], f4_add(f4_load(&v[i]), f4_mul(noise_four(f4_int(at), line), k)));
+}
+/* v[] has the value at every fourth of n columns, and at the one after them: now it has every column's */
+static void oc_between(float *v, int n) {
+    static const float PART[4] = {0.0f, 0.25f, 0.5f, 0.75f};
+    for (int i = n / 4 - 1; i >= 0; i--) f4_store(&v[i * 4], f4_add(f4(v[i]), f4_mul(f4(v[i + 1] - v[i]), f4_load(PART))));
+}
+
+/* (four points at a time, as Zio's fog; and what hardly changes from a column to the next is worked out at every fourth) */
 static void oc_rows(void *ctx, int y0, int y1) {
+    static const float FIRST[4] = {0.0f, 1.0f, 2.0f, 3.0f};
     const OcGen *q = ctx;
+    int n = q->x1 - q->x0;
     float t = q->t, sunx = q->cx + OC_SUN_DX, suny = OC_HORIZON - OC_SUN_UP;
+    float left = ((float)q->x0 + 0.5f) / ZF_RES - ZF_MX;       /* the first column, game pixels */
+    F4 along = f4_add(f4(left), f4_mul(f4_load(FIRST), f4(1.0f / ZF_RES)));
+    float here[ZF_W + 4], next[ZF_W + 4], fine[ZF_W + 4];
     for (int by = y0; by < y1; by++) {
         float gy = ((float)by + 0.5f) / ZF_RES - ZF_MY;
-        uint32_t *dst = zf_buf[by];
-        memset(zf_base[by], 0, (size_t)q->bw);
+        uint32_t *dst = &zf_buf[by][q->x0];
+        memset(&zf_base[by][q->x0], 0, (size_t)n);
+        memset(here, 0, sizeof here);
+        memset(next, 0, sizeof next);
         if (gy < OC_HORIZON) {                       /* the sky */
             float up = OC_HORIZON - gy;              /* above the horizon */
             float k = powf(oc_clamp(gy / OC_HORIZON), 1.7f);
-            float sr = oc_mix(46.0f, 196.0f, k), sg = oc_mix(98.0f, 222.0f, k), sb = oc_mix(184.0f, 240.0f, k);
+            F4 sr = f4(oc_mix(46.0f, 196.0f, k)), sg = f4(oc_mix(98.0f, 222.0f, k)), sb = f4(oc_mix(184.0f, 240.0f, k));
             float v = 140.0f - up * 0.9f + 1040.0f / (up + 14.0f);       /* (rows bunch toward the horizon) */
             float va = 140.0f - (up + 3.0f) * 0.9f + 1040.0f / (up + 17.0f);   /* ... a little higher up */
             float squash = 0.55f + 14.0f / (up + 14.0f);                  /* and further off, smaller */
-            for (int bx = 0; bx < q->bw; bx++) {
-                float ax = ((float)bx + 0.5f) / ZF_RES - ZF_MX;
-                float u = (ax - q->cx) * 0.42f * squash + q->cx * 0.42f + t * 1.4f;
-                float n = zf_noise(u, v) * 0.62f + zf_noise(u * 2.3f + 31.0f, v * 2.3f) * 0.28f
-                        + zf_noise(u * 5.1f + 77.0f, v * 5.1f) * 0.10f;
-                float cov = oc_smooth(0.50f, 0.66f, n) * oc_smooth(2.0f, 16.0f, up);
-                float above = zf_noise(u, va) * 0.62f + zf_noise(u * 2.3f + 31.0f, va * 2.3f) * 0.28f
-                            + zf_noise(u * 5.1f + 77.0f, va * 5.1f) * 0.10f;
-                float lit = oc_clamp(0.62f + (n - above) * 3.0f);             /* tops lit, undersides grey */
-                float r = oc_mix(sr, oc_mix(150.0f, 255.0f, lit), cov), g = oc_mix(sg, oc_mix(160.0f, 252.0f, lit), cov),
-                      b = oc_mix(sb, oc_mix(186.0f, 246.0f, lit), cov);
-                float dx = ax - sunx, dy = (gy - suny) * 1.15f, d = sqrtf(dx * dx + dy * dy);
-                float glow = 0.85f * expf(-d / 9.0f) + 0.30f * expf(-d / 46.0f);
-                if (d < 5.5f) glow = 1.6f;                                     /* its disc */
-                glow *= 1.0f - 0.7f * cov;
-                r += (255.0f - r) * oc_clamp(glow); g += (246.0f - g) * oc_clamp(glow); b += (214.0f - b) * oc_clamp(glow * 0.9f);
-                dst[bx] = oc_rgb(r, g, b, q);
+            float u = (left - q->cx) * 0.42f * squash + q->cx * 0.42f + t * 1.4f, du = 0.42f * squash * (4.0f / ZF_RES);
+            int m = n / 4 + 1;
+            oc_wave(here, m, u, du, v, 0.62f);
+            oc_wave(here, m, u * 2.3f + 31.0f, du * 2.3f, v * 2.3f, 0.28f);
+            oc_wave(here, m, u * 5.1f + 77.0f, du * 5.1f, v * 5.1f, 0.10f);
+            oc_wave(next, m, u, du, va, 0.62f);
+            oc_wave(next, m, u * 2.3f + 31.0f, du * 2.3f, va * 2.3f, 0.28f);
+            oc_wave(next, m, u * 5.1f + 77.0f, du * 5.1f, va * 5.1f, 0.10f);
+            oc_between(here, n);
+            oc_between(next, n);
+            F4 low = f4(oc_smooth(2.0f, 16.0f, up)), dy2 = f4((gy - suny) * 1.15f * ((gy - suny) * 1.15f));
+            for (int i = 0; i < n; i += 4) {
+                F4 c = f4_load(&here[i]), cov = f4_mul(oc_smooth4(0.50f, 0.66f, c), low);
+                F4 lit = oc_clamp4(f4_add(f4(0.62f), f4_mul(f4_sub(c, f4_load(&next[i])), f4(3.0f))));      /* tops lit, undersides grey */
+                F4 r = oc_mix4(sr, oc_mix4(f4(150.0f), f4(255.0f), lit), cov), g = oc_mix4(sg, oc_mix4(f4(160.0f), f4(252.0f), lit), cov),
+                   b = oc_mix4(sb, oc_mix4(f4(186.0f), f4(246.0f), lit), cov);
+                F4 dx = f4_sub(f4_add(along, f4((float)i / ZF_RES)), f4(sunx)), d = f4_sqrt(f4_add(f4_mul(dx, dx), dy2));
+                F4 glow = f4_add(f4_mul(f4(0.85f), f4_exp(f4_mul(d, f4(-1.0f / 9.0f)))), f4_mul(f4(0.30f), f4_exp(f4_mul(d, f4(-1.0f / 46.0f)))));
+                glow = f4_max(glow, f4_min(f4(1.6f), f4_mul(f4_sub(f4(5.5f), d), f4(10000.0f))));      /* its disc: 5.5 across to its edge */
+                glow = f4_mul(glow, f4_sub(f4(1.0f), f4_mul(f4(0.7f), cov)));
+                F4 most = oc_clamp4(glow);
+                oc_put(&dst[i], oc_mix4(r, f4(255.0f), most), oc_mix4(g, f4(246.0f), most), oc_mix4(b, f4(214.0f), oc_clamp4(f4_mul(glow, f4(0.9f)))), q);
             }
         } else {                                     /* the sea */
             float dy = gy - OC_HORIZON + 0.7f, z = 240.0f / dy;          /* how far off, sea units */
             float haze = expf(-dy / 6.0f), detail = oc_smooth(1.5f, 12.0f, dy);
             float spread = 5.0f + dy * 0.55f;                              /* the sun's path widens toward us */
-            for (int bx = 0; bx < q->bw; bx++) {
-                float ax = ((float)bx + 0.5f) / ZF_RES - ZF_MX, gx = ax - q->cx;
-                float sx = gx * z * (1.0f / 70.0f), sz = z + t * OC_RUN;
-                float w1 = zf_noise(sx * 3.0f, sz * 16.0f), w2 = zf_noise(sx * 7.5f + 50.0f, sz * 40.0f - t * 9.0f);
-                float w3 = zf_noise(sx * 19.0f + 90.0f, sz * 95.0f + t * 17.0f);
-                float hgt = 0.5f + ((w1 * 0.6f + w2 * 0.3f + w3 * 0.1f) - 0.5f) * 1.6f * detail;
-                float ahead = zf_noise(sx * 3.0f, (sz + 0.06f) * 16.0f) * 0.6f
-                            + zf_noise(sx * 7.5f + 50.0f, (sz + 0.06f) * 40.0f - t * 9.0f) * 0.3f + w3 * 0.1f;
-                float face = oc_clamp(0.5f + (hgt - (0.5f + (ahead - 0.5f) * 1.6f * detail)) * 4.0f);   /* facing us: lit */
-                float r = oc_mix(10.0f, 34.0f, face), g = oc_mix(48.0f, 104.0f, face), b = oc_mix(104.0f, 168.0f, face);
-                float foam = oc_smooth(0.70f, 0.82f, hgt) * detail;                              /* the crests */
-                r = oc_mix(r, 214.0f, foam * 0.75f); g = oc_mix(g, 232.0f, foam * 0.75f); b = oc_mix(b, 242.0f, foam * 0.75f);
-                float lat = (ax - sunx) / spread;
-                float path = expf(-lat * lat);
-                float glint = path * (w3 > 0.62f ? 1.0f : 0.25f) * oc_smooth(0.45f, 0.75f, face);
-                r += (255.0f - r) * glint * 0.85f; g += (240.0f - g) * glint * 0.85f; b += (200.0f - b) * glint * 0.7f;
-                r = oc_mix(r, 176.0f, haze); g = oc_mix(g, 206.0f, haze); b = oc_mix(b, 230.0f, haze);   /* the far haze */
-                if (dy < 1.4f) { r = oc_mix(r, 236.0f, 0.5f); g = oc_mix(g, 244.0f, 0.5f); b = oc_mix(b, 248.0f, 0.5f); }
-                dst[bx] = oc_rgb(r, g, b, q);
+            float sx = (left - q->cx) * z * (1.0f / 70.0f), dx = z * (1.0f / 70.0f / ZF_RES), sz = z + t * OC_RUN;
+            int wide = dx * 19.0f < 1.0f, m = wide ? n / 4 + 1 : n;        /* (the near waves are) */
+            if (wide) dx *= 4.0f;
+            memset(fine, 0, sizeof fine);
+            oc_wave(here, m, sx * 3.0f, dx * 3.0f, sz * 16.0f, 0.6f);                   /* the water's height here ... */
+            oc_wave(here, m, sx * 7.5f + 50.0f, dx * 7.5f, sz * 40.0f - t * 9.0f, 0.3f);
+            oc_wave(next, m, sx * 3.0f, dx * 3.0f, (sz + 0.06f) * 16.0f, 0.6f);         /* ... a little further off ... */
+            oc_wave(next, m, sx * 7.5f + 50.0f, dx * 7.5f, (sz + 0.06f) * 40.0f - t * 9.0f, 0.3f);
+            oc_wave(fine, m, sx * 19.0f + 90.0f, dx * 19.0f, sz * 95.0f + t * 17.0f, 1.0f);    /* ... and the ripples on it */
+            if (wide) { oc_between(here, n); oc_between(next, n); oc_between(fine, n); }
+            F4 much = f4(1.6f * detail), line = f4(dy < 1.4f ? 0.5f : 0.0f);
+            for (int i = 0; i < n; i += 4) {
+                F4 w = f4_load(&here[i]), w3 = f4_load(&fine[i]);
+                F4 hgt = f4_add(f4(0.5f), f4_mul(f4_sub(f4_add(w, f4_mul(w3, f4(0.1f))), f4(0.5f)), much));
+                F4 face = oc_clamp4(f4_add(f4(0.5f), f4_mul(f4_mul(f4_sub(w, f4_load(&next[i])), much), f4(4.0f))));     /* facing us: lit */
+                F4 r = oc_mix4(f4(10.0f), f4(34.0f), face), g = oc_mix4(f4(48.0f), f4(104.0f), face), b = oc_mix4(f4(104.0f), f4(168.0f), face);
+                F4 foam = f4_mul(oc_smooth4(0.70f, 0.82f, hgt), f4(detail * 0.75f));                /* the crests */
+                r = oc_mix4(r, f4(214.0f), foam); g = oc_mix4(g, f4(232.0f), foam); b = oc_mix4(b, f4(242.0f), foam);
+                F4 lat = f4_mul(f4_sub(f4_add(along, f4((float)i / ZF_RES)), f4(sunx)), f4(1.0f / spread));
+                F4 path = f4_exp(f4_mul(f4_mul(lat, lat), f4(-1.0f)));
+                F4 spark = f4_max(f4(0.25f), oc_clamp4(f4_mul(f4_sub(w3, f4(0.62f)), f4(10000.0f))));       /* (past 0.62: 1) */
+                F4 glint = f4_mul(f4_mul(path, spark), oc_smooth4(0.45f, 0.75f, face)), most = f4_mul(glint, f4(0.85f));
+                r = oc_mix4(r, f4(255.0f), most); g = oc_mix4(g, f4(240.0f), most); b = oc_mix4(b, f4(200.0f), f4_mul(glint, f4(0.7f)));
+                r = oc_mix4(r, f4(176.0f), f4(haze)); g = oc_mix4(g, f4(206.0f), f4(haze)); b = oc_mix4(b, f4(230.0f), f4(haze));   /* the far haze */
+                r = oc_mix4(r, f4(236.0f), line); g = oc_mix4(g, f4(244.0f), line); b = oc_mix4(b, f4(248.0f), line);
+                oc_put(&dst[i], r, g, b, q);
             }
         }
     }
@@ -1140,7 +1265,7 @@ static void oc_rows(void *ctx, int y0, int y1) {
 static int pd_on, pd_line;               /* (pd_line: the palette line the game's sheet of rings is drawn in) */
 static uint8_t pd_keep[VDP_MAX_H][VDP_MAX_W];   /* the plane's pixels that are the boss itself: they stay */
 static int pd_div = 1;                           /* (Scale2x: the layers' rows and columns to a game pixel) */
-typedef struct { float t, cx; int bw, bh, nramp, nstar; uint32_t ramp[8], star[4]; } PdGen;
+typedef struct { float t, cx; int x0, x1, nramp, nstar; uint32_t ramp[8], star[4]; } PdGen;
 
 /* the colours of the game's sheet now: its common entries from dark to bright (the rings), its rare ones (the specks) */
 static void pd_colours(PdGen *g, const uint32_t *pal, int w, int h) {
@@ -1204,9 +1329,12 @@ static void pd_rows(void *ctx, int y0, int y1) {
         int py = by / ZF_RES;                                 /* a game pixel at a time: the game's own grain */
         float dy = ((float)py + 0.5f - ZF_MY - PD_CY) * 1.3f;
         uint32_t *dst = zf_buf[by];
-        memset(zf_base[by], 0, (size_t)g->bw);
-        for (int bx = 0; bx < g->bw; bx++) {
-            int px = bx / ZF_RES;
+        memset(&zf_base[by][g->x0], 0, (size_t)(g->x1 - g->x0));
+        if (by % ZF_RES && by > y0) {                         /* (its second row is its first) */
+            memcpy(&dst[g->x0], &zf_buf[by - 1][g->x0], (size_t)(g->x1 - g->x0) * sizeof *dst);
+            continue;
+        }
+        for (int px = g->x0 / ZF_RES; px < g->x1 / ZF_RES; px++) {
             float dx = (float)px + 0.5f - ZF_MX - g->cx, ax = fabsf(dx), ay = fabsf(dy);
             float d = ax + ay + 3.0f * pd_tri((ax - ay) * (1.0f / 22.0f));     /* a diamond, its edge in zigzags */
             float z = logf(1.0f + d * (1.0f / 9.0f));                           /* further apart the nearer they come */
@@ -1226,7 +1354,7 @@ static void pd_rows(void *ctx, int y0, int y1) {
                     if (tw - floorf(tw) < 0.8f) c = g->star[(hv >> 20) % (uint32_t)g->nstar];
                 }
             }
-            dst[bx] = c;
+            for (int i = 0; i < ZF_RES; i++) dst[px * ZF_RES + i] = c;
         }
     }
 }
@@ -3510,19 +3638,40 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
 
     {   /* Zio's stage: the fog made for this frame, and the way into it through the enemies' camera */
         float zdim = 1.0f, zwhite = 0.0f;
+        int bh = (h + 2 * ZF_MY) * ZF_RES, bw = (w + 2 * ZF_MX) * ZF_RES, x0 = 0, x1 = 0;
         zf_on = !vehicle && zf_stage(lines, w, h, &zdim, &zwhite);
         oc_on = !zf_on && zf_want && h >= 200 && (m68k_ram[VEHICLE_INDEX] << 8 | m68k_ram[VEHICLE_INDEX + 1]) == 3;
         pd_on = !zf_on && !oc_on && !vehicle && zf_want && h >= 200 && m68k_ram[EVENT_BATTLE_INDEX] == EVENT_PROFOUND;
         if (!zf_on) zf_wisp = 0.0f;
+        if (zf_on || oc_on || pd_on) {
+            float s = (1.0f + F_ENEMY * (zoom - 1.0f)) * iz;
+            for (int X = 0; X < ow; X++) {
+                float q = ((float)X + 0.5f) / (float)scale, src = icx + (q - (float)w / 2.0f) / s + F_ENEMY * cam_en;
+                int bx = (int)floorf((src + (float)ZF_MX) * ZF_RES);
+                zf_col[X] = (int16_t)(bx < 0 ? 0 : bx >= bw ? bw - 1 : bx);
+            }
+            for (int Y = 0; Y < oh; Y++) {
+                float q = ((float)Y + 0.5f) / (float)scale, src = icy_en + (q - (float)h / 2.0f) / s + F_ENEMY * cam_y;
+                int by = (int)floorf((src + (float)ZF_MY) * ZF_RES);
+                zf_row[Y] = (int16_t)(by < 0 ? 0 : by >= bh ? bh - 1 : by);
+            }
+            /* the columns that show, 16 at a time (and all of the view's where it gives the fog its tint: below) */
+            x0 = zf_col[0];
+            x1 = zf_col[ow - 1] + 1;
+            if (!zf_on && x0 > ZF_MX * ZF_RES) x0 = ZF_MX * ZF_RES;
+            if (!zf_on && x1 < (ZF_MX + w) * ZF_RES) x1 = (ZF_MX + w) * ZF_RES;
+            x0 &= ~15;
+            x1 = (x1 + 15) & ~15;
+        }
         if (pd_on) {                                 /* Profound Darkness's tunnel (drawn and read as the sea is) */
-            PdGen pg = {t, (float)w / 2.0f, (w + 2 * ZF_MX) * ZF_RES, (h + 2 * ZF_MY) * ZF_RES, 0, 0, {0}, {0}};
+            PdGen pg = {t, (float)w / 2.0f, x0, x1, 0, 0, {0}, {0}};
             pd_colours(&pg, pal, w, h);
-            par_rows(pd_rows, &pg, pg.bh);
+            par_rows(pd_rows, &pg, bh);
             oc_on = 1;
         } else if (oc_on) {                          /* the Hydrofoil's sea */
             oc_fade(&zdim, &zwhite);
-            OcGen og = {t, (float)w / 2.0f, zdim, zwhite, (w + 2 * ZF_MX) * ZF_RES, (h + 2 * ZF_MY) * ZF_RES};
-            par_rows(oc_rows, &og, og.bh);
+            OcGen og = {t, (float)w / 2.0f, zdim, zwhite, x0, x1};
+            par_rows(oc_rows, &og, bh);
         }
         s3 = place && !zf_on && !oc_on && s3_drawn(bg) ? place : NULL;   /* a 3D backdrop, where the game's own would be */
         if (s3) s3_bg = bg;
@@ -3530,17 +3679,16 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
             s3_colours(bg, pal);
             s3_maps(ow, oh, scale, w, h, zoom, cam_x, cam_y, pan_a, iz, icx, icy_en);
         }
-        if (zf_on || oc_on) {
-            int bh = (h + 2 * ZF_MY) * ZF_RES, bw = (w + 2 * ZF_MX) * ZF_RES;
-            if (zf_on) {
+        if (zf_on) {
             /* Nightmare's face: the enemies' picture in the sky over him, where nothing else of theirs is */
             long face = 0;
             for (int y = 0; y < 50; y += 2)
                 for (int x = w / 2 - 60; x < w / 2 + 60; x += 2) face += layer[L_ENEMY][y][x] != 0;
             ease(&zf_wisp, face > 250 ? 1.0f : 0.0f, 1.0f - expf(-dt / (face > 250 ? 0.7f : 0.45f)));
-            ZfGen g = {t, (float)w / 2.0f, zdim, zwhite, bw, bh, zf_wisp};
+            ZfGen g = {t, (float)w / 2.0f, zdim, zwhite, bh, x0, x1, zf_wisp};
+            zf_ready(&g);
             par_rows(zf_rows, &g, bh);
-            par_rows(zf_cols, &g, g.bw);
+            par_rows(zf_cols, &g, x1 - x0);
             if (zf_wisp > 0.02f) par_rows(zf_wisps, &g, bh);
             /* whose feet are where: the enemies' picture stands at his; a sprite at its object's foot (his own
              * while he casts, a fighter's who has run up to him), and no further off than he is */
@@ -3553,18 +3701,6 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
                     }
                     zf_feet[y][x] = (uint8_t)f;
                 }
-            }
-            float s = (1.0f + F_ENEMY * (zoom - 1.0f)) * iz;
-            for (int X = 0; X < ow; X++) {
-                float q = ((float)X + 0.5f) / (float)scale, src = icx + (q - (float)w / 2.0f) / s + F_ENEMY * cam_en;
-                int bx = (int)floorf((src + (float)ZF_MX) * ZF_RES);
-                zf_col[X] = (int16_t)(bx < 0 ? 0 : bx >= bw ? bw - 1 : bx);
-            }
-            for (int Y = 0; Y < oh; Y++) {
-                float q = ((float)Y + 0.5f) / (float)scale, src = icy_en + (q - (float)h / 2.0f) / s + F_ENEMY * cam_y;
-                int by = (int)floorf((src + (float)ZF_MY) * ZF_RES);
-                zf_row[Y] = (int16_t)(by < 0 ? 0 : by >= bh ? bh - 1 : by);
-            }
         }
     }
 
