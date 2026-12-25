@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSIV Recomp: Phantasy Star IV as a native game</title>
+<meta name="description" content="A free native port of Phantasy Star IV for Windows, Linux, macOS and Android. Bring your own ROM.">
+<meta name="theme-color" content="#081468">
+<link rel="canonical" href="https://motaviaworks.github.io/PSIVRecomp/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://motaviaworks.github.io/PSIVRecomp/">
+<meta property="og:title" content="PSIV Recomp: Phantasy Star IV as a native game">
+<meta property="og:description" content="A free native port for Windows, Linux, Steam Deck, Mac and Android. Bring your own ROM.">
+<meta property="og:image" content="https://motaviaworks.github.io/PSIVRecomp/assets/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The MotaviaWorks mark, a gold letter M, standing in a desert at dusk">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="home" href="#top" aria-label="MotaviaWorks, top of the page"><img src="assets/mark.svg" alt="" width="46" height="24"><span>PSIV Recomp</span></a>
+  <nav aria-label="Main">
+    <a href="#settings">Settings</a><a href="#mods">Mods</a><a href="#cast">Voice cast</a><a href="#questions">Questions</a>
+  </nav>
+  <a class="top-get" href="#download">Download</a>
+</header>
+
+<main id="main">
+<section class="hero" id="top" data-mode="enhanced">
+  <img class="wide" src="assets/desert.webp" width="2400" height="1091" alt="The MotaviaWorks mark, a gold letter M, standing in a desert at dusk. Its shadow on the sand is a W." fetchpriority="high">
+  <div class="classic" aria-hidden="true"><img src="assets/desert-classic.png" width="320" height="224" alt=""></div>
+  <div class="hero-in">
+    <h1>Phantasy Star&nbsp;IV, running natively</h1>
+    <p class="lead">PSIV Recomp is a free port for Windows, Linux, Steam Deck, Mac and Android. You bring your own ROM, and it plays like the original or with everything we’ve added.</p>
+    <p class="act"><a class="gold" id="get" href="#download">Download 0.9.1-beta</a><a class="plain" href="#settings">See what it adds</a></p>
+    <div class="switch" role="radiogroup" aria-label="See the desert in Classic or Enhanced">
+      <button role="radio" aria-checked="false" data-mode="classic" tabindex="-1">Classic</button><button role="radio" aria-checked="true" data-mode="enhanced">Enhanced</button>
+    </div>
+    <p class="says" id="says" aria-live="polite">The whole view, wide and smooth. The port has this same switch.</p>
+  </div>
+</section>
+
+<section class="band download" id="download">
+  <div class="in">
+    <h2>Download</h2>
+    <p class="lead">Version 0.9.1-beta, December 20, 2026. Saves and settings from earlier versions carry over.</p>
+    <ul class="files">
+      <li data-os="windows"><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/PSIV-Recomp-0.9.1-beta-windows-x64.zip"><b>Windows</b><span>10 or 11, 64-bit</span><i>7.1 MB</i></a><p>Unzip it and run psiv.exe. If Windows warns you, choose More info, then Run anyway.</p></li>
+      <li data-os="linux"><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/PSIV-Recomp-0.9.1-beta-linux-x86_64.tar.gz"><b>Linux and Steam Deck</b><span>x86-64</span><i>9.3 MB</i></a><p>Extract it and run ./psiv. On a Steam Deck, do this in Desktop Mode, then add it to Steam.</p></li>
+      <li data-os="mac"><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/PSIV-Recomp-0.9.1-beta-macos-arm64.zip"><b>Mac</b><span>Apple silicon, macOS 11 or newer</span><i>7.6 MB</i></a><p>Drag the app to Applications. The first time, allow it in System Settings, Privacy &amp; Security.</p></li>
+      <li data-os="android"><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/PSIV-Recomp-0.9.1-beta-android-arm64.apk"><b>Android</b><span>7 or newer, phones and handhelds</span><i>13.2 MB</i></a><p>Install the APK. Phones get an on-screen pad, and handhelds use their own buttons.</p></li>
+    </ul>
+    <div class="note">
+      <p><b>You need your own ROM of Phantasy Star IV.</b> The USA and Japanese versions both work. The port contains none of the game and asks for your file the first time you start it.</p>
+      <p><b>Only download it from here, our GitHub or Quiver.</b> Every release lists its <a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/SHA256SUMS.txt">checksums</a>, so you can confirm your file is the real one.</p>
+    </div>
+    <p class="more"><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases">All releases on GitHub</a><a href="https://quiverlauncher.com/apps/phantasy-star-iv-the-end-of-the-millennium-psivrecomp">PSIV Recomp on Quiver</a></p>
+  </div>
+</section>
+
+<section class="band settings" id="settings">
+  <div class="in">
+    <h2>Play it your way</h2>
+    <p class="lead">Every addition is a setting. Turn on what you like, and leave the rest just as you remember it.</p>
+    <div class="try">
+      <div class="rows" id="rows" aria-label="Settings to try"></div>
+      <div class="view">
+        <div class="frame"><div class="screen" id="screen" data-shape="16:9" data-text="Modern" data-smooth="Soft" data-weather="Off" data-map="Off">
+          <div class="pic"></div><canvas class="rain" id="rain"></canvas><div class="map"><i></i></div>
+          <div class="talk"><p>The sun is going down.<br>We should reach town before dark.</p><img src="assets/line-pixels.png" alt="" width="195" height="20"></div>
+        </div></div>
+        <p class="tell" id="tell" aria-live="polite"></p>
+        <p class="fine">A sketch with our own artwork, not a picture of the game.</p>
+      </div>
+    </div>
+    <div class="also">
+      <h3>Also in there</h3>
+      <ul>
+        <li><b>Rewind.</b> Go back 10 seconds at a time, up to two minutes.</li>
+        <li><b>Twelve save slots,</b> and an auto save of its own.</li>
+        <li><b>A journal</b> that says where you are in the story and what to do next.</li>
+        <li><b>Boss Arena and Wave Mode</b> when you want a harder fight.</li>
+        <li><b>Your buttons.</b> Change every key and pad button, or click and tap to walk.</li>
+        <li><b>Menus in seven languages.</b> Six are drafts, and corrections are welcome.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band mods" id="mods">
+  <div class="in two">
+    <div>
+      <h2>Make it your own</h2>
+      <p class="lead">Mods go in from the launcher. Four free tools help you make them, and none of them need any coding.</p>
+      <dl>
+        <dt><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/Sprite-Workshop-0.9.1-beta.zip">Sprite Workshop</a></dt><dd>Redraw the party, portraits, enemies and all 310 story panels.</dd>
+        <dt><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/Music-Workshop-0.9.1-beta.zip">Music Workshop</a></dt><dd>Give any of the 52 songs a file of your own and set where it loops.</dd>
+        <dt><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/Voice-Booth-0.9.1-beta.zip">Voice Booth</a></dt><dd>Pick a line, see its scene, and record your own take.</dd>
+        <dt><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/Translation-Editor-0.9.1-beta.zip">Translation Editor</a></dt><dd>Write the story in your language.</dd>
+      </dl>
+    </div>
+    <div class="packs">
+      <h3>Ready to add</h3>
+      <p><a href="https://luveno.github.io/phantasy-star-iv-reimagined-soundtrack/">Reimagined Soundtrack by Dr. Luveno</a><br>All 48 tracks in new arrangements, from jazz fusion to orchestra.</p>
+      <p><a href="https://github.com/MotaviaWorks/PSIVRecomp/releases/download/v0.9.1-beta/PSIV-Opening-Film-0.9.1.zip">The opening film</a><br>A drawn opening, set to PsiLok’s arrangement of the title theme.</p>
+      <p><a href="https://discord.gg/YmgWfQGJAr">Packs from the community</a><br>Voices, fan translations and more, on our Discord.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band cast" id="cast">
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="in">
+    <h2>The Protectors need voices</h2>
+    <p class="lead">Fans are giving the story a full voice cast, and all characters are open. Auditions are on our Discord, and no experience is necessary.</p>
+    <p class="act"><a class="gold" href="https://discord.gg/YmgWfQGJAr">Join the Discord</a></p>
+    <p class="fine">Artists, translators, musicians and testers are just as welcome.</p>
+  </div>
+</section>
+
+<section class="band questions" id="questions">
+  <div class="in two">
+    <h2>Questions</h2>
+    <div>
+      <details open><summary>Is the game included?</summary><p>No. PSIV Recomp contains none of the game’s data. You need your own ROM of the USA or Japanese version. We can’t give you one or tell you where to find it.</p></details>
+      <details><summary>Is this an emulator?</summary><p>No. The game’s own code was translated ahead of time into a program that runs directly on your device. That’s what lets it do things like widescreen while the game underneath stays the same.</p></details>
+      <details><summary>Can I use my old save?</summary><p>Yes. An emulator’s .srm save of this game works. Put it in the saves folder and name it psiv.srm.</p></details>
+      <details><summary>How is it made?</summary><p>PsiLok builds it with Claude, an AI made by Anthropic, which wrote most of the code. The design, direction, testing, music and art are PsiLok’s, with help from contributors and the community. The source code is on <a href="https://github.com/MotaviaWorks/PSIVRecomp">GitHub</a> under the GPL-3.0 license.</p></details>
+      <details><summary>I found a bug. Where do I report it?</summary><p>In the bug-reports channel on <a href="https://discord.gg/YmgWfQGJAr">Discord</a>, or as an <a href="https://github.com/MotaviaWorks/PSIVRecomp/issues">issue on GitHub</a>. If you can, attach psiv.log from the game’s folder.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="in">
+    <img src="assets/motaviaworks-name.webp" alt="MotaviaWorks" width="300" height="23">
+    <p><a href="https://github.com/MotaviaWorks/PSIVRecomp">GitHub</a><a href="https://discord.gg/YmgWfQGJAr">Discord</a><a href="https://www.youtube.com/@PsiLokMedia">YouTube</a></p>
+    <p class="fine">PSIV Recomp is a free fan project. It is not affiliated with or endorsed by SEGA. Phantasy Star is a trademark of SEGA.</p>
+  </div>
+</footer>
+</body>
+</html>
