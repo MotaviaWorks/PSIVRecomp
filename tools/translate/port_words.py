@@ -16,11 +16,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCES = [('Field menu and shops', 'fieldmenu.c'), ('Battle menus', 'battleui.c'), ('What techniques, skills and items do', 'battledesc.c'),
-           ('Side panels', 'panels.c')]
+           ('Side panels', 'panels.c'), ('Macro templates', 'macros.c')]
 # strings in those files that are no words on the screen
 NOT = set("""text snprintf MACRO HUMAN PSIV_FIELDMENU_LOG PSIV_BUI_LOG party enemy full read size record display plain
-record. in into""".split()) | {' (heal)'}
-SKIP = re.compile(r'#include|getenv|fprintf\(|(?<!sn)printf\(|aside\(|fopen|strn?cmp\(|strstr|SDL_Log|MSG_LOG')
+record. in into""".split()) | {' (heal)', '%s.new', 'save %d %016llx '}
+SKIP = re.compile(r'#include|getenv|fprintf\(|(?<!sn)printf\(|sscanf\(|aside\(|fopen|strn?cmp\(|strstr|SDL_Log|MSG_LOG')
 
 
 def without_comments(t):
@@ -72,7 +72,8 @@ LAUNCHER_OUT = [(re.compile(r'static Setting settings\[\] = \{'), re.compile(r'#
 LAUNCHER_SKIP = re.compile(r'#include|getenv|fprintf\(|(?<!sn)printf\(|fopen|strn?cmp\(|strcasecmp\(|strstr|SDL_Log|'
                            r'setting\w*\(|save_setting|path_in_home|SDL_GlobDirectory|file_exists|SDL_LoadFile|SDL_SetHint|'
                            r'SDL_GetHint|MSG_LOG')
-LAUNCHER_NOT = {'PSIV Recomp', 'Phantasy Star IV', 'out of memory', 'fatal error'}
+LAUNCHER_NOT = {'PSIV Recomp', 'Phantasy Star IV', 'out of memory', 'fatal error',
+                'dug up', 'flown in', 'tipped over'}           # (the three openings, by the names --test-open-kind has for them)
 
 
 def launcher_words(seen):

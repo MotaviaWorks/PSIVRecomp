@@ -1225,6 +1225,144 @@ Lv %u
 # +%d more
 ほか %d
 
+# ---- Macro templates
+
+[P45F8FF16]
+# Your own
+自分で設定
+
+[P4D289F65]
+# Everyone attacks
+全員でこうげき
+
+[P94FA0469]
+# Hit all enemies
+敵全体をこうげき
+
+[P500E676E]
+# Hit one enemy
+敵1体をこうげき
+
+[P5783FBA5]
+# Without TP
+TPを使わない
+
+[PBA97377B]
+# Heal
+回復
+
+[PB10591B9]
+# Revive and heal
+復活と回復
+
+[P44C2BFEC]
+# Raise the party
+仲間を強化
+
+[P2803E65D]
+# Weaken the enemies
+敵を弱らせる
+
+[P963C42CA]
+# Everyone guards
+全員でぼうぎょ
+
+[P77E76B58]
+# Paladin Blow
+パラダインブロウ
+
+[P745CC47C]
+# Fire Storm
+ファイアストーム
+
+[P6DB5D2A7]
+# Blizzard
+ブリザード
+
+[PCE387BD9]
+# Conduct Thunder
+コンダクトサンダー
+
+[P10C69665]
+# Grand Cross
+グランドクロス
+
+[P96195C85]
+# Silent Wave
+サイレントウェーブ
+
+[P4CF60E28]
+# Shooting Star
+シューティングスター
+
+[P87575A76]
+# Tri-Blaster
+トリニティブラスター
+
+[PC4D84BFF]
+# Holocaust
+ホロコースト
+
+[P06200A5E]
+# Black Hole
+ブラックホール
+
+[P1A2268DB]
+# Circuit Break
+サーキットブレーカー
+
+[PC13D975E]
+# Purify Light
+ピュアリファイライト
+
+[P4A5E5D96]
+# Lethal Image
+リーサルイメージ
+
+[P36D50063]
+# Destruction
+デストラクション
+
+[PFEEF6D55]
+# Everyone attacks with what they carry. Costs nothing.
+全員が、持っている武器で攻撃します。消費はありません。
+
+[PBA160786]
+# Each one's best against a group of enemies.
+敵の集団に、それぞれの一番の攻撃を。
+
+[PA8409204]
+# Each one's strongest blow on a single enemy, for a boss.
+敵1体に、それぞれの最強の一撃を。ボス向けです。
+
+[P15E0D4CD]
+# Skills and plain attacks only: no one spends TP.
+とくぎと普通のこうげきだけ。だれもTPを使いません。
+
+[P81CB1C67]
+# Everyone who can heal does, whoever is hurt most first.
+回復できる人が全員、傷の深い仲間から回復します。
+
+[P8239BE59]
+# One brings back whoever has fallen, the others heal.
+1人が倒れた仲間を復活させ、ほかの人は回復します。
+
+[P6523E300]
+# Defense, speed, strength: a different one each.
+ぼうぎょ、素早さ、力：1人ずつ別のものを上げます。
+
+[P1747C9D6]
+# Slower, weaker, silenced: a different one each.
+遅くする、弱くする、テクニックを封じる：1人ずつ別のことをします。
+
+[P65517F98]
+# Everyone guards for the round.
+このターン、全員が身を守ります。
+
+[P6E97795C]
+# A combination: it comes off when no enemy acts between them.
+合体攻撃：間に敵が行動しなければ決まります。
+
 # ---- Launcher and Settings
 
 [P88667A14]
@@ -1506,6 +1644,18 @@ Phantasy Star IV - クラシックモード：追加要素はオフです（Esc 
 [P1D67DCB5]
 # In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
 モダンなメニュー（キャンプと戦闘）で、同じアイテムを1行にまとめ、持っている数を表示します。持ち物自体はゲームのままです：40個まで、1個につき1枠。
+
+[P58BE1AC3]
+# Follow the party
+仲間に合わせる
+
+[PBDFD6807]
+# The game's way
+ゲーム本来のまま
+
+[PE6BC29BF]
+# Whoever comes back to the party gets their old turn in each macro again, and ready-made macros are made anew for the new party. The game's way: a plain Attack at the end of every macro.
+仲間に戻った人は、各マクロで前と同じ行動に戻り、プリセットのマクロは新しい顔ぶれに合わせて作りなおされます。ゲーム本来のまま：どのマクロも、最後に「こうげき」が付くだけです。
 
 [P770A502F]
 # Auto save
@@ -2199,8 +2349,8 @@ MOD
 # Holy-word
 聖言
 
-[PDBC309C6]
-# Brose
+[PDA089512]
+# Brose 
 ブロース
 
 [PC0D16DF1]
@@ -2215,12 +2365,12 @@ MOD
 # Mechanical
 機械
 
-[P9E2B8F73]
-# Efess
+[P51929FA9]
+# Efess 
 エフェス
 
-[P919F3BED]
-# Death
+[P0AAB23B7]
+# Death 
 死
 
 [P93D3D7F7]
@@ -2347,6 +2497,10 @@ MOD
 # %d use%s
 %d回%.0s
 
+[PA99A7C86]
+# being worn
+装備中
+
 [P3D1C8AF6]
 # Pick another letter to copy %c to
 %cのコピー先の文字を選んでください
@@ -2363,9 +2517,17 @@ MOD
 # Macro cleared
 マクロを消去しました
 
+[P0F43DA27]
+# Set %d is in, made to fit your party
+セット%dを読みこみ、仲間に合わせました
+
 [P826B5E85]
 # Template %d loaded
 テンプレート%dを読み込みました
+
+[P11113F75]
+# Saved as set %d
+セット%dに保存しました
 
 [P7D762C1B]
 # Saved as template %d
@@ -2861,6 +3023,38 @@ F10、F11、F12 には専用の役割があります。別のキーにしてく�
 # Copy cancelled
 コピーをやめました
 
+[PA1880735]
+# %s: ready-made macros
+%s：プリセットのマクロ
+
+[P8FEC8833]
+# Your macros
+自分のマクロ
+
+[PF4051B5C]
+# Put mine back
+元に戻す
+
+[P3638C38F]
+# Fill %c to %c
+%c〜%cをまとめて設定
+
+[P14CBF22C]
+# Fill %c
+%cを設定
+
+[P87368EA1]
+# %c is now %s
+%cを「%s」にしました
+
+[P6DC81A58]
+# They are in. Put mine back undoes it.
+設定しました。「元に戻す」で取り消せます。
+
+[PEFDE4A0C]
+# Your macros are as they were
+マクロを元に戻しました
+
 [PC2954BC2]
 # Back
 戻る
@@ -2973,9 +3167,33 @@ Enter
 # Esc
 Esc
 
+[PD3A6F9E6]
+# Tap a macro, then its letter%sTap outside to go back
+マクロ、次に文字をタップ%s外をタップで戻る
+
+[P10438485]
+# Arrows a letter%s%s put it there%s%s not now
+方向キー 文字%s%s そこに入れる%s%s やめる
+
+[P88796DD3]
+# Up / Down choose%s%s %s%s%s next page%s%s back
+上下 選ぶ%s%s %s%s%s 次のページ%s%s 戻る
+
+[PA1F68901]
+# do it
+実行
+
+[P8B87FC5A]
+# pick its letter
+文字を選ぶ
+
 [P6E246E79]
 # Tap to choose and change%sTap outside to go back
 タップで選んで変更%s外をタップで戻る
+
+[PB0E78CD9]
+# Up / Down a set%sLeft / Right Load or Save%s%s do it%s%s back
+上下 セット%s左右 ロードかセーブ%s%s 実行%s%s 戻る
 
 [P42D3A3FB]
 # Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back
@@ -2992,6 +3210,10 @@ Esc
 [P1C162EAC]
 # Up / Down move the turn%s%s put it down
 上下 ターンを移動%s%s 置く
+
+[P7394C0F3]
+# Left / Right change%s%s list all%s%s next page%s%s back
+左右 変更%s%s 一覧%s%s 次のページ%s%s 戻る
 
 [P97C5F357]
 # Left / Right change%s%s list all%s%s macro%s%s back
@@ -3857,6 +4079,10 @@ LV %d
 # Fight
 戦う
 
+[PD4A593D5]
+# Saved sets
+保存したセット
+
 [P43CAFB88]
 # Templates
 テンプレート
@@ -3872,6 +4098,10 @@ LV %d
 [PD337B9D7]
 # Copy: choose the letter to copy to
 コピー：コピー先の文字を選んでください
+
+[PB42B1B5E]
+# What you change here is changed in the game right away.
+ここで変えると、すぐゲームに反映されます。
 
 [P427E4D26]
 # These macros are locked for the whole run once it starts.
@@ -3905,9 +4135,77 @@ LV %d
 # Load
 ロード
 
+[P1EADF9E3]
+# The Boss Arena and Wave Mode have these too. What someone can't do now becomes an Attack.
+ボスアリーナとウェーブモードでも使えます。今できない行動は「こうげき」になります。
+
 [PA18717A4]
 # A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
 テンプレートはどの戦いにも使えます。各ターンはキャラクターごとに合わせられ、そこでできない行動は攻撃になります。
+
+[PA381C060]
+# Combinations are listed here once they have come off in a battle.
+合体攻撃は、戦闘で一度決まるとここに載ります。
+
+[P3439559C]
+# Combinations found: %d of 14
+見つけた合体攻撃：%d／14
+
+[PBC270632]
+# Combinations found: %d of 14, %d for this party
+見つけた合体攻撃：%d／14、今の仲間は%d
+
+[PD22D2162]
+# A set for whoever is in the party now, all at once.
+今の仲間に合わせたマクロを、まとめて設定します。
+
+[PD3EA5D32]
+# The macros as they were before you changed them here.
+ここで変える前のマクロです。
+
+[PF98713E8]
+# A combination: it comes off when no enemy acts between them. Whoever goes first guards, so an enemy is left for it.
+合体攻撃：間に敵が行動しなければ決まります。敵が残るように、先に動く人は身を守ります。
+
+[P911B7586]
+# What it holds now
+今の中身
+
+[P974C90C8]
+# Stays as it is
+そのまま
+
+[PBA8148C6]
+# in already
+設定済み
+
+[PC6C0558C]
+# Costs nothing: as often as you like
+消費なし：何度でも使えます
+
+[PE6980DFF]
+# Not enough left for it now. Rested: %d round%s
+今は足りません。休めば%dターン分%.0s
+
+[PE3DC5737]
+# Enough for %d round%s
+%dターン分あります%.0s
+
+[P0E5AA5A1]
+# Enough for %d round%s now, %d when rested
+今は%dターン分%.0s、休めば%dターン分
+
+[P1FCAB058]
+# Their turns line up about %d times in 100
+100回に%d回ほど、順番がつながります
+
+[PDE5F9FE7]
+# Which letter? %c now: %s
+どの文字に？　%cは今：%s
+
+[P9B85A98F]
+# %c now: %s
+%cは今：%s
 
 [P2349AA29]
 # Five battles in a row. The party and its macros stay the same for all five; after each win the party gets some HP and TP back, and anyone who fell gets up. The clock runs only in battle.
@@ -4049,6 +4347,10 @@ SEGAとは関係がなく、SEGAの承認を受けたものでもありません
 # Jukebox
 ジュークボックス
 
+[PCC2BA7A6]
+# Ready-made
+プリセット
+
 [P13EF3B14]
 # Saves %d-%d
 セーブ %d-%d
@@ -4128,6 +4430,18 @@ SEGAとは関係がなく、SEGAの承認を受けたものでもありません
 [P088145B7]
 # Journal updated
 ジャーナルを更新しました
+
+[P6EDD9FB2]
+# Macros follow the party
+マクロを仲間に合わせました
+
+[P6F745EFA]
+# %s is in the macro templates now
+%sがマクロのテンプレートに入りました
+
+[PD9568DC9]
+# %d combinations are in the macro templates now
+合体攻撃%dつがマクロのテンプレートに入りました
 
 [PAE5B36DB]
 #  (no voice)

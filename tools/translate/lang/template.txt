@@ -494,6 +494,10 @@ language = (the language)
 # Which item?
 
 
+[P43CAFB88]
+# Templates
+
+
 [PBB02E857]
 # Nothing to put on
 
@@ -1224,6 +1228,144 @@ language = (the language)
 # +%d more
 
 
+# ---- Macro templates
+
+[P45F8FF16]
+# Your own
+
+
+[P4D289F65]
+# Everyone attacks
+
+
+[P94FA0469]
+# Hit all enemies
+
+
+[P500E676E]
+# Hit one enemy
+
+
+[P5783FBA5]
+# Without TP
+
+
+[PBA97377B]
+# Heal
+
+
+[PB10591B9]
+# Revive and heal
+
+
+[P44C2BFEC]
+# Raise the party
+
+
+[P2803E65D]
+# Weaken the enemies
+
+
+[P963C42CA]
+# Everyone guards
+
+
+[P77E76B58]
+# Paladin Blow
+
+
+[P745CC47C]
+# Fire Storm
+
+
+[P6DB5D2A7]
+# Blizzard
+
+
+[PCE387BD9]
+# Conduct Thunder
+
+
+[P10C69665]
+# Grand Cross
+
+
+[P96195C85]
+# Silent Wave
+
+
+[P4CF60E28]
+# Shooting Star
+
+
+[P87575A76]
+# Tri-Blaster
+
+
+[PC4D84BFF]
+# Holocaust
+
+
+[P06200A5E]
+# Black Hole
+
+
+[P1A2268DB]
+# Circuit Break
+
+
+[PC13D975E]
+# Purify Light
+
+
+[P4A5E5D96]
+# Lethal Image
+
+
+[P36D50063]
+# Destruction
+
+
+[PFEEF6D55]
+# Everyone attacks with what they carry. Costs nothing.
+
+
+[PBA160786]
+# Each one's best against a group of enemies.
+
+
+[PA8409204]
+# Each one's strongest blow on a single enemy, for a boss.
+
+
+[P15E0D4CD]
+# Skills and plain attacks only: no one spends TP.
+
+
+[P81CB1C67]
+# Everyone who can heal does, whoever is hurt most first.
+
+
+[P8239BE59]
+# One brings back whoever has fallen, the others heal.
+
+
+[P6523E300]
+# Defense, speed, strength: a different one each.
+
+
+[P1747C9D6]
+# Slower, weaker, silenced: a different one each.
+
+
+[P65517F98]
+# Everyone guards for the round.
+
+
+[P6E97795C]
+# A combination: it comes off when no enemy acts between them.
+
+
 # ---- Launcher and Settings
 
 [P88667A14]
@@ -1486,6 +1628,18 @@ language = (the language)
 
 [P1D67DCB5]
 # In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack itself is the game's: 40 items, one a slot.
+
+
+[P58BE1AC3]
+# Follow the party
+
+
+[PBDFD6807]
+# The game's way
+
+
+[PE6BC29BF]
+# Whoever comes back to the party gets their old turn in each macro again, and ready-made macros are made anew for the new party. The game's way: a plain Attack at the end of every macro.
 
 
 [P770A502F]
@@ -2256,8 +2410,8 @@ language = (the language)
 # Holy-word
 
 
-[PDBC309C6]
-# Brose
+[PDA089512]
+# Brose 
 
 
 [PC0D16DF1]
@@ -2272,12 +2426,12 @@ language = (the language)
 # Mechanical
 
 
-[P9E2B8F73]
-# Efess
+[P51929FA9]
+# Efess 
 
 
-[P919F3BED]
-# Death
+[P0AAB23B7]
+# Death 
 
 
 [P93D3D7F7]
@@ -2404,6 +2558,10 @@ language = (the language)
 # %d use%s
 
 
+[PA99A7C86]
+# being worn
+
+
 [P3D1C8AF6]
 # Pick another letter to copy %c to
 
@@ -2420,8 +2578,16 @@ language = (the language)
 # Macro cleared
 
 
+[P0F43DA27]
+# Set %d is in, made to fit your party
+
+
 [P826B5E85]
 # Template %d loaded
+
+
+[P11113F75]
+# Saved as set %d
 
 
 [P7D762C1B]
@@ -2819,6 +2985,38 @@ language = (the language)
 # Copy cancelled
 
 
+[PA1880735]
+# %s: ready-made macros
+
+
+[P8FEC8833]
+# Your macros
+
+
+[PF4051B5C]
+# Put mine back
+
+
+[P3638C38F]
+# Fill %c to %c
+
+
+[P14CBF22C]
+# Fill %c
+
+
+[P87368EA1]
+# %c is now %s
+
+
+[P6DC81A58]
+# They are in. Put mine back undoes it.
+
+
+[PEFDE4A0C]
+# Your macros are as they were
+
+
 [PC2954BC2]
 # Back
 
@@ -2931,8 +3129,36 @@ language = (the language)
 # Esc
 
 
+[PD3A6F9E6]
+# Tap a macro, then its letter%sTap outside to go back
+
+
+[P10438485]
+# Arrows a letter%s%s put it there%s%s not now
+
+
+[P88796DD3]
+# Up / Down choose%s%s %s%s%s next page%s%s back
+
+
+[PA1F68901]
+# do it
+
+
+[P8B87FC5A]
+# pick its letter
+
+
+[PFB8358EC]
+# Tab
+
+
 [P6E246E79]
 # Tap to choose and change%sTap outside to go back
+
+
+[PB0E78CD9]
+# Up / Down a set%sLeft / Right Load or Save%s%s do it%s%s back
 
 
 [P42D3A3FB]
@@ -2951,12 +3177,12 @@ language = (the language)
 # Up / Down move the turn%s%s put it down
 
 
+[P7394C0F3]
+# Left / Right change%s%s list all%s%s next page%s%s back
+
+
 [P97C5F357]
 # Left / Right change%s%s list all%s%s macro%s%s back
-
-
-[PFB8358EC]
-# Tab
 
 
 [PB29AE96E]
@@ -3707,8 +3933,8 @@ language = (the language)
 # Fight
 
 
-[P43CAFB88]
-# Templates
+[PD4A593D5]
+# Saved sets
 
 
 [P658F3664]
@@ -3721,6 +3947,10 @@ language = (the language)
 
 [PD337B9D7]
 # Copy: choose the letter to copy to
+
+
+[PB42B1B5E]
+# What you change here is changed in the game right away.
 
 
 [P427E4D26]
@@ -3755,8 +3985,76 @@ language = (the language)
 # Load
 
 
+[P1EADF9E3]
+# The Boss Arena and Wave Mode have these too. What someone can't do now becomes an Attack.
+
+
 [PA18717A4]
 # A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.
+
+
+[PA381C060]
+# Combinations are listed here once they have come off in a battle.
+
+
+[P3439559C]
+# Combinations found: %d of 14
+
+
+[PBC270632]
+# Combinations found: %d of 14, %d for this party
+
+
+[PD22D2162]
+# A set for whoever is in the party now, all at once.
+
+
+[PD3EA5D32]
+# The macros as they were before you changed them here.
+
+
+[PF98713E8]
+# A combination: it comes off when no enemy acts between them. Whoever goes first guards, so an enemy is left for it.
+
+
+[P911B7586]
+# What it holds now
+
+
+[P974C90C8]
+# Stays as it is
+
+
+[PBA8148C6]
+# in already
+
+
+[PC6C0558C]
+# Costs nothing: as often as you like
+
+
+[PE6980DFF]
+# Not enough left for it now. Rested: %d round%s
+
+
+[PE3DC5737]
+# Enough for %d round%s
+
+
+[P0E5AA5A1]
+# Enough for %d round%s now, %d when rested
+
+
+[P1FCAB058]
+# Their turns line up about %d times in 100
+
+
+[PDE5F9FE7]
+# Which letter? %c now: %s
+
+
+[P9B85A98F]
+# %c now: %s
 
 
 [P2349AA29]
@@ -3899,6 +4197,10 @@ language = (the language)
 # Jukebox
 
 
+[PCC2BA7A6]
+# Ready-made
+
+
 [P13EF3B14]
 # Saves %d-%d
 
@@ -3977,6 +4279,18 @@ language = (the language)
 
 [P088145B7]
 # Journal updated
+
+
+[P6EDD9FB2]
+# Macros follow the party
+
+
+[P6F745EFA]
+# %s is in the macro templates now
+
+
+[PD9568DC9]
+# %d combinations are in the macro templates now
 
 
 [PAE5B36DB]

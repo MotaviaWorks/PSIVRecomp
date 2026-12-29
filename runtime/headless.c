@@ -5,8 +5,9 @@
  *   psiv_headless [options]
  *     --rom PATH         ROM (default rom/psiv.bin)
  *     --frames N         stop after N frames (default 600)
- *     --press F:KEYS:N   hold KEYS from frame F for N frames; KEYS from
- *                        U D L R A B C S (S = Start). Repeatable.
+ *     --press F[-G]:KEYS:N[:EVERY]  hold KEYS from frame F for N frames; KEYS
+ *                        from U D L R A B C S (S = Start); EVERY: again each
+ *                        EVERY frames (up to frame G). Repeatable.
  *     --shot F:PATH      save frame F as a PNG. Repeatable. With --movie, F is a
  *                        logical frame.
  *     --movie FILE       input movie by logical frame (the frames where the game
@@ -60,6 +61,17 @@
  *     --autosave-at F:FILE  the port's own save (autosave.h) made at logical
  *                        frame F, if the game could be saved then
  *     --autosave FILE    auto save on: each one it makes is written there
+ *     --macros F         the ready-made macros (macros.h) the party could have at
+ *                        logical frame F, printed; --macro-fill F[o]: all eight of
+ *                        the game's set to them then (o: as if set by hand)
+ *     --macro-put F:N[r|f][d]  ready-made macro N alone, as macro H (to compare: r
+ *                        its turns the other way round, f those of the combination
+ *                        first; d: those not in the combination guard)
+ *     --macro-found all|BITS  these combinations found already (they are listed
+ *                        once they have come off; each one that does is printed)
+ *     --macro-keep FILE  macros that keep up with the party, remembered in FILE
+ *     --macro-party F:IDS  the party made these (IDs, commas between) at logical
+ *                        frame F, its macros as the game's own events leave them
  *     --where L,L,...    print the 68000 call chain at these logical frames
  *     --replay TRACE     replay a BizHawk reference trace (tools/bizhawk/record.lua):
  *                        its input and lag per logical frame, checking memory
@@ -142,6 +154,7 @@
 #include "hdtext.h"
 #include "panels.h"
 #include "autosave.h"
+#include "macros.h"
 #include "battleui.h"
 #include "fieldmenu.h"
 #include "algol.h"
@@ -165,6 +178,7 @@
 #include "sfx.h"
 #include "frame.h"
 #include "m68k.h"
+#include "uikit.h"
 #include "cart.h"
 #include "ipsimport.h"
 #include "mixbus.h"
@@ -200,7 +214,7 @@ __declspec(dllimport) int __stdcall SetPriorityClass(void *process, unsigned lon
 
 #define GAME_MODE 0xEF00u
 
-typedef struct { uint64_t frame, len; uint8_t keys; } Press;
+typedef struct { uint64_t frame, len, every, end; uint8_t keys; } Press;
 typedef struct { uint64_t frame; const char *path; } Shot;
 static Press presses[256];
 static Shot shots[64];
@@ -367,6 +381,11 @@ static const char *sram_out;           /* --sram-out */
 static uint64_t autosave_at;           /* --autosave-at F:FILE: the port's own save (autosave.h) made at logical frame F */
 static const char *autosave_path;
 static const char *autosave_file;      /* --autosave FILE: auto save on, each one written there */
+static uint64_t macros_at, macros_fill_at, macros_put_at;      /* --macros F, --macro-fill F, --macro-put F:N[r] */
+static int macros_put_plan, macros_fill_own;
+static const char *macros_put_how = "";
+static struct { uint64_t at; const char *ids; } macro_party[16];   /* --macro-party F:IDS */
+static int nmacro_party;
 static const char *bot_movie;          /* --bot-movie: the bot's input, as a movie */
 
 static const char *stances_out;          /* --stances FILE: the party's battle blocks (below) */
@@ -1031,6 +1050,148 @@ static void map_picture(void) {
     clip_done(1, "the map");
 }
 
+/* ---- testing the macros (macros.h) */
+static void print_turns(const MacroParty *p, const uint8_t *t) {
+    for (int i = 0; i < 5 && t[4 * i + 1]; i++) {
+        const uint8_t *e = t + 4 * i;
+        const char *what = e[1] == 1 ? "Attack" : e[1] == 5 ? "Defend" : e[1] == 2 ? ui_tech_name(e[2]) : e[1] == 3 ? ui_skill_name(e[2])
+                         : ui_item_name(e[2]);
+        printf("%s%s %s", i ? ", " : "", UI_CHAR_NAMES[e[0]], what);
+    }
+    printf("   (%d now, %d at the most)\n", macros_rounds(p, t, 0), macros_rounds(p, t, 1));
+}
+static void print_macros(const char *head) {
+    MacroParty p;
+    uint8_t set[MACROS_SIZE], plans[MACROS_N];
+    macros_party_now(&p);
+    macros_now(set, plans);
+    printf("%s\n", head);
+    for (int s = 0; s < MACROS_N; s++) {
+        const uint8_t *t = set + s * MACRO_LEN;
+        int broken = 0, turns = 0;                  /* one that is set holds the whole party, once each, from the top down */
+        for (int i = 0; i < 5; i++) {
+            int here = 0;
+            if (!t[4 * i + 1]) continue;
+            for (int k = 0; k < p.n; k++) here |= p.m[k].id == t[4 * i];
+            for (int j = 0; j < i; j++) if (!t[4 * j + 1] || t[4 * j] == t[4 * i]) broken = 1;
+            broken |= !here;
+            turns++;
+        }
+        if (turns && turns != p.n) broken = 1;
+        printf("  %c [%s] ", 'A' + s, macros_name(plans[s]));
+        if (!turns) { printf("empty\n"); continue; }
+        if (broken) printf("BROKEN! ");
+        print_turns(&p, t);
+    }
+}
+/* a round's order as the game has just set it (Battle_OrderTurns): each fighter's number (6 and up: an enemy), their
+ * roll and, in brackets, their speed; "macro": the one chosen */
+static void print_order(uint64_t logical) {
+    static uint8_t was[36];
+    const uint8_t *o = &m68k_ram[0xEFB0];
+    if (m68k_ram[0xEF01] != 0x14 || !memcmp(was, o, 36)) return;
+    memcpy(was, o, 36);
+    if (!o[1]) return;
+    printf("order %llu:", (unsigned long long)logical);
+    for (int i = 0; i < 9 && o[4 * i + 1]; i++) {
+        const uint8_t *f = &m68k_ram[0x4400 + 0x40 * (o[4 * i + 1] - 1)];
+        unsigned at = f[6] << 8 | f[7];
+        int id = at >= 0xF500 && at < 0xF500 + 11 * 0x80 ? (int)(at - 0xF500) / 0x80 : -1;
+        printf(" %s%d=%d(%d)", id >= 0 ? UI_CHAR_NAMES[id] : "e", o[4 * i + 1], o[4 * i + 2] << 8 | o[4 * i + 3], m68k_ram[(at + 0x20) & 0xFFFF]);
+    }
+    printf("; macro %d\n", m68k_ram[0x41A1] == 1 ? m68k_ram[0x41D7] + 1 : 0);
+}
+static void macros_step(uint64_t logical) {
+    char head[80];
+    if (macros_put_at) print_order(logical);
+    if (macros_at && logical == macros_at) {
+        MacroParty p;
+        uint8_t plans[MP_END], set[MACROS_SIZE], from[MACROS_N], t[MACRO_LEN];
+        macros_party_now(&p);
+        printf("party:");
+        for (int k = 0; k < p.n; k++) {
+            const uint8_t *c = p.m[k].c;
+            printf(" %s L%d (str %d men %d agi %d atk %d TP %d)", UI_CHAR_NAMES[p.m[k].id], c[9], c[0x19], c[0x1C], c[0x1F],
+                   c[0x24] << 8 | c[0x25], c[0x14] << 8 | c[0x15]);
+        }
+        printf("\n");
+        int n = macros_list(&p, plans, MP_END);
+        for (int i = 0; i < n; i++) {
+            macros_make(&p, plans[i], t);
+            printf("  %-18s ", macros_name(plans[i]));
+            if (plans[i] >= MP_COMBO) printf("%2d%% ", macros_often(&p, plans[i]));
+            print_turns(&p, t);
+        }
+        n = macros_fill(&p, set, from);
+        printf("the set:");
+        for (int i = 0; i < n; i++) printf(" %c %s%s", 'A' + i, macros_name(from[i]), i + 1 < n ? "," : "\n");
+        print_macros("the game's:");
+    }
+    if (macros_fill_at && logical == macros_fill_at) {
+        MacroParty p;
+        uint8_t set[MACROS_SIZE], from[MACROS_N];
+        macros_party_now(&p);
+        macros_fill(&p, set, from);
+        macros_write(set, macros_fill_own ? NULL : from);
+        print_macros("filled:");
+    }
+    if (macros_put_at && logical == macros_put_at) {
+        MacroParty p;
+        uint8_t t[MACRO_LEN], r[MACRO_LEN] = {0};
+        macros_party_now(&p);
+        if (macros_make(&p, macros_put_plan, t)) {
+            int in = macros_in_combo(&p, macros_put_plan), n = 0;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < p.n; i++) {
+                    const uint8_t *e = t + 4 * (strchr(macros_put_how, 'r') ? p.n - 1 - i : i);
+                    if ((strchr(macros_put_how, 'f') ? !(in >> e[0] & 1) : 0) != pass) continue;
+                    memcpy(r + 4 * n, e, 4);
+                    if (strchr(macros_put_how, 'd') && !(in >> e[0] & 1)) { r[4 * n + 1] = 5; r[4 * n + 2] = 0; }
+                    n++;
+                }
+            macros_put(7, r, 0);
+            printf("H: %s %s, %d%% on paper: ", macros_name(macros_put_plan), macros_put_how, macros_often(&p, macros_put_plan));
+            print_turns(&p, r);
+        } else printf("H: %s: not with this party\n", macros_name(macros_put_plan));
+    }
+    for (int i = 0; i < nmacro_party; i++) {        /* as the game does it (loc_63B3A, Event_AddMacro), a member at a time */
+        if (macro_party[i].at != logical) continue;
+        int want[5], n = 0;
+        for (const char *s = macro_party[i].ids; *s && n < 5; ) { want[n++] = atoi(s); while (*s && *s != ',') s++; if (*s) s++; }
+        uint8_t *slots = &m68k_ram[0xF40A], *data = &m68k_ram[0xF444];
+        for (int k = 0; k < 5; k++) {               /* those who leave */
+            int stays = slots[k] == 0xFF;
+            for (int j = 0; j < n; j++) stays |= slots[k] == want[j];
+            if (stays) continue;
+            for (int s = 0; s < 8; s++) {
+                uint8_t *m = data + s * 20;
+                for (int t = 0; m[1] && t < 5; t++)
+                    if (m[4 * t] == slots[k] && m[4 * t + 1]) { memmove(m + 4 * t, m + 4 * t + 4, (size_t)(16 - 4 * t)); memset(m + 16, 0, 4); break; }
+            }
+        }
+        for (int j = 0; j < n; j++) {               /* those who join */
+            int here = 0;
+            for (int k = 0; k < 5; k++) here |= slots[k] == want[j];
+            if (here) continue;
+            for (int s = 0; s < 8; s++) {
+                uint8_t *m = data + s * 20;
+                for (int t = 0; m[1] && t < 5; t++)
+                    if (!m[4 * t + 1]) { m[4 * t] = (uint8_t)want[j]; m[4 * t + 1] = 1; m[4 * t + 2] = m[4 * t + 3] = 0; break; }
+            }
+        }
+        for (int k = 0; k < 5; k++) slots[k] = k < n ? (uint8_t)want[k] : 0xFF;
+        snprintf(head, sizeof head, "%llu: the party is now %s", (unsigned long long)logical, macro_party[i].ids);
+        printf("%s\n", head);
+    }
+    if (macros_frame()) {
+        snprintf(head, sizeof head, "%llu: the macros kept up:", (unsigned long long)logical);
+        print_macros(head);
+    }
+    unsigned came = macros_found_news();
+    for (int c = 0; c < MACROS_COMBOS; c++)
+        if (came >> c & 1) printf("%llu: %s found, %d of %d\n", (unsigned long long)logical, macros_name(MP_COMBO + c), macros_found_count(), MACROS_COMBOS);
+}
+
 void platform_frame(const uint32_t *pixels, int width, int height) {
     uint64_t f = frame_count;
     if (frame_vint_will_fire()) {
@@ -1069,6 +1230,7 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
         if (stances_out) stances_frame();
         if (film_out) film_frame(logical);
         if (journal_at && logical == journal_at) print_journal();
+        macros_step(logical);
         if ((autosave_at && logical == autosave_at) || autosave_file) {
             static uint8_t made[AUTOSAVE_SIZE];
             int forced = autosave_at && logical == autosave_at;
@@ -1076,7 +1238,7 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
             const char *to = forced ? autosave_path : autosave_file;
             if (ok) {
                 FILE *af = fopen(to, "wb");
-                if (af) { fwrite(made, 1, sizeof made, af); fclose(af); }
+                if (af) { fwrite(made, 1, sizeof made, af); fclose(af); macros_saved(12); }
                 printf("auto save at logical %llu: %s\n", (unsigned long long)logical, to);
             } else if (forced) {
                 printf("auto save at logical %llu: the game cannot be saved at this moment\n", (unsigned long long)logical);
@@ -1331,7 +1493,8 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
     if (!replay && !movie && !testbot_on()) {
         uint8_t keys = 0;
         for (int i = 0; i < npress; i++)
-            if (f >= presses[i].frame && f < presses[i].frame + presses[i].len) keys |= presses[i].keys;
+            if (f >= presses[i].frame && (!presses[i].end || f < presses[i].end) && (presses[i].every ? (f - presses[i].frame) % presses[i].every : f - presses[i].frame) < presses[i].len)
+                keys |= presses[i].keys;
         for (int i = 0; i < nclick; i++)                   /* --click by frame: the field menu's mouse (fieldmenu.h) */
             if (clicks[i].frame == f && fieldmenu_active()) {
                 if (clicks[i].wheel) fieldmenu_wheel(clicks[i].wheel > 0);
@@ -1583,10 +1746,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--press") && i + 1 < argc && npress < 256) {
             char *s = argv[++i], *e;
             presses[npress].frame = strtoull(s, &e, 10);
+            presses[npress].end = *e == '-' ? strtoull(e + 1, &e, 10) : 0;
             if (*e == ':') e++;
             presses[npress].keys = parse_keys(e);
             e = strchr(e, ':');
-            presses[npress].len = e ? strtoull(e + 1, NULL, 10) : 1;
+            presses[npress].len = e ? strtoull(e + 1, &e, 10) : 1;
+            presses[npress].every = e && *e == ':' ? strtoull(e + 1, NULL, 10) : 0;
             npress++;
         } else if (!strcmp(argv[i], "--shot") && i + 1 < argc && nshot < 64) {
             char *s = argv[++i], *e;
@@ -1689,6 +1854,28 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--autosave") && i + 1 < argc) {
             autosave_file = argv[++i];
             autosave_set_enabled(1);
+        } else if (!strcmp(argv[i], "--macros") && i + 1 < argc) {
+            macros_at = strtoull(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--macro-fill") && i + 1 < argc) {
+            char *e;
+            macros_fill_at = strtoull(argv[++i], &e, 10);
+            macros_fill_own = *e == 'o';
+        } else if (!strcmp(argv[i], "--macro-put") && i + 1 < argc) {
+            char *e;
+            macros_put_at = strtoull(argv[++i], &e, 10);
+            macros_put_plan = *e == ':' ? (int)strtol(e + 1, &e, 10) : MP_ATTACK;
+            macros_put_how = e;
+        } else if (!strcmp(argv[i], "--macro-found") && i + 1 < argc) {
+            unsigned v = !strcmp(argv[++i], "all") ? ~0u : (unsigned)strtoul(argv[i], NULL, 16);
+            for (int c = 0; c < MACROS_COMBOS; c++) if (v >> c & 1) macros_find(MP_COMBO + c);
+            macros_found_news();
+        } else if (!strcmp(argv[i], "--macro-keep") && i + 1 < argc) {
+            macros_set_keep(1);
+            macros_set_file(argv[++i]);
+        } else if (!strcmp(argv[i], "--macro-party") && i + 1 < argc && nmacro_party < 16) {
+            char *e;
+            macro_party[nmacro_party].at = strtoull(argv[++i], &e, 10);
+            macro_party[nmacro_party++].ids = *e == ':' ? e + 1 : "";
         } else if (!strcmp(argv[i], "--sram-out") && i + 1 < argc) {
             sram_out = argv[++i];
         } else if (!strcmp(argv[i], "--hot-from") && i + 1 < argc) {

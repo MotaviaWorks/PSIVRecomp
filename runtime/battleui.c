@@ -9,6 +9,7 @@
 #include "frame.h"
 #include "hdtext.h"
 #include "m68k.h"
+#include "macros.h"
 #include "cart.h"
 #include "uikit.h"
 #include "spritemod.h"
@@ -1733,6 +1734,19 @@ static void draw_target(const char *label, int party, int frame, float alpha, co
     }
 }
 
+/* the Macro option's letters are up: under the turns of the one the cursor is on, its name, if it is a ready-made one
+ * (macros.h). turns_box: where draw_window has just put those turns (its left, right and foot; none this frame: foot 0) */
+static float turns_box[3];
+static void draw_macro_name(void) {
+    float x0 = turns_box[0], x1 = turns_box[1], y0 = turns_box[2] + 3.0f;
+    int up = turns_box[2] > 0.0f;
+    turns_box[2] = 0.0f;
+    const char *name = up ? macros_label((int)(r16(MACRO_INDEX) & 7)) : NULL;
+    if (!name) return;
+    win(x0, y0, x1, y0 + 16.0f, 1.0f);
+    text(x0 + 7.0f, y0 + 10.9f, name, WHITE, 1.0f);
+}
+
 /* any other window: its text, read back from the tiles, in the same frame.
  * The game puts its messages during the battle (a technique's name,
  * "Victory!") where the party stood, as they were gone by then: one that
@@ -1755,7 +1769,8 @@ static void draw_window(const Win *w, int names, float alpha) {
     y1 += dy;
     win(x0, y0, x1, y1, alpha);
     /* the Macro option's letters, A to H down a narrow window: each one the mouse can pick */
-    int letters = (r16(BATTLE_ROUTINE_2) & 0x7FFF) == 0x30 && w->w <= 7 && w->h >= 10;
+    int choosing_macro = (r16(BATTLE_ROUTINE_2) & 0x7FFF) == 0x30, letters = choosing_macro && w->w <= 7 && w->h >= 10;
+    if (choosing_macro && !letters && w->y >= 4 && w->w >= 16) turns_box[0] = x0, turns_box[1] = x1, turns_box[2] = y1;
     for (int r = 0; r < w->h - 2; r++) {
         float base = (float)(w->y + 1 + r) * 8.0f + 6.9f + dy;
         if (r == w->cursor) bar(x0 + 3.5f, x1 - 3.5f, base, BAR, alpha);
@@ -2124,6 +2139,7 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
         draw_window(w, w->y < 4, 1.0f);
         fade = keep;
     }
+    draw_macro_name();
 
     /* the open list or the target; then the bar: the choices across it, or
      * the command chosen and a line on what the cursor is at */

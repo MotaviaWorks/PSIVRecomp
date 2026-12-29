@@ -77,6 +77,11 @@ uint8_t fieldmenu_pad(uint8_t pad);
 int  fieldmenu_click(float fx, float fy, int right);
 /* a turn of the wheel: the cursor a row on (down) or back */
 void fieldmenu_wheel(int down);
+/* The Macros screen's way to the ready-made ones (macros.h): a button at its foot, while the letters wait. `key`: what
+ * opens them on the keyboard or the gamepad, shown on it ("": none to name, a touch screen; NULL: no button).
+ * fieldmenu_templates_asked: 1, once, after a click on it */
+void fieldmenu_set_templates(const char *key);
+int  fieldmenu_templates_asked(void);
 /* draw over the whole picture, w x h game pixels at `scale` times the
  * game's resolution (the wide view, side panels included) */
 void fieldmenu_draw(uint32_t *out, int out_stride, int scale, int w, int h);

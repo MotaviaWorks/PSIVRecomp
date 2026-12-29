@@ -6,6 +6,7 @@
 #include "bus.h"
 #include "cheats.h"
 #include "hdtext.h"
+#include "macros.h"
 #include "m68k.h"
 #include "cart.h"
 #ifdef PSIV_HAVE_RT
@@ -403,12 +404,26 @@ static uint8_t drive_step(void) {
     return at == h->target ? 0 : at < h->target ? h->inc : h->dec;
 }
 
+/* the Macros screen's button to the ready-made ones: its key, where it was last drawn, and clicked */
+static char templates_key[24];
+static int templates_on, templates_up, templates_clicked;
+static float templates_x0, templates_y0, templates_x1, templates_y1;
+void fieldmenu_set_templates(const char *key) {
+    templates_on = key != NULL;
+    snprintf(templates_key, sizeof templates_key, "%s", key ? key : "");
+}
+int fieldmenu_templates_asked(void) { int a = templates_clicked; templates_clicked = 0; return a; }
+
 int fieldmenu_click(float fx, float fy, int right) {
     if (!active) return 0;
     if (vseq.n) return 1;                                /* (a vehicle's walk under way) */
     drive.on = 0;
     wheel = 0;
     if (right) { pulse = 1; pulse_key = ui_back_pad(); return 1; }
+    if (templates_up && fx >= templates_x0 && fx < templates_x1 && fy >= templates_y0 && fy < templates_y1) {
+        templates_clicked = 1;                           /* (the front end opens them) */
+        return 1;
+    }
     for (int i = 0; i < nqhits; i++)                     /* a shop: fewer, more */
         if (fx >= qhits[i].x0 && fx < qhits[i].x1 && fy >= qhits[i].y0 && fy < qhits[i].y1) { buy_step(qhits[i].d); return 1; }
     for (int i = 0; i < nvhits; i++)                     /* a vehicle */
@@ -2287,7 +2302,11 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
     win(x0, by0, px1, by1);
     snprintf(t, sizeof t, TRF("Macro %c"), 'A' + letter);
     text(x0 + 9.0f, by0 + 13.5f, t, SOFT);
+    const char *made = setting ? NULL : macros_label(letter);   /* a ready-made one: its name */
+    if (made) text(x0 + 17.0f + ui_text_width(t, CAP * S) / S, by0 + 13.5f, made, WHITE);
     if (!n && !setting) text(x0 + 9.0f, by0 + 30.0f, "Not set", FAINT);
+    float turn_x = 56.0f;                            /* past the names: a longer one (the Japanese game's) moves it over */
+    for (int i = 0, m[5], all = party(m); i < all; i++) turn_x = fmaxf(turn_x, 28.0f + ui_text_width(UI_CHAR_NAMES[m[i]], CAP * S) / S);
     for (int i = 0; i < n || (i == n && who_open && i < 5); i++) {
         float base = by0 + 30.0f + (float)i * 14.5f;
         unsigned at = src + (unsigned)i * 4u;
@@ -2299,12 +2318,12 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
             int id = (int)r8(MACRO_LEFT + (unsigned)chosen * 5u + ((unsigned)who % 5u));
             static const char *const DO[5] = {"Attack", "Technique", "Skill", "Item", "Defend"};
             if (id < 11) text(x0 + 22.0f, base, UI_CHAR_NAMES[id], SOFT);
-            if (do_open) text(x0 + 56.0f, base, DO[(unsigned)what % 5u], SOFT);
+            if (do_open) text(x0 + turn_x, base, DO[(unsigned)what % 5u], SOFT);
         } else {
             int id = (int)r8(at);
             if (id < 11) text(x0 + 22.0f, base, UI_CHAR_NAMES[id], c);
             macro_turn(at, narrow, t, sizeof t);
-            text(x0 + 56.0f, base, t, c);
+            text(x0 + turn_x, base, t, c);
         }
     }
 
@@ -2360,6 +2379,21 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
     } else if (now == R_MACRO_TECHS) snprintf(a, sizeof a, "Which technique?");
     else if (now == R_MACRO_SKILLS) snprintf(a, sizeof a, "Which skill?");
     else if (now == R_MACRO_ITEMS) snprintf(a, sizeof a, "Which item?");
+    if (templates_on && now == R_MACRO_LETTERS) {        /* the way to the ready-made ones, beside the foot */
+        const char *name = "Templates";
+        float tw = ui_text_width(name, CAP * S) / S, kw = templates_key[0] ? ui_text_width(templates_key, CAP * S) / S + 6.0f : 0.0f;
+        float bx = x1 - tw - kw - 26.0f;
+        win(bx, y1 - 27.0f, x1, y1);
+        ui_round_rect(&cv, (bx + 5.0f) * S, (y1 - 21.5f) * S, (x1 - 5.0f) * S, (y1 - 5.5f) * S, 3.0f * S, BAR_OFF, 255);
+        text(bx + 13.0f, y1 - 10.7f, name, WHITE);
+        if (kw > 0.0f) text(bx + 13.0f + tw + 6.0f, y1 - 10.7f, templates_key, SOFT);
+        templates_x0 = bx;
+        templates_y0 = y1 - 27.0f;
+        templates_x1 = x1;
+        templates_y1 = y1;
+        templates_up = 1;
+        x1 = bx - 3.0f;
+    }
     foot(x0, x1, y1, a, b);
 }
 
@@ -2764,6 +2798,7 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
     S = (float)scale;
     nhits = 0;
     nqhits = 0;
+    templates_up = 0;
     party_routine = strip_routine = 0;
     float m = 5.0f, cmd = 84.0f, W = (float)w, H = (float)h, rx0 = m + cmd + 3.0f;
     if (screen == SCR_SHOP) {

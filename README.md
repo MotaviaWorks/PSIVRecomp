@@ -830,7 +830,8 @@ unknown one goes in that section):
   turn that cannot be played as things stand is greyed -- and, while one is
   set up, who is still to be given a turn and the five commands as words
   across (the game's icons: Left and Right, as there); its lists of
-  techniques, skills and items come up in the middle. **Techniques** and
+  techniques, skills and items come up in the middle; T, or the face
+  button the game leaves free on a pad, opens **Macro templates** (below). **Techniques** and
   **Skills**: the party across the top (Left and Right), the member's
   techniques that can be used outside battle with what each costs (their
   skills with the uses left) -- greyed when the TP or the uses are short;
@@ -931,6 +932,24 @@ unknown one goes in that section):
   the dashboard's foot -- the vehicle and its SP, Attack / Weapons / Run, the
   vehicle's two special weapons with their uses left and a line on each, and
   which enemy to fire at. Needs the modern-text font.
+- **Macro templates** (in the camp's Macros screen: T, its button, or the
+  pad's free face button; `runtime/macros.c`): ready-made macros for whoever is in the party,
+  worked out from what each one knows, their strength and TP by the ROM's own
+  tables: everyone attacks, all enemies, one enemy, without TP, healing,
+  raising the party, weakening the enemies, guarding. Each shows who does what
+  and how many rounds it lasts before a letter is picked for it; Fill A to H
+  sets all eight at once. Beside them the macros can be set by hand with every
+  technique, skill and item in lists, and eight whole sets kept, shared with
+  the Boss Arena and Wave Mode. The game's combinations are the player's to
+  find: one is listed once it has come off in a battle (any battle, the Boss
+  Arena's too), its members in the order that makes it likeliest, with how
+  likely that is.
+- **Macros** (follow the party / the game's way; Settings > Game): the story
+  changes the party some twenty times, and the game then puts a plain Attack at
+  the end of every macro. Following the party, whoever comes back takes their
+  old turn in each macro again, and a ready-made one is made anew for the new
+  party. What the port remembers for it, and the combinations found, are in
+  `saves/psiv-macros.txt`; the save itself stays the game's own.
 - **Party cards** (blue / portrait): the party bar's cards. Portrait gives
   each the color behind that member's portrait, which fades into it without
   its frame. The color is found in the picture, so a mod's portraits have

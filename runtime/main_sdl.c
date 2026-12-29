@@ -58,6 +58,7 @@
 #include "par.h"
 #include "savepages.h"
 #include "autosave.h"
+#include "macros.h"
 #include "arena.h"
 #include "arenapic.h"
 #include "wave.h"
@@ -665,6 +666,7 @@ static Setting settings[] = {
     {"enhance.battle_depth", "1", "battles drawn as layers at different depths under a gently moving camera: 0 off, 1 subtle, 2 strong (F9 cycles)"},
     {"enhance.battle_fog", "1", "drifting mist between the enemies and the party in battles: 0 off, 1 light, 2 heavy (F8 cycles)"},
     {"enhance.autosave", "on", "auto save: the game saved for you as you go -- each time the party comes to another place, and every few minutes on the way -- in a save of its own (saves/psiv-auto.srm) that the launcher's Continue and Load game take; your own saves are never touched: on / off"},
+    {"enhance.macro_keep", "on", "macros that follow the party: who comes back takes their old turn in each macro again, and a ready-made macro (the Macros screen's Templates) is made anew for whoever is there; off: the game's own way, a plain Attack at the end of every macro: on / off"},
     {"enhance.save_dungeons", "off", "the game's own Save, on its Start menu, works in dungeons too (it will not, "
      "as the game stands); the few places the game names outright -- the Academy's basement, Anger Tower's second "
      "floor, the Inner Sanctuary -- stay as they are: on / off"},
@@ -1077,8 +1079,28 @@ static void continue_find(void) {
 }
 #undef pg
 
+/* what the port knows of the macros in each save (macros.h): a file beside them, saves/psiv-macros.txt */
+static void macros_file_path(char *out, size_t n) {
+    char base[1100];
+    if (save_arg) snprintf(base, sizeof base, "%s", save_arg);
+    else path_in_home(base, sizeof base, save_base());
+    char *dot = strrchr(base, '.');
+    if (dot && !strchr(dot, '/') && !strchr(dot, '\\')) *dot = 0;
+    snprintf(out, n, "%s-macros.txt", base);
+}
+static void macros_note_save(int slot) {
+    if (!save_arg) {
+        char dir[1100];
+        path_in_home(dir, sizeof dir, "saves");
+        SDL_CreateDirectory(dir);
+    }
+    macros_saved(slot);
+}
 /* told of each save the game makes (savepages.h) */
-static void page_saved(int page, int slot) { save_setting_int("saves.last", page * 3 + slot + 1); }
+static void page_saved(int page, int slot) {
+    save_setting_int("saves.last", page * 3 + slot + 1);
+    macros_note_save(page * 3 + slot);
+}
 
 /* an auto save, made (autosave.h): to its file, and the launcher's Continue now goes to it (saves.last
  * 13: one past the twelve) */
@@ -1090,6 +1112,7 @@ static void auto_write(const uint8_t *made) {
     }
     auto_path(p, sizeof p);
     if (!write_whole(p, made, AUTOSAVE_SIZE)) return;
+    macros_note_save(12);
     if (setting_int("saves.last") != AUTO_PAGE * 3 + 1) save_setting_int("saves.last", AUTO_PAGE * 3 + 1);
     auto_note_until = SDL_GetTicks() + 2200;
 }
@@ -1571,6 +1594,8 @@ static uint64_t test_map_frame;        /* --map F[:ZOOM:X:Y[:go]]: the world map
 static int test_map_zoom = -1, test_map_go;
 static float test_map_x, test_map_y;
 static int test_menu_settings, test_menu_journal, test_menu_page, test_menu_row;
+static uint64_t test_macros_frame;                                    /* --macros F: Macro templates, open at frame F */
+static uint64_t test_fast_until;                                      /* --test-fast F: no pacing before frame F */
 static const char *test_menu_script;                                  /* --menu-script */
 static uint64_t menu_script_passes;   /* its steps so far: the launcher's clock under a script (1/60 s a step), so
                                       * captures animate at the same pace however fast the shots are written */
@@ -1920,7 +1945,7 @@ static void test_shots(void) {
 }
 
 /* ------------------------------------------------------------------ rewind (rewind.h) */
-static char rewind_msg[64];
+static char rewind_msg[160];
 static uint64_t rewind_msg_until;
 static void note_say(const char *msg, int ms) {
     SDL_snprintf(rewind_msg, sizeof rewind_msg, "%s", msg);
@@ -1960,6 +1985,7 @@ static int rw_n;
 static uint64_t rw_now;                  /* ... and the game frame it was opened at */
 
 static void rw_on_keep(uint64_t frame) { rw_want = frame; rw_wanted = 1; }
+static void rw_on_restore(uint64_t frame) { (void)frame; macros_moment(); }
 
 /* the picture just composed (src: sw x sh, a row every stride pixels), small, for the state kept */
 static void rw_thumb_take(const uint32_t *src, int sw, int sh, int stride) {
@@ -2031,32 +2057,105 @@ static void toggle_encounters(void) {
     rewind_msg_until = SDL_GetTicks() + 1800;
 }
 
+static char macro_note[160];                     /* on the macros (macros.h): they followed the party; a combination found */
+static uint64_t macro_note_until;                /* ... is shown until then */
+static int templates_note(char *out, size_t n);  /* (over the game's own Macros window: how to open the ready-made ones) */
+
+/* A line over the game's picture: a note, Wave Mode's clock. SDL's 8x8 font, a few times over, as ever; it ends at U+00FF,
+ * so a line with other letters (the menus in Russian, Japanese, Chinese) is in the menus' font: it was a row of boxes
+ * until 2026-12-25. Each of those is a small texture, kept while it is shown */
+#define NOTE_TEX 4
+#define NOTE_CAP 6.6f                 /* a capital's height, in the 8x8 font's dots (its own: 7) */
+typedef struct { char text[160]; float s; int w, h; uint64_t used; SDL_Texture *tex; } NoteTex;
+static NoteTex note_tex[NOTE_TEX];
+
+static void note_lost(void) {
+    for (int k = 0; k < NOTE_TEX; k++) if (note_tex[k].tex) SDL_DestroyTexture(note_tex[k].tex);
+    memset(note_tex, 0, sizeof note_tex);
+}
+static int note_past_8x8(const char *t) {
+    for (; *t; t++) if ((unsigned char)*t >= 0xC4) return ui_ready();   /* (a letter past U+00FF starts so) */
+    return 0;
+}
+static float note_width(const char *t, float s) {
+    if (note_past_8x8(t)) return ui_text_width(t, NOTE_CAP * s);
+    int n = 0;
+    for (; *t; t++) n += ((unsigned char)*t & 0xC0) != 0x80;            /* its letters, not its bytes */
+    return 8.0f * s * (float)n;
+}
+static void note_text(const char *t, float x, float y, float s, uint32_t rgb, Uint8 a) {
+    const Uint8 r = (Uint8)(rgb >> 16), g = (Uint8)(rgb >> 8), b = (Uint8)rgb;
+    if (!note_past_8x8(t)) {
+        SDL_SetRenderScale(renderer, s, s);
+        SDL_SetRenderDrawColor(renderer, r, g, b, a);
+        SDL_RenderDebugText(renderer, x / s, y / s, t);
+        SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+        return;
+    }
+    NoteTex *n = NULL, *old = note_tex;
+    for (NoteTex *c = note_tex; c < note_tex + NOTE_TEX; c++) {
+        if (c->tex && c->s == s && !strcmp(c->text, t)) n = c;
+        if (c->used < old->used) old = c;
+    }
+    if (!n) {
+        n = old;
+        if (n->tex) SDL_DestroyTexture(n->tex);
+        n->tex = NULL;
+        n->w = (int)SDL_ceilf(note_width(t, s)) + 4;
+        n->h = (int)SDL_ceilf(16.0f * s);
+        uint32_t *px = calloc((size_t)n->w * (size_t)n->h, 4);
+        if (!px) return;
+        UiCanvas cv = {px, n->w, 0, 0, n->w, n->h};
+        ui_set_straight_alpha(1);
+        ui_text(&cv, 2.0f, 10.8f * s, NOTE_CAP * s, t, 0xFFFFFF, 255);
+        ui_set_straight_alpha(0);
+        n->tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, n->w, n->h);
+        if (n->tex) {
+            SDL_UpdateTexture(n->tex, NULL, px, n->w * 4);
+            SDL_SetTextureBlendMode(n->tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(n->tex, SDL_SCALEMODE_NEAREST);
+        }
+        free(px);
+        if (!n->tex) return;
+        SDL_strlcpy(n->text, t, sizeof n->text);
+        n->s = s;
+    }
+    n->used = SDL_GetTicks() + 1;
+    SDL_SetTextureColorMod(n->tex, r, g, b);
+    SDL_SetTextureAlphaMod(n->tex, a);
+    SDL_FRect to = {SDL_floorf(x) - 2.0f, SDL_floorf(y - 4.0f * s), (float)n->w, (float)n->h};
+    SDL_RenderTexture(renderer, n->tex, NULL, &to);
+}
+static float note_scale(int oh) { return SDL_max(1.0f, SDL_floorf((float)oh / 270.0f)); }
+/* a note: the line in its box; left of the picture, or across its middle. A step smaller where it would run out of it */
+static void note_draw(const char *t, int ow, int oh, int middle) {
+    float s = note_scale(oh);
+    while (s > 1.0f && note_width(t, s) + 28.0f * s > (float)ow) s -= 1.0f;
+    float tw = note_width(t, s), x = middle ? ((float)ow - tw) / 2.0f : 14.0f * s, y = 12.0f * s;
+    SDL_FRect bg = {x - 6.0f * s, y - 5.0f * s, tw + 12.0f * s, 18.0f * s};
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 12, 18, 40, 210);
+    SDL_RenderFillRect(renderer, &bg);
+    note_text(t, x, y, s, 0xFFE6A0, 255);
+}
+
 /* the fade to white over everything, and a note in the corner: how far it
  * went back, or why it didn't */
 static void rewind_draw(int ow, int oh) {
-    (void)ow;
     float wh = rewind_white();
     if (wh > 0.002f) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 255, 255, 255, (Uint8)(wh * 255.0f + 0.5f));
         SDL_RenderFillRect(renderer, NULL);
     }
-    char text[64] = "";
+    char text[160] = "";
     int secs = rewind_note_seconds();
     if (secs) SDL_snprintf(text, sizeof text, "Back %d seconds", secs);
     else if (SDL_GetTicks() < rewind_msg_until) SDL_snprintf(text, sizeof text, "%s", rewind_msg);
     if (!*text && SDL_GetTicks() < auto_note_until) SDL_snprintf(text, sizeof text, "Auto-saved");   /* (autosave.h) */
-    if (!*text) return;
-    float s = SDL_max(1.0f, SDL_floorf((float)oh / 270.0f));     /* SDL's 8x8 font, a few times over */
-    float tw = (float)SDL_strlen(text) * 8.0f * s, x = 14.0f * s, y = 12.0f * s;
-    SDL_FRect bg = {x - 6.0f * s, y - 5.0f * s, tw + 12.0f * s, 18.0f * s};
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 12, 18, 40, 210);
-    SDL_RenderFillRect(renderer, &bg);
-    SDL_SetRenderScale(renderer, s, s);
-    SDL_SetRenderDrawColor(renderer, 255, 230, 160, 255);
-    SDL_RenderDebugText(renderer, x / s, y / s, text);
-    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+    if (!*text && SDL_GetTicks() < macro_note_until) SDL_snprintf(text, sizeof text, "%s", macro_note);
+    if (!*text) templates_note(text, sizeof text);
+    if (*text) note_draw(text, ow, oh, 0);
 }
 
 /* Picture detail. The port's own picture is composed at about the display's
@@ -2111,16 +2210,7 @@ static void savepages_draw(int ow, int oh) {
     char text[80];
     if (!savepages_note(text, sizeof text)) return;
     if (fieldmenu_system_up()) return;                   /* the new System screen says which saves these are itself */
-    float s = SDL_max(1.0f, SDL_floorf((float)oh / 270.0f));
-    float tw = (float)SDL_strlen(text) * 8.0f * s, x = ((float)ow - tw) / 2.0f, y = 12.0f * s;
-    SDL_FRect bg = {x - 6.0f * s, y - 5.0f * s, tw + 12.0f * s, 18.0f * s};
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 12, 18, 40, 210);
-    SDL_RenderFillRect(renderer, &bg);
-    SDL_SetRenderScale(renderer, s, s);
-    SDL_SetRenderDrawColor(renderer, 255, 230, 160, 255);
-    SDL_RenderDebugText(renderer, x / s, y / s, text);
-    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+    note_draw(text, ow, oh, 1);
 }
 
 /* the Boss Arena's pictures being gathered (arenapic.h): a bar, and what's going on */
@@ -2137,15 +2227,11 @@ static void arena_scan_screen(void) {
     SDL_RenderFillRect(renderer, &track);
     SDL_SetRenderDrawColor(renderer, 255, 214, 120, 255);
     SDL_RenderFillRect(renderer, &fill);
-    char t[96];
-    SDL_SetRenderScale(renderer, s, s);
-    const char *what = "Boss Arena: gathering the bosses from your ROM";
-    SDL_SetRenderDrawColor(renderer, 255, 224, 138, 255);
-    SDL_RenderDebugText(renderer, ((float)ow / s - 8.0f * (float)strlen(what)) / 2.0f, (by - 22.0f * s) / s, what);
+    char t[160];
+    const char *what = TR("Boss Arena: gathering the bosses from your ROM");
+    note_text(what, ((float)ow - note_width(what, s)) / 2.0f, by - 22.0f * s, s, 0xFFE08A, 255);
     SDL_snprintf(t, sizeof t, "%d of %d  -  once only, then kept", arena_scan_done, arena_scan_total);
-    SDL_SetRenderDrawColor(renderer, 190, 204, 240, 255);
-    SDL_RenderDebugText(renderer, ((float)ow / s - 8.0f * (float)strlen(t)) / 2.0f, (by + bh + 12.0f * s) / s, t);
-    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+    note_text(t, ((float)ow - note_width(t, s)) / 2.0f, by + bh + 12.0f * s, s, 0xBECCF0, 255);
     SDL_RenderPresent(renderer);
 }
 
@@ -2763,6 +2849,12 @@ static void apply_enhancements(void) {
     titleart_set(!plain && !jp && !ed);    /* the port's IV and RECOMP beside the title's logo */
     savepages_set(plain || jp ? 1 : SAVEPAGES_MAX, page_go);   /* twelve save slots, in pages of three */
     savepages_on_save(page_saved);
+    {   /* macros that follow the party (macros.h) */
+        char mf[1200];
+        macros_file_path(mf, sizeof mf);
+        macros_set_file(mf);
+        macros_set_keep(!plain && SDL_strcasecmp(setting("enhance.macro_keep"), "off") != 0);
+    }
     /* your own music files (music.h), from the music folder */
     {
         char dir[1100];
@@ -2859,6 +2951,9 @@ static const MenuItem GAME_ITEMS[] = {
     {"Group items", "enhance.group_items", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "In the modern menus (camp and battle), one row for each kind of item, with how many you carry. The pack "
      "itself is the game's: 40 items, one a slot.", apply_enhancements},
+    {"Macros", "enhance.macro_keep", {"on", "off"}, {"Follow the party", "The game's way"}, 0, 0, 0, 1,
+     "Whoever comes back to the party gets their old turn in each macro again, and ready-made macros are made anew for "
+     "the new party. The game's way: a plain Attack at the end of every macro.", apply_enhancements},
     {"Auto save", "enhance.autosave", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "Saves for you as you go, each time you come to a new place: a save of its own, for the launcher's Continue "
      "and Load game. Your own saves are never touched.", apply_enhancements},
@@ -3106,7 +3201,7 @@ static const char *const EDITION_TEXT = "In their game: the party's finer portra
 
 enum { MENU_CLOSED, MENU_MAIN, MENU_SETTINGS, MENU_QUIT, MENU_LAUNCHER, MENU_JOURNAL, MENU_LOAD, MENU_ARENA,
        MENU_ARENA_PREP, MENU_ARENA_TPL, MENU_WAVE, MENU_WAVE_SETUP, MENU_WAVE_RESULT, MENU_BONUS, MENU_JUKEBOX,
-       MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE, MENU_WELCOME };
+       MENU_REWIND, MENU_MODS, MENU_MODS_LIST, MENU_START, MENU_FILM, MENU_SCENE, MENU_WELCOME, MENU_MACROS };
 static int scene_skip;                /* a Menu transition's scene (MENU_SCENE): a press cuts it to its flash */
 static float scene_credit;            /* the launcher's opening: its credit's strength now, 0..1 (menu_layout draws it) */
 static int scene_credit_named;        /* ... the opening shows the name itself (mwlogo.c): the lines go round it (2: on red,
@@ -3331,9 +3426,14 @@ static uint8_t prep_m[ARENA_MACROS];             /* the Prepare screen's: what t
 static int prep_boss = -1, prep_slot, prep_row = -1, prep_btn, prep_grab = -1, tpl_btn;
 #define PREP_WAVE 1000                           /* prep_boss: Wave Mode's party, not a boss's */
 static ArenaBoss wave_prep_src;                  /* (its party and items, as the run will have them) */
-static const ArenaBoss *prep_src(void) { return prep_boss == PREP_WAVE ? &wave_prep_src : arena_boss(prep_boss); }
+#define PREP_GAME 1001                           /* ... or the running game's, its own macros (Macro templates) */
+static ArenaBoss game_src;                       /* (who they are and what they carry; what each can do: game_party) */
+static MacroParty game_party;
+static const ArenaBoss *prep_src(void) {
+    return prep_boss == PREP_WAVE ? &wave_prep_src : prep_boss == PREP_GAME ? &game_src : arena_boss(prep_boss);
+}
 static uint64_t prep_note_until;
-static char prep_note[80];
+static char prep_note[200];
 #define PICK_MOVE 0x7FFF                         /* the pick list's last entry: move this turn */
 #define PICK_ROWS 9
 static int prep_pick = -1, prep_pick_sel, prep_pick_top, prep_pick_n, prep_copy = -1;   /* the list: for that turn */
@@ -3398,9 +3498,30 @@ static void boss_macros_keep(int i, const uint8_t *m) {   /* (kept by the boss's
 #define TECH_DATA  RA(0x2A9BE8u)
 #define SKILL_DATA RA(0x2A9D28u)
 #define ITEM_DATA  RA(0x2A8E12u)
+/* one of the running game's party: what its own menu would offer them (from its memory; bit 4 of a technique's or a
+ * skill's third byte: of use in a battle), what they wear and what the party carries */
+static int game_options(int k, int *opt, int cap) {
+    int n = 0;
+    if (k < 0 || k >= game_party.n || !m68k_rom) return 0;
+    const uint8_t *c = game_party.m[k].c;
+    opt[n++] = 1 << 8;
+    opt[n++] = 5 << 8;
+    for (int j = 0; j < 16 && n < cap; j++)
+        if (c[0x52 + j] && (m68k_rom[TECH_DATA + (uint32_t)(c[0x52 + j] - 1) * 8u + 2] & 0x10)) opt[n++] = 2 << 8 | c[0x52 + j];
+    for (int j = 0; j < 8 && n < cap; j++)
+        if (c[0x62 + j] && (m68k_rom[SKILL_DATA + (uint32_t)(c[0x62 + j] - 1) * 8u + 2] & 0x10)) opt[n++] = 3 << 8 | c[0x62 + j];
+    for (int j = 0; j < 44 && n < cap; j++) {
+        int it = j < 4 ? c[0x4C + j] : game_party.items[j - 4], dup = 0;
+        if (!it || !m68k_rom[ITEM_DATA + (uint32_t)it * 22u + 7]) continue;
+        for (int q = 0; q < n; q++) dup |= opt[q] == (4 << 8 | it);
+        if (!dup) opt[n++] = 4 << 8 | it;
+    }
+    return n;
+}
 static int prep_options(const ArenaBoss *ab, int k, int *opt, int cap) {
     int n = 0;
     if (!ab || k < 0 || k >= ab->n) return 0;
+    if (ab == &game_src) return game_options(k, opt, cap);
     opt[n++] = 1 << 8;
     opt[n++] = 5 << 8;
     uint8_t t[16], s[8];
@@ -3435,18 +3556,24 @@ static const char *prep_target(int t, int item) {
     default: return "";
     }
 }
+/* (three with a blank after them: a technique and two skills of the game's have the same names, and were shown in the
+ * element's words, in the menus' other languages, wherever they stand) */
 static const char *prep_element(int e) {
     static const char *const E[15] = {"", "", "Energy", "Fire", "Gravity", "Ice", "Holy", "Lightning", "Holy-word",
-                                      "Brose", "Bio", "Psychic", "Mechanical", "Efess", "Death"};
+                                      "Brose ", "Bio", "Psychic", "Mechanical", "Efess ", "Death "};
     return e > 0 && e < 15 ? E[e] : "";
 }
 static void prep_effect(int eff, int target, int power, int elem, int item, char *out, size_t n) {
-    const char *t = prep_target(target, item), *el = prep_element(elem);
-    char pw[24] = "";
+    const char *t = TR(prep_target(target, item)), *e = TR(prep_element(elem));   /* (each piece in the menus' language) */
+    int k = (int)strlen(e);
+    while (k && e[k - 1] == ' ') k--;
+    char pw[24] = "", el[64];
+    snprintf(el, sizeof el, "%.*s", k, e);
+    const char *sp = !k || (k >= 3 && (unsigned char)e[k - 3] >= 0xE3) ? "" : " ";   /* (none in Chinese and Japanese) */
     if (power && (eff == 1 || eff == 0x12)) snprintf(pw, sizeof pw, ", power %d", power);
     switch (eff) {
-    case 0x01: snprintf(out, n, "%s%sdamage to %s%s", el, *el ? " " : "", t, pw); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;   /* (a capital, in any language that has one) */
-    case 0x02: snprintf(out, n, "%s%sinstant death to %s", el, *el ? " " : "", t); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;
+    case 0x01: snprintf(out, n, "%s%sdamage to %s%s", el, sp, t, pw); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;   /* (a capital, in any language that has one) */
+    case 0x02: snprintf(out, n, "%s%sinstant death to %s", el, sp, t); if (!*el && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32; break;
     case 0x03: snprintf(out, n, "Lowers the attack of %s", t); break;
     case 0x04: snprintf(out, n, "Lowers the defense of %s", t); break;
     case 0x06: snprintf(out, n, "Lowers the agility of %s", t); break;
@@ -3496,13 +3623,15 @@ static void prep_cost(const ArenaBoss *ab, int k, int cmd, int id, char *out, si
     if (cmd == 2) snprintf(out, n, "%d TP", m68k_rom[TECH_DATA + (uint32_t)(id - 1) * 8u + 1]);
     else if (cmd == 3) {
         uint8_t c[0x80];
-        arena_member_char(&ab->party[k], c);
+        if (ab == &game_src) memcpy(c, game_party.m[k].c, sizeof c);
+        else arena_member_char(&ab->party[k], c);
         for (int j = 0; j < 8; j++)
             if (c[0x62 + j] == id) { snprintf(out, n, "%d use%s", c[0x6A + 2 * j], c[0x6A + 2 * j] == 1 ? "" : "s"); break; }
     } else if (cmd == 4) {
         int c = 0;
         for (int j = 0; j < 40; j++) c += ab->items[j] == id;
-        snprintf(out, n, "x%d", c);
+        if (!c && ab == &game_src) snprintf(out, n, "being worn");
+        else snprintf(out, n, "x%d", c);
     }
 }
 static void prep_cmd_text(const uint8_t *e, char *out, size_t n);
@@ -3613,6 +3742,8 @@ static void prep_move(int up, int down) {
     if (down) prep_row = prep_row >= n ? -1 : prep_row + 1;
 }
 static void wave_prep_done(void);
+static void macro_menu_close(void);
+static void macro_page_open(int i);
 static void prep_ok(void) {
     const ArenaBoss *ab = prep_src();
     int n = ab ? ab->n : 0;
@@ -3644,7 +3775,12 @@ static void prep_ok(void) {
         prep_pick = prep_row;
         return;
     }
-    if (prep_btn == 0) { if (prep_boss == PREP_WAVE) wave_prep_done(); else arena_fight_chosen(); }
+    if (prep_btn == 0) {
+        if (prep_boss == PREP_GAME) macro_menu_close();
+        else if (prep_boss == PREP_WAVE) wave_prep_done();
+        else arena_fight_chosen();
+    }
+    else if (prep_btn == 1 && prep_boss == PREP_GAME) macro_page_open(2);
     else if (prep_btn == 1) { menu_screen = MENU_ARENA_TPL; menu_sel = 0; tpl_btn = 0; }
     else if (prep_btn == 2) {                        /* Copy: this macro, then a letter for it */
         if (macro_empty(prep_m, prep_slot)) { prep_say("Nothing to copy: this macro is empty"); return; }
@@ -3678,14 +3814,14 @@ static void tpl_ok(void) {
         if (!tpl_set[k]) return;
         macros_fit(prep_src(), tpl_macros[k], prep_m);
         menu_screen = MENU_ARENA_PREP;
-        snprintf(prep_note, sizeof prep_note, "Template %d loaded", k + 1);
+        snprintf(prep_note, sizeof prep_note, prep_boss == PREP_GAME ? "Set %d is in, made to fit your party" : "Template %d loaded", k + 1);
         prep_note_until = SDL_GetTicks() + 2200;
     } else {                                         /* Save: this fight's macros as the template */
         memcpy(tpl_macros[k], prep_m, ARENA_MACROS);
         tpl_set[k] = 1;
         macros_write_file();
         menu_screen = MENU_ARENA_PREP;
-        snprintf(prep_note, sizeof prep_note, "Saved as template %d", k + 1);
+        snprintf(prep_note, sizeof prep_note, prep_boss == PREP_GAME ? "Saved as set %d" : "Saved as template %d", k + 1);
         prep_note_until = SDL_GetTicks() + 2200;
     }
 }
@@ -5967,6 +6103,10 @@ static void journal_input(int up, int down, int left, int right, int ok) {
     }
 }
 
+/* Macro templates (below, with the drawing's own names) */
+static int macro_page(void);
+static int mt_pick;
+static void mt_input(int up, int down, int left, int right, int ok);
 /* the next or previous settings page or journal page (shoulder buttons, Tab, the page bar) */
 static void menu_turn_page(int dir) {
     if (menu_screen == MENU_JOURNAL) { journal_turn(dir); return; }
@@ -5978,6 +6118,7 @@ static void menu_turn_page(int dir) {
     }
     if (menu_screen == MENU_MODS_LIST) { mods_open((mods_cat + dir + MOD_CATS) % MOD_CATS); return; }
     if (menu_screen == MENU_JUKEBOX) { jukebox_source(dir); return; }   /* (Tab, the shoulders: what plays) */
+    if (macro_page() >= 0) { macro_page_open((macro_page() + dir + 3) % 3); return; }
     if (menu_screen == MENU_ARENA_PREP) { prep_slot = (prep_slot + dir + 8) % 8; prep_grab = -1; return; }
     if (menu_screen != MENU_SETTINGS) return;
     menu_page = (menu_page + dir + N_PAGES) % N_PAGES;
@@ -6037,10 +6178,13 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         else if (menu_screen == MENU_SETTINGS && in_launcher) { menu_screen = MENU_LAUNCHER; menu_sel = L_SETTINGS; }
         else if (menu_screen == MENU_LOAD) { menu_screen = MENU_LAUNCHER; menu_sel = L_LOAD; }
         else if (menu_screen == MENU_REWIND) menu_close();
+        else if (menu_screen == MENU_MACROS && mt_pick) mt_pick = 0;
+        else if (macro_page() == 0 || macro_page() == 2) macro_menu_close();
         else if (menu_screen == MENU_ARENA_TPL) menu_screen = MENU_ARENA_PREP;
         else if (menu_screen == MENU_ARENA_PREP && prep_pick >= 0) prep_pick = -1;
         else if (menu_screen == MENU_ARENA_PREP && prep_copy >= 0) { prep_slot = prep_copy; prep_copy = -1; prep_say("Copy cancelled"); }
         else if (menu_screen == MENU_ARENA_PREP && prep_grab >= 0) prep_grab = -1;
+        else if (macro_page() == 1) macro_menu_close();
         else if (menu_screen == MENU_ARENA_PREP && prep_boss == PREP_WAVE) wave_prep_done();
         else if (menu_screen == MENU_ARENA_PREP) { menu_screen = MENU_ARENA; menu_sel = prep_boss; arena_keep_visible(); }
         else if (menu_screen == MENU_WAVE_SETUP) { menu_screen = MENU_WAVE; menu_sel = wave_sel_run; }
@@ -6072,6 +6216,7 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
         if (ok) rewind_menu_go();
         return;
     }
+    if (menu_screen == MENU_MACROS) { mt_input(up, down, left, right, ok); return; }
     if (menu_screen == MENU_ARENA_PREP) {             /* the macro bar, the turns, the buttons */
         const ArenaBoss *ab = prep_src();
         int n = ab ? ab->n : 0;
@@ -6233,6 +6378,245 @@ static void menu_input(int up, int down, int left, int right, int ok, int back) 
 typedef struct { float x0, y0, x1, y1; int kind, index; } MenuHit;   /* render pixels */
 enum { HIT_ROW, HIT_STEP_BACK, HIT_PAGE, HIT_BACK, HIT_MODE, HIT_CART, HIT_JTAB, HIT_JHINT, HIT_JUP, HIT_JDOWN, HIT_SLIDER,
        HIT_MUSIC, HIT_DISCORD, HIT_DELETE, HIT_RAIL, HIT_BIND, HIT_LANG };
+/* ------------------------------------------------------------------ Macro templates */
+/* The running game's macros, managed (PsiLok, 2026-12-25: "a template menu based on the roster and it's skill so players
+ * can quickly manage their macros since they like to reset everytime the roster changes"): opened from the game's own
+ * Macros screen (its Templates button; T; the menus' third button), over the running game. Three pages on a rail:
+ * Ready-made, the macros worked out for the party as it stands (macros.h), each to be put in a letter, or all eight at
+ * once; Your macros, the game's own as they are, changed here turn by turn (the Boss Arena's Prepare screen: PREP_GAME);
+ * Saved sets, the eight templates the Bonus Modes have too. What is changed here is changed in the game at once. */
+#define MT_ROWS 12                               /* rows of the list in view */
+#define MT_FILL 0x80                             /* a row that is no plan: all eight letters filled */
+#define MT_BACK 0x81                             /* ... or the macros put back as they were */
+static uint8_t mt_list[MP_END + 2];              /* the rows: those two, then the plans this party can do */
+static uint8_t mt_plan[MP_END], mt_turns[MP_END][MACRO_LEN];
+static int mt_n, mt_nplans, mt_top, mt_sel;
+static int mt_odds[MP_END], mt_rounds[MP_END][2], mt_who[MP_END];   /* a plan's: how often, for how many rounds, whose */
+static uint8_t mt_can[MP_END];                   /* ... and can this party do it? */
+static uint8_t mt_set[MACROS_SIZE], mt_set_plans[MACROS_N];         /* what filling them all puts there */
+static uint8_t mt_now[MACROS_SIZE], mt_now_plans[MACROS_N];         /* the game's, as they are */
+static uint8_t mt_old[MACROS_SIZE], mt_old_plans[MACROS_N], mt_old_ids[5];   /* ... and before the first change here */
+static int mt_old_ok, mt_changed;
+static int mt_pick, mt_letter;                   /* the letters have the keys: one for the highlighted plan; which */
+
+static int templates_on(void) {                  /* they can be opened at all */
+    return !in_launcher && !arena_mode && !wave_mode && !classic_mode() && macros_settled();
+}
+static int templates_ready(void) { return templates_on() && !paused && !menu_is_open() && !map_open && macros_window_up(); }
+/* what opens them: T, where the player has given it no other job; a face button the game doesn't have */
+static int templates_key(SDL_Scancode sc) {
+    if (sc != SDL_SCANCODE_T) return 0;
+    for (int i = 0; i < IN_COUNT; i++) if (is_key(sc, i)) return 0;
+    return 1;
+}
+static SDL_GamepadButton templates_pad(void) {
+    static const SDL_GamepadButton FACE[4] = {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_SOUTH,
+                                              SDL_GAMEPAD_BUTTON_EAST};
+    for (int i = 0; i < 4; i++)
+        if (FACE[i] != pad_of[IN_A] && FACE[i] != pad_of[IN_B] && FACE[i] != pad_of[IN_C] && FACE[i] != pad_of[IN_START]) return FACE[i];
+    return SDL_GAMEPAD_BUTTON_INVALID;
+}
+static const char *pad_button_name(SDL_GamepadButton b);
+static const char *templates_key_name(void) {    /* "": none to name (a touch screen, a key given away) */
+    if (touch_visible()) return "";
+    if (menu_last_pad && pad) return templates_pad() == SDL_GAMEPAD_BUTTON_INVALID ? "" : pad_button_name(templates_pad());
+    return templates_key(SDL_SCANCODE_T) ? "T" : "";
+}
+/* the game's own windows have no button of the port's: a line in the corner says how */
+static int templates_note(char *out, size_t n) {
+    if (!templates_ready() || fieldmenu_active() || !*templates_key_name()) return 0;
+    SDL_snprintf(out, n, "%s: ready-made macros", templates_key_name());
+    return 1;
+}
+
+/* the page open: 0 Ready-made, 1 Your macros, 2 Saved sets; -1: another screen */
+static int macro_page(void) {
+    if (menu_screen == MENU_MACROS) return 0;
+    if (prep_boss != PREP_GAME) return -1;
+    return menu_screen == MENU_ARENA_PREP ? 1 : menu_screen == MENU_ARENA_TPL ? 2 : -1;
+}
+static void mt_keep_visible(void) {
+    if (menu_sel < mt_top) mt_top = menu_sel;
+    if (menu_sel >= mt_top + MT_ROWS) mt_top = menu_sel - MT_ROWS + 1;
+    if (mt_top > mt_n - MT_ROWS) mt_top = mt_n - MT_ROWS;
+    if (mt_top < 0) mt_top = 0;
+}
+/* the game's macros read, and the rows made again, the highlight staying on what it was on */
+static void mt_refresh(void) {
+    int on = menu_screen == MENU_MACROS && menu_sel >= 0 && menu_sel < mt_n ? mt_list[menu_sel] : -1, same = mt_old_ok;
+    macros_now(mt_now, mt_now_plans);
+    for (int k = 0; k < 5; k++) same &= mt_old_ids[k] == (k < game_party.n ? game_party.m[k].id : 0xFF);
+    mt_n = 0;
+    mt_list[mt_n++] = MT_FILL;
+    if (same && memcmp(mt_old, mt_now, MACROS_SIZE)) mt_list[mt_n++] = MT_BACK;
+    for (int i = 0; i < mt_nplans; i++) mt_list[mt_n++] = mt_plan[i];
+    if (menu_screen != MENU_MACROS) return;
+    menu_sel = 0;
+    for (int i = 0; i < mt_n; i++) if (mt_list[i] == on) menu_sel = i;
+    mt_keep_visible();
+}
+/* before the first change since they were opened: how they were, to be put back */
+static void mt_keep_old(void) {
+    if (mt_changed) return;
+    mt_changed = mt_old_ok = 1;
+    memcpy(mt_old, mt_now, MACROS_SIZE);
+    memcpy(mt_old_plans, mt_now_plans, MACROS_N);
+    for (int k = 0; k < 5; k++) mt_old_ids[k] = k < game_party.n ? game_party.m[k].id : 0xFF;
+}
+/* Your macros: what was changed there, changed in the game (each frame while it is open, and as it closes) */
+static void game_prep_apply(void) {
+    if (macro_page() < 1 || !memcmp(prep_m, mt_now, MACROS_SIZE)) return;
+    mt_keep_old();
+    for (int s = 0; s < MACROS_N; s++)
+        if (memcmp(prep_m + s * MACRO_LEN, mt_now + s * MACRO_LEN, MACRO_LEN)) macros_put(s, prep_m + s * MACRO_LEN, MP_OWN);
+    mt_refresh();
+    memcpy(prep_m, mt_now, MACROS_SIZE);
+}
+static void macro_page_open(int i) {
+    game_prep_apply();
+    if (menu_screen == MENU_MACROS) mt_sel = menu_sel;
+    prep_boss = PREP_GAME;
+    prep_pick = prep_copy = prep_grab = -1;
+    prep_note[0] = 0;
+    mt_pick = 0;
+    memcpy(prep_m, mt_now, MACROS_SIZE);
+    if (i == 0) {
+        menu_screen = MENU_MACROS;
+        menu_sel = mt_sel < mt_n ? mt_sel : 0;
+        mt_keep_visible();
+    } else if (i == 1) {
+        menu_screen = MENU_ARENA_PREP;
+        prep_slot = mt_letter;
+        prep_row = -1;                               /* on the letters */
+        prep_btn = 0;
+    } else {
+        macros_read_file();
+        menu_screen = MENU_ARENA_TPL;
+        menu_sel = 0;
+        tpl_btn = 0;
+    }
+}
+static void macro_menu_open(void) {
+    macros_party_now(&game_party);
+    if (!game_party.n) return;
+    memset(&game_src, 0, sizeof game_src);
+    game_src.name = "Your macros";
+    game_src.n = (uint8_t)game_party.n;
+    for (int k = 0; k < game_party.n; k++) {
+        game_src.party[k].id = game_party.m[k].id;
+        game_src.party[k].level = game_party.m[k].c[9];
+    }
+    memcpy(game_src.items, game_party.items, 40);
+    if (!arena_faces) arena_faces = ui_portraits_init() > 0;
+    uint64_t t0 = SDL_GetTicksNS();                  /* everything this party can do, worked out once */
+    mt_nplans = macros_list(&game_party, mt_plan, MP_END);
+    for (int i = 0; i < mt_nplans; i++) {
+        int v = mt_plan[i];
+        macros_make(&game_party, v, mt_turns[v]);
+        mt_odds[v] = macros_often(&game_party, v);
+        mt_who[v] = macros_in_combo(&game_party, v);
+        mt_rounds[v][0] = macros_rounds(&game_party, mt_turns[v], 0);
+        mt_rounds[v][1] = macros_rounds(&game_party, mt_turns[v], 1);
+    }
+    memset(mt_can, 0, sizeof mt_can);
+    for (int i = 0; i < mt_nplans; i++) mt_can[mt_plan[i]] = 1;
+    for (int v = 1; v < MP_END; v++) {               /* (one with the same turns as another isn't in the list, nor a */
+        uint8_t t[MACRO_LEN];                        /* combination that isn't found: a letter may hold it all the same) */
+        if (!mt_can[v]) mt_can[v] = v < MP_COMBO ? (uint8_t)macros_make(&game_party, v, t) : macros_in_combo(&game_party, v) != 0;
+    }
+    macros_fill(&game_party, mt_set, mt_set_plans);
+    SDL_Log("macro templates: %d ready-made for the %d in the party, %.1f ms", mt_nplans, game_party.n, (double)(SDL_GetTicksNS() - t0) / 1e6);
+    mt_changed = 0;
+    mt_letter = macros_window_letter();
+    mt_top = mt_sel = 0;
+    menu_opened = SDL_GetTicks();
+    mt_refresh();
+    macro_page_open(0);
+}
+static void macro_menu_close(void) {
+    game_prep_apply();
+    prep_boss = -1;
+    menu_close();
+}
+
+/* a row's name, and what a letter holds, in a word or two */
+static const char *mt_row_name(int v) {
+    static char t[80];
+    int last = 7;
+    if (v == MT_BACK) return "Put mine back";
+    if (v != MT_FILL) return macros_name(v);
+    while (last > 0 && !mt_set_plans[last]) last--;
+    snprintf(t, sizeof t, last > 0 ? "Fill %c to %c" : "Fill %c", 'A', 'A' + last);
+    return t;
+}
+static const char *mt_holds(const uint8_t *set, const uint8_t *plans, int s) {
+    return macro_empty(set, s) ? "Empty" : macros_name(mt_can[plans[s]] ? plans[s] : MP_OWN);   /* (one they can't do now: its name isn't it) */
+}
+static void mt_put(void) {                       /* the highlighted plan, in the letter chosen */
+    int v = menu_sel >= 0 && menu_sel < mt_n ? mt_list[menu_sel] : MT_FILL;
+    if (v >= MP_END) return;
+    mt_keep_old();
+    macros_put(mt_letter, mt_turns[v], v);
+    snprintf(prep_note, sizeof prep_note, "%c is now %s", 'A' + mt_letter, TR(macros_name(v)));
+    prep_note_until = SDL_GetTicks() + 2600;
+    mt_pick = 0;
+    mt_letter = (mt_letter + 1) % MACROS_N;      /* (the next one goes to the next letter, if they like) */
+    mt_refresh();
+}
+static void mt_ok(void) {
+    int v = menu_sel >= 0 && menu_sel < mt_n ? mt_list[menu_sel] : MT_FILL;
+    if (mt_pick) { mt_put(); return; }
+    if (v == MT_FILL) {
+        mt_keep_old();
+        for (int s = 0; s < MACROS_N; s++) if (mt_set_plans[s]) macros_put(s, mt_set + s * MACRO_LEN, mt_set_plans[s]);
+        mt_refresh();
+        prep_say("They are in. Put mine back undoes it.");
+    } else if (v == MT_BACK) {
+        macros_write(mt_old, mt_old_plans);
+        mt_refresh();
+        prep_say("Your macros are as they were");
+    } else mt_pick = 1;
+}
+static void mt_scroll(int d) {
+    mt_top += d;
+    if (mt_top > mt_n - MT_ROWS) mt_top = mt_n - MT_ROWS;
+    if (mt_top < 0) mt_top = 0;
+}
+static void mt_input(int up, int down, int left, int right, int ok) {
+    if (mt_pick) {                                   /* a letter: any arrow */
+        if (left || up) mt_letter = (mt_letter + MACROS_N - 1) % MACROS_N;
+        if (right || down) mt_letter = (mt_letter + 1) % MACROS_N;
+        if (ok) mt_ok();
+        return;
+    }
+    if (up) menu_sel = (menu_sel + mt_n - 1) % mt_n;
+    if (down) menu_sel = (menu_sel + 1) % mt_n;
+    if (up || down) { mt_keep_visible(); prep_note[0] = 0; }      /* (what was said was about the row they were on) */
+    if (ok || (right && mt_list[menu_sel] < MP_END)) mt_ok();
+}
+static void mt_tap(int kind, int ix) {
+    if (kind == HIT_JUP || kind == HIT_JDOWN) { mt_scroll(kind == HIT_JUP ? -1 : 1); return; }
+    if (kind == HIT_PAGE && ix >= 100 && ix < 100 + MACROS_N) {   /* a letter: the chosen plan goes there */
+        mt_letter = ix - 100;
+        if (mt_pick) mt_put();
+        return;
+    }
+    menu_sel = ix >= 300 ? ix - 300 : ix;            /* a row (300 on: while a letter is awaited, another plan after all) */
+    mt_pick = 0;
+    prep_note[0] = 0;
+    mt_ok();
+}
+static uint64_t mt_sig(void) {
+    uint64_t h = 1469598103934665603ull;
+    if (macro_page() < 0) return 0;
+    for (int i = 0; i < MACROS_SIZE; i++) h = (h ^ mt_now[i]) * 1099511628211ull;
+    for (int i = 0; i < MACROS_N; i++) h = (h ^ mt_now_plans[i]) * 1099511628211ull;
+    h = (h ^ (uint64_t)mt_n) * 1099511628211ull;
+    h = (h ^ (uint64_t)mt_top) * 1099511628211ull;
+    h = (h ^ (uint64_t)mt_pick) * 1099511628211ull;
+    return (h ^ (uint64_t)mt_letter) * 1099511628211ull;
+}
+
 /* the launcher fills the window: units of 1/224 of its height (narrow windows:
  * 1/300 of the width), its content in a 224-tall column in the middle; the
  * emblem (drawn under it, launcher_backdrop) is centred this far down */
@@ -6591,16 +6975,27 @@ static void menu_hint(char *out, size_t n) {
         else snprintf(out, n, "Up / Down or Tab page%sEsc back", sep);
         return;
     }
+    if (menu_screen == MENU_MACROS) {                    /* the ready-made macros */
+        int pad_in = menu_last_pad && pad, all = menu_sel >= 0 && menu_sel < mt_n && mt_list[menu_sel] >= MP_END;
+        const char *okn = pad_in ? pad_button_name(pad_of[IN_C]) : "Enter", *bk = pad_in ? pad_button_name(pad_of[IN_B]) : "Esc";
+        if (touch_visible()) snprintf(out, n, "Tap a macro, then its letter%sTap outside to go back", sep);
+        else if (mt_pick) snprintf(out, n, "Arrows a letter%s%s put it there%s%s not now", sep, okn, sep, bk);
+        else snprintf(out, n, "Up / Down choose%s%s %s%s%s next page%s%s back", sep, okn, TR(all ? "do it" : "pick its letter"), sep,
+                      pad_in ? pad_shoulder_names() : "Tab", sep, bk);
+        return;
+    }
     if (menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL) {
         int pad_in = menu_last_pad && pad;
         const char *okn = pad_in ? pad_button_name(pad_of[IN_C]) : "Enter", *bk = pad_in ? pad_button_name(pad_of[IN_B]) : "Esc";
         if (touch_visible()) snprintf(out, n, "Tap to choose and change%sTap outside to go back", sep);
         else if (menu_screen == MENU_ARENA_TPL)
-            snprintf(out, n, "Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back", sep, sep, okn, sep, bk);
+            snprintf(out, n, macro_page() >= 0 ? "Up / Down a set%sLeft / Right Load or Save%s%s do it%s%s back"
+                                               : "Up / Down a template%sLeft / Right Load or Save%s%s do it%s%s back", sep, sep, okn, sep, bk);
         else if (prep_pick >= 0) snprintf(out, n, "Up / Down choose%sLeft / Right a page%s%s set it%s%s back", sep, sep, okn, sep, bk);
         else if (prep_copy >= 0) snprintf(out, n, "Left / Right a letter%s%s copy it there%s%s cancel", sep, okn, sep, bk);
         else if (prep_grab >= 0) snprintf(out, n, "Up / Down move the turn%s%s put it down", sep, okn);
-        else snprintf(out, n, "Left / Right change%s%s list all%s%s macro%s%s back", sep, okn, sep,
+        else snprintf(out, n, macro_page() >= 0 ? "Left / Right change%s%s list all%s%s next page%s%s back"
+                                                : "Left / Right change%s%s list all%s%s macro%s%s back", sep, okn, sep,
                       pad_in ? pad_shoulder_names() : "Tab", sep, bk);
         return;
     }
@@ -8437,17 +8832,14 @@ static void wave_hud(int ow, int oh, float card) {
     char t[64], tm[32];
     wave_time_text(wave_time(), tm, sizeof tm);
     snprintf(t, sizeof t, "BATTLE %d/%d  %s", wave_node() + 1, WAVE_NODES, tm);
-    float s = fmaxf(1.0f, floorf((float)oh / 270.0f)), tw = 8.0f * s * (float)strlen(t), th = 8.0f * s;
+    float s = note_scale(oh), tw = note_width(t, s), th = 8.0f * s;
     float x = ((float)ow - tw) / 2.0f, y = 4.0f * s;
     Uint8 a = (Uint8)((1.0f - card) * 255.0f);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_FRect bg = {x - 5.0f * s, y - 3.0f * s, tw + 10.0f * s, th + 6.0f * s};
     SDL_SetRenderDrawColor(renderer, 12, 18, 40, (Uint8)(a * 200 / 255));
     SDL_RenderFillRect(renderer, &bg);
-    SDL_SetRenderScale(renderer, s, s);
-    SDL_SetRenderDrawColor(renderer, 255, 224, 138, a);
-    SDL_RenderDebugText(renderer, x / s, y / s, t);
-    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+    note_text(t, x, y, s, 0xFFE08A, a);
 }
 
 /* the picture shown now, for the menu's signature (it is drawn again when this changes) */
@@ -8906,13 +9298,15 @@ static void prep_cmd_text(const uint8_t *e, char *out, size_t n) {
 static void draw_arena_prep(float W, float H, const char *hint) {
     const float pad = 10.0f;
     const ArenaBoss *ab = prep_src();
-    char t[128];
+    char t[256];
     if (!ab) return;
     float sz = 6.0f;
-    snprintf(t, sizeof t, "%s", ab->name);
-    while (sz > 4.4f && m_width(t, sz) > W - 120.0f) sz -= 0.2f;
-    m_text(pad + 2.0f, 17.0f, sz, t, C_GOLD, 0);
-    m_text(pad + 4.0f + m_width(t, sz) + 4.0f, 16.6f, 4.3f, "Macros", C_SOFT, 0);
+    if (prep_boss != PREP_GAME) {                    /* (Macro templates: the rail says it) */
+        snprintf(t, sizeof t, "%s", ab->name);
+        while (sz > 4.4f && m_width(t, sz) > W - 120.0f) sz -= 0.2f;
+        m_text(pad + 2.0f, 17.0f, sz, t, C_GOLD, 0);
+        m_text(pad + 4.0f + m_width(t, sz) + 4.0f, 16.6f, 4.3f, "Macros", C_SOFT, 0);
+    }
     /* the macro bar */
     float bx = pad, by0 = 30.0f, by1 = 42.0f, tw = 15.0f;
     for (int s = 0; s < 8; s++) {
@@ -8926,7 +9320,8 @@ static void draw_arena_prep(float W, float H, const char *hint) {
         if (!empty) m_box((x0 + x1) / 2.0f - 1.2f, by1 + 1.2f, (x0 + x1) / 2.0f + 1.2f, by1 + 3.6f, 1.2f, 0x7CDC8E, 0x7CDC8E, 255);
         m_hit(x0, by0, x1, by1, HIT_ROW, 100 + s);
     }
-    snprintf(t, sizeof t, "%c-Macro%s", 'A' + prep_slot, macro_empty(prep_m, prep_slot) ? ": empty" : "");
+    if (prep_boss == PREP_GAME) snprintf(t, sizeof t, "%c: %s", 'A' + prep_slot, TR(mt_holds(prep_m, mt_now_plans, prep_slot)));
+    else snprintf(t, sizeof t, "%c-Macro%s", 'A' + prep_slot, macro_empty(prep_m, prep_slot) ? ": empty" : "");
     m_text(bx + (tw + 3.0f) * 8.0f + 6.0f, by0 + 8.4f, 4.2f, t, C_SOFT, 0);
     /* the turns */
     const uint8_t *m = prep_m + prep_slot * 20;
@@ -8960,7 +9355,8 @@ static void draw_arena_prep(float W, float H, const char *hint) {
         m_hit(pad, a, cx1, b2, HIT_ROW, 200 + r);    /* a click: the list of what they can do */
     }
     /* the buttons */
-    const char *BTN[4] = {prep_boss == PREP_WAVE ? "Done" : "Fight", "Templates", "Copy", "Clear macro"};
+    const char *BTN[4] = {prep_boss == PREP_WAVE || prep_boss == PREP_GAME ? "Done" : "Fight",
+                          prep_boss == PREP_GAME ? "Saved sets" : "Templates", "Copy", "Clear macro"};
     float y0 = ry + rh * 5.0f + 4.0f, y1 = y0 + 14.0f, x = pad;
     for (int k = 0; k < 4; k++) {
         float w = m_width(BTN[k], 4.8f) + 22.0f;
@@ -8971,10 +9367,10 @@ static void draw_arena_prep(float W, float H, const char *hint) {
         m_hit(x, y0, x + w, y1, HIT_ROW, 400 + k);
         x += w + 5.0f;
     }
-    char what[160] = "";
+    char what[320] = "";
     if (prep_row >= 0 && prep_row < ab->n && !empty) {   /* the turn under the cursor: what it does */
         const uint8_t *e = m + 4 * prep_row;
-        char nm[64], d[110];
+        char nm[64], d[220];
         prep_cmd_text(e, nm, sizeof nm);
         prep_describe(e[1], e[2], d, sizeof d);
         snprintf(what, sizeof what, "%s: %s", nm, d);
@@ -8983,6 +9379,7 @@ static void draw_arena_prep(float W, float H, const char *hint) {
     const char *note = noted ? prep_note
         : prep_copy >= 0 ? "Copy: choose the letter to copy to"
         : what[0] ? what
+        : prep_boss == PREP_GAME ? "What you change here is changed in the game right away."
         : prep_boss == PREP_WAVE ? "These macros are locked for the whole run once it starts."
         : "Kept for a rematch when you fight; macros set in battle are kept too.";
     float nsz = 3.8f;
@@ -9033,7 +9430,7 @@ static void draw_arena_prep(float W, float H, const char *hint) {
 static void draw_arena_tpl(float W, float H, const char *hint) {
     const float pad = 10.0f;
     char t[160];
-    m_text(pad + 2.0f, 17.0f, 6.0f, "Macro templates", C_GOLD, 0);
+    if (prep_boss != PREP_GAME) m_text(pad + 2.0f, 17.0f, 6.0f, "Macro templates", C_GOLD, 0);
     float ry = 30.0f, rh = 16.0f;
     for (int k = 0; k < TEMPLATES; k++) {
         float a = ry + rh * (float)k, b2 = a + rh - 2.0f, mid = (a + b2) / 2.0f;
@@ -9070,8 +9467,138 @@ static void draw_arena_tpl(float W, float H, const char *hint) {
             x1 = x0 - 4.0f;
         }
     }
-    m_text(pad + 2.0f, H - 15.0f, 3.5f, "A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.", C_SOFT, 0);
+    if (prep_boss == PREP_GAME)                      /* (as wide as they come: two lines beside the rail) */
+        m_text(pad + 2.0f, H - 22.0f, 3.5f, "The Boss Arena and Wave Mode have these too. What someone can't do now becomes an Attack.", C_SOFT, 0);
+    else m_text(pad + 2.0f, H - 15.0f, 3.5f, "A template fits any fight: each turn is matched by character, and what one can't do there becomes an attack.", C_SOFT, 0);
     m_text(pad + 2.0f, H - 6.5f, 3.4f, hint, C_HINT, 0);
+}
+
+
+/* Macro templates' first page: the ready-made macros down the left; beside them who does what in the highlighted one,
+ * and the letters it can go to */
+static void draw_macro_ready(float W, float H, const char *hint) {
+    const float pad = 10.0f, lx1 = 118.0f, rx0 = 128.0f, rx1 = W - pad, rh = 11.4f;
+    char t[160];
+    (void)hint;
+    (void)H;
+    if (menu_sel >= mt_n) menu_sel = mt_n - 1;
+    if (menu_sel < 0) menu_sel = 0;
+    int v = mt_list[menu_sel];
+    /* the list */
+    for (int i = 0; i < MT_ROWS && mt_top + i < mt_n; i++) {
+        int q = mt_top + i, row = mt_list[q], on = q == menu_sel;
+        float a = RAIL_TOP + rh * (float)i, b = a + rh - 1.4f, mid = (a + b) / 2.0f;
+        if (on && !mt_pick) m_box(pad, a, lx1, b, 5.0f, C_GOLD, C_GOLD_LOW, 255);
+        else if (on) { m_box(pad, a, lx1, b, 5.0f, 0x3A4C8E, 0x2A3870, 255); m_frame(pad, a, lx1, b, 5.0f, C_GOLD, 200); }
+        else if (row >= MP_END) m_box(pad, a, lx1, b, 5.0f, 0x2C4486, 0x20346C, 255);   /* (all eight at once: apart) */
+        if (row < MP_END && row >= MP_COMBO && i > 0 && mt_list[q - 1] < MP_COMBO)
+            m_box(pad + 5.0f, a - 0.9f, lx1 - 5.0f, a - 0.5f, 0, C_RULE, C_RULE, 90);   /* the combinations, from here */
+        uint32_t ink = on && !mt_pick ? C_INK : C_TEXT;
+        m_text(pad + 7.0f, mid + 2.0f, 4.1f, mt_row_name(row), ink, 0);
+        if (row < MP_END) {                          /* the letters that hold it now */
+            int o = 0;
+            for (int s = 0; s < MACROS_N; s++) if (mt_now_plans[s] == row && o < 8) t[o++] = (char)('A' + s);
+            t[o] = 0;
+            if (o) m_text(lx1 - 6.0f, mid + 1.9f, 3.6f, t, on && !mt_pick ? C_INK_SOFT : C_GOLD, 1);
+        }
+        m_hit(pad, a, lx1, b, mt_pick ? HIT_PAGE : HIT_ROW, mt_pick ? 300 + q : q);
+    }
+    if (mt_top > 0) {
+        m_arrow(lx1 + 4.6f, RAIL_TOP + 4.0f, 3.0f, 1, C_SOFT);
+        m_hit(lx1, RAIL_TOP - 2.0f, lx1 + 9.0f, RAIL_TOP + 14.0f, HIT_JUP, 0);
+    }
+    if (mt_top + MT_ROWS < mt_n) {
+        float ly1 = RAIL_TOP + rh * MT_ROWS;
+        m_arrow(lx1 + 4.6f, ly1 - 5.0f, 3.0f, 0, C_SOFT);
+        m_hit(lx1, ly1 - 14.0f, lx1 + 9.0f, ly1 + 2.0f, HIT_JDOWN, 0);
+    }
+    /* under it: the combinations are the player's to discover (macros.h). How many they have; none yet: how they come here */
+    float cy = RAIL_TOP + rh * (float)(mt_n < MT_ROWS ? mt_n : MT_ROWS) + 5.8f;
+    int got = macros_found_count(), here = 0;
+    for (int i = 0; i < mt_nplans; i++) here += mt_plan[i] >= MP_COMBO;
+    if (!got) m_wrap(pad + 7.0f, cy, lx1 - pad - 12.0f, 4.8f, 2, 3.4f, "Combinations are listed here once they have come off in a battle.", C_HINT, 0);
+    else {
+        if (here == got) snprintf(t, sizeof t, "Combinations found: %d of 14", got);
+        else snprintf(t, sizeof t, "Combinations found: %d of 14, %d for this party", got, here);
+        m_text(pad + 7.0f, cy, 3.4f, t, C_HINT, 0);
+    }
+    /* what it is */
+    const char *about = v == MT_FILL ? "A set for whoever is in the party now, all at once."
+                      : v == MT_BACK ? "The macros as they were before you changed them here."
+                      : v >= MP_COMBO && mt_turns[v][1] == 5   /* (someone guards in front of it) */
+                      ? "A combination: it comes off when no enemy acts between them. Whoever goes first guards, so an enemy is left for it."
+                      : macros_about(v);
+    float sz = 5.0f;
+    while (sz > 3.6f && m_head_width(mt_row_name(v), sz) > rx1 - rx0 - 4.0f) sz -= 0.2f;
+    m_head(rx0, RAIL_TOP + 6.0f, sz, mt_row_name(v), C_GOLD, HEAD_TRAIL, 0);
+    m_wrap(rx0, RAIL_TOP + 14.0f, rx1 - rx0, 5.2f, 2, 3.5f, about, C_VALUE, 0);
+    int noted = prep_note[0] && SDL_GetTicks() < prep_note_until;
+    if (v >= MP_END) {                               /* all eight: what each letter gets, and what it has */
+        const uint8_t *set = v == MT_FILL ? mt_set : mt_old, *plans = v == MT_FILL ? mt_set_plans : mt_old_plans;
+        m_text(rx1, 52.0f, 3.2f, v == MT_FILL ? "What it holds now" : "Now", C_DIM, 1);
+        for (int s = 0; s < MACROS_N; s++) {
+            float base = 62.0f + 11.6f * (float)s;
+            int stays = v == MT_FILL && !plans[s];
+            m_box(rx0, base - 6.6f, rx0 + 10.0f, base + 2.8f, 3.0f, stays ? 0x1E2A5C : 0x3A4C8E, stays ? 0x18214A : 0x2A3870, 255);
+            snprintf(t, sizeof t, "%c", 'A' + s);
+            m_text(rx0 + 5.0f, base, 4.2f, t, stays ? C_DIM : C_TEXT, 2);
+            m_text(rx0 + 15.0f, base, 4.1f, stays ? "Stays as it is" : mt_holds(set, plans, s), stays ? C_DIM : C_TEXT, 0);
+            int same = !memcmp(set + s * MACRO_LEN, mt_now + s * MACRO_LEN, MACRO_LEN);
+            if (!stays) m_text(rx1, base, 3.4f, same ? "in already" : mt_holds(mt_now, mt_now_plans, s), same ? 0x7CDC8E : C_DIM, 1);
+        }
+        if (noted) m_text(rx0, 160.0f, 3.8f, prep_note, 0xA8F0B4, 0);
+        return;
+    }
+    const uint8_t *turns = mt_turns[v];
+    float ry = 51.5f, th = 13.2f;
+    for (int r = 0; r < 5 && turns[4 * r + 1]; r++) {
+        const uint8_t *e = turns + 4 * r;
+        float a = ry + th * (float)r, mid = a + th / 2.0f, fs = 11.0f;
+        int id = e[0], in = mt_who[v] >> id & 1;
+        if (in) m_box(rx0 - 2.0f, a + 0.4f, rx1, a + th - 0.4f, 3.0f, 0x2C4486, 0x20346C, 255);   /* one of the combination */
+        snprintf(t, sizeof t, "%d", r + 1);
+        m_text(rx0 + 5.0f, mid + 1.5f, 3.6f, t, C_DIM, 1);
+        const UiImage *im = arena_faces && m_ttf && id < 11 ? ui_portrait(id) : NULL;
+        m_box(rx0 + 8.0f, mid - fs / 2.0f, rx0 + 8.0f + fs, mid + fs / 2.0f, 1.2f, 0x0C1440, 0x0C1440, 255);
+        if (im) ui_image(&m_cv, im, (rx0 + 8.0f) * m_S, (mid - fs / 2.0f) * m_S, fs * m_S, 0, 255);
+        m_text(rx0 + 23.0f, mid + 1.6f, 4.2f, id < 11 ? UI_CHAR_NAMES[id] : "?", C_TEXT, 0);
+        char cost[24];
+        prep_cmd_text(e, t, sizeof t);
+        prep_cost(&game_src, party_index(&game_src, id), e[1], e[2], cost, sizeof cost);
+        float csz = 4.1f, room = rx1 - rx0 - 60.0f - (cost[0] ? m_width(cost, 3.4f) + 4.0f : 0.0f);
+        while (csz > 2.6f && m_width(t, csz) > room) csz -= 0.1f;
+        m_text(rx0 + 56.0f, mid + 1.6f, csz, t, in ? C_GOLD : C_VALUE, 0);
+        if (cost[0]) m_text(rx1 - 4.0f, mid + 1.5f, 3.4f, cost, C_SOFT, 1);
+    }
+    /* how long the TP lasts; how surely a combination comes off */
+    int now = mt_rounds[v][0], full = mt_rounds[v][1];
+    if (now >= 99) snprintf(t, sizeof t, "Costs nothing: as often as you like");
+    else if (now <= 0) snprintf(t, sizeof t, "Not enough left for it now. Rested: %d round%s", full, full == 1 ? "" : "s");
+    else if (now == full) snprintf(t, sizeof t, "Enough for %d round%s", now, now == 1 ? "" : "s");
+    else snprintf(t, sizeof t, "Enough for %d round%s now, %d when rested", now, now == 1 ? "" : "s", full);
+    m_text(rx0, 124.5f, 3.6f, t, now <= 0 ? 0xF29AA8 : C_SOFT, 0);
+    if (mt_odds[v] >= 0) {
+        snprintf(t, sizeof t, "Their turns line up about %d times in 100", mt_odds[v]);
+        m_text(rx0, 131.0f, 3.6f, t, C_SOFT, 0);
+    }
+    /* the letters */
+    const float by0 = 146.0f, by1 = 158.0f, tw = 15.4f, gap = (rx1 - rx0 - 8.0f * 15.4f) / 7.0f;
+    if (noted) m_text(rx0, 141.5f, 3.8f, prep_note, 0xA8F0B4, 0);
+    else {
+        snprintf(t, sizeof t, mt_pick ? "Which letter? %c now: %s" : "%c now: %s", 'A' + mt_letter, TR(mt_holds(mt_now, mt_now_plans, mt_letter)));
+        m_text(rx0, 141.5f, 3.8f, t, mt_pick ? C_GOLD : C_SOFT, 0);
+    }
+    for (int s = 0; s < MACROS_N; s++) {
+        float x0 = rx0 + (tw + gap) * (float)s, x1 = x0 + tw;
+        int on = s == mt_letter, empty = macro_empty(mt_now, s);
+        if (on && mt_pick) m_box(x0, by0, x1, by1, 4.5f, C_GOLD, C_GOLD_LOW, 255);
+        else if (on || mt_pick) m_box(x0, by0, x1, by1, 4.5f, 0x3A4C8E, 0x2A3870, 255);
+        else m_box(x0, by0, x1, by1, 4.5f, 0x1E2A5C, 0x18214A, 255);
+        snprintf(t, sizeof t, "%c", 'A' + s);
+        m_text((x0 + x1) / 2.0f, by0 + 8.4f, 4.8f, t, on && mt_pick ? C_INK : empty && !mt_pick ? C_DIM : C_TEXT, 2);
+        if (!empty) m_box((x0 + x1) / 2.0f - 1.2f, by1 + 1.2f, (x0 + x1) / 2.0f + 1.2f, by1 + 3.6f, 1.2f, 0x7CDC8E, 0x7CDC8E, 255);
+        m_hit(x0, by0 - 2.0f, x1, by1 + 4.0f, HIT_PAGE, 100 + s);
+    }
 }
 
 
@@ -9397,11 +9924,12 @@ static void rail_pick(int i) {
     else if (menu_screen == MENU_JOURNAL) { j_tab = i; j_scroll = 0; menu_sel = 0; }
     else if (menu_screen == MENU_LOAD) load_page = i;
     else if (menu_screen == MENU_MODS_LIST) { if (i != mods_cat) mods_open(i); }
+    else if (macro_page() >= 0) { if (i != macro_page()) macro_page_open(i); }
     else if (i != bonus_page()) bonus_open(i);
 }
 
 static void menu_layout(float W, float H) {
-    char hint[200];
+    char hint[400];
     menu_hint(hint, sizeof hint);
     if (menu_screen == MENU_LAUNCHER) {
         draw_launcher(W, H, hint);
@@ -9442,7 +9970,11 @@ static void menu_layout(float W, float H) {
                    : menu_screen == MENU_ARENA ? draw_arena : menu_screen == MENU_WAVE ? draw_wave
                    : menu_screen == MENU_WAVE_SETUP ? draw_wave_setup : menu_screen == MENU_WAVE_RESULT ? draw_wave_result
                    : menu_screen == MENU_JUKEBOX ? draw_jukebox : NULL;
-    if (bonus) {                                     /* Bonus: its three pages (the Jukebox: the launcher's); a screen
+    static const char *const MACRO_PAGES[3] = {"Ready-made", "Your macros", "Saved sets"};
+    if (macro_page() >= 0) {                         /* Macro templates, over the running game */
+        MenuBody body = macro_page() == 0 ? draw_macro_ready : macro_page() == 1 ? draw_arena_prep : draw_arena_tpl;
+        draw_railed(W, H, "Macro templates", MACRO_PAGES, 3, macro_page(), 1, 0u, body, hint);
+    } else if (bonus) {                              /* Bonus: its three pages (the Jukebox: the launcher's); a screen
                                                       * inside one shows them, not to be tapped */
         int top = menu_screen == MENU_ARENA || menu_screen == MENU_WAVE || menu_screen == MENU_JUKEBOX;
         draw_railed(W, H, "Bonus", BONUS_PAGES, 3, bonus_page(), top, in_launcher ? 0u : 4u, bonus, hint);
@@ -9518,7 +10050,7 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
                         launch_party_sig(), bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
-                        (uint64_t)welcome_step, (uint64_t)ui_lang};
+                        (uint64_t)welcome_step, (uint64_t)ui_lang, mt_sig()};
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) h = (h ^ parts[i]) * 1099511628211ull;
     for (int i = 0; i < NSETTINGS; i++)
@@ -9569,7 +10101,7 @@ static void menu_draw(void) {
                    || menu_screen == MENU_ARENA_PREP || menu_screen == MENU_ARENA_TPL || menu_screen == MENU_WAVE
                    || menu_screen == MENU_WAVE_SETUP || menu_screen == MENU_WAVE_RESULT || menu_screen == MENU_BONUS || menu_screen == MENU_MODS
                    || menu_screen == MENU_MODS_LIST
-                   || menu_screen == MENU_JUKEBOX || menu_screen == MENU_START;
+                   || menu_screen == MENU_JUKEBOX || menu_screen == MENU_START || menu_screen == MENU_MACROS;
         int big = settings || load || menu_screen == MENU_JOURNAL || menu_screen == MENU_REWIND;
         W = big ? 288.0f : menu_screen == MENU_QUIT ? 176.0f : 168.0f;
         H = settings ? SETTINGS_H : load ? LOAD_H : menu_screen == MENU_REWIND ? rewind_menu_h(W) : big ? 168.0f
@@ -9660,6 +10192,8 @@ static void menu_wheel(float y) {
         if (prep_pick_top > most) prep_pick_top = most;
         if (prep_pick_sel < prep_pick_top) prep_pick_sel = prep_pick_top;   /* the choice stays in view */
         if (prep_pick_sel >= prep_pick_top + PICK_ROWS) prep_pick_sel = prep_pick_top + PICK_ROWS - 1;
+    } else if (menu_screen == MENU_MACROS) {
+        mt_scroll(-steps);
     } else if (menu_screen == MENU_JUKEBOX) {
         jukebox_scroll(-steps);
     } else if (menu_screen == MENU_SETTINGS && page_now()->n > settings_rows()) {
@@ -9723,6 +10257,8 @@ static void menu_tap(float rx, float ry) {
             else if (h->kind == HIT_JUP) journal_input(1, 0, 0, 0, 0);
             else if (h->kind == HIT_JDOWN) journal_input(0, 1, 0, 0, 0);
             else if (h->kind == HIT_ROW) menu_sel = h->index;
+        } else if (menu_screen == MENU_MACROS) {    /* a ready-made macro, a letter for it, the arrows */
+            mt_tap(h->kind, h->index);
         } else if (menu_screen == MENU_ARENA_PREP) {   /* a macro, a turn (its left half back), a button */
             const ArenaBoss *ab = prep_src();
             int ix = h->index;
@@ -9799,6 +10335,11 @@ static void menu_hover(float rx, float ry) {
         }
         if (h->kind == HIT_ROW && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) {
             menu_sel = h->index;
+            return;
+        }
+        if (menu_screen == MENU_MACROS && mt_pick && h->kind == HIT_PAGE && h->index >= 100 && h->index < 100 + MACROS_N
+            && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) {   /* (a letter awaited: the one under the mouse) */
+            mt_letter = h->index - 100;
             return;
         }
         if (h->kind == HIT_BIND && !bind_wait && rx >= h->x0 && ry >= h->y0 && rx < h->x1 && ry < h->y1) {   /* (Buttons) */
@@ -10408,7 +10949,7 @@ static void map_paint(int hint_kind) {
         }
     }
     {   /* how to use it */
-        char hint[200];
+        char hint[400];
         if (hint_kind == 1)
             SDL_snprintf(hint, sizeof hint, "D-pad or stick: move      LB / RB: zoom      %s: walk there      %s: close",
                          pad_button_name(pad_of[IN_C]), pad_button_name(pad_of[IN_B]));
@@ -10892,6 +11433,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             if (is_key(sc, IN_AUTO) && !in_launcher) toggle_auto_text();
             if (is_key(sc, IN_ENCOUNTERS) && !in_launcher) toggle_encounters();
             if (is_key(sc, IN_MAP) && !in_launcher) map_toggle();
+            if (templates_key(sc) && templates_ready()) macro_menu_open();   /* the Macros screen: the ready-made ones */
             if (e.key.key == SDLK_F9) cycle_battle_depth();
             if (e.key.key == SDLK_F8) cycle_battle_fog();
             break;
@@ -10918,6 +11460,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
                 break;
             }
             if (!menu_is_open()) {
+                if (b == templates_pad() && templates_ready()) { macro_menu_open(); break; }   /* (the Macros screen's) */
                 if (b == pad_of[IN_REWIND] && !in_launcher) rewind_button(1, 1);
                 if (b == pad_of[IN_AUTO] && !in_launcher) toggle_auto_text();
                 if (b == pad_of[IN_ENCOUNTERS] && !in_launcher) toggle_encounters();
@@ -11005,6 +11548,7 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             menu_tex = texture = depth_texture = emblem_tex = halo_tex = logo_tex = logo_glow_tex = mote_tex = NULL;
             menu_tex_w = tex_w = depth_tex_w = emblem_n = logo_tw = 0;
             map_textures_lost();
+            note_lost();
             mwlogo_lost();
             break;
         case SDL_EVENT_FINGER_DOWN:
@@ -11293,6 +11837,10 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         if (map_open && test_map_go) { map_walk(map_tx, map_ty); SDL_Log("map: %s", map_open ? map_note : "walking"); }
         test_map_frame = 0;
     }
+    fieldmenu_set_templates(templates_on() ? templates_key_name() : NULL);   /* the Macros screen's Templates button */
+    if (fieldmenu_templates_asked() && templates_ready()) macro_menu_open();
+    if (test_macros_frame && frame_count == test_macros_frame) { macro_menu_open(); menu_opened = 0; }   /* testing: --macros */
+    if (menu_is_open()) game_prep_apply();               /* Your macros: a change there is the game's at once */
     if ((paused || menu_is_open()) && !menu_live()) {    /* the game holds: so do the rumble and the sound */
         rumble_off();
         audio_rest();
@@ -11414,6 +11962,19 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     enc_watch();                                         /* a random battle struck: its way in */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
+    macros_suspend(arena_mode || wave_mode);             /* (their parties are their own) */
+    if (!continuing_now && macros_frame()) {             /* the party changed: so did they */
+        SDL_snprintf(macro_note, sizeof macro_note, "Macros follow the party");
+        macro_note_until = SDL_GetTicks() + 2600;
+    }
+    if (!continuing_now && ui_ram16(0xEF00) == 0x0C && !ui_ram16(0xEC20) && SDL_GetTicks() >= macro_note_until && templates_on()) {
+        unsigned v = macros_found_news();                /* a combination came off for the first time: told once the party walks on */
+        int n = 0, last = 0;
+        for (int c = 0; c < MACROS_COMBOS; c++) if (v >> c & 1) { n++; last = c; }
+        if (n == 1) SDL_snprintf(macro_note, sizeof macro_note, "%s is in the macro templates now", TR(macros_name(MP_COMBO + last)));
+        else if (n) SDL_snprintf(macro_note, sizeof macro_note, "%d combinations are in the macro templates now", n);
+        if (n) macro_note_until = SDL_GetTicks() + 4500;
+    }
     if (!continuing_now && !auto_loading && !arena_mode) {   /* the auto save, when one is due and can be made */
         static uint8_t made[AUTOSAVE_SIZE];
         if (autosave_frame(made)) auto_write(made);
@@ -11453,7 +12014,8 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (now - last > 8000000000ull) { explored_store(); last = now; }
         }
     }
-    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning) {   /* fast forward (or Continue's way in): no pacing */
+    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning || frame_count < test_fast_until) {   /* fast
+                                                      * forward (or Continue's way in): no pacing */
         next_deadline = now;
         work_start = SDL_GetTicksNS();
         perf_frame_start();
@@ -13709,6 +14271,7 @@ int main(int argc, char **argv) {
     }
     int play_now = 0;
     rewind_on_keep = rw_on_keep;                         /* (each state's picture, for the rewind menu) */
+    rewind_on_restore = rw_on_restore;                   /* (the macros are another moment's) */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--rom") && i + 1 < argc) rom_arg = argv[++i];
         else if (!strcmp(argv[i], "--save") && i + 1 < argc) save_arg = argv[++i];
@@ -13763,6 +14326,10 @@ int main(int argc, char **argv) {
                 if (*e == ':') test_map_y = strtof(e + 1, &e);
                 test_map_go = *e == ':';
             }
+        } else if (!strcmp(argv[i], "--macros") && i + 1 < argc) {
+            test_macros_frame = strtoull(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--test-fast") && i + 1 < argc) {
+            test_fast_until = strtoull(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--menu-script") && i + 1 < argc) {   /* with --menu: see menu_script_step */
             test_menu_script = argv[++i];
         } else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
