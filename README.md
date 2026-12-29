@@ -350,8 +350,15 @@ ends it). The prologue's words are read from your ROM and drawn in the
 frame (a translation mod's, if it has them), the voice pack's narrator
 speaks them when Scene voices is on, and the logo, the title cards, the
 townspeople and Professor Holt are drawn from your ROM: the pack holds none
-of the game's art. The player: `film_play` in `runtime/main_sdl.c`, the
-ROM's pictures `runtime/filmart.c`.
+of the game's art. Its scenes in space are flown through in 3D (PsiLok's
+idea): the planets are your ROM's own world maps laid on balls, the film's
+drawn pictures stand before them, and as the title comes the camera comes to
+rest exactly where the game's title screen was taken from, its background
+laid out in space. That takes the pack's `opening.over` (0.9.2 on), a
+graphics card and the launcher's maps, which the first start makes; without
+them, or with `enhance.film_space = off`, the whole film is as it was drawn.
+The player: `film_play` in `runtime/main_sdl.c`, the ROM's pictures
+`runtime/filmart.c`, the space `runtime/filmspace.c`.
 
 **The flight to Aiedo** (PsiLok's idea): after the Cinematic opening a new
 game goes on with eighteen seconds in 3D, over the star Algol, on to Motavia

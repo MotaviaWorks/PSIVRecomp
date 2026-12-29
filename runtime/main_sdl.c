@@ -78,6 +78,7 @@
 #include "launcher_logo.h"
 #include "mwlogo.h"                                  /* the MotaviaWorks mark (PsiLok's own), a block in space: the openings, the launcher's corner */
 #include "tour.h"                                    /* a new game's flight, from Algol down to Aiedo */
+#include "filmspace.h"                               /* the opening film's scenes in space */
 #include "sfx.h"
 #include "diag.h"
 #include "frame.h"
@@ -745,6 +746,7 @@ static Setting settings[] = {
     {"ui.particles", "off", "an experiment: lights flying across the launcher's sky, behind its menus -- off, motes (soft dust drifting), streaks (shooting stars), embers (sparks rising)"},
     {"enhance.save_dive", "globe", "a save's dive (Menu transitions: dramatic): globe = the planet comes up from under the screen as a ball turning under the stars, the save's spot marked on it, then the view falls on the spot and the ball opens out into the map; map = straight down the flat map, through clouds"},
     {"enhance.dive_music", "zone", "what sounds under a save's dive (Menu transitions: dramatic): zone = the music of the place the save was made in, rising from nothing as the planet comes up, and going on into the game; menu = the launcher's song, fading as the leader lands"},
+    {"enhance.film_space", "on", "the opening film: its scenes in space flown through in 3D, on to the very view of the game's title screen, all that is on the ground as it is drawn; from your ROM's own maps and title, once the settings' previews have them, and with the film's opening.over (without them: the whole film as it is drawn): on / off"},
     {"enhance.new_game_tour", "on", "a new game by way of the opening film (Menu transitions: dramatic): after it a flight, over the star Algol, on to Motavia with Dezolis beyond it, and down into Aiedo, where the game starts; drawn from your ROM's own maps, with no music, only what there is to hear (Effects volume); any button skips it: on / off"},
     {"ui.logo", "game", "the launcher's logo: game (the game's own, from the title screen of your ROM, with the port's IV and RECOMP beside it; the port's artwork until a ROM is installed), or art (the port's artwork always)"},
     {"ui.menu_sequence", "on", "the launcher's menu, when it appears: its words come in one after another, each fading in as it slides to its place: on / off"},
@@ -5149,7 +5151,7 @@ static void mods_add_voices(const char *path) {
     voice_quip();
 }
 
-/* The opening film (a download of its own since 0.9.1: opening.film, opening.cues, opening.wav in a .zip) into the
+/* The opening film (a download of its own since 0.9.1: opening.film, opening.cues, opening.wav, opening.over in a .zip) into the
  * opening folder, its files of the same name replaced: then Start game offers the Cinematic opening, and the launcher
  * plays it left idle. Its pictures hold none of the game's art: the logo, the cards, the people are drawn from your ROM */
 typedef struct { char prefix[300], dir[1100]; int found, files, failed; size_t biggest; } ZipFilm;
@@ -5176,7 +5178,7 @@ static int zip_put_film(const char *name, size_t nlen, const uint8_t *data, size
     memcpy(rest, name + pl, nlen - pl);
     rest[nlen - pl] = 0;
     if (SDL_strcasecmp(rest, "opening.film") && SDL_strcasecmp(rest, "opening.cues") && SDL_strcasecmp(rest, "opening.wav") &&
-        SDL_strcasecmp(rest, "README.txt"))
+        SDL_strcasecmp(rest, "opening.over") && SDL_strcasecmp(rest, "README.txt"))
         return 1;
     snprintf(out, sizeof out, "%s/%s", z->dir, rest);
     if (SDL_SaveFile(out, data, size)) z->files++;
@@ -5193,6 +5195,9 @@ static int film_install(const char *picked, const uint8_t *data, size_t n, char 
     char err[300] = "";
     path_in_home(z.dir, sizeof z.dir, "opening");
     SDL_CreateDirectory(z.dir);
+    char over[1100];
+    path_in_home(over, sizeof over, "opening/opening.over");
+    if (file_exists(over)) SDL_RemovePath(over);     /* (the front pictures of the film before: this one brings its own, if it has any) */
     int r = unzip_each(data, n, buf, z.biggest ? z.biggest : 1, zip_put_film, &z, err, sizeof err);
     free(buf);
     if (r < 0 || z.failed || !film_there()) {
@@ -6157,8 +6162,10 @@ static void rewind_button(int down, int is_pad) {
 }
 
 /* Start game, with an opening film in the opening folder: the original title, or the film */
+static void tour_prepare(int now);
 static void start_enter(void) {
     launcher_sfx(LOAD_OPEN_SFX, 350);
+    tour_prepare(1);                                 /* (what the film and the flight after it need, made while one is chosen) */
     menu_screen = MENU_START;
     menu_sel = start_film;
 }
@@ -12941,15 +12948,44 @@ static void film_press(void) {
     film_asked = now;
 }
 
-static void tour_prepare(int now);
+static int film_space_there(void) {                  /* its front pictures, clear where its space shows through (filmspace.h) */
+    char p[1100];
+    path_in_home(p, sizeof p, "opening/opening.over");
+    return SDL_strcasecmp(setting("enhance.film_space"), "off") && file_exists(p);
+}
+static int film_space(int wait_ms);
 static void film_play(void) {
     char p[1100];
-    ClipReader r;
+    ClipReader r, o = {0};
     path_in_home(p, sizeof p, "opening/opening.film");
     if (!clip_reader_open(p, &r)) { SDL_Log("opening film: %s can't be read", p); return; }
+    menu_screen = MENU_FILM;
+    menu_sel = 0;
+    n_menu_hits = 0;                                   /* (a tap anywhere is a press) */
+    menu_panel = (SDL_FRect){0, 0, 0, 0};
+    film_skip = 0;
+    film_asked = SDL_GetTicks() + 10000;
+    /* its scenes in space: flown through, once what they need is made (a moment in the dark for it, if it has only been
+     * begun: tour_prepare); until then as they are drawn in the film itself */
+    int space = 0, passed = 0;
+    if (film_space_there()) {
+        path_in_home(p, sizeof p, "opening/opening.over");
+        if (clip_reader_open(p, &o) && o.w == r.w && o.h == r.h && o.n == r.n && o.fps == r.fps) space = film_space(film_attract ? 0 : 2500);
+        else { clip_reader_close(&o); memset(&o, 0, sizeof o); space = -1; }
+    } else space = -1;
+    SDL_Texture *front = space < 0 ? NULL : SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h);
     SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h), *big = NULL;
     uint32_t *pic = malloc((size_t)r.w * (size_t)r.h * 4);
-    if (!tex || !pic) { if (tex) SDL_DestroyTexture(tex); free(pic); clip_reader_close(&r); return; }
+    if (!tex || !pic) {
+        if (tex) SDL_DestroyTexture(tex);
+        if (front) SDL_DestroyTexture(front);
+        free(pic);
+        clip_reader_close(&r);
+        if (o.px) clip_reader_close(&o);
+        if (space > 0) space_done();
+        return;
+    }
+    if (front) SDL_SetTextureScaleMode(front, SDL_SCALEMODE_PIXELART);
     path_in_home(p, sizeof p, "opening/opening.cues");
     char *cues = SDL_LoadFile(p, NULL);                /* (ends with a 0) */
     bus_init(rom_buf, rom_size);                       /* (the ROM, if the launcher's music did not need it) */
@@ -12994,16 +13030,13 @@ static void film_play(void) {
             SDL_ResumeAudioStreamDevice(voice);
         }
     }
-    menu_screen = MENU_FILM;
-    menu_sel = 0;
-    n_menu_hits = 0;                                   /* (a tap anywhere is a press) */
-    menu_panel = (SDL_FRect){0, 0, 0, 0};
-    film_skip = 0;
     film_asked = SDL_GetTicks() + 900;
     uint64_t t0 = SDL_GetTicksNS(), leaving = 0, passes = 0;
     int word_lines = 0, sayings = filmart_sayings(&word_lines);
     SDL_Log("opening film: %d pictures, %.1f s, %d from the ROM, its words %d times (%d lines)", r.n, (double)r.n / r.fps, arts, sayings, word_lines);
-    int over = 0;                                      /* the last one shown had some of the game's on it */
+    int over = 0, shown = 0;                           /* the last one shown had some of the game's on it; how often the window was drawn */
+    double slow = 0.0;
+    uint64_t was = t0;
     for (;;) {
         handle_events(NULL, 0, 0);
         if (test_menu_script) menu_script_step();
@@ -13017,8 +13050,24 @@ static void film_play(void) {
         int read = 0, ok = 1;
         while (ok && r.k <= at) { ok = clip_reader_next(&r); read |= ok; }
         if (!ok) break;
+        int out_there = 0;
+        if (space >= 0) {                              /* (between its scenes: is it made by now?) */
+            if (!space && !space_shot(now)) space = film_space(0);
+            out_there = space > 0 ? space_shot(now) : 0;
+            int more = 0;
+            while (o.k <= at && clip_reader_next(&o)) more = 1;
+            if (more && front) {
+                for (int i = 0; i < o.w * o.h; i++) {
+                    uint32_t v = o.px[i], cr = v >> 11, cg = v >> 5 & 63, cb = v & 31;
+                    pic[i] = v == 0xF81Fu ? 0 : 0xFF000000u | (cr << 3 | cr >> 2) << 16 | (cg << 2 | cg >> 4) << 8 | (cb << 3 | cb >> 2);   /* (0xF81F: clear) */
+                }
+                SDL_UpdateTexture(front, NULL, pic, o.w * 4);
+            }
+        }
         int art = filmart_active(now);
-        if (read || art || over) {
+        if (out_there == 2) { passed |= read; read = art = 0; }   /* (the film's own picture isn't seen) */
+        else { read |= passed; passed = 0; }
+        if (read || art || (over && out_there != 2)) {
             for (int i = 0; i < r.w * r.h; i++) {
                 uint32_t v = r.px[i], cr = v >> 11, cg = v >> 5 & 63, cb = v & 31;
                 pic[i] = 0xFF000000u | (cr << 3 | cr >> 2) << 16 | (cg << 2 | cg >> 4) << 8 | (cb << 3 | cb >> 2);
@@ -13052,26 +13101,35 @@ static void film_play(void) {
         int ow, oh;
         SDL_GetRenderOutputSize(renderer, &ow, &oh);
         float s = fminf((float)ow / (float)r.w, (float)oh / (float)r.h);
+        SDL_FRect dst = {floorf(((float)ow - (float)r.w * s) / 2), floorf(((float)oh - (float)r.h * s) / 2), (float)r.w * s, (float)r.h * s};
+        film_dst = dst;
+        if (out_there) {                             /* its space, the drawn picture before it */
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_PIXELART);
+            space_draw(&dst, now, out_there == 2 ? front : tex);
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+        }
         int k = (int)ceilf(s - 0.001f);
         if (k < 1) k = 1;
         if (k > 8) k = 8;
-        if (k != big_k) {
+        if (!out_there && k != big_k) {
             if (big) SDL_DestroyTexture(big);
             big = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, r.w * k, r.h * k);
             if (big) SDL_SetTextureScaleMode(big, SDL_SCALEMODE_LINEAR);
             big_k = k;
         }
-        if (big) {
-            SDL_SetRenderTarget(renderer, big);
-            SDL_RenderTexture(renderer, tex, NULL, NULL);
-            SDL_SetRenderTarget(renderer, NULL);
+        if (!out_there) {
+            if (big) {
+                SDL_SetRenderTarget(renderer, big);
+                SDL_RenderTexture(renderer, tex, NULL, NULL);
+                SDL_SetRenderTarget(renderer, NULL);
+            }
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderTexture(renderer, big ? big : tex, NULL, &dst);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-        SDL_FRect dst = {floorf(((float)ow - (float)r.w * s) / 2), floorf(((float)oh - (float)r.h * s) / 2), (float)r.w * s, (float)r.h * s};
-        film_dst = dst;
-        SDL_RenderTexture(renderer, big ? big : tex, NULL, &dst);
         menu_draw();                                 /* its words, and how to skip it */
         if (out > 0.0f) {
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(fminf(out, 1.0f) * 255.0f));
@@ -13081,17 +13139,23 @@ static void film_play(void) {
         test_shots();
         SDL_RenderPresent(renderer);
         SDL_Delay(4);
+        uint64_t n = SDL_GetTicksNS();
+        if (shown++ && (double)(n - was) / 1e6 > slow) slow = (double)(n - was) / 1e6;
+        was = n;
     }
-    SDL_Log("opening film: %s after %.1f s%s", leaving ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9,
-            voice ? "" : " (no voice)");
+    SDL_Log("opening film: %s after %.1f s%s (shown %d times, the longest %.0f ms)", leaving ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9,
+            voice ? "" : " (no voice)", shown, slow);
     if (voice) SDL_Log("opening film: %d passages spoken by the voice pack's narrator", voiced);
     if (snd) SDL_DestroyAudioStream(snd);
     if (voice) SDL_DestroyAudioStream(voice);
     if (big) SDL_DestroyTexture(big);
+    if (front) SDL_DestroyTexture(front);
     SDL_DestroyTexture(tex);
     free(pic);
     filmart_free();
     clip_reader_close(&r);
+    if (o.px) clip_reader_close(&o);
+    if (space > 0) space_done();
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_RenderPresent(renderer);
@@ -13928,68 +13992,132 @@ static void dive_watch(void) {
     dive_wait = 0;
 }
 
-/* ------------------------------------------------------------------ a new game's flight
- * After the opening film (PsiLok, 2026-12-26: "an intro when starting a new game after the cinematic. Could we have a 3d
- * tour starting from the sun, reveal two planets Dezolis, and Motavia, then fly into motavia into the town the game
- * starts in, fade to black"; "no music, and just ambience"): tour.h, with the planets' maps and Aiedo's (PREVIEWS: lmota,
- * ldezo, laiedo). The game starts at Chaz's, in the dark, with Alys calling him: the flight ends in at his door. What it
- * needs is read and made while the film plays. Without the maps, or with Menu transitions plain, the game starts as it
- * always did. Any press cuts it short. */
+/* ------------------------------------------------------------------ the opening film's space, and a new game's flight after it
+ * The film's scenes in space are flown through (filmspace.h; PsiLok, 2026-12-26: "the intro cinematic be a hybrid of the 3D
+ * space and animations from the cinematic opening"), its drawn pictures before them. After the film (PsiLok, the same
+ * day: "an intro when starting a new game after the cinematic. Could we have a 3d tour starting from the sun, reveal two
+ * planets Dezolis, and Motavia, then fly into motavia into the town the game starts in, fade to black"; "no music, and
+ * just ambience") comes a flight, tour.h: the game starts at Chaz's, in the dark, with Alys calling him, and it ends in
+ * at his door.
+ * Both are made of the planets' maps and Aiedo's (PREVIEWS: lmota, ldezo, laiedo) and the title screen, all from the ROM.
+ * What they need is read and made on three threads, begun as Start game asks how to begin, or before the launcher's idle
+ * film. Without the maps or a graphics card, or switched off, the film is as it was drawn, and the game starts as it
+ * always did; so it does with Menu transitions plain. Any press cuts the flight short. */
 static const char *const TOUR_CLIPS[3] = {"lmota", "ldezo", "laiedo"};
-static struct { SDL_Thread *th; SDL_AtomicInt done; char path[3][1200]; Clip map[3]; TourPics p; } tour_bg;   /* (done: 1 ready, -1 no) */
+static struct {
+    SDL_Thread *th[3];
+    SDL_AtomicInt busy, no_space, no_flight;         /* how many of them are at work; what couldn't be made */
+    int on, space;                                   /* begun; the film's too */
+    uint64_t t0;
+    char path[3][1200];
+    Clip map[3];
+    TourPics p;
+    SpacePics s;
+} tour_bg;
 
-static int SDLCALL tour_unpack(void *unused) {
-    (void)unused;
+static SDL_Thread *tour_letting;                      /* (it being let go) */
+static int flight_on(void) { return transitions_on() && SDL_strcasecmp(setting("enhance.new_game_tour"), "off"); }
+static int SDLCALL tour_unpack(void *which) {
+    int part = (int)(intptr_t)which, ok = 1;
     TourPics *p = &tour_bg.p;
-    int ok = 1;
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);   /* (the film plays) */
-    memset(p, 0, sizeof *p);
-    for (int i = 0; i < 3 && ok; i++) ok = clip_load(tour_bg.path[i], &tour_bg.map[i]) && tour_bg.map[i].n >= 1;
-    for (int i = 0; i < 2 && ok; i++) { p->world[i] = tour_bg.map[i].px; p->ww[i] = tour_bg.map[i].w; p->wh[i] = tour_bg.map[i].h; }
-    if (ok) {
-        p->town = tour_bg.map[2].px;
-        p->tw = tour_bg.map[2].w;
-        p->th = tour_bg.map[2].h;
-        ok = tour_make(p);
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);   /* (the launcher, or the film, goes on) */
+    if (part < 2) ok = space_make(&tour_bg.s, NULL, part);
+    else {
+        for (int i = 0; i < 3 && ok; i++) ok = clip_load(tour_bg.path[i], &tour_bg.map[i]) && tour_bg.map[i].n >= 1;
+        for (int i = 0; i < 2 && ok; i++) { p->world[i] = tour_bg.map[i].px; p->ww[i] = tour_bg.map[i].w; p->wh[i] = tour_bg.map[i].h; }
+        if (ok) {
+            p->town = tour_bg.map[2].px;
+            p->tw = tour_bg.map[2].w;
+            p->th = tour_bg.map[2].h;
+            ok = tour_make(p);
+        }
+        if (!ok) SDL_SetAtomicInt(&tour_bg.no_flight, 1);
+        if (ok && tour_bg.space) ok = space_make(&tour_bg.s, p, 2);
     }
-    SDL_SetAtomicInt(&tour_bg.done, ok ? 1 : -1);
+    if (!ok) SDL_SetAtomicInt(&tour_bg.no_space, 1);
+    SDL_AddAtomicInt(&tour_bg.busy, -1);
     return 0;
 }
-/* begun once the maps are there (a first start's are still being made as the film starts); now: look this instant */
+/* begun once the maps are there (a first start's are still being made); now: look this instant */
 static void tour_prepare(int now) {
     static uint64_t next;
-    if (tour_bg.th || (!now && SDL_GetTicks() < next)) return;
+    if ((tour_bg.on && !tour_letting) || (!now && SDL_GetTicks() < next)) return;
     next = SDL_GetTicks() + 500;
     const char *by = SDL_GetRendererName(renderer);
-    if (!transitions_on() || !rom_ready || !SDL_strcasecmp(setting("enhance.new_game_tour"), "off")) return;
+    int space = film_space_there();
+    if (!rom_ready || !film_there() || classic_mode() || (!space && !flight_on())) return;
     if (by && !strcmp(by, "software")) return;       /* (no graphics card: a handful of pictures a second) */
+    if (tour_letting) { SDL_WaitThread(tour_letting, NULL); tour_letting = NULL; }
     for (int i = 0; i < 3; i++) if (!transition_clip(TOUR_CLIPS[i], tour_bg.path[i], sizeof tour_bg.path[i])) return;
-    SDL_SetAtomicInt(&tour_bg.done, 0);
-    tour_bg.th = SDL_CreateThread(tour_unpack, "psiv-tour", NULL);
-}
-static void tour_play(void) {
-    int ow, oh, shown = 0, up = 0;
-    uint64_t w0 = SDL_GetTicksNS(), passes = 0;
-    tour_prepare(1);
-    if (!tour_bg.th) {
-        if (transitions_on()) SDL_Log("new game: no flight (its maps aren't made yet, there is no graphics card, or it is off)");
-        return;
+    if (!m68k_rom) bus_init(rom_buf, rom_size);      /* (the launcher's music puts the ROM there; without it) */
+    tour_bg.space = space && filmart_title(tour_bg.s.title, tour_bg.s.logo);
+    tour_bg.on = 1;
+    tour_bg.t0 = SDL_GetTicksNS();
+    int first = tour_bg.space ? 0 : 2;
+    SDL_SetAtomicInt(&tour_bg.no_space, !tour_bg.space);
+    SDL_SetAtomicInt(&tour_bg.no_flight, 0);
+    SDL_SetAtomicInt(&tour_bg.busy, 3 - first);
+    for (int i = first; i < 3; i++) {
+        if ((tour_bg.th[i] = SDL_CreateThread(tour_unpack, "psiv-tour", (void *)(intptr_t)i)) != NULL) continue;
+        SDL_SetAtomicInt(&tour_bg.no_space, 1);
+        if (i == 2) SDL_SetAtomicInt(&tour_bg.no_flight, 1);
+        SDL_AddAtomicInt(&tour_bg.busy, -1);
     }
-    menu_screen = MENU_SCENE;
-    menu_sel = 0;
-    n_menu_hits = 0;
-    scene_skip = 0;
-    while (!SDL_GetAtomicInt(&tour_bg.done)) {       /* (the film skipped at once: a moment in the dark) */
+}
+/* till they are made: in the dark, at most that long */
+static void tour_wait(int ms) {
+    for (uint64_t w0 = SDL_GetTicks(); tour_bg.on && SDL_GetAtomicInt(&tour_bg.busy) && SDL_GetTicks() - w0 < (uint64_t)ms;) {
         handle_events(NULL, 0, 0);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderPresent(renderer);
         SDL_Delay(8);
     }
-    SDL_WaitThread(tour_bg.th, NULL);
-    tour_bg.th = NULL;
+}
+static int SDLCALL tour_drop(void *unused) {         /* all of it let go, once the threads are through */
+    (void)unused;
+    for (int i = 0; i < 3; i++) {
+        if (tour_bg.th[i]) SDL_WaitThread(tour_bg.th[i], NULL);
+        tour_bg.th[i] = NULL;
+    }
+    tour_free(&tour_bg.p);
+    space_free(&tour_bg.s);
+    for (int i = 0; i < 3; i++) clip_free(&tour_bg.map[i]);
+    memset(&tour_bg.p, 0, sizeof tour_bg.p);
+    tour_bg.on = 0;
+    return 0;
+}
+static void tour_let_go(void) {                      /* (begun, and then something else was chosen: meanwhile) */
+    if (!tour_bg.on || tour_letting) return;
+    if (!(tour_letting = SDL_CreateThread(tour_drop, "psiv-tour-drop", NULL))) tour_drop(NULL);
+}
+/* the film's space, up: 1; not made yet: 0 (wait_ms: how long to wait for it); it can't be: -1 */
+static int film_space(int wait_ms) {
+    tour_prepare(wait_ms > 0);
+    if (wait_ms > 0) tour_wait(wait_ms);
+    if (!tour_bg.on || tour_letting || SDL_GetAtomicInt(&tour_bg.busy)) return 0;
+    uint64_t t0 = SDL_GetTicksNS();
+    int up = !SDL_GetAtomicInt(&tour_bg.no_space) && space_begin(renderer, &tour_bg.p, &tour_bg.s);
+    SDL_Log("opening film: %s", up ? "its scenes in space flown through" : "all of it as it is drawn (its space can't be made)");
+    if (up) SDL_Log("opening film: ... ready %.1f s after it was begun, %.0f ms to hand over", (double)(t0 - tour_bg.t0) / 1e9, (double)(SDL_GetTicksNS() - t0) / 1e6);
+    return up ? 1 : -1;
+}
+static void tour_play(void) {
+    int ow, oh, shown = 0, up = 0;
+    uint64_t w0 = SDL_GetTicksNS(), passes = 0;
+    if (flight_on()) tour_prepare(1);
+    if (!tour_bg.on || tour_letting || !flight_on()) {
+        if (transitions_on()) SDL_Log("new game: no flight (its maps aren't made yet, there is no graphics card, or it is off)");
+        tour_let_go();
+        return;
+    }
+    menu_screen = MENU_SCENE;
+    menu_sel = 0;
+    n_menu_hits = 0;
+    scene_skip = 0;
+    tour_wait(60000);                                /* (the film skipped at once: a moment in the dark) */
     double waited = (double)(SDL_GetTicksNS() - w0) / 1e9, slow = 0.0;
-    if (SDL_GetAtomicInt(&tour_bg.done) > 0 && !scene_skip) up = tour_begin(renderer, &tour_bg.p);
+    if (!SDL_GetAtomicInt(&tour_bg.no_flight) && !scene_skip) up = tour_begin(renderer, &tour_bg.p);
     if (up) {
         float t = 0.0f, left = -1.0f, end = tour_length();
         float vol = (float)setting_int("audio.volume") / 100.0f * (float)setting_int("audio.effects") / 100.0f;
@@ -14030,9 +14158,7 @@ static void tour_play(void) {
         if (snd) SDL_DestroyAudioStream(snd);
     } else SDL_Log("new game: the flight can't be shown (%s)", scene_skip ? "skipped" : SDL_GetError());
     tour_done();
-    tour_free(&tour_bg.p);
-    for (int i = 0; i < 3; i++) clip_free(&tour_bg.map[i]);
-    memset(&tour_bg, 0, sizeof tour_bg);
+    tour_drop(NULL);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_RenderPresent(renderer);
@@ -14336,6 +14462,7 @@ static void launcher(void) {
         if (menu_screen != MENU_LAUNCHER || jukebox_song
             || (!test_menu_script && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)))
             input_at = SDL_GetTicks();               /* (idle only on the title itself, in front, no song chosen) */
+        else if (SDL_GetTicks() - input_at >= LAUNCH_IDLE_MS - 8000 && SDL_GetTicks() - input_at < LAUNCH_IDLE_MS) tour_prepare(0);   /* (what the film flies through) */
         else if (SDL_GetTicks() - input_at >= LAUNCH_IDLE_MS && film_there() && rom_ready && !classic_mode()) {
             launcher_idle_film(t0);
             back_at = SDL_GetTicks();
@@ -14369,7 +14496,7 @@ static void launcher(void) {
     if (launch_new) {                                /* the opening film, the flight down to Aiedo, then the game's first scene */
         film_play();
         tour_play();
-    }
+    } else tour_let_go();
     touch_suspend(0);
     in_launcher = 0;
     menu_screen = MENU_CLOSED;

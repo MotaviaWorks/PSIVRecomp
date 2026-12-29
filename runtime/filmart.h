@@ -32,6 +32,9 @@ uint8_t *filmart_card(const char *name, int *w, int *h);
 /* the title's logo and the line under it, from the cartridge playing, cut to its edges and clear round it; own: the
  * port's own beside it, as on its title screen (1 its IV, 2 its RECOMP, 3 both): the same (the launcher's logo) */
 uint8_t *filmart_logo(int own, int *w, int *h);
+/* the title screen as the game shows it, 320 x 224, 0xAARRGGBB: its background (the two worlds) into bg; into words its
+ * logo, the line under it and the port's own beside them, 0 round them. 0: it can't be made (filmspace.h flies up to it) */
+int      filmart_title(uint32_t *bg, uint32_t *words);
 /* an enemy as it stands in battle (its first pose, its own colours; clear round it), by the game's number: the same */
 uint8_t *filmart_enemy(int id, int *w, int *h);
 /* ... one of its standing poses (0 the first; see enemyart.h), and how many it has (0: no such enemy) */

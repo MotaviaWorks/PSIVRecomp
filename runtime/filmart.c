@@ -22,6 +22,9 @@ typedef struct { int x, y, w, h; const char *const *rows; } TitleArt;
 #define LOGO_MAP     0x1D20F2u                       /* 17 x 13 cells, at cell 11, 3 */
 #define SUB_MAP      0x1D2126u                       /* 29 x 3, at cell 5, 17 */
 #define PAL_TITLE    0x1D29BCu
+#define TITLE_BG_ART 0x1CD462u                       /* what is behind them (ArtNem_TitleBackground), in the palette's last line ... */
+static const struct { uint32_t map; int x, cols; } TITLE_BG[3] = {   /* ... and its map, in three pieces of 28 rows side by side */
+    {0x1D22CAu, 0, 6}, {0x1D223Eu, 6, 8}, {0x1D236Cu, 14, 26}};
 #define PAL_CARDS    0x2F4994u                       /* four lines, a card each */
 #define PAL_PEOPLE   0x730FCu                        /* the townspeople's line: the same sixteen colours end every map's palette */
 #define PEOPLE_TILES 72                              /* a townsperson's art: nine drawings of eight tiles, as the party's */
@@ -149,6 +152,32 @@ static int logo_paint(uint8_t *px, int own_which) {
             }
     }
     return 1;
+}
+int filmart_title(uint32_t *bg, uint32_t *words) {
+    uint8_t pal[16][3], *px = calloc(320 * 224, 4);
+    uint32_t art = RA(TITLE_BG_ART), pl = RA(PAL_TITLE);
+    int have = 0, ok = px && art && pl && art < m68k_rom_size && pl + 128 <= m68k_rom_size;
+    if (ok) {
+        palette(pl + 96, pal);
+        have = romart_nemesis(m68k_rom + art, m68k_rom_size - art, tiles, sizeof tiles) / 32;
+        ok = have > 0;
+    }
+    for (int i = 0; i < 3 && ok; i++) {
+        uint32_t map = RA(TITLE_BG[i].map);
+        int n = TITLE_BG[i].cols * 28;
+        ok = map && map < m68k_rom_size && romart_enigma(m68k_rom + map, m68k_rom_size - map, 0, cell, n) >= n;
+        if (ok) cells_draw(px, 320, TITLE_BG[i].x * 8, 0, cell, TITLE_BG[i].cols, 28, 0, tiles, have, pal);
+    }
+    for (int k = 0; k < 2 && ok; k++) {              /* (nothing drawn there: black) */
+        uint32_t *to = k ? words : bg;
+        if (k) { memset(px, 0, 320 * 224 * 4); ok = logo_paint(px, 3); }
+        for (int i = 0; i < 320 * 224; i++) {
+            const uint8_t *p = px + i * 4;
+            to[i] = p[3] || !k ? 0xFF000000u | (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2] : 0;
+        }
+    }
+    free(px);
+    return ok;
 }
 
 static int logo_make(Art *a) {
