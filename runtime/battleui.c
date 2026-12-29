@@ -2008,6 +2008,7 @@ static void draw_vehicle(int menu, int frame, float alpha) {
     (void)frame;
     unsigned stats = veh_stats();
     unsigned sp = stats ? r16(stats + 0x0E) : 0, msp = stats ? r16(stats + 0x10) : 0;
+    if (sp & 0x8000) sp = 0;                         /* beaten: the game counts on below nothing (-34, or 65502) */
     float frac = msp ? (float)sp / (float)msp : 0.0f;
     uint32_t spc = frac > 0.5f ? 0x6FD080 : frac > 0.25f ? 0xF2C84B : 0xF0524F;
     char nums[24];
