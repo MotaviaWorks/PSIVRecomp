@@ -14596,7 +14596,7 @@ static int scene_open(void) {
             /* (asked for early, so that it is heard with its picture: first the music queued before it plays, and the
              * device's own buffer, about half of that again; then the game's driver takes a moment to start it) */
             int id = mwlogo_sound(m + 0.06f + 1.5f * (float)audio_target / (4.0f * (float)SOUND_RATE));
-            if (id) launcher_sfx(id, 300);
+            if (id) launcher_sfx(id, 1500);          /* (whole, with the launcher's music off too: the longest, $E3, lasts 1.34 s) */
         } else if (!mark && m >= 0.0f) scene_credit = sstep(0.0f, OPEN_CREDIT_IN, m) * (1.0f - sstep(2.5f * OPEN_CREDIT_IN, 3.5f * OPEN_CREDIT_IN, m));
         /* the montage: each from blown up to a speck, toward the middle; sharp by 30% of its time; going at the end */
         for (int i = 0; i < nbits; i++) {
