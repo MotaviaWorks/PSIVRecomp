@@ -964,9 +964,10 @@ unknown one goes in that section):
   port mirrors their state from RAM, so the controls are the original ones.
   Names come from your ROM, and those it had to cut short to fit their tiles
   are said in full (Cathode Ray Tube for C-RAY TUBE, Charge Cannon for
-  CHARGCNNON; `runtime/names.c`, after what the Japanese cartridge calls
-  them), here and in the camp menu; the Original battle screen keeps the
-  cartridge's own. The descriptions are the port's own
+  CHARGCNNON, Leather Cloth for LTHR-CLOTH; `runtime/names.c`, after what the
+  Japanese cartridge calls them), here, in the camp menu, in the shops and in
+  the game's messages; the Original look keeps the cartridge's own. The
+  descriptions are the port's own
   (`runtime/battledesc.c`). In a vehicle's battle there is no party: the
   cockpit's dashboard spans the view and stays still under the battle camera,
   its monitor's SP readout is redrawn sharp, and the menus lie across a bar at

@@ -85,7 +85,8 @@ const UiImage *ui_story_panel(int index);
  * pixels to each of its own where it fits, made smaller evenly (averaged) where it does not; *dw, *dh: the
  * size it was drawn at (either may be NULL) */
 void ui_picture(const UiCanvas *cv, const UiImage *im, float x0, float y0, float w, float h, int alpha, float *dw, float *dh);
-const char *ui_item_name(int id);        /* from the ROM, title case ("Hunt-Knife"); "" if none (an edition: its own, "Hunter Knife") */
+const char *ui_item_name(int id);        /* from the ROM, title case, in full ("Hunter Knife": names.h); "" if none */
+const char *ui_item_rom_name(int id);    /* ... as the ROM has it ("Hunt-Knife") */
 const char *ui_tech_name(int id);        /* techniques, 1-based ("Foi") */
 const char *ui_skill_name(int id);       /* skills 1-54 ("Crosscut") */
 const char *ui_in_full(const char *name); /* a name as ui_decode_name has it, as the menus say it: a translation's word for

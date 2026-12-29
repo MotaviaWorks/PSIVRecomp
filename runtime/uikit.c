@@ -169,7 +169,8 @@ static void load_names(void) {
     names_ready = psiv_cart;
 }
 
-const char *ui_item_name(int id) { load_names(); return id > 0 && id < 256 ? TR(items[id].name) : ""; }
+const char *ui_item_name(int id) { load_names(); return id > 0 && id < 256 ? ui_in_full(items[id].name) : ""; }
+const char *ui_item_rom_name(int id) { load_names(); return id > 0 && id < 256 ? items[id].name : ""; }
 const char *ui_tech_name(int id) { load_names(); return id > 0 && id <= 40 ? TR(techs[id].name) : ""; }
 const char *ui_skill_name(int id) { load_names(); return id > 0 && id <= 54 ? ui_in_full(skills[id].name) : ""; }
 const char *ui_in_full(const char *name) {

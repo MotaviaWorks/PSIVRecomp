@@ -1839,10 +1839,14 @@ static void draw_window(const Win *w, int names, float alpha) {
             const char *whole = digits ? NULL : names_full(buf);               /* (a name the cartridge has cut short) */
             if (!digits && translate_phrase(buf, known, sizeof known)) memcpy(buf, known, sizeof buf);   /* (a message's words in a translation's) */
             else if (whole) snprintf(buf, sizeof buf, "%s", whole);
+            int longer = whole || (!digits && names_in_line(buf, sizeof buf));  /* (... or an item's in a message: "LTHR-CLOTH found!") */
+            int next = c;                                    /* (a longer one goes as far as the next words of its row) */
+            while (next < cols && !w->ch[r][next]) next++;
+            float till = next < cols ? (float)(w->x + 1 + next) * 8.0f - 3.0f : x1 - 4.0f;
             uint32_t col = r == w->cursor ? NAVY : w->dim[r][s] ? FAINT : WHITE;
             float gx = (float)(w->x + 1 + s) * 8.0f;
             if (digits) text_right((float)(w->x + 2 + e) * 8.0f - 1.0f, base, buf, col, alpha);
-            else if (whole) text_snug(gx + 0.5f, base, x1 - 4.0f, buf, col, alpha);
+            else if (longer) text_snug(gx + 0.5f, base, till, buf, col, alpha);
             else text(gx + 0.5f, base, buf, col, alpha);
         }
     }

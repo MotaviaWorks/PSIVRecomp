@@ -292,11 +292,8 @@ void panels_draw(uint32_t *out, int stride, int S, int margin, int view_w, int h
             break;
         }
         const char *nm = ui_item_name((int)id)[0] ? ui_item_name((int)id) : "?";
-        float fit = item_cap;
-        if (cols > 1) {                                           /* (a long name: smaller, to keep to its column) */
-            float nw = ui_text_width(nm, item_cap), room = col_w - pad * 0.5f;
-            if (nw > room && nw > 0) fit = item_cap * room / nw;
-        }
+        float fit = item_cap, nw = ui_text_width(nm, item_cap), room = col_w - pad * 0.5f;
+        if (nw > room && nw > 0) fit = item_cap * room / nw;       /* (a long name: smaller, to keep to its column) */
         text(&right, ix, y + line * 0.8f, fit, nm, 0xF0F3FF);
         shown++;
         if (shown >= fits) break;

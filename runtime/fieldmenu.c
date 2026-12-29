@@ -8,6 +8,7 @@
 #include "hdtext.h"
 #include "macros.h"
 #include "m68k.h"
+#include "names.h"
 #include "cart.h"
 #ifdef PSIV_HAVE_RT
 #include "romaddr_rt_only.h"
@@ -1270,6 +1271,11 @@ static void text_room(float x, float base, const char *s, uint32_t c, float room
     float w = ui_text_width(s, CAP * S) / S, k = w > room && w > 0 ? room / w : 1.0f;
     ui_text(&cv, x * S, base * S, CAP * S * (k < 0.6f ? 0.6f : k), s, c, 255);
 }
+/* ... and one set from the right, after its row's label ("R hand") that starts at x0 */
+static void text_right_of(float x0, const char *label, float x1, float base, const char *s, uint32_t c) {
+    float w = ui_text_width(s, CAP * S) / S, room = x1 - x0 - ui_text_width(label, CAP * S) / S - 5.0f, k = w > room && w > 0 ? room / w : 1.0f;
+    ui_text_right(&cv, x1 * S, base * S, CAP * S * (k < 0.6f ? 0.6f : k), s, c, 255);
+}
 static void text_mid(float x, float base, const char *s, uint32_t c) { ui_text_center(&cv, x * S, base * S, CAP * S, s, c, 255); }
 /* the bar behind a row whose text sits on `base` */
 static void bar(float x0, float x1, float base, uint32_t c) {
@@ -1419,10 +1425,11 @@ static float foot_as_drawn(const Win *w, float x0, float x1, float y1, float lea
     return fh;
 }
 
-/* a window's words in a translation's, what is known of them (translate.h) */
+/* a window's words in a translation's, what is known of them (translate.h); an item's name in full (names.h) */
 static void known_words(char *s, size_t n) {
     char t[256];
     if (translate_phrase(s, t, sizeof t)) snprintf(s, n, "%.*s", (int)(n - 1), t);
+    names_in_line(s, n);
 }
 
 /* the same for a message's lines, one under another */
@@ -1529,10 +1536,13 @@ static void draw_plain(const Win *w, float ox, float oy, int has_cursor, int cco
                 c = NAVY;
                 lit_done = 1;
             }
+            int next = end;                                          /* (a name in full may need more than its cells) */
+            while (next < iw && next < 40 && !w->ch[cy][next]) next++;
+            float till = next < iw && next < 40 ? ox + (float)(w->x + 1 + next) * 8.0f - 3.0f : fx1 - 4.0f;
             if (num) text_right(x1, base, s, c);
             else if (psiv_cart == CART_JAPAN && ui_text_width(s, CAP * S) > (x1 - x0) * S)
                 ui_text(&cv, x0 * S, base * S, CAP * S * (x1 - x0) * S / ui_text_width(s, CAP * S), s, c, 255);
-            else text(x0, base, s, c);
+            else text_room(x0, base, s, c, till - x0);
             cx = end;
         }
     }
@@ -1995,7 +2005,7 @@ static void draw_status(float x0, float y0, float x1, float y1) {
             int item = (int)r8(rec + C_EQUIP + (unsigned)SLOT_AT[i]);
             text(rx0 + 8.0f, base, SLOT[i], SOFT);
             if (i == 2 && both) text_right(x1 - 8.0f, base, "(both hands)", FAINT);
-            else text_right(x1 - 8.0f, base, item ? ui_item_name(item) : "-", item ? ink : FAINT);
+            else text_right_of(rx0 + 8.0f, SLOT[i], x1 - 8.0f, base, item ? ui_item_name(item) : "-", item ? ink : FAINT);
         }
         if (!page) snprintf(a, sizeof a, "Whose status?");
         else {
@@ -2074,6 +2084,29 @@ static int would_change(int id, unsigned rec, int item, int *attack, int *defens
     return 1;
 }
 
+/* The keeper asks about an item by its name, typed letter by letter ("LTHR-CLOTH." and "Is this what you want?" under it):
+ * here it has the lists' name for it, as much of it as is typed of the game's own. (From its second letter on: the first
+ * is the same in both, and may be another sentence's.) */
+static void keeper_item(char *s, size_t n, int item) {
+    const char *rom = ui_item_rom_name(item), *name = ui_item_name(item), *to = name;
+    int len = (int)strlen(rom), k = 0, all = 0;
+    if (psiv_cart == CART_JAPAN) return;
+    while (k < len && s[k] == (rom[k] >= 'a' && rom[k] <= 'z' ? (char)(rom[k] - 'a' + 'A') : rom[k])) k++;
+    if (k < 2 || (k < len && s[k])) return;
+    for (const char *c = name; *c; c++) all += ((unsigned char)*c & 0xC0) != 0x80;
+    for (int show = k < len ? all * k / len : all; *to && show > 0; show--)
+        for (to++; ((unsigned char)*to & 0xC0) == 0x80;) to++;
+    char t[160];
+    snprintf(t, sizeof t, "%.*s%s", (int)(to - name), name, s + k);
+    snprintf(s, n, "%.*s", (int)(n - 1), t);
+}
+/* the one the shop is about: of its goods, or of the pack */
+static int keeper_about(void) {
+    if (open_now(R_SHOP_BUY)) return buy_item_now();
+    int at = open_now(R_SHOP_SELL) ? (int)r16(SELL_PAGE) * 8 + (int)r8(OPTION_3) : 40;
+    return at < 40 ? (int)r8(INVENTORY + (unsigned)at) : 0;
+}
+
 static void draw_shop(float x0, float y0, float x1, float y1) {
     /* (the game takes the keeper's portrait down while its "who can use it" list is up in the
      * same place; here the keeper stays: their window as it last stood, the art still loaded) */
@@ -2126,6 +2159,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
         for (int cy = 0; cy < words->h - 2 && cy < 28 && lines < 2; cy++)
             if (tall_text(words, cy, line[lines], (int)sizeof line[0], &first) || row_text(words, cy, line[lines], (int)sizeof line[0])) lines++;
         known_lines(line, lines);
+        if (lines > 0 && !translate_showing()) keeper_item(line[0], sizeof line[0], keeper_about());
         if (several) {
             int it = buy_item_now();
             snprintf(line[0], sizeof line[0], TRF("%d x %s: %d meseta in all."), buy.qty, ui_item_name(it), buy.qty * item_price(it));
@@ -2136,7 +2170,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
         if (lines > 0 && tr)
             hdtext_translation(NULL, 0, cv.px, cv.stride, (int)S, (rx0 + 8.0f) * S, (y1 - 26.0f) * S, (x1 - 6.0f) * S, (y1 - 1.0f) * S,
                                CAP * S, (y1 - 16.6f) * S, 10.2f * S, WHITE);
-        else if (lines > 0) text(rx0 + 8.0f, y1 - 16.6f - fo, line[0], WHITE);
+        else if (lines > 0) text_room(rx0 + 8.0f, y1 - 16.6f - fo, line[0], WHITE, x1 - rx0 - 14.0f);
         if (lines > 1 && !tr) text(rx0 + 8.0f, y1 - 6.4f - fo, line[1], WHITE);
     }
     if (!trade && !buying && !selling) return;           /* an inn: the keeper, their words, yes or no */
@@ -2183,7 +2217,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
                 bar(cx0, cx0 + cw, base, focus ? BAR : BAR_OFF);
                 c = focus ? NAVY : WHITE;
             }
-            text(cx0 + 5.0f, base, ui_item_name(list[i]), c);
+            text_room(cx0 + 5.0f, base, ui_item_name(list[i]), c, cw - 9.0f);
         }
         if (first > 0) ui_triangle(&cv, (rx0 + 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 3, WHITE, 255);
         if (first + cols < pages) ui_triangle(&cv, (gx1 - 4.4f) * S, (y0 + 6.0f) * S, 2.8f * S, 2, WHITE, 255);
@@ -2489,7 +2523,7 @@ static void draw_equip(float x0, float y0, float x1, float y1) {
         }
         text(x0 + 8.0f, base, SLOT[i], lc);
         if (i == 2 && both) text_right(lx1 - 8.0f, base, "(both hands)", i == slot_cursor ? NAVY : FAINT);
-        else if (item) text_right(lx1 - 8.0f, base, ui_item_name(item), c);
+        else if (item) text_right_of(x0 + 8.0f, SLOT[i], lx1 - 8.0f, base, ui_item_name(item), c);
         else text_right(lx1 - 8.0f, base, "-", i == slot_cursor ? NAVY : FAINT);
     }
     float line = by0 + 14.0f + 4 * 12.5f - 5.0f;
@@ -2811,7 +2845,7 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
         draw_vehicles(m, m + 10.0f + 7 * 13.0f + 3.0f, m + cmd);
         draw_meseta(m, H - m, m + cmd);
         draw_party(rx0, m, W - m, 16.0f, 1, -1, 0);
-        /* a banner while the game is taken through it: "Starting Land-Rover", the dots counting */
+        /* a banner while the game is taken through it: "Starting Land Rover", the dots counting */
         char t[64];
         int dots = (vseq.shown++ / 12) % 4;
         snprintf(t, sizeof t, TRF("Starting %s"), ui_item_name(VEH_ITEM[vseq.kind]));
@@ -2864,8 +2898,8 @@ void fieldmenu_draw(uint32_t *out, int stride, int scale, int w, int h) {
                 if (!pass) continue;
                 if (drawn) { foot_as_drawn(p, rx0, W - m, H - m, 27.0f, NULL); continue; }
                 win(rx0, H - m - 27.0f, W - m, H - m);
-                if (lines > 0) text(rx0 + 8.0f, H - m - 16.6f, line[0], WHITE);
-                if (lines > 1) text(rx0 + 8.0f, H - m - 6.4f, line[1], WHITE);
+                if (lines > 0) text_room(rx0 + 8.0f, H - m - 16.6f, line[0], WHITE, W - m - rx0 - 14.0f);
+                if (lines > 1) text_room(rx0 + 8.0f, H - m - 6.4f, line[1], WHITE, W - m - rx0 - 14.0f);
             } else if (!pass) {
                 if (p->x < bx0) bx0 = p->x;
                 if (p->y < by0c) by0c = p->y;
