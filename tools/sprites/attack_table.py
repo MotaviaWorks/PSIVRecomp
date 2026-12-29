@@ -8,6 +8,9 @@ number in hex, with
   fx:      the sprites its attacks are drawn with, made of the tiles of its attack's art: [first tile, size, palette line]
            (size as the sprite table has it: (columns - 1) << 2 | (rows - 1)).
   colours: the palette lines those sprites are drawn in, as the attack set them: 16 colours each, 9-bit BGR in hex.
+teams.json has the same (and the film) for the moves enemies only make together, taken in the game's own formations
+(attack_film.py): its pieces go after those of the enemy's own attacks, so a sheet drawn on before keeps its places. A
+piece that is no sprite but cells of the body: [first tile, columns, palette line, which tile each cell is, row by row].
 Numbers only: no picture of the game's is in it. Both sides read the pictures themselves from the player's ROM.
 
   python tools/sprites/attack_table.py      writes runtime/enemymoves.h and the table in tools/sprites/index.html"""
@@ -59,10 +62,18 @@ fx = {int(k, 16): {'sprites': v['fx'], 'colours': {int(L): [int(c, 16) for c in 
 # drawn from the attack's art, placed against the block's top left corner
 film_path = os.path.join(HERE, 'film.json')
 film = {int(k, 16): v for k, v in json.load(open(film_path)).items()} if os.path.exists(film_path) else {}
+teams = {int(k, 16): v for k, v in json.load(open(os.path.join(HERE, 'teams.json'))).items()}
+for i, t in teams.items():
+    f = fx.setdefault(i, {'sprites': [], 'colours': {}})
+    f['sprites'] = f['sprites'] + [p for p in t['fx'] if p not in f['sprites']]
+    for L, cs in t['colours'].items(): f['colours'].setdefault(int(L), [int(c, 16) for c in cs])
+    film[i] = film.get(i, []) + [t['film']]
+fx, film = dict(sorted(fx.items())), dict(sorted(film.items()))
 block = ('/* ATTACKS: made by tools/sprites/attack_table.py from tools/sprites/attacks.json (see there); do not edit */\n'
          'const FOE_MOVES = ' + json.dumps(moves, separators=(',', ':')) + ';\n'
          'const FOE_FX = ' + json.dumps(fx, separators=(',', ':')) + ';\n'
          'const FOE_FILM = ' + json.dumps(film, separators=(',', ':')) + ';\n'
+         'const FOE_TEAM = ' + json.dumps({i: t['name'] for i, t in sorted(teams.items())}, separators=(',', ':')) + ';   /* (its last film is that) */\n'
          '/* END ATTACKS */')
 page = os.path.join(HERE, 'index.html')
 text = open(page, encoding='utf-8', newline='').read()

@@ -627,6 +627,13 @@ static int enemy_cell_is(const EnemyArt *e, int i, int lo, uint16_t w) {
     return (w & 0x7FF) == (unsigned)((e->map[i] & 0x7FF) + lo) && (w & 0x1800) == (e->map[i] & 0x1800);
 }
 
+/* the extra art a move with others points cells of an enemy's block at, where an X file has it too; or NULL */
+static const EnemyArtMore *body_art(const EnemyArt *e) {
+    for (int i = 0; e && narts && i < e->nmore; i++) if (e->more[i].place == ENEMYART_BODY) return &e->more[i];
+    return NULL;
+}
+static int body_cells(int K, int id, const EnemyArt *e, int lo, int row, int col);
+
 static int enemies_frame(void) {
     static int last[ENEMY_LAST + 1][4];                  /* (for the log: what was said of each) */
     int any = 0;
@@ -639,7 +646,7 @@ static int enemies_frame(void) {
             if (arts[i].kind == 'E' && (int)arts[i].target == id && arts[i].cells && e && arts[i].w == e->w * 8 && arts[i].h == e->h * 8 &&
                 (arts[i].frames == e->poses || arts[i].frames == e->idle)) a = &arts[i];
         film_now[k - ENEMY_FIRST].id = -1;
-        if (!e || (!a && !logging && !want_film)) { last[k][0] = -1; continue; }
+        if (!e || (!a && !logging && !want_film && !body_art(e))) { last[k][0] = -1; continue; }
         int cells = e->w * e->h, n = 0, col = ((int)r16(f + 0x0C) - 128) / 8 - e->w / 2, row = 15 - e->h;
         const uint8_t *src;
         for (int i = 0; i < cells; i++) n += enemy_cell_is(e, i, lo, cell_now(row + i / e->w, col + i % e->w, &src));
@@ -711,6 +718,7 @@ static int enemies_frame(void) {
                     k - ENEMY_FIRST, (unsigned)id, e->w, e->h, e->poses, e->poses - e->idle, n, cells, col, row, strange, whole, a && n && !strange ? ": replaced" : "");
             last[k][0] = id; last[k][1] = n; last[k][2] = strange;
         }
+        if (n) any |= body_cells(k - ENEMY_FIRST, id, e, lo, row, col);
         if (!a || !n || strange) continue;
         for (int i = 0; i < cells; i++) {
             int r = row + i / e->w, c = col + i % e->w;
@@ -740,10 +748,12 @@ static int enemies_frame(void) {
  * Sprites made of the tiles of the enemy's attack's art, in video memory from the fighter's +$10 (enemyart.h). A mod's
  * X files for that enemy (one a palette line: the workshop shows the sprites drawn in each line apart) redraw those
  * tiles: wherever a sprite is drawn from one that still holds the art as the ROM has it, its pixels are the mod's
- * (vdp_tile_art). A tile the game has loaded something else into stays its own. */
+ * (vdp_tile_art). A tile the game has loaded something else into stays its own. The files go on with the tiles of what
+ * the enemy is drawn with in a move it makes with others (enemyart.h: `more`), which the game loads as the move starts. */
 static const uint8_t *tile_art[2048];
 static uint8_t fx_px[ENEMY_LAST - ENEMY_FIRST + 1][1024][64];
 static int fx_made[ENEMY_LAST - ENEMY_FIRST + 1] = {-1, -1, -1, -1};   /* whose tiles fx_px holds: id << 8 | files, or -1 */
+static int fx_mines[ENEMY_LAST - ENEMY_FIRST + 1];                     /* and the mines whose files are with them, or 0 */
 static unsigned fx_gen;
 /* the files' own colours on those tiles: 32 + a number of fx_cols (each file's after those of the files before it),
  * 0 where none is; fx_own, 1 for a tile with any. tile_fine and tile_cols: the same by the tile in video memory, for
@@ -754,45 +764,84 @@ static const uint8_t *tile_fine[2048];
 static const SpritemodColour *tile_cols[2048];
 static int tile_fine_any;
 
+/* The mines have a redraw of their own when they fly: in Detonation the game hides them and draws them as sprites, from
+ * the Command Ball's copy of the attack's art they share. So their files are the ball's too, its own over them. Which
+ * mines stand with it, while they do (then as it was) */
+static int mines_with(int K, int id) {
+    if (id != 0x2D) return 0;
+    for (int k = ENEMY_FIRST; k <= ENEMY_LAST; k++) {
+        unsigned f = FIGHTERS + (unsigned)k * 0x40;
+        int m = r16(f) ? (int)r16(f + 0x12) : 0;
+        if (m == 0x2C || m == 0x32) return m;
+    }
+    return fx_made[K] >> 8 == id ? fx_mines[K] : 0;
+}
+
+/* the tiles of enemy `of`'s files, onto fighter K's: a pixel is the game's own unless one of them has it */
+static void fx_add(int K, int of, int n, int *files, int *ncols) {
+    for (int i = 0; i < narts; i++) {
+        const Art *a = &arts[i];
+        if (a->kind != 'X' || (int)(a->target >> 4) != of) continue;
+        /* its own colours, numbered after the files' before it (beyond the room there is: the game's nearest) */
+        int base = a->ncols && a->fine && *ncols + a->ncols <= SPRITEMOD_COLOURS_MAX ? *ncols : -1;
+        if (base >= 0) { memcpy(&fx_cols[K][base], a->cols, (size_t)a->ncols * sizeof *a->cols); *ncols += a->ncols; }
+        for (int t = 0; t < n && t < a->h / 8; t++)
+            for (int p = 0; p < 64; p++) {
+                uint8_t v = a->px[t * 64 + p], c = base >= 0 ? a->fine[t * 64 + p] : 0;
+                if (v == 0xFF) continue;
+                fx_px[K][t][p] = v;
+                fx_fine[K][t][p] = c >= 32 && c != 0xFF ? (uint8_t)(c + base) : 0;
+                fx_own[K][t] |= fx_fine[K][t][p] != 0;
+            }
+        ++*files;
+    }
+}
+
+/* fighter K's files' tiles together, made when it is another enemy than before: how many files there are */
+static int fx_make(int K, int id, const EnemyArt *e) {
+    int mines = mines_with(K, id);
+    if (fx_gen != generation) { fx_gen = generation; for (int k = 0; k <= ENEMY_LAST - ENEMY_FIRST; k++) fx_made[k] = -1; }
+    if (fx_made[K] < 0 || fx_made[K] >> 8 != id || fx_mines[K] != mines) {
+        int n = e->nsheet < 1024 ? e->nsheet : 1024, files = 0, ncols = 0;
+        memset(fx_px[K], 0xFF, sizeof fx_px[K]);
+        memset(fx_fine[K], 0, sizeof fx_fine[K]);
+        memset(fx_own[K], 0, sizeof fx_own[K]);
+        if (mines) fx_add(K, mines, n, &files, &ncols);
+        fx_add(K, id, n, &files, &ncols);
+        fx_made[K] = id << 8 | (files > 255 ? 255 : files);
+        fx_mines[K] = mines;
+    }
+    return fx_made[K] & 0xFF;
+}
+
+/* tile t of an enemy's sheet is what video memory has at tile vt */
+static int fx_there(const EnemyArt *e, int t, int vt) { return !memcmp(&vdp.vram[(uint32_t)vt * 32u], e->att + (size_t)t * 32, 32); }
+
+/* what a move with others draws it with is loaded: a tile of it that is not blank is there (a blank one always looks so) */
+static int fx_loaded(const EnemyArt *e, const EnemyArtMore *m, int lo) {
+    static const uint8_t blank[32];
+    for (int t = m->at; t < m->at + m->n; t++)
+        if (memcmp(e->att + (size_t)t * 32, blank, 32) && fx_there(e, t, enemyart_place(e, t, lo))) return 1;
+    return 0;
+}
+
 static void fx_frame(void) {
     int any = 0;
-    if (fx_gen != generation) { fx_gen = generation; for (int k = 0; k <= ENEMY_LAST - ENEMY_FIRST; k++) fx_made[k] = -1; }
     for (int t = 0; t < 2048; t++) { tile_art[t] = NULL; tile_fine[t] = NULL; }
     tile_fine_any = 0;
     for (int k = ENEMY_FIRST; k <= ENEMY_LAST; k++) {
         unsigned f = FIGHTERS + (unsigned)k * 0x40;
-        int K = k - ENEMY_FIRST, id = r16(f) ? (int)r16(f + 0x12) : -1, files = 0;
+        int K = k - ENEMY_FIRST, id = r16(f) ? (int)r16(f + 0x12) : -1;
         const EnemyArt *e = id >= 0 ? enemyart(id) : NULL;
-        if (!e || !e->natt) continue;
-        int n = e->natt < 1024 ? e->natt : 1024;
-        if (fx_made[K] < 0 || fx_made[K] >> 8 != id) {   /* its files' tiles together: a pixel the game's own unless one has it */
-            memset(fx_px[K], 0xFF, sizeof fx_px[K]);
-            memset(fx_fine[K], 0, sizeof fx_fine[K]);
-            memset(fx_own[K], 0, sizeof fx_own[K]);
-            int ncols = 0;
-            for (int i = 0; i < narts; i++) {
-                const Art *a = &arts[i];
-                if (a->kind != 'X' || (int)(a->target >> 4) != id) continue;
-                /* its own colours, numbered after the files' before it (beyond the room there is: the game's nearest) */
-                int base = a->ncols && a->fine && ncols + a->ncols <= SPRITEMOD_COLOURS_MAX ? ncols : -1;
-                if (base >= 0) { memcpy(&fx_cols[K][base], a->cols, (size_t)a->ncols * sizeof *a->cols); ncols += a->ncols; }
-                for (int t = 0; t < n && t < a->h / 8; t++)
-                    for (int p = 0; p < 64; p++) {
-                        uint8_t v = a->px[t * 64 + p], c = base >= 0 ? a->fine[t * 64 + p] : 0;
-                        if (v == 0xFF) continue;
-                        fx_px[K][t][p] = v;
-                        fx_fine[K][t][p] = c >= 32 && c != 0xFF ? (uint8_t)(c + base) : 0;
-                        fx_own[K][t] |= fx_fine[K][t][p] != 0;
-                    }
-                files++;
-            }
-            fx_made[K] = id << 8 | (files > 255 ? 255 : files);
-        }
-        if (!(fx_made[K] & 0xFF)) continue;
-        int lo = (int)(r16(f + 0x10) >> 5), set = 0;
+        if (!e || !e->natt || !fx_make(K, id, e)) continue;
+        int n = e->nsheet < 1024 ? e->nsheet : 1024, lo = (int)(r16(f + 0x10) >> 5), set = 0, more = 0, here = 1;
         for (int t = 0; t < n; t++) {
-            int vt = (lo + t) & 0x7FF;
-            if (memcmp(&vdp.vram[(uint32_t)vt * 32u], e->att + (size_t)t * 32, 32)) continue;   /* holds something else now */
+            if (more < e->nmore && t == e->more[more].at) {              /* from here on, what a move with others loads */
+                here = e->more[more].place != ENEMYART_BODY && fx_loaded(e, &e->more[more], lo);
+                more++;
+            }
+            int vt = here ? enemyart_place(e, t, lo) : -1;
+            if (vt < 0 || !fx_there(e, t, vt)) continue;                 /* holds something else now */
             tile_art[vt] = fx_px[K][t];
             if (fx_own[K][t]) { tile_fine[vt] = fx_fine[K][t]; tile_cols[vt] = fx_cols[K]; tile_fine_any = 1; }
             set++;
@@ -805,6 +854,42 @@ static void fx_frame(void) {
         }
     }
     if (any) vdp_tile_art = tile_art;
+}
+
+/* The cells of an enemy's block that a move with others points at its extra art, as its X files have those tiles: the
+ * C-Ray Tube standing open for Charge Cannon. (The rest of the block is blank then; its sides are sprites.) */
+static int body_cells(int K, int id, const EnemyArt *e, int lo, int row, int col) {
+    static uint8_t px[ENEMY_LAST - ENEMY_FIRST + 1][128][64], fine[ENEMY_LAST - ENEMY_FIRST + 1][128][64];
+    const EnemyArtMore *m = body_art(e);
+    int used = 0;
+    if (!m || !fx_make(K, id, e)) return 0;
+    for (int i = 0; i < e->w * e->h && used < 128; i++) {
+        const uint8_t *src;
+        int r = row + i / e->w, c = col + i % e->w;
+        uint16_t w = cell_now(r, c, &src);
+        int x = (int)(w & 0x7FF) - lo - e->tiles, t = m->at + x;
+        if (x < 0 || x >= m->n || t >= 1024 || memcmp(&src[((uint32_t)(w & 0x7FF) * 32u) & 0xFFFF], e->att + (size_t)t * 32, 32)) continue;
+        for (int p = 0; p < 64; p++) {                    /* (a cell's picture is as it shows: the entry's flips done) */
+            int from = (w & 0x1000 ? 7 - p / 8 : p / 8) * 8 + (w & 0x0800 ? 7 - p % 8 : p % 8);
+            px[K][used][p] = fx_px[K][t][from];
+            fine[K][used][p] = fx_fine[K][t][from];
+        }
+        VdpCellArt *ca = &cell_art[(r & 31) * 64 + (c & 63)];
+        ca->px = px[K][used];
+        ca->attr = (uint8_t)((w >> 13 & 3) << 4 | (w & 0x8000 ? 0x80 : 0));
+        if (fx_own[K][t]) {                               /* its own colours, over the game's nearest */
+            FineCell *fc = &fine_cells[(r & 31) * 64 + (c & 63)];
+            fc->px = fine[K][used];
+            fc->cols = fx_cols[K];
+            fc->res = 1;
+            fc->stride = 8;
+            fc->own = 1;
+            fc->attr = fc->attr_back = ca->attr;
+            fine_cells_any = 1;
+        }
+        used++;
+    }
+    return used > 0;
 }
 
 /* the file's picture of each whole, the game's own pixels filled in (stand_make): as the file has it, and at the

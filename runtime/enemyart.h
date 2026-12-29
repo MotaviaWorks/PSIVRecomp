@@ -19,6 +19,12 @@
 #define ENEMYART_IDS   0x9A
 #define ENEMYART_POSES 32
 
+/* What the game draws an enemy with in a move it makes together with others, besides its attack's art: a run of `att`'s
+ * tiles, and where in video memory they are then -- a tile's number, or one of these */
+enum { ENEMYART_BEHIND = -1,     /* behind its attack's art: from the fighter's +$10, as far on as they are in `att` */
+       ENEMYART_BODY = -2 };     /* the extra art, which the cells of its block are pointed at */
+typedef struct { int at, n, place; } EnemyArtMore;
+
 typedef struct {
     int w, h;                 /* cells */
     int tiles;                /* of its block in video memory (from the fighter's +$E) */
@@ -27,7 +33,10 @@ typedef struct {
     const uint16_t *map;      /* w x h name-table words: the tile in the block, and the flips */
     const uint8_t *art;       /* poses x tiles x 32 bytes; then the same again as they flash when struck */
     int natt;                 /* the tiles of its attack's art (in video memory from the fighter's +$10) */
-    const uint8_t *att;       /* natt x 32 bytes, as the ROM has them */
+    int nsheet;               /* and with those of `more` after them: the tiles a mod's X files are of */
+    const uint8_t *att;       /* nsheet x 32 bytes, as the ROM has them */
+    int nmore;
+    EnemyArtMore more[3];
     int npool;                /* the pieces' pool: the frames their tiles are copied from (the attack film) */
     const uint8_t *pool;      /* npool x 32 bytes, as the ROM has them */
     int nextra;               /* a few enemies' extra art for the attack's body, loaded right after their tiles */
@@ -36,5 +45,8 @@ typedef struct {
 
 /* NULL: no such enemy, or not one drawn this way */
 const EnemyArt *enemyart(int id);
+/* the tile of video memory that tile t of `att` goes to, with its attack's art at tile `alo`; -1: none a sprite is
+ * drawn from (the extra art) */
+int enemyart_place(const EnemyArt *e, int t, int alo);
 
 #endif

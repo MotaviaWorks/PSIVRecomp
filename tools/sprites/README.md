@@ -310,7 +310,7 @@ The game does not draw an attack as one picture. The body takes its attack poses
 the claws, bolts and flames are separate sprites, made from the attack's own art and placed by the attack routine:
 some on the body, some flying to the party. So the workshop was given a film of every attack — each enemy staged
 alone and watched as it attacked, frame by frame, the body's pose and every sprite with its place against the block
-(`tools/sprites/attack_film.py`, `film.json`; numbers only, the pictures come from your ROM). 138 enemies have one.
+(`tools/sprites/attack_film.py`, `film.json`; numbers only, the pictures come from your ROM). 146 enemies have one.
 
 - **The side-by-side plays it.** Every few seconds the enemy attacks as the game draws it: the body in its pose, the
   sprites where they go, from your poses and your sheets as they stand.
@@ -326,8 +326,14 @@ alone and watched as it attacked, frame by frame, the body's pose and every spri
   some pose, another of the enemy's tiles the game pointed the cell at, one of the pieces' frames, a tile of the
   attack's art (those belong to the sprites layer), nothing at all (the game blanks part of the body and draws it
   with sprites — Locusta rears up that way) — or a tile of an extra block eight enemies load for the attack's body
-  (Locusta's lowered head in the telegraph). Those extra tiles have no sheet yet: they are drawn as the game has
-  them and dimmed, and a stroke there does nothing.
+  (Locusta's lowered head in the telegraph). Those extra tiles have no sheet yet (the C-Ray Tube's have, see the next
+  point): they are drawn as the game has them and dimmed, and a stroke there does nothing.
+- **The moves enemies only make together** are the last attack of everyone in them, and its steps say which move it is:
+  Charge Cannon (C-Ray Tube, Sat.Minion), Detonation (Commndball, Float Mine and Floatmine), Combine (Arthropod and
+  Wiredine, who join into the Life Deleter) and Fusion (Zol Slug, and the Meta Slug they become). They were filmed in
+  the game's own groups (`teams.json`). Whatever an enemy is only drawn with there is on its sheets after the rest, so
+  what you drew on a sheet before stays where it was. The falling mines are sprites, so they have a sheet of their own
+  beside the poses, and the middle of the opened C-Ray Tube is on its sheet too.
 - Some things stay off while you are on a step: moving, flipping, copying and pasting whole pictures, Save as PNG
   and Load a picture — those work on a pose or a sheet. Undo takes the stroke back from every piece it touched.
 
@@ -335,7 +341,7 @@ An enemy whose body never changes when it attacks — Locusta is one — is all 
 sense; assembled, it does.
 
 Under **Attacks** are the same sprites gathered in a list of their own: the bolts, flames, claws, bites and blasts they
-send at the party, for 137 enemies. Each has a sheet with every sprite of its attacks on it once, in the colours the
+send at the party, for 145 enemies. Each has a sheet with every sprite of its attacks on it once, in the colours the
 attack draws it in (an enemy whose attacks use two palettes has two sheets). Draw on the sprites; the rest of the sheet
 is dimmed. In the game the sprites move and change as ever, and each shows your drawing wherever the game draws it.
 

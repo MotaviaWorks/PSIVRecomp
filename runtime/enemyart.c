@@ -123,18 +123,37 @@ static int make(int id, EnemyArt *e) {
         uint8_t *keep = nx > 0 ? malloc((size_t)nx * 32) : NULL;
         if (keep) { memcpy(keep, xb, (size_t)nx * 32); e->nextra = nx; e->extra = keep; }
     }
-    /* the art of its attacks (sprites): a mod's X file redraws it */
-    e->natt = 0;
+    /* the art of its attacks (sprites): a mod's X file redraws it. And after it, on the same files, what it is drawn with
+     * in a move it makes with others: the C-Ray Tube open for Charge Cannon (its sides, the beam, then its middle), and
+     * the shape the slugs run into as they merge (at $A000), whose last is the Meta Slug's */
+    static const struct { int id; uint32_t at; int place; } MORE[] = {
+        {0x28, 0x208F46u, ENEMYART_BEHIND}, {0x28, 0x209122u, ENEMYART_BEHIND}, {0x28, 0x208C02u, ENEMYART_BODY},
+        {0x22, 0x209766u, 0x500}, {0x24, 0x209766u, 0x500}};
+    e->natt = e->nsheet = e->nmore = 0;
     e->att = NULL;
     if (at_fx >= 0x200000 && at_fx < m68k_rom_size) {
-        int natt = romart_nemesis(m68k_rom + at_fx, m68k_rom_size - at_fx, fx, sizeof fx) / 32;
-        uint8_t *att = natt > 0 ? malloc((size_t)natt * 32) : NULL;
-        if (att) { memcpy(att, fx, (size_t)natt * 32); e->natt = natt; e->att = att; }
+        int natt = romart_nemesis(m68k_rom + at_fx, m68k_rom_size - at_fx, fx, sizeof fx) / 32, all = natt;
+        for (size_t x = 0; x < sizeof MORE / sizeof MORE[0] && natt > 0; x++) {
+            uint32_t at = MORE[x].id == id ? RA(MORE[x].at) : 0;
+            if (at < 0x200000 || at >= m68k_rom_size) continue;
+            int more = romart_nemesis(m68k_rom + at, m68k_rom_size - at, fx + (size_t)all * 32, (int)sizeof fx - all * 32) / 32;
+            if (more < 1) continue;
+            e->more[e->nmore++] = (EnemyArtMore){all, more, MORE[x].place};
+            all += more;
+        }
+        uint8_t *att = natt > 0 ? malloc((size_t)all * 32) : NULL;
+        if (att) { memcpy(att, fx, (size_t)all * 32); e->natt = natt; e->nsheet = all; e->att = att; }
     }
     e->tiles = total;
     e->map = map;
     e->art = art;
     return 1;
+}
+
+int enemyart_place(const EnemyArt *e, int t, int alo) {
+    int place = ENEMYART_BEHIND, from = 0;
+    for (int i = 0; i < e->nmore && t >= e->more[i].at; i++) { place = e->more[i].place; from = e->more[i].at; }
+    return place == ENEMYART_BODY ? -1 : (place == ENEMYART_BEHIND ? alo + t : place + t - from) & 0x7FF;
 }
 
 const EnemyArt *enemyart(int id) {

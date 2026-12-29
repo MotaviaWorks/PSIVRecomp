@@ -441,13 +441,15 @@ static void film_frame(uint64_t f) {
             unsigned size = c[2] & 0xF;
             unsigned attr = (unsigned)(s[4] << 8 | s[5]);
             int tile = (int)(attr & 0x7FF), cnt = (int)(((size >> 2) + 1) * ((size & 3) + 1));
-            if (e->natt && tile >= alo && tile + cnt <= alo + e->natt) {
+            int at = -1;                                     /* its first tile in the art (enemyart.h: its attack's, a move with others') */
+            for (int t = 0; t < e->nsheet && at < 0; t++) if (enemyart_place(e, t, alo) == tile) at = t;
+            if (at >= 0 && at + cnt <= e->nsheet) {
                 int same = 1;
                 for (int j = 0; j < cnt && same; j++)
-                    same = !memcmp(&vdp.vram[((uint32_t)(tile + j) * 32u) & 0xFFFF], e->att + (size_t)(tile - alo + j) * 32, 32);
+                    same = !memcmp(&vdp.vram[((uint32_t)(tile + j) * 32u) & 0xFFFF], e->att + (size_t)(at + j) * 32, 32);
                 if (same && n < (int)sizeof line - 80) {
                     n += snprintf(line + n, sizeof line - (size_t)n, "%s[%d,%u,%u,%u,%u,%d,%d]", any ? "," : "",
-                                  tile - alo, size, attr >> 13 & 3, attr >> 11 & 3, attr >> 15 & 1, sx - bx, sy - by);
+                                  at, size, attr >> 13 & 3, attr >> 11 & 3, attr >> 15 & 1, sx - bx, sy - by);
                     any = 1;
                 }
             }
@@ -456,7 +458,13 @@ static void film_frame(uint64_t f) {
         if (!any && pose < 0 && standing) continue;
         int rlo = 0, rnt = 0, ralo = 0, rnatt = 0, rnpool = 0;
         spritemod_enemy_ranges(k, &rlo, &rnt, &ralo, &rnatt, &rnpool);
-        fprintf(film_out, "%s],\"lo\":%d,\"tiles\":%d,\"alo\":%d,\"natt\":%d,\"npool\":%d}\n", line, rlo, rnt, ralo, rnatt, rnpool);
+        int body = -1;                                       /* where its extra art is on the sheet, and the enemies' two palette lines */
+        for (int m = 0; m < e->nmore; m++) if (e->more[m].place == ENEMYART_BODY) body = e->more[m].at;
+        char pal[2][16 * 4 + 1];
+        for (int i = 0; i < 32; i++) snprintf(pal[i / 16] + i % 16 * 4, 5, "%03X ", vdp.cram[16 + i] & 0xEEE);
+        pal[0][63] = pal[1][63] = 0;
+        fprintf(film_out, "%s],\"lo\":%d,\"tiles\":%d,\"alo\":%d,\"natt\":%d,\"npool\":%d,\"w\":%d,\"body\":%d,\"c1\":\"%s\",\"c2\":\"%s\"}\n",
+                line, rlo, rnt, ralo, rnatt, rnpool, e->w, body, pal[0], pal[1]);
     }
 }
 static const char *faces[4];             /* --font FILE: faces in place of the game's letters */
