@@ -247,6 +247,7 @@ static int walk_scene;
 static int map_pic = -1, map_pic_w, map_pic_h;   /* --map-pic LVL:W:H: the map round the walk's first view, instead */
 static int map_pic_whole;                        /* --map-pic LVL:whole: the whole of the map */
 static int walk_world;                           /* --walk-world: the planet the walk is set down on (0-2) */
+static int town_scene;                           /* --preview-scene town: Aiedo's whole map, for a new game's flight (tour.h) */
 /* --worldmap, --worldmap-go */
 static int wm_on, wm_go_x, wm_go_y;
 static uint64_t wm_at, wm_go_at;
@@ -1050,6 +1051,37 @@ static void map_picture(void) {
     clip_done(1, "the map");
 }
 
+/* --preview-scene town: the map the party is on, whole: its two planes' layouts, its chunk table and its tiles as the
+ * game holds them (worldmap.c has more on these), mixed as the VDP mixes them; nobody in its streets. One picture. */
+static void town_picture(void) {
+    const uint8_t *r = m68k_ram;
+    int w = r[0xEC64] + 1, h = r[0xEC65] + 1, wb = r[0xEC66] + 1, hb = r[0xEC67] + 1, W = w * 32, H = h * 32;
+    int alt = r[0xEC4F] != 0;                              /* BG_Alternate_Color_Flag */
+    if (w > 128 || h > 128 || w * h > 0x1000 || wb * hb > 0x1000) clip_done(0, "no map");
+    uint32_t *buf = malloc((size_t)W * (size_t)H * 4), pal[64], back = vdp_color(vdp.reg[7] & 63);
+    if (!buf || !clip_rec_begin(W, H, 1)) clip_done(0, "out of memory");
+    for (int i = 0; i < 64; i++) pal[i] = vdp_color(i);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint8_t px[2] = {0, 0};                        /* plane A's and plane B's: a colour, $80 with priority */
+            for (int k = 0; k < 2; k++) {
+                int lw = k ? wb : w, lh = k ? hb : h, cx = x / 32, cy = y / 32;
+                if (cx >= lw || cy >= lh) continue;
+                unsigned c = r[(k ? 0xB000 : 0xA000) + cy * lw + cx], at = 0x6000 + c * 32 + (unsigned)((y / 8 & 3) * 8 + (x / 8 & 3) * 2);
+                unsigned word = (unsigned)(r[at] << 8 | r[at + 1]) & (k && alt ? 0x1FFF : 0xBFFF);
+                int tx = word & 0x800 ? 7 - (x & 7) : x & 7, ty = word & 0x1000 ? 7 - (y & 7) : y & 7;
+                unsigned nib = vdp.vram[(word & 0x7FF) * 32 + (unsigned)(ty * 4 + (tx >> 1))] >> (tx & 1 ? 0 : 4) & 15;
+                if (nib) px[k] = (uint8_t)((word >> 13 & 3) << 4 | nib | (word & 0x8000 ? 0x80 : 0));
+            }
+            uint8_t p = px[0] & 0x80 ? px[0] : px[1] & 0x80 ? px[1] : px[0] ? px[0] : px[1];
+            buf[(size_t)y * (size_t)W + (size_t)x] = p ? pal[p & 63] : back;
+        }
+    clip_rec_frame(buf, W);
+    free(buf);
+    printf("map: $%02X, %dx%d\n", r[0xEC29], W, H);
+    clip_done(1, "the town");
+}
+
 /* ---- testing the macros (macros.h) */
 static void print_turns(const MacroParty *p, const uint8_t *t) {
     for (int i = 0; i < 5 && t[4 * i + 1]; i++) {
@@ -1350,7 +1382,9 @@ void platform_frame(const uint32_t *pixels, int width, int height) {
                    (unsigned)wav_samples);
     }
     if (walk_scene && fresh) worldmap_frame();
-    if (clip_path && bylogical && fresh && map_pic >= 0) {   /* (once the map is whole; a planet's can take a while) */
+    if (clip_path && bylogical && fresh && town_scene) {
+        if (logical >= clip_from) town_picture();
+    } else if (clip_path && bylogical && fresh && map_pic >= 0) {   /* (once the map is whole; a planet's can take a while) */
         if (logical >= clip_from && (worldmap_ready() || logical >= clip_from + 2400)) map_picture();
     } else if (clip_path && bylogical && fresh && logical >= clip_from && logical <= clip_to
         && (logical - clip_from) % clip_step == 0) {     /* --clip: a settings preview */
@@ -1566,10 +1600,11 @@ static int preview_scene(const char *name) {
     int opening = !strcmp(name, "opening"), menus = !strcmp(name, "menus"), zio = !strcmp(name, "zio"), moves = !strcmp(name, "moves");
     int plant = !strcmp(name, "plant");
     walk_scene = !strcmp(name, "walk");
+    town_scene = !strcmp(name, "town");
     int sea = !strcmp(name, "sea");                        /* the same battle, in the Hydrofoil off Uzo's shore: Backdrops
                                                            * (GitHub issue 27: Zio's gave a moment of the story away) */
     int battle = !strcmp(name, "battle") || opening || menus || sea || moves || plant;
-    if (!battle && !zio && strcmp(name, "field") && !walk_scene) return 0;
+    if (!battle && !zio && strcmp(name, "field") && !walk_scene && !town_scene) return 0;
     for (int k = 0; k < 4; k++) {                         /* Continue: by frame and by logical frame alike */
         presses[npress].frame = CONT[k].f;
         presses[npress].keys = parse_keys(CONT[k].k);
@@ -1585,6 +1620,17 @@ static int preview_scene(const char *name) {
         clip_step = 4;
         frame_limit = clip_to + 200;
         return 2;
+    }
+    if (town_scene) {                                     /* Aiedo, before Chaz's house: where a new game's first walk starts */
+        teleports[nteleport].frame = 700;
+        teleports[nteleport].map = 0x54;
+        teleports[nteleport].x = 0x2C;
+        teleports[nteleport].y = 0x48;
+        teleports[nteleport].face = teleports[nteleport].align = 0;
+        nteleport++;
+        clip_from = clip_to = 900;                        /* (its tiles all there, its colours up) */
+        frame_limit = clip_to + 200;
+        return 1;
     }
     static const unsigned SPOTS[3][2] = {{0x1C, 0x16C}, {0x48, 0xA4}, {0x80, 0x82}};   /* Uzo's west shore; Ryuon's door; the
                                                                                           * Silence Temple's (--walk-world) */
@@ -1787,7 +1833,7 @@ int main(int argc, char **argv) {
             testbot_start(seed, walk, battles, vehicle);
         } else if (!strcmp(argv[i], "--preview-scene") && i + 1 < argc) {
             int s = preview_scene(argv[++i]);
-            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, moves, sea, zio, field or walk\n"); return 2; }
+            if (!s) { fprintf(stderr, "--preview-scene: battle, opening, menus, moves, sea, zio, field, walk or town\n"); return 2; }
             arena_pick = s == 2 ? 5 : walk_scene && walk_world == 1 ? 13 : 9;   /* (zio: the Arena's fight itself; a walk on
                                                             * Dezolis: a save past Garuberk's storm, which stops the party
                                                             * for a word each time it comes out on the snow) */

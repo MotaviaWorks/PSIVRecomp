@@ -77,6 +77,7 @@
 #endif
 #include "launcher_logo.h"
 #include "mwlogo.h"                                  /* the MotaviaWorks mark (PsiLok's own), a block in space: the openings, the launcher's corner */
+#include "tour.h"                                    /* a new game's flight, from Algol down to Aiedo */
 #include "sfx.h"
 #include "diag.h"
 #include "frame.h"
@@ -744,6 +745,7 @@ static Setting settings[] = {
     {"ui.particles", "off", "an experiment: lights flying across the launcher's sky, behind its menus -- off, motes (soft dust drifting), streaks (shooting stars), embers (sparks rising)"},
     {"enhance.save_dive", "globe", "a save's dive (Menu transitions: dramatic): globe = the planet comes up from under the screen as a ball turning under the stars, the save's spot marked on it, then the view falls on the spot and the ball opens out into the map; map = straight down the flat map, through clouds"},
     {"enhance.dive_music", "zone", "what sounds under a save's dive (Menu transitions: dramatic): zone = the music of the place the save was made in, rising from nothing as the planet comes up, and going on into the game; menu = the launcher's song, fading as the leader lands"},
+    {"enhance.new_game_tour", "on", "a new game by way of the opening film (Menu transitions: dramatic): after it a flight, over the star Algol, on to Motavia with Dezolis beyond it, and down into Aiedo, where the game starts; drawn from your ROM's own maps, with no music, only what there is to hear (Effects volume); any button skips it: on / off"},
     {"ui.logo", "game", "the launcher's logo: game (the game's own, from the title screen of your ROM, with the port's IV and RECOMP beside it; the port's artwork until a ROM is installed), or art (the port's artwork always)"},
     {"ui.menu_sequence", "on", "the launcher's menu, when it appears: its words come in one after another, each fading in as it slides to its place: on / off"},
     {"ui.highlight", "bar", "the launcher's highlighted choice: bar (the gold bar), or glow, an experiment -- a framed box, its words alight, lights running round it and sparks leaving it"},
@@ -7164,6 +7166,13 @@ static void menu_pad_repeat(void) {
 static int transitions_on(void);
 typedef struct { const char *name, *scene, *args; int text, launch; } PreviewSpec;
 static const PreviewSpec PREVIEWS[] = {
+    /* the launcher's Menu transitions (2026-12-04; first since 12-26, for they take a few seconds and the settings' own
+     * more than a minute: a first Continue or new game finds them made): the three planets' world maps, whole, for the
+     * dive down to a save's spot as it starts (scene_start), and Aiedo's, for a new game's flight there (tour_play) */
+    {"lmota", "walk", "--water 1 --wide 40 --walk-world 0 --map-pic 0:whole", 0, 1},
+    {"ldezo", "walk", "--water 1 --wide 40 --walk-world 1 --map-pic 0:whole", 0, 1},
+    {"laiedo", "town", "", 0, 1},
+    {"lryk", "walk", "--water 1 --wide 40 --walk-world 2 --map-pic 0:whole", 0, 1},
     {"battle", "battle", "--depth 1:1 --fog 1 --fx 1 --weather 0", 1},   /* (the defaults; no rain but Weather's own) */
     {"depth0", "battle", "--depth 0:1 --fog 1 --fx 1 --weather 0", 1},
     {"depth2", "battle", "--depth 2:1 --fog 1 --fx 1 --weather 0", 1},
@@ -7194,11 +7203,6 @@ static const PreviewSpec PREVIEWS[] = {
     {"sea0", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
     {"fieldp", "field", "--water 1 --wide 40 --panels", 1},
-    /* the launcher's Menu transitions (2026-12-04; last, so the settings' own come first): the three planets' world
-     * maps, whole, for the dive down to a save's spot as it starts (scene_start) */
-    {"lmota", "walk", "--water 1 --wide 40 --walk-world 0 --map-pic 0:whole", 0, 1},
-    {"ldezo", "walk", "--water 1 --wide 40 --walk-world 1 --map-pic 0:whole", 0, 1},
-    {"lryk", "walk", "--water 1 --wide 40 --walk-world 2 --map-pic 0:whole", 0, 1},
 };
 #define N_PREVIEWS (int)(sizeof PREVIEWS / sizeof PREVIEWS[0])
 #define PREVIEWS_VERSION "2"                         /* in the files' names: a new one makes them again */
@@ -12937,6 +12941,7 @@ static void film_press(void) {
     film_asked = now;
 }
 
+static void tour_prepare(int now);
 static void film_play(void) {
     char p[1100];
     ClipReader r;
@@ -13003,6 +13008,7 @@ static void film_play(void) {
         handle_events(NULL, 0, 0);
         if (test_menu_script) menu_script_step();
         if (film_skip == 2 && !leaving) leaving = SDL_GetTicksNS();
+        if (!film_attract) tour_prepare(0);                /* (what comes after it, made ready meanwhile) */
         float out = leaving ? (float)(SDL_GetTicksNS() - leaving) / 4.0e8f : 0.0f;
         double now = test_menu_script ? (double)passes++ / r.fps : (double)(SDL_GetTicksNS() - t0) / 1e9;
         film_now = now;
@@ -13922,6 +13928,116 @@ static void dive_watch(void) {
     dive_wait = 0;
 }
 
+/* ------------------------------------------------------------------ a new game's flight
+ * After the opening film (PsiLok, 2026-12-26: "an intro when starting a new game after the cinematic. Could we have a 3d
+ * tour starting from the sun, reveal two planets Dezolis, and Motavia, then fly into motavia into the town the game
+ * starts in, fade to black"; "no music, and just ambience"): tour.h, with the planets' maps and Aiedo's (PREVIEWS: lmota,
+ * ldezo, laiedo). The game starts at Chaz's, in the dark, with Alys calling him: the flight ends in at his door. What it
+ * needs is read and made while the film plays. Without the maps, or with Menu transitions plain, the game starts as it
+ * always did. Any press cuts it short. */
+static const char *const TOUR_CLIPS[3] = {"lmota", "ldezo", "laiedo"};
+static struct { SDL_Thread *th; SDL_AtomicInt done; char path[3][1200]; Clip map[3]; TourPics p; } tour_bg;   /* (done: 1 ready, -1 no) */
+
+static int SDLCALL tour_unpack(void *unused) {
+    (void)unused;
+    TourPics *p = &tour_bg.p;
+    int ok = 1;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);   /* (the film plays) */
+    memset(p, 0, sizeof *p);
+    for (int i = 0; i < 3 && ok; i++) ok = clip_load(tour_bg.path[i], &tour_bg.map[i]) && tour_bg.map[i].n >= 1;
+    for (int i = 0; i < 2 && ok; i++) { p->world[i] = tour_bg.map[i].px; p->ww[i] = tour_bg.map[i].w; p->wh[i] = tour_bg.map[i].h; }
+    if (ok) {
+        p->town = tour_bg.map[2].px;
+        p->tw = tour_bg.map[2].w;
+        p->th = tour_bg.map[2].h;
+        ok = tour_make(p);
+    }
+    SDL_SetAtomicInt(&tour_bg.done, ok ? 1 : -1);
+    return 0;
+}
+/* begun once the maps are there (a first start's are still being made as the film starts); now: look this instant */
+static void tour_prepare(int now) {
+    static uint64_t next;
+    if (tour_bg.th || (!now && SDL_GetTicks() < next)) return;
+    next = SDL_GetTicks() + 500;
+    const char *by = SDL_GetRendererName(renderer);
+    if (!transitions_on() || !rom_ready || !SDL_strcasecmp(setting("enhance.new_game_tour"), "off")) return;
+    if (by && !strcmp(by, "software")) return;       /* (no graphics card: a handful of pictures a second) */
+    for (int i = 0; i < 3; i++) if (!transition_clip(TOUR_CLIPS[i], tour_bg.path[i], sizeof tour_bg.path[i])) return;
+    SDL_SetAtomicInt(&tour_bg.done, 0);
+    tour_bg.th = SDL_CreateThread(tour_unpack, "psiv-tour", NULL);
+}
+static void tour_play(void) {
+    int ow, oh, shown = 0, up = 0;
+    uint64_t w0 = SDL_GetTicksNS(), passes = 0;
+    tour_prepare(1);
+    if (!tour_bg.th) {
+        if (transitions_on()) SDL_Log("new game: no flight (its maps aren't made yet, there is no graphics card, or it is off)");
+        return;
+    }
+    menu_screen = MENU_SCENE;
+    menu_sel = 0;
+    n_menu_hits = 0;
+    scene_skip = 0;
+    while (!SDL_GetAtomicInt(&tour_bg.done)) {       /* (the film skipped at once: a moment in the dark) */
+        handle_events(NULL, 0, 0);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderPresent(renderer);
+        SDL_Delay(8);
+    }
+    SDL_WaitThread(tour_bg.th, NULL);
+    tour_bg.th = NULL;
+    double waited = (double)(SDL_GetTicksNS() - w0) / 1e9, slow = 0.0;
+    if (SDL_GetAtomicInt(&tour_bg.done) > 0 && !scene_skip) up = tour_begin(renderer, &tour_bg.p);
+    if (up) {
+        float t = 0.0f, left = -1.0f, end = tour_length();
+        float vol = (float)setting_int("audio.volume") / 100.0f * (float)setting_int("audio.effects") / 100.0f;
+        const SDL_AudioSpec as = {SDL_AUDIO_S16, 2, TOUR_RATE};
+        SDL_AudioStream *snd = tour_bg.p.sound ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &as, NULL, NULL) : NULL;
+        if (snd) {                                   /* (whole, in a stream of its own, as the film's) */
+            SDL_PutAudioStreamData(snd, tour_bg.p.sound, tour_bg.p.sounds * 4);
+            SDL_FlushAudioStream(snd);
+            SDL_SetAudioStreamGain(snd, vol);
+            SDL_ResumeAudioStreamDevice(snd);
+        }
+        uint64_t t0 = SDL_GetTicksNS(), was = t0;
+        for (;;) {
+            handle_events(NULL, 0, 0);
+            if (test_menu_script) menu_script_step();
+            t = (float)scene_time(t0, &passes);
+            if (scene_skip && t < 0.35f) scene_skip = 0;   /* (the press that ended the film) */
+            if (scene_skip && left < 0.0f) left = t;
+            float out = left >= 0.0f ? clamp01((t - left) / 0.35f) : 0.0f;
+            if (t >= end || out >= 1.0f) break;
+            if (snd && out > 0.0f) SDL_SetAudioStreamGain(snd, vol * (1.0f - out));
+            SDL_GetRenderOutputSize(renderer, &ow, &oh);
+            tour_draw(ow, oh, t);
+            if (out > 0.0f) {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColorFloat(renderer, 0.0f, 0.0f, 0.0f, out);
+                SDL_RenderFillRect(renderer, NULL);
+            }
+            test_shots();
+            SDL_RenderPresent(renderer);
+            scene_wait(t0, ++shown);
+            uint64_t n = SDL_GetTicksNS();
+            if (shown > 1 && (double)(n - was) / 1e6 > slow) slow = (double)(n - was) / 1e6;
+            was = n;
+        }
+        SDL_Log("new game: the flight down to Aiedo %s after %.1f s (%d pictures, the longest %.0f ms; %.1f s waited for it)",
+                left >= 0.0f ? "skipped" : "over", (double)(SDL_GetTicksNS() - t0) / 1e9, shown, slow, waited);
+        if (snd) SDL_DestroyAudioStream(snd);
+    } else SDL_Log("new game: the flight can't be shown (%s)", scene_skip ? "skipped" : SDL_GetError());
+    tour_done();
+    tour_free(&tour_bg.p);
+    for (int i = 0; i < 3; i++) clip_free(&tour_bg.map[i]);
+    memset(&tour_bg, 0, sizeof tour_bg);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderPresent(renderer);
+}
+
 static int scene_start(uint64_t lt0) {
     if (!dive_find()) return 0;
     dive_lt0 = lt0;
@@ -14250,7 +14366,10 @@ static void launcher(void) {
     }
     launcher_music_stop();
     if (dive == 2) dive_wait = 1;                    /* the game unseen and unheard till its save asks for its song */
-    if (launch_new) film_play();                     /* the opening film, then the game's first scene */
+    if (launch_new) {                                /* the opening film, the flight down to Aiedo, then the game's first scene */
+        film_play();
+        tour_play();
+    }
     touch_suspend(0);
     in_launcher = 0;
     menu_screen = MENU_CLOSED;

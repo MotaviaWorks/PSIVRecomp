@@ -353,6 +353,16 @@ townspeople and Professor Holt are drawn from your ROM: the pack holds none
 of the game's art. The player: `film_play` in `runtime/main_sdl.c`, the
 ROM's pictures `runtime/filmart.c`.
 
+**The flight to Aiedo** (PsiLok's idea): after the Cinematic opening a new
+game goes on with eighteen seconds in 3D, over the star Algol, on to Motavia
+with Dezolis hanging beyond it, down through the clouds and into Aiedo, in at
+the door of the house where the story starts. The planets are your ROM's own
+world maps laid on balls, the town its own map. No music, only what there is
+to hear on the way, made by arithmetic (it follows the Effects volume). Any
+button skips it; `enhance.new_game_tour = off` leaves it out, and so does
+Menu transitions: Plain. `runtime/tour.c`, its sound `runtime/toursound.c`;
+`tour_play` in `runtime/main_sdl.c`.
+
 The additions:
 
 - **Battle depth** (F9: off / subtle / strong): battles drawn as layers at
