@@ -4,6 +4,10 @@
  * in the space of the opening film. The game goes on under it as it always did -- its choices, its time, its music, its
  * words -- and this is only drawn where its flat pictures of them were.
  *
+ * NOT IN THE GAME FOR NOW (PsiLok, 2026-12-28: "it needs more polish for a future version"): the journeys are the game's own
+ * pictures. What is here stays because the opening film is drawn on top of it (legend.c goes on from voyage.c); the commit
+ * that took the rest out -- landale.c, which read where the game is, and its place in main_sdl.c -- brings it back, reverted.
+ *
  * Goes on from filmspace.c. The worlds are the game's own maps and pictures, from the player's ROM (the caller hands them
  * in); the ship is a model made here, by arithmetic. Nothing of the game is in these files.
  */

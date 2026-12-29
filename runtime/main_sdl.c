@@ -80,8 +80,6 @@
 #include "tour.h"                                    /* a new game's flight, from Algol down to Aiedo */
 #include "filmspace.h"                               /* the opening film's scenes in space */
 #include "legend.h"                                  /* ... and the whole of it told there */
-#include "voyage.h"                                  /* the Landale's journeys there ... */
-#include "landale.h"                                 /* ... in step with the game's own */
 #include "sfx.h"
 #include "diag.h"
 #include "frame.h"
@@ -751,7 +749,6 @@ static Setting settings[] = {
     {"enhance.dive_music", "zone", "what sounds under a save's dive (Menu transitions: dramatic): zone = the music of the place the save was made in, rising from nothing as the planet comes up, and going on into the game; menu = the launcher's song, fading as the leader lands"},
     {"enhance.film_space", "on", "the opening film: on = the whole of it in space, flown through in 3D, on to the very view of the game's title screen, from your ROM's own maps and title, once the settings' previews have them; mixed = its scenes in space flown through, all that is on the ground as it is drawn (with the film's opening.over); off = the whole film as it is drawn (and without the maps or a graphics card)"},
     {"enhance.new_game_tour", "on", "a new game by way of the opening film (Menu transitions: dramatic): after it a flight, over the star Algol, on to Motavia with Dezolis beyond it, and down into Aiedo, where the game starts; drawn from your ROM's own maps, with no music, only what there is to hear (Effects volume); any button skips it: on / off"},
-    {"enhance.space_travel", "3d", "the Landale's journeys (the star chart, the take-off, the flight, the landing): 3d = seen in the space of the opening film, over your ROM's own maps, once the settings' previews have them; the choices, the time, the music and the words stay the game's; original = as the game draws them"},
     {"ui.logo", "game", "the launcher's logo: game (the game's own, from the title screen of your ROM, with the port's IV and RECOMP beside it; the port's artwork until a ROM is installed), or art (the port's artwork always)"},
     {"ui.menu_sequence", "on", "the launcher's menu, when it appears: its words come in one after another, each fading in as it slides to its place: on / off"},
     {"ui.highlight", "bar", "the launcher's highlighted choice: bar (the gold bar), or glow, an experiment -- a framed box, its words alight, lights running round it and sparks leaving it"},
@@ -2511,11 +2508,6 @@ static void enc_watch(void) {
     }
 }
 
-/* the Landale's journeys (below, by the opening film's space): the part of one on the screen is drawn there */
-static int voy_mine;
-static int voy_wordless(void);
-static void voy_show(const uint32_t *src, int stride, int k, int w, int h, int ow, int oh, const SDL_FRect *dst, int pm);
-
 static void present(const uint32_t *pixels, int w, int h, int compose) {
     vsync_update();
     if (arena_scanning) {                                /* (unseen: a bar now and then) */
@@ -2561,7 +2553,6 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     pic_pm = pm;
 
     perf_begin(PERF_COMPOSE);
-    if (compose && voy_mine && voy_wordless()) { compose = 0; depth_shown = 0; }   /* (covered whole: nothing of it to make fine) */
     if (compose) {
         int ds = (int)ceilf(s);                          /* compose at about the display scale */
         if (ds < 1) ds = 1;
@@ -2681,10 +2672,9 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
 #ifdef PSIV_HAVE_CRT_GDV_MINI
     if (crt_active) crt_gdv_mini_end();
 #endif
-    if (voy_mine) voy_show(depth_shown ? depth_pixels : pixels, depth_shown ? depth_tex_w : VDP_MAX_W, depth_shown ? depth_tex_w / fw : 1, w, h, ow, oh, &dst, pm);
-    else draw_walk_marker(&dst, fw, pm, w, h);
+    draw_walk_marker(&dst, fw, pm, w, h);
     enc_draw(shown, &dst, ow, oh, bd);                   /* (a random battle's way in, over the game's own) */
-    if (!voy_mine) map_draw_mini();                      /* the world map, small, in the corner */
+    map_draw_mini();                                     /* the world map, small, in the corner */
     if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
     float card = arena_card_alpha();                     /* the Boss Arena: no map, its card */
     if (card > 0.0f) arena_card(ow, oh, card);
@@ -7182,7 +7172,6 @@ static void menu_pad_repeat(void) {
 /* (text: the modern text and battle menus at that scale; 0 none) */
 /* (launch: one of the launcher's Menu transitions' scenes, made only with those on) */
 static int transitions_on(void);
-static int voy_wanted(void);
 typedef struct { const char *name, *scene, *args; int text, launch; } PreviewSpec;
 static const PreviewSpec PREVIEWS[] = {
     /* the launcher's Menu transitions (2026-12-04; first since 12-26, for they take a few seconds and the settings' own
@@ -7407,7 +7396,8 @@ static int SDLCALL previews_maker(void *ud) {
 /* the clips not made yet: made now, in the background (Android: the planets' maps only, by the maker shipped beside
  * the game; other phones: none) */
 static void previews_start(void) {
-    maker_launch = transitions_on() || voy_wanted();                 /* (a maker at work sees it too: the scenes are last in its list) */
+    maker_launch = !classic_mode();                  /* (the planets' maps and Aiedo's: a save's dive, a new game's flight and the
+                                                      * opening film's space are made of them; a maker at work sees it too) */
     if ((MOBILE && !MAKER_OWN) || !rom_ready || previews_failed || SDL_GetAtomicInt(&previews_busy)) return;
     if (!previews_missing()) return;
     if (rom_arg) snprintf(maker_rom, sizeof maker_rom, "%s", rom_arg);
@@ -11874,8 +11864,6 @@ static void wave_watch(void) {
 }
 
 static void back_to_launcher(void);
-static void voy_watch(void);
-static void voy_drop(void);
 void platform_frame(const uint32_t *pixels, int w, int h) {
     if (headless_mode) { headless_platform_frame(pixels, w, h); return; }
     handle_events(pixels, w, h);
@@ -12027,7 +12015,6 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         }
     }
     enc_watch();                                         /* a random battle struck: its way in */
-    voy_watch();                                         /* a journey of the Landale's: drawn in space */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
     macros_suspend(arena_mode || wave_mode);             /* (their parties are their own) */
@@ -14240,185 +14227,6 @@ static void tour_play(void) {
     SDL_RenderPresent(renderer);
 }
 
-/* ------------------------------------------------------------------ the Landale's journeys, in space
- * PsiLok, 2026-12-27: "Perhaps the Landale travel system could benefit from the 3D graphics that we are using". The game's
- * own star chart, take-off, flight and landing go on as they always did -- the choice, the time, the music, C to pass one
- * over -- and landale.h says where it is in them; each is drawn in the film's space in its place (voyage.h), with the
- * game's windows and words over it. What it needs is made on a thread of its own once the party is where a journey can
- * start (or in a scene of the story with one), from the planets' maps (START_CLIPS) and the worlds the game draws, all
- * from the ROM. Not ready as a part begins, without the maps or a graphics card, in the first ship, or switched off: that
- * part is as the game draws it. */
-static struct {
-    SDL_Thread *th;
-    SDL_AtomicInt busy;
-    int on, ok, up;                              /* begun; made; on the graphics card (-1: it can't be) */
-    uint64_t t0, t1, look;
-    char path[3][1200];
-    VoyagePics p;
-} voy_bg;
-static Voyage voy_v;
-
-static int voy_wanted(void) { return !classic_mode() && SDL_strcasecmp(setting("enhance.space_travel"), "original"); }
-
-static int SDLCALL voy_make(void *unused) {
-    (void)unused;
-    static uint32_t w[LANDALE_WORLD];
-    static const int WHICH[4] = {2, 3, 4, 5};
-    Clip map[3] = {{0}};
-    VoyagePics *p = &voy_bg.p;
-    int ok = 1;
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-    for (int i = 0; i < 4 && ok; i++) {
-        TourPic *t = i ? &p->sat[i - 1] : &p->orb;
-        ok = landale_world(WHICH[i], w, &t->w, &t->h) && (t->px = malloc((size_t)(t->w * t->h) * 4)) != NULL;
-        if (ok) memcpy(t->px, w, (size_t)(t->w * t->h) * 4);
-    }
-    for (int i = 0; i < 3 && ok; i++) {
-        ok = clip_load(voy_bg.path[i], &map[i]) && map[i].n >= 1;
-        p->world[i] = map[i].px; p->ww[i] = map[i].w; p->wh[i] = map[i].h;
-    }
-    voy_bg.ok = ok && voyage_make(p);
-    voy_bg.t1 = SDL_GetTicksNS();
-    for (int i = 0; i < 3; i++) { clip_free(&map[i]); p->world[i] = NULL; }
-    SDL_SetAtomicInt(&voy_bg.busy, 0);
-    return 0;
-}
-static void voy_prepare(void) {
-    if (voy_bg.on || SDL_GetTicks() < voy_bg.look) return;
-    voy_bg.look = SDL_GetTicks() + 1000;
-    const char *by = SDL_GetRendererName(renderer);
-    if (by && !strcmp(by, "software")) return;
-    for (int i = 0; i < 3; i++) if (!transition_clip(START_CLIPS[i], voy_bg.path[i], sizeof voy_bg.path[i])) return;
-    voy_bg.on = 1;
-    voy_bg.ok = voy_bg.up = 0;
-    voy_bg.t0 = SDL_GetTicksNS();
-    SDL_SetAtomicInt(&voy_bg.busy, 1);
-    if (!(voy_bg.th = SDL_CreateThread(voy_make, "psiv-voyage", NULL))) SDL_SetAtomicInt(&voy_bg.busy, 0);
-}
-static void voy_drop(void) {                     /* all of it let go */
-    voy_mine = 0;
-    if (!voy_bg.on) return;
-    if (voy_bg.th) SDL_WaitThread(voy_bg.th, NULL);
-    voy_bg.th = NULL;
-    if (voy_bg.up > 0) voyage_done();
-    voyage_free(&voy_bg.p);
-    memset(&voy_bg.p, 0, sizeof voy_bg.p);
-    voy_bg.on = voy_bg.up = 0;
-}
-
-/* each frame of the game, before its picture is shown */
-static void voy_watch(void) {
-    static int part, away, pad, late, flat;          /* (flat: this journey began as the game draws it, and stays so) */
-    const Landale *l = frame_vint_will_fire() ? landale_watch() : landale_now();   /* (busy, the game isn't waiting anywhere) */
-    int on = voy_wanted() && !continuing_now && !arena_mode;
-    if (on && landale_near()) { away = 0; voy_prepare(); }
-    else if (voy_bg.on && ++away > 600 && !SDL_GetAtomicInt(&voy_bg.busy)) voy_drop();   /* (ten seconds gone from there) */
-    int first = l->part != part;                     /* another part of it begins: drawn here, if all is ready by now */
-    if (first) {
-        part = l->part;
-        voy_mine = 0;
-        pad = 0;
-        late = 0;
-        if (part == LANDALE_NONE || part == LANDALE_CHART) flat = 0;
-    }
-    /* (the chart waits for the player: that one is taken over later too, and opens as the game draws it) */
-    if (!voy_mine && !flat && part > LANDALE_DARK && on && !l->small_ && (first || (part == LANDALE_CHART && !l->chosen && l->lit >= 1.0f))) {
-        if (voy_bg.on && !SDL_GetAtomicInt(&voy_bg.busy)) {
-            if (!voy_bg.up && voy_bg.ok) {
-                uint64_t t = SDL_GetTicksNS();
-                voy_bg.up = voyage_begin(renderer, &voy_bg.p) ? 1 : -1;
-                SDL_Log("space travel: %s (made in %.1f s, %.0f ms to hand over)", voy_bg.up > 0 ? "in 3D" : SDL_GetError(),
-                        (double)(voy_bg.t1 - voy_bg.t0) / 1e9, (double)(SDL_GetTicksNS() - t) / 1e6);
-                voyage_free(&voy_bg.p);              /* (they are the graphics card's now) */
-                memset(&voy_bg.p, 0, sizeof voy_bg.p);
-            }
-            voy_mine = voy_bg.up > 0;
-            late = first ? 0 : l->f;
-        } else if (first) SDL_Log("space travel: as the game draws it (%s)", voy_bg.on ? "not ready yet" : "no maps, or no graphics card");
-        flat = first && !voy_mine && part >= LANDALE_RISE;
-    }
-    if (!voy_mine) return;
-    voy_v.shot = part == LANDALE_CHART ? VOY_CHART : part == LANDALE_RISE ? VOY_RISE : part == LANDALE_SPACE ? VOY_SPACE : VOY_LAND;
-    voy_v.f = l->f - late;
-    voy_v.from = l->from;
-    voy_v.to = l->to;
-    voy_v.shown = l->shown;
-    voy_v.chosen = l->chosen;
-    voy_v.lit = l->lit;
-    voy_v.white = 0.0f;
-    int w = part == LANDALE_RISE ? l->from : part == LANDALE_LAND ? l->to : -1;
-    /* the spaceport, as it is there now: as the map comes up, and once more in its full colours */
-    if (w >= 0 && w < 2 && (l->f >= (part == LANDALE_LAND ? 20 : 1) ? pad < 2 : !pad && l->f >= -14 && part == LANDALE_RISE)) {
-        uint32_t px[32 * 32];
-        pad = l->f > 0 ? 2 : 1;
-        if (landale_pad(w, px)) voyage_pad(w, px);
-    }
-}
-static int voy_wordless(void) { return voy_v.shot == VOY_RISE || voy_v.shot == VOY_LAND; }
-
-/* the part of the journey, where the game's picture would be, or as wide as the field is; src: that picture, k pixels to
- * one of the game's: its windows, and the name of the world ahead, go over it */
-static void voy_show(const uint32_t *src, int stride, int k, int w, int h, int ow, int oh, const SDL_FRect *dst, int pm) {
-    int m = wide_margin();                           /* (as wide with the side panels too: they are the field's) */
-    float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / (320.0f / 224.0f), one = dst->h / 224.0f;
-    SDL_FRect pic = {dst->x + (float)pm * par * one, dst->y, 320.0f * par * one, dst->h}, all = pic;
-    if (m) {
-        float fw = (float)(320 + 2 * m) * par, s = fminf((float)ow / fw, (float)oh / 224.0f);
-        if (setting_int("video.integer_scaling") && s >= 1.0f && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) s = floorf(s);
-        all = (SDL_FRect){((float)ow - fw * s) / 2.0f, ((float)oh - 224.0f * s) / 2.0f, fw * s, 224.0f * s};
-        pic = (SDL_FRect){all.x + (float)m * par * s, all.y, 320.0f * par * s, all.h};
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-    }
-    voyage_draw(&pic, &all, &voy_v);
-    int in0 = (w - 320) / 2;                         /* (the game's own 320, in the middle of a picture made wider) */
-    if (voy_wordless() || in0 < 0) return;
-    /* over it: on the chart what is in a window, or the cursor; in space the line with the world's name, as bright as it is */
-    static uint32_t *px;
-    static SDL_Texture *tex;
-    static int tk;
-    if (tk != k) {
-        if (tex) SDL_DestroyTexture(tex);
-        free(px);
-        px = malloc((size_t)(320 * k) * (size_t)(224 * k) * 4);
-        tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320 * k, 224 * k);
-        if (tex) { SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR); }
-        tk = k;
-    }
-    if (!px || !tex) return;
-    int any = 0, chart = voy_v.shot == VOY_CHART;
-    src += (pm + in0) * k;
-    for (int y = 0; y < 224; y++) {
-        const VdpLine *L = &frame_lines[y];
-        uint8_t in[320];
-        int row = 0;
-        for (int x = 0; x < 320; x++) {
-            int X = x + in0, t = L->plane_a_tile[X] & 0x7FF;
-            in[x] = y >= h ? 0 : chart ? (L->plane_a[X] & 15 && (t < 0x100 || t >= 0x200)) || L->sprite[X] & 15 : y >= 184 && y < 208 && L->plane_a[X] & 15;
-            row |= in[x];
-        }
-        any |= row;
-        for (int j = 0; j < k; j++) {
-            uint32_t *o = px + (size_t)(y * k + j) * (size_t)(320 * k);
-            const uint32_t *q = src + (size_t)(y * k + j) * (size_t)stride;
-            if (!row) { memset(o, 0, (size_t)(320 * k) * 4); continue; }
-            for (int x = 0; x < 320 * k; x++) {
-                uint32_t c = q[x];
-                if (!in[x / k]) o[x] = 0;
-                else if (chart) o[x] = c | 0xFF000000u;
-                else {
-                    uint32_t r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, a = r > g ? r : g;
-                    if (b > a) a = b;
-                    o[x] = a ? a << 24 | r * 255 / a << 16 | g * 255 / a << 8 | b * 255 / a : 0;
-                }
-            }
-        }
-    }
-    if (!any) return;
-    SDL_UpdateTexture(tex, NULL, px, 320 * k * 4);
-    SDL_RenderTexture(renderer, tex, NULL, &pic);
-}
-
 static int scene_start(uint64_t lt0) {
     if (!dive_find()) return 0;
     dive_lt0 = lt0;
@@ -15200,7 +15008,6 @@ static void back_to_launcher(void) {
         cheats_suspend(0);
     }
     SDL_Log("return to menu at frame %llu", (unsigned long long)frame_count);
-    voy_drop();                                        /* (the film's space may be wanted there) */
     holding = 1;                                       /* (the watchdog: the launcher is no hang) */
     launcher();
     holding = 0;
