@@ -339,9 +339,10 @@ Motes, Streaks, Embers; `ui.particle_angle` for their direction) are lights flyi
 its words alight, lights running round it and sparks flying off; and the main menu's words come in one after
 another when it appears (`ui.menu_sequence = off` to have them all at once).
 
-**The opening film** (a download of its own since 0.9.1,
-`PSIV-Opening-Film-0.9.1.zip`; Mods > Install mod takes it,
-or unzip it into the home folder so `opening/` sits beside `psiv.ini`): a
+**The opening film** (a download of its own,
+`PSIV-Opening-Film-0.9.2.zip`; the one of 0.9.1 does as well: Mods > Install
+mod takes it, or unzip it into the home folder so `opening/` sits beside
+`psiv.ini`): a
 film in place of the title's narration, to PsiLok's arrangement of the
 game's title theme. With it installed, Start game asks for the **Original
 title** or the **Cinematic opening** (which ends in the new game's first

@@ -44,7 +44,7 @@
 #define C_TECHS      0x52
 #define C_SKILLS     0x62
 #define C_USES       0x6A             /* two bytes a skill: uses left, and at the most */
-#define ANDROID      4                /* (ProfessionID_Android) */
+#define AN_ANDROID   4                /* (ProfessionID_Android; ANDROID alone is the NDK's word) */
 
 /* the ROM's tables */
 #define TECH_DATA    RA(0x2A9BE8u)    /* 8 bytes from ID 1: effect, TP, who may be aimed at, power, -, element */
@@ -74,7 +74,7 @@ static int place_of(const MacroParty *p, int id) {
     for (int k = 0; k < p->n; k++) if (p->m[k].id == id) return k;
     return -1;
 }
-static int android(const MacroMember *m) { return word(m->c + C_PROFESSION) == ANDROID; }
+static int android(const MacroMember *m) { return word(m->c + C_PROFESSION) == AN_ANDROID; }
 
 static int item_kind(int id) { return id > 0 && m68k_rom ? m68k_rom[ITEM_DATA + (uint32_t)(id - 1) * 22u + 0xA] : 0; }
 /* what an Attack is to them: 0 nothing to attack with, 1 one enemy, 2 all of them (a slasher, a gun) -- as the game

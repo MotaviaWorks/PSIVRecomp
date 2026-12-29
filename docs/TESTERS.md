@@ -134,8 +134,22 @@ where you saved while the music of that place comes up (on Android too now). **M
 game's own** (Game page) draws the port's menus in the game's letters, and **Text roll-in** has a
 row there. On the Battles page, **Encounter** is an experiment: other ways for the field to give
 way to a random battle. The Cheats page has **Half the random battles** and **Meseta from
-battles**. The opening film, a drawn opening in place of the title's narration, is a download of
-its own: Mods > Install mod takes its zip.
+battles**. The opening film, an opening of its own in place of the title's narration, is a separate
+download: Mods > Install mod takes its zip.
+
+New in 0.9.2, on the Battles page: **Party cards** are blue, or each in the color behind that
+member's portrait, and HP and TP are written in their meters. **Party moves** shows whoever goes up
+to strike an enemy on the way there and back: Chaz leaps, Rika dashes in several images of herself,
+Rune is gone in a flash and there. **Shadows: Soft** makes the solid black shadows see-through. **3D
+backdrops** are places rebuilt in 3D: the Bio-Plant, Dezolis and Rykros so far. (The moves, the
+shadows and the backdrops are off until you turn them on.) In the camp's Macros screen, T or the
+pad's free face button opens **Macro templates**: ready-made macros for whoever is in the party, and
+Fill A to H sets all eight at once; a combination is listed there once you have pulled it off
+yourself. The game's own macros follow the party when the story changes it (Game page > Macros).
+Names the cartridge had to cut short are in full now: Charge Cannon, not CHARGCNNON. **The opening
+film** is told in 3D space, and the Cinematic opening goes on with a flight down to the town where
+the story starts; if you have its zip from 0.9.1, there is nothing to download again. On the Buttons
+page, Del (or the pad's Y) leaves one of the port's own actions without a button.
 
 New in battles (Battles page): a battle **opens** on a close-up of the
 enemies and the view draws back to the party; **Strike zoom**, an experiment,
@@ -166,10 +180,11 @@ saves are not touched. Mods work in Enhanced.
   each release (a Windows app, and the same page for a browser on any system).
   It opens your own ROM and lets you redraw the party and the townspeople as
   they walk, the party's portraits (a still, or up to eight frames: a blink,
-  the hair), the party as they stand in battle, the 310 story panels, 148
-  enemies in battle, standing and attacking, and the sprites their attacks
-  are drawn with (the bolts, flames and bites). A mod can carry colours of
-  its own, beyond the game's.
+  the hair), the party as they stand in battle and as they go up to strike,
+  the 310 story panels, 148 enemies in battle, standing and attacking, and
+  the sprites their attacks are drawn with (the bolts, flames and bites). It
+  also takes a picture drawn in another program (Load a picture). A mod can
+  carry colours of its own, beyond the game's.
 - **Make one with music or voices:** the **Music Workshop** (a file of your
   own for any of the game's songs, with its loop) and the **Voice Booth** (for
   voice actors: each line with its scene), separate downloads too.

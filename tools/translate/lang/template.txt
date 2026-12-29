@@ -4165,6 +4165,34 @@ language = (the language)
 # How far? The game waits.
 
 
+[P5EFAFA70]
+# Originally directed by
+
+
+[P81593004]
+# Rieko Kodama
+
+
+[PE07EB3A0]
+# Toru Yoshida
+
+
+[PDA5F8FED]
+# Written by
+
+
+[P26390F7F]
+# Akinori Nishiyama
+
+
+[PC7F5ED40]
+# English translation
+
+
+[PB63A8126]
+# Sega of America
+
+
 [P3C29CCCD]
 # a fan project by
 

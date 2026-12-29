@@ -35,12 +35,15 @@ Enforcer shows you round.
    game's pixels until you redraw it.
 
 What can be redrawn: the party and the townspeople as they walk (with more frames if you like), the party's
-portraits (a still, or up to eight frames: a blink, the hair), the party as they stand in battle, the 310 story
-panels (the manga illustrations of the cutscenes), 148 enemies in battle, standing and attacking, and the sprites
-their attacks are drawn with (the bolts, flames and bites) -- and an enemy's attack can be drawn on assembled, the
-body and its sprites together as the game plays it, step by step. All but the enemies and their sprites can be drawn
-at two or four pixels to each of the game's, and the port shows that detail wherever it draws the game larger.
-Not yet: Zio and the last boss's later forms.
+portraits (a still, or up to eight frames: a blink, the hair), the party as they stand in battle, the seven who go up
+to an enemy as they strike it, the 310 story panels (the manga illustrations of the cutscenes) and the wide picture a
+new game sets out on, 148 enemies in battle, standing and attacking, also in the moves they make together, and the
+sprites their attacks are drawn with (the bolts, flames and bites) -- and an enemy's attack can be drawn on assembled,
+the body and its sprites together as the game plays it, step by step. All but the enemies and their sprites can be
+drawn at two or four pixels to each of the game's, and the port shows that detail wherever it draws the game larger.
+Drawn it in another program? Load a picture takes a PNG, JPG, WebP, GIF or BMP of any size.
+Not yet: Zio and the last boss's later forms. The Whole body pictures are for a battle camera still being tried: the
+port does not show them.
 
 Everything else: press How to, at the top of the workshop.
 Show what you make, or report a problem: https://discord.gg/YmgWfQGJAr
