@@ -423,7 +423,7 @@ Macro templates|P4CF60E28|Shooting Star
 Macro templates|P87575A76|Tri-Blaster
 Macro templates|PC4D84BFF|Holocaust
 Macro templates|P06200A5E|Black Hole
-Macro templates|P1A2268DB|Circuit Break
+Macro templates|P7183FCB8|Circuit Breaker
 Macro templates|PC13D975E|Purify Light
 Macro templates|P4A5E5D96|Lethal Image
 Macro templates|P36D50063|Destruction

@@ -4,6 +4,7 @@
 #include "uikit.h"
 #include "bus.h"
 #include "hdtext.h"
+#include "names.h"
 #include "m68k.h"
 #include "cart.h"
 #include "romaddr_jp_only.h"
@@ -170,7 +171,11 @@ static void load_names(void) {
 
 const char *ui_item_name(int id) { load_names(); return id > 0 && id < 256 ? TR(items[id].name) : ""; }
 const char *ui_tech_name(int id) { load_names(); return id > 0 && id <= 40 ? TR(techs[id].name) : ""; }
-const char *ui_skill_name(int id) { load_names(); return id > 0 && id <= 54 ? TR(skills[id].name) : ""; }
+const char *ui_skill_name(int id) { load_names(); return id > 0 && id <= 54 ? ui_in_full(skills[id].name) : ""; }
+const char *ui_in_full(const char *name) {
+    const char *t = TR(name), *full = strcmp(t, name) ? NULL : names_full(name);
+    return full ? full : t;
+}
 const char *ui_place_name(int k, const char *usa) {
     load_names();
     return k >= 0 && k < 54 && places[k].name[0] ? places[k].name : usa;

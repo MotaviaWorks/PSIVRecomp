@@ -2323,7 +2323,7 @@ static void draw_macros(float x0, float y0, float x1, float y1) {
             int id = (int)r8(at);
             if (id < 11) text(x0 + 22.0f, base, UI_CHAR_NAMES[id], c);
             macro_turn(at, narrow, t, sizeof t);
-            text(x0 + turn_x, base, t, c);
+            text_room(x0 + turn_x, base, t, c, px1 - 6.0f - (x0 + turn_x));   /* ("Skill: Medical Power" on a 4:3 screen) */
         }
     }
 

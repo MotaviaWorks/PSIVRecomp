@@ -1307,8 +1307,8 @@ TPを使わない
 # Black Hole
 ブラックホール
 
-[P1A2268DB]
-# Circuit Break
+[P7183FCB8]
+# Circuit Breaker
 サーキットブレーカー
 
 [PC13D975E]

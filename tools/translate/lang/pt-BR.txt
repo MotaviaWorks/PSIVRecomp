@@ -1307,9 +1307,9 @@ Holocaust
 # Black Hole
 Black Hole
 
-[P1A2268DB]
-# Circuit Break
-Circuit Break
+[P7183FCB8]
+# Circuit Breaker
+Circuit Breaker
 
 [PC13D975E]
 # Purify Light

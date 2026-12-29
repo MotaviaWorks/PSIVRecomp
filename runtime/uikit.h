@@ -88,6 +88,8 @@ void ui_picture(const UiCanvas *cv, const UiImage *im, float x0, float y0, float
 const char *ui_item_name(int id);        /* from the ROM, title case ("Hunt-Knife"); "" if none (an edition: its own, "Hunter Knife") */
 const char *ui_tech_name(int id);        /* techniques, 1-based ("Foi") */
 const char *ui_skill_name(int id);       /* skills 1-54 ("Crosscut") */
+const char *ui_in_full(const char *name); /* a name as ui_decode_name has it, as the menus say it: a translation's word for
+                                         * it, or the whole of one the cartridge has cut short ("Sat.Minion": names.h) */
 /* a place's name by its number in the game's table of them (PlaceNames: 0 Piata, 1 Mile ...): an edition's own,
  * else `usa` (the port's own name for it) */
 const char *ui_place_name(int k, const char *usa);

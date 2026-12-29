@@ -962,7 +962,11 @@ unknown one goes in that section):
   one; the commands sit in a strip under the party and the lists beside or
   above it, so no menu covers anyone. The game still runs its own menus: the
   port mirrors their state from RAM, so the controls are the original ones.
-  Names come from your ROM; the descriptions are the port's own
+  Names come from your ROM, and those it had to cut short to fit their tiles
+  are said in full (Cathode Ray Tube for C-RAY TUBE, Charge Cannon for
+  CHARGCNNON; `runtime/names.c`, after what the Japanese cartridge calls
+  them), here and in the camp menu; the Original battle screen keeps the
+  cartridge's own. The descriptions are the port's own
   (`runtime/battledesc.c`). In a vehicle's battle there is no party: the
   cockpit's dashboard spans the view and stays still under the battle camera,
   its monitor's SP readout is redrawn sharp, and the menus lie across a bar at

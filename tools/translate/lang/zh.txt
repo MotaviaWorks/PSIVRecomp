@@ -1307,8 +1307,8 @@ Lv %u
 # Black Hole
 黑洞
 
-[P1A2268DB]
-# Circuit Break
+[P7183FCB8]
+# Circuit Breaker
 断路
 
 [PC13D975E]

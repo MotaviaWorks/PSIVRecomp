@@ -564,7 +564,7 @@ const char *macros_name(int plan) {
         "Your own", "Everyone attacks", "Hit all enemies", "Hit one enemy", "Without TP", "Heal", "Revive and heal", "Raise the party",
         "Weaken the enemies", "Everyone guards",
         "Paladin Blow", "Fire Storm", "Blizzard", "Conduct Thunder", "Grand Cross", "Silent Wave", "Shooting Star", "Tri-Blaster",
-        "Holocaust", "Black Hole", "Circuit Break", "Purify Light", "Lethal Image", "Destruction"};
+        "Holocaust", "Black Hole", "Circuit Breaker", "Purify Light", "Lethal Image", "Destruction"};
     return plan > 0 && plan < MP_END ? N[plan] : N[0];
 }
 const char *macros_about(int plan) {

@@ -10,6 +10,7 @@
 #include "hdtext.h"
 #include "m68k.h"
 #include "macros.h"
+#include "names.h"
 #include "cart.h"
 #include "uikit.h"
 #include "spritemod.h"
@@ -784,6 +785,26 @@ static void text_snug(float gx, float base, float x_right, const char *s, uint32
     cap_k = 1.0f;
 }
 
+/* ... or, a name of more than one word that would come out much smaller ("Hyper Jammer" beside five in the party), on two
+ * rows round `base`: parted where its longer row is shortest */
+static void text_rows(float gx, float base, float x_right, const char *s, uint32_t c, float alpha) {
+    float room = x_right - gx - 0.4f, w = width(s), least = w;
+    char top[40];
+    const char *part = NULL;
+    if (w * 0.8f > room && strlen(s) < sizeof top)
+        for (const char *q = s; (q = strchr(q + 1, ' ')) != NULL && q[1];) {
+            snprintf(top, sizeof top, "%.*s", (int)(q - s), s);
+            float a = width(top), b = width(q + 1), m = a > b ? a : b;
+            if (m < least) { least = m; part = q; }
+        }
+    if (!part) { text_snug(gx, base, x_right, s, c, alpha); return; }
+    snprintf(top, sizeof top, "%.*s", (int)(part - s), s);
+    cap_k = fmaxf(fminf(room / least, 0.84f), 0.49f);
+    text_clip(gx, base - 2.5f, x_right, top, c, alpha);
+    text_clip(gx, base + 5.0f, x_right, part + 1, c, alpha);
+    cap_k = 1.0f;
+}
+
 /* "AGILITY is UP!" -> "Agility is Up!": all-capital words in title case, the
  * way names read elsewhere in the port (HP, TP, LV and EXP stay) */
 static void soften(char *s) {
@@ -1402,7 +1423,7 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
         }
         if (tag[0]) {
             float room = tr - (tx + width(name) + 4.0f);
-            if (strip_in < 0.5f) text_snug(tx, y0 + 21.6f, tr, tag, tc, a);   /* ("Crosscut" beside five in the party) */
+            if (strip_in < 0.5f) text_rows(tx, y0 + 21.6f, tr, tag, tc, a);   /* ("Crosscut" beside five in the party) */
             else if (width(tag) <= room) text_right(tr, name_base, tag, tc, a);
             else if (brief_tag && width(brief_tag) <= room) text_right(tr, name_base, brief_tag, tc, a);
         }
@@ -1815,10 +1836,13 @@ static void draw_window(const Win *w, int names, float alpha) {
             buf[n] = 0;
             if (names || !digits) soften(buf);
             char known[160];
+            const char *whole = digits ? NULL : names_full(buf);               /* (a name the cartridge has cut short) */
             if (!digits && translate_phrase(buf, known, sizeof known)) memcpy(buf, known, sizeof buf);   /* (a message's words in a translation's) */
+            else if (whole) snprintf(buf, sizeof buf, "%s", whole);
             uint32_t col = r == w->cursor ? NAVY : w->dim[r][s] ? FAINT : WHITE;
             float gx = (float)(w->x + 1 + s) * 8.0f;
             if (digits) text_right((float)(w->x + 2 + e) * 8.0f - 1.0f, base, buf, col, alpha);
+            else if (whole) text_snug(gx + 0.5f, base, x1 - 4.0f, buf, col, alpha);
             else text(gx + 0.5f, base, buf, col, alpha);
         }
     }
@@ -2041,7 +2065,7 @@ static void draw_vehicle(int menu, int frame, float alpha) {
             uint32_t st = ui_ram32(FIGHTERS + (unsigned)f * 0x40 + 4) & 0xFFFF;
             if (st >= ENEMY_STATS && st < ENEMY_STATS + 0x200) ui_decode_name(&m68k_ram[st], 14, name, (int)sizeof name);
         }
-        if (name[0]) snprintf(lbuf, sizeof lbuf, TRF("On whom?  %s"), TR(name));
+        if (name[0]) snprintf(lbuf, sizeof lbuf, TRF("On whom?  %s"), ui_in_full(name));
         else snprintf(lbuf, sizeof lbuf, "On whom?");
         line = lbuf;
         lc = WHITE;
@@ -2197,13 +2221,13 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
                 if (st >= ENEMY_STATS && st < ENEMY_STATS + 0x200)
                     ui_decode_name(&m68k_ram[st], 14, name, (int)sizeof name);
             }
-            draw_target(name, 0, frame, menu_alpha, at);
+            draw_target(ui_in_full(name), 0, frame, menu_alpha, at);
         } else if (target_id >= 0) {
             snprintf(name, sizeof name, "%s", TR(UI_CHAR_NAMES[target_id]));
         }
         if (fighter < 5) command_tag(fighter, cbuf, sizeof cbuf, &unused);   /* the technique, skill or item by name */
         chosen = cbuf[0] ? cbuf : COMMANDS[0];
-        if (name[0]) snprintf(lbuf, sizeof lbuf, TRF("On whom?  %s"), TR(name));
+        if (name[0]) snprintf(lbuf, sizeof lbuf, TRF("On whom?  %s"), ui_in_full(name));
         else snprintf(lbuf, sizeof lbuf, "On whom?");
         line = lbuf;
         break;

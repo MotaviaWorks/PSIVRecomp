@@ -1307,8 +1307,8 @@ N-сфера
 # Black Hole
 Чёрная дыра
 
-[P1A2268DB]
-# Circuit Break
+[P7183FCB8]
+# Circuit Breaker
 Разрыв цепи
 
 [PC13D975E]

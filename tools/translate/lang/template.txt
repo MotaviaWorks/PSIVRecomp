@@ -1310,8 +1310,8 @@ language = (the language)
 # Black Hole
 
 
-[P1A2268DB]
-# Circuit Break
+[P7183FCB8]
+# Circuit Breaker
 
 
 [PC13D975E]
