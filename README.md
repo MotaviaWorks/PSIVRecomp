@@ -370,6 +370,21 @@ button skips it; `enhance.new_game_tour = off` leaves it out, and so does
 Menu transitions: Plain. `runtime/tour.c`, its sound `runtime/toursound.c`;
 `tour_play` in `runtime/main_sdl.c`.
 
+**The Landale's journeys in 3D** (PsiLok's idea): the star chart, the
+take-off, the flight and the landing are seen in that same space. The chart
+opens exactly as the game draws it, then turns out to be a model of the
+system to look across, and goes to whatever world the cursor is on; the ship
+leaves from and comes down on your ROM's own maps of the planets, clouds and
+all; and the worlds it nears are the game's pictures of them. Only the
+picture is new: the choice, how long each part takes, the music, the words
+and the button that passes a part over stay the game's. The ship is a model
+made after the game's sprites of it, drawn small and in their few colours.
+It takes a graphics card and the launcher's maps, which the first start
+makes; without them, in Classic and in the first, smaller ship the game
+draws it all as it always did, and `enhance.space_travel = original` goes
+back to that for good. The pictures: `runtime/voyage.c`; where the game is
+in its journey: `runtime/landale.c`; `voy_watch` in `runtime/main_sdl.c`.
+
 The additions:
 
 - **Battle depth** (F9: off / subtle / strong): battles drawn as layers at
