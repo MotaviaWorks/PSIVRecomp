@@ -670,6 +670,7 @@ static const uint32_t COMMAND_COLOR[6] = {0xB8C4E8, 0xFFA77A, 0x8FD3FF, 0xFFD27A
 
 static UiCanvas cv;
 static float S;                   /* output pixels per game pixel */
+static float cap_k = 1.0f;        /* a line made smaller to fit (text_snug): text()'s size, of CAP */
 static float OX;                  /* game x 0 in the view, game pixels */
 static float fade = 1.0f;         /* the game's own fades */
 
@@ -697,7 +698,7 @@ static Edge *edge_of(float X, float Y, const char *s) {
     static unsigned clock;
     static uint32_t *px;
     static int px_room;
-    float cap = CAP * S, wide = ui_text_width(s, cap), e = fmaxf(1.0f, 0.42f * S);   /* (wide: another font or language) */
+    float cap = CAP * cap_k * S, wide = ui_text_width(s, cap), e = fmaxf(1.0f, 0.42f * S);   /* (wide: another font or language) */
     Edge *k = &edges[0];
     clock++;
     for (int i = 0; i < 32; i++) {
@@ -744,7 +745,7 @@ static void text_edge(float X, float Y, const char *s, float alpha) {
 }
 static float text(float gx, float base, const char *s, uint32_t c, float alpha) {
     if (edged) text_edge(SX(gx), SY(base), s, alpha);
-    return ui_text(&cv, SX(gx), SY(base), CAP * S, s, c, AL(255 * alpha)) / S;
+    return ui_text(&cv, SX(gx), SY(base), CAP * cap_k * S, s, c, AL(255 * alpha)) / S;
 }
 static void text_right(float gx, float base, const char *s, uint32_t c, float alpha) {
     if (edged) text_edge(SX(gx) - ui_text_width(s, CAP * S), SY(base), s, alpha);
@@ -771,6 +772,15 @@ static void text_clip(float gx, float base, float x_right, const char *s, uint32
     if (lim < cv.x1) cv.x1 = lim;
     if (cv.x1 > cv.x0) text(gx, base, s, c, alpha);
     cv.x1 = keep;
+}
+
+/* ... or made to end there: as much smaller as it takes, and cut off only where half the size won't do. (Most need a
+ * tenth less at the most; "Flamesword" on a 4:3 screen's narrow card two fifths, a few of the Japanese items' names half) */
+static void text_snug(float gx, float base, float x_right, const char *s, uint32_t c, float alpha) {
+    float w = width(s), room = x_right - gx - 0.4f;           /* (a hair less: its last letter's edge) */
+    cap_k = w > room ? fmaxf(room / w, 0.49f) : 1.0f;
+    text_clip(gx, base, x_right, s, c, alpha);
+    cap_k = 1.0f;
 }
 
 /* "AGILITY is UP!" -> "Agility is Up!": all-capital words in title case, the
@@ -1372,7 +1382,7 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
         float tx = ps > 0.0f ? px + ps + (bk ? 1.5f : 3.5f) : x0 + 6.0f, tr = x1 - 6.0f;
         float name_base = y0 + 10.6f;
         const char *name = UI_CHAR_NAMES[id];
-        text_clip(tx, name_base, tr, name, !dead ? WHITE : edged ? 0xC4C8D4 : FAINT, a);
+        text_snug(tx, name_base, tr, name, !dead ? WHITE : edged ? 0xC4C8D4 : FAINT, a);
 
         /* how they are, or what they will do: on a row of its own while the
          * window is tall; beside the name, if it fits, while it is short */
@@ -1391,7 +1401,7 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
         }
         if (tag[0]) {
             float room = tr - (tx + width(name) + 4.0f);
-            if (strip_in < 0.5f) text_clip(tx, y0 + 21.6f, tr, tag, tc, a);
+            if (strip_in < 0.5f) text_snug(tx, y0 + 21.6f, tr, tag, tc, a);   /* ("Crosscut" beside five in the party) */
             else if (width(tag) <= room) text_right(tr, name_base, tag, tc, a);
             else if (brief_tag && width(brief_tag) <= room) text_right(tr, name_base, brief_tag, tc, a);
         }
