@@ -342,23 +342,28 @@ another when it appears (`ui.menu_sequence = off` to have them all at once).
 **The opening film** (a download of its own since 0.9.1,
 `PSIV-Opening-Film-0.9.1.zip`; Mods > Install mod takes it,
 or unzip it into the home folder so `opening/` sits beside `psiv.ini`): a
-drawn film in place of the title's narration, to PsiLok's arrangement of
-the game's title theme. With it installed, Start game asks for the **Original
+film in place of the title's narration, to PsiLok's arrangement of the
+game's title theme. With it installed, Start game asks for the **Original
 title** or the **Cinematic opening** (which ends in the new game's first
 scene), and the launcher plays it when left alone for 30 seconds (any press
 ends it). The prologue's words are read from your ROM and drawn in the
-frame (a translation mod's, if it has them), the voice pack's narrator
-speaks them when Scene voices is on, and the logo, the title cards, the
-townspeople and Professor Holt are drawn from your ROM: the pack holds none
-of the game's art. Its scenes in space are flown through in 3D (PsiLok's
-idea): the planets are your ROM's own world maps laid on balls, the film's
-drawn pictures stand before them, and as the title comes the camera comes to
-rest exactly where the game's title screen was taken from, its background
-laid out in space. That takes the pack's `opening.over` (0.9.2 on), a
-graphics card and the launcher's maps, which the first start makes; without
-them, or with `enhance.film_space = off`, the whole film is as it was drawn.
+frame (a translation mod's, if it has them), and the voice pack's narrator
+speaks them when Scene voices is on. It is told all in space, flown through
+in 3D (PsiLok's idea): the struggle of ancient times and the seal closed on
+it, the worlds, the ages going by; the Algo system's brilliant days round
+Mother Brain, their end and Parma's, the lights going out and, a thousand
+years on, coming back. The planets are your ROM's own world maps laid on
+balls, and as the title comes the camera comes to rest exactly where the
+game's title screen was taken from, its background laid out in space, with
+the names of the game's makers at its foot. That takes a graphics card and
+the launcher's maps, which the first start makes. Without them, or with
+`enhance.film_space = off`, the pack's drawn film plays instead, with the
+logo, the title cards, the townspeople and Professor Holt drawn into it from
+your ROM (the pack holds none of the game's art); `mixed` has its drawn
+pictures stand before the space (with the pack's `opening.over`, 0.9.2 on).
 The player: `film_play` in `runtime/main_sdl.c`, the ROM's pictures
-`runtime/filmart.c`, the space `runtime/filmspace.c`.
+`runtime/filmart.c`, the space `runtime/filmspace.c`, the whole of it told
+there `runtime/legend.c`.
 
 **The flight to Aiedo** (PsiLok's idea): after the Cinematic opening a new
 game goes on with eighteen seconds in 3D, over the star Algol, on to Motavia
