@@ -2286,7 +2286,7 @@ static void arena_scan_screen(void) {
  * is shown the same time after its tick, as long as the slowest of the last seconds needed (but for two: a rare long one
  * is late by itself, and does not make the others wait). */
 #define SHOW_SPARE  300000ull                     /* ns: ready this long before it is shown */
-#define SHOW_LATEST (NTSC_FRAME_NS - 1200000ull)
+#define SHOW_LATEST (frame_ns - 1200000ull)
 #define SHOW_KEPT   256
 static uint64_t frame_ns = NTSC_FRAME_NS;         /* a frame's length */
 static uint64_t next_deadline;                    /* the last tick, and what the next is counted from */
@@ -2297,28 +2297,29 @@ static uint64_t present_ns;                       /* how long the last picture t
 static int vsync_now;                             /* what the renderer was last told */
 static int beat, beat_edge, beat_hurry;           /* (V-Sync's: beat_set) */
 
+static unsigned show_n;                           /* pictures looked at */
+static uint64_t show_after = 5000000ull;          /* how long after its tick each is shown */
+
 static void show_wait(void) {
     static uint32_t need[SHOW_KEPT];
-    static unsigned n;
-    static uint64_t after = 5000000ull;
     ready_at = SDL_GetTicksNS();
     if (!tick_at || ready_at < tick_at || ready_at - tick_at > 1000000000ull) return;
     if (work_start && work_start < tick_at + 2000000ull) {                               /* (not one that began late) */
-        need[n++ % SHOW_KEPT] = (uint32_t)(ready_at - tick_at + SHOW_SPARE);
+        need[show_n++ % SHOW_KEPT] = (uint32_t)(ready_at - tick_at + SHOW_SPARE);
         uint32_t top[3] = {0, 0, 0};
-        for (unsigned i = 0; i < n && i < SHOW_KEPT; i++) {
+        for (unsigned i = 0; i < show_n && i < SHOW_KEPT; i++) {
             uint32_t v = need[i];
             if (v > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = v; }
             else if (v > top[1]) { top[2] = top[1]; top[1] = v; }
             else if (v > top[2]) top[2] = v;
         }
         uint64_t goal = top[2] > SHOW_LATEST ? SHOW_LATEST : top[2];
-        if (after < goal) after = goal - after > 500000ull ? after + 500000ull : goal;       /* later: in a few pictures */
-        else after = after - goal > 10000ull ? after - 10000ull : goal;                      /* sooner: too slowly to be seen */
+        if (show_after < goal) show_after = goal - show_after > 500000ull ? show_after + 500000ull : goal;       /* later: in a few pictures */
+        else show_after = show_after - goal > 10000ull ? show_after - 10000ull : goal;                      /* sooner: too slowly to be seen */
     }
-    if (tick_at + after > ready_at) {
+    if (tick_at + show_after > ready_at) {
         perf_wait_begin();
-        SDL_DelayPrecise(tick_at + after - ready_at);
+        SDL_DelayPrecise(tick_at + show_after - ready_at);
         perf_wait_end();
     }
 }
@@ -2360,24 +2361,32 @@ static void tick_wait(void) {
  * a picture always waits for its refresh, and one that is late by less than a frame is not late on the display.
  *
  * Not while fast-forwarding or passing the title unseen (they would be held to the display's rate), and not on a display
- * slower than the game (it would slow the game down, and its sound with it). The launcher is not synced. */
+ * slower than the game (it would slow the game down, and its sound with it). */
 
+static double display_hz(const SDL_DisplayMode *dm) {    /* how often it refreshes a second; 0: not known */
+    return !dm ? 0 : dm->refresh_rate_numerator > 0 && dm->refresh_rate_denominator > 0
+               ? (double)dm->refresh_rate_numerator / (double)dm->refresh_rate_denominator : (double)dm->refresh_rate;
+}
+/* a frame is so long now: each refreshes of the display (0: the console's own time). 1: it is news */
+static int beat_is(uint64_t ns, int each) {
+    const char *name = SDL_GetRendererName(renderer);
+    int edge = each == 1 && name && !strcmp(name, "direct3d11");
+    if (ns == frame_ns && edge == beat_edge && beat == (each == 1)) return 0;
+    frame_ns = ns;
+    beat = each == 1;
+    beat_edge = edge;
+    beat_hurry = 300;                                    /* (four seconds of a quicker way to the edge, from wherever it is) */
+    if (show_after > SHOW_LATEST) show_after = SHOW_LATEST;
+    return 1;
+}
 static void beat_set(const SDL_DisplayMode *dm) {
     const double game = 1e9 / (double)NTSC_FRAME_NS;
-    double hz = !dm ? 0 : dm->refresh_rate_numerator > 0 && dm->refresh_rate_denominator > 0
-                    ? (double)dm->refresh_rate_numerator / (double)dm->refresh_rate_denominator : (double)dm->refresh_rate;
+    double hz = display_hz(dm);
     int n = (int)(hz / game + 0.5);
     double each = n > 0 ? hz / n : 0;                    /* pictures a second, n refreshes each */
     int fits = each > game * 0.996 && each < game * 1.004;    /* (the sound is stretched by a two-hundredth at most) */
-    uint64_t ns = fits ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS;
-    const char *name = SDL_GetRendererName(renderer);
-    int edge = fits && n == 1 && name && !strcmp(name, "direct3d11");
-    if (ns == frame_ns && edge == beat_edge && beat == (fits && n == 1)) return;
-    frame_ns = ns;
-    beat = fits && n == 1;
-    beat_edge = edge;
-    beat_hurry = 300;                                    /* (four seconds of a quicker way to the edge, from wherever it is) */
-    if (fits) SDL_Log("v-sync: the display refreshes %.3f times a second, %d for each picture", hz, n);
+    if (beat_is(fits ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS, fits ? n : 0) && fits)
+        SDL_Log("v-sync: the display refreshes %.3f times a second, %d for each picture", hz, n);
 }
 
 /* a picture was shown: did the display hold it up? All of the last eight, by more than the least of the last some hundred:
@@ -2400,13 +2409,13 @@ static void beat_follow(void) {
     for (int i = 0; i < 8; i++) last[i] = 0;             /* (eight more, before it is set again) */
 }
 
+static uint64_t beat_checked;                            /* when the display was last asked (0: ask) */
 static void vsync_update(void) {
-    static uint64_t checked;
     static int slow = -1;
     int want = !SDL_strcasecmp(setting("video.vsync"), "on") && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning;
     if (want) {
         uint64_t now = SDL_GetTicksNS();
-        if (slow < 0 || now - checked > 2000000000ull) {     /* (the window may have moved to another display) */
+        if (slow < 0 || !beat_checked || now - beat_checked > 2000000000ull) {     /* (the window may have moved to another display) */
             const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
             int was = slow;
             slow = dm && dm->refresh_rate > 1.0f && dm->refresh_rate < 59.0f;
@@ -2414,7 +2423,7 @@ static void vsync_update(void) {
                 SDL_Log("v-sync: this display refreshes %.1f times a second, fewer than the game's 59.92: left off",
                         (double)dm->refresh_rate);
             if (!slow) beat_set(dm);
-            checked = now;
+            beat_checked = now;
         }
         if (slow) want = 0;
     }
@@ -2422,6 +2431,7 @@ static void vsync_update(void) {
     static int said;                                         /* the log has it (once each time the setting goes on) */
     if (SDL_strcasecmp(setting("video.vsync"), "on")) refused = said = 0;
     else if (refused) want = 0;
+    if (want && want == vsync_now && !said) { SDL_Log("v-sync: on"); said = 1; }    /* (it was, for the launcher) */
     if (want == vsync_now) return;
     if (!SDL_SetRenderVSync(renderer, want ? 1 : 0) && want) {
         SDL_Log("v-sync: not available here (%s)", SDL_GetError());
@@ -2429,8 +2439,113 @@ static void vsync_update(void) {
         return;
     }
     vsync_now = want;
-    if (!want) { frame_ns = NTSC_FRAME_NS; beat = beat_edge = 0; checked = 0; }     /* the console's own time */
+    if (!want) { beat_is(NTSC_FRAME_NS, 0); beat_checked = 0; }     /* the console's own time */
     if (want && !said) { SDL_Log("v-sync: on"); said = 1; }
+}
+
+/* What is drawn by the clock: the launcher, the openings, the film, the flights, a save's dive. A picture of theirs is of a
+ * moment, not one of a count, so any number a second will do, and the right one is the display's own: one for each refresh (for
+ * every second or third, where that would be more than anyone sees, or than this machine can draw), of a moment just as much
+ * later than the last. Fewer, or as they come, and a planet's slow turn stutters; more, and they are drawn for nobody. V-Sync
+ * is on for them whatever the setting: nobody is waiting for a button's answer here. */
+#define SCENE_MOST 250                                   /* pictures a second, at most */
+#ifdef __ANDROID__
+#define LAUNCHER_MOST 62                                 /* (left standing there, it should not empty a battery) */
+#else
+#define LAUNCHER_MOST 150
+#endif
+static uint64_t scene_at;                                /* the moment of the picture being drawn (0: no scene is on, or not by this pace) */
+static uint64_t scene_t0, scene_shown, scene_checked;
+static int scene_most, scene_each = 1, scene_more, scene_late;    /* refreshes a picture beyond what scene_most asks: a slow machine; how often late, of late */
+static uint64_t scene_need;                              /* the longest a picture took to draw since the display was asked */
+static int scene_calm, scene_pause;                      /* looks at it since it was last too slow; how many before more pictures are tried */
+
+static uint64_t scene_now(void) {
+    return scene_at ? scene_at : SDL_GetTicksNS();
+}
+static void scene_beat(void) {
+    double hz = display_hz(SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)));
+    int known = hz >= 20.0 && hz < 1000.0;
+    if (!known) hz = 60.0;
+    int each = scene_each = (int)ceil(hz / scene_most - 0.02) + scene_more;
+    static int refused;
+    int want = known && !refused && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_OCCLUDED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
+    if (want != vsync_now) {
+        if (SDL_SetRenderVSync(renderer, want) || !want) vsync_now = want;
+        else { refused = 1; want = 0; }
+    }
+    beat_is((uint64_t)(1e9 * each / hz + 0.5), want ? each : 0);
+    scene_checked = SDL_GetTicksNS();
+}
+/* one begins (or goes on, after another): so many pictures a second at most */
+static void scene_begin(int most) {
+    scene_most = most;
+    scene_more = scene_late = scene_calm = 0;
+    scene_pause = 1;
+    scene_t0 = SDL_GetTicksNS();
+    scene_shown = 0;
+    scene_at = 0;
+    if (test_record_path || test_menu_script) return;    /* (a video being recorded, a test's script: below) */
+    scene_beat();
+    show_n = 0;
+    show_after = 0;
+    clock_restart();
+    tick_at = work_start = scene_at = next_deadline;
+}
+/* its picture is drawn: shown, when its turn comes */
+static void scene_show(void) {
+    SDL_FlushRenderer(renderer);
+    if (scene_at) show_wait();
+    uint64_t t = SDL_GetTicksNS();
+    SDL_RenderPresent(renderer);
+    present_ns = SDL_GetTicksNS() - t;
+    if (scene_at) beat_follow();
+}
+/* the wait for the next one's moment */
+static void scene_wait(int script_ms) {
+    uint64_t now = SDL_GetTicksNS();
+    scene_shown++;
+    if (!scene_at) {
+        if (!test_record_path) SDL_Delay(script_ms);     /* (a script's steps go by the pictures) */
+        else if (scene_t0 + scene_shown * 1000000000ull / 60ull > now)    /* (a video: 60 a second) */
+            SDL_DelayPrecise(scene_t0 + scene_shown * 1000000000ull / 60ull - now);
+        return;
+    }
+    if (ready_at > work_start && ready_at - work_start > scene_need) scene_need = ready_at - work_start;
+    if (now - scene_checked > 1000000000ull) {           /* once a second: the window may have moved to another display, or the pictures be quick again */
+        if (scene_more > 0 && !scene_late && ++scene_calm >= scene_pause && scene_need * 4 / 3 < frame_ns * (uint64_t)(scene_each - 1) / (uint64_t)scene_each) {
+            scene_more--;
+            scene_calm = 0;
+        }
+        scene_need = 0;
+        scene_beat();
+    }
+    /* more than this machine can draw: more than one in nine late, for a fifth of a second and longer */
+    int ms = (int)(frame_ns / 100000);                   /* (tenths of one) */
+    if (now > next_deadline + frame_ns + frame_ns / 4) scene_late += 8 * ms;
+    else scene_late = scene_late > ms ? scene_late - ms : 0;
+    if (scene_late > 16000 && frame_ns < 30000000ull) {
+        scene_more++;
+        scene_late = 0;
+        if (scene_calm < 2 && scene_pause < 32) scene_pause *= 2;    /* (tried too early: later the next time) */
+        scene_calm = 0;
+        scene_beat();
+        show_n = 0;
+    }
+    if (now > next_deadline + frame_ns + frame_ns / 2)   /* (moments that have gone by need no picture) */
+        next_deadline += (now - next_deadline - frame_ns / 2) / frame_ns * frame_ns;
+    tick_wait();
+    scene_at = tick_at;
+}
+/* the game's clock again */
+static void scene_end(void) {
+    scene_at = 0;
+    beat_is(NTSC_FRAME_NS, 0);
+    beat_checked = 0;
+    show_n = 0;
+    show_after = 5000000ull;
+    clock_restart();
+    tick_at = 0;
 }
 
 /* ------------------------------------------------------------------ a random battle's way in (an experiment)
@@ -6798,7 +6913,15 @@ static SDL_Texture *emblem_tex, *halo_tex;       /* the launcher's emblem (emble
 static SDL_Texture *mote_tex;                    /* Menu particles: a round light, soft at its edge (mote_make) */
 static int emblem_n;
 static SDL_Texture *menu_tex;
-static uint32_t *menu_buf;
+/* The menus' picture is as large as their panel, in the launcher and under the film's words as the window. Most of it is
+ * empty, and from one drawing to the next little of it changes: a word fades in, the highlight goes down a row. Cleared,
+ * and sent to the graphics card, whole (twenty megabytes at 3440 x 1440) it held up the film at every fading word. So it is
+ * drawn in two places by turns, each with a note of the tiles it was drawn into (hdtext_track): only those are cleared, and
+ * compared with the other place's, which is what the card has; and what differs is sent, in a few pieces */
+static uint32_t *menu_place[2];
+static uint8_t *menu_tiles[2];
+static uint32_t *menu_buf;                       /* the one drawn last */
+static int menu_on_card;                         /* menu_tex holds it */
 static int menu_tex_w, menu_tex_h;
 static uint64_t menu_drawn;                      /* what the texture shows (menu_signature) */
 
@@ -8499,24 +8622,38 @@ static void flag_badge(int k, float cx, float cy, float r) {
     }
     float X = cx * m_S, Y = cy * m_S, R = r * m_S;
     int x0 = (int)floorf(X - R), x1 = (int)ceilf(X + R), y0 = (int)floorf(Y - R), y1 = (int)ceilf(Y + R);
-    if (x0 < m_cv.x0) x0 = m_cv.x0;
-    if (y0 < m_cv.y0) y0 = m_cv.y0;
-    if (x1 > m_cv.x1) x1 = m_cv.x1;
-    if (y1 > m_cv.y1) y1 = m_cv.y1;
+    static struct { int k; float X, Y, R; uint32_t *px; } kept[16];   /* as worked out before (a thousand sums a pixel's row) */
+    static int next;
+    int at = 0;
+    while (at < 16 && !(kept[at].px && kept[at].k == k && kept[at].X == X && kept[at].Y == Y && kept[at].R == R)) at++;
+    if (at == 16) {
+        uint32_t *o = calloc((size_t)(x1 - x0) * (size_t)(y1 - y0), 4);
+        if (!o) return;
+        at = next;
+        next = (next + 1) % 16;
+        free(kept[at].px);
+        kept[at].k = k; kept[at].X = X; kept[at].Y = Y; kept[at].R = R;
+        kept[at].px = o;
+        for (int py = y0; py < y1; py++)
+            for (int px = x0; px < x1; px++, o++) {
+                int n = 0, rr = 0, gg = 0, bb = 0;
+                for (int sy = 0; sy < 4; sy++)
+                    for (int sx = 0; sx < 4; sx++) {
+                        float u = ((float)px + ((float)sx + 0.5f) / 4.0f - X) / R, v = ((float)py + ((float)sy + 0.5f) / 4.0f - Y) / R;
+                        if (u * u + v * v > 1.0f) continue;
+                        uint32_t c = flag_rgb(k, u, v);
+                        rr += (int)(c >> 16 & 255); gg += (int)(c >> 8 & 255); bb += (int)(c & 255);
+                        n++;
+                    }
+                if (n) *o = (uint32_t)(255 * n / 16) << 24 | (uint32_t)(rr / n) << 16 | (uint32_t)(gg / n) << 8 | (uint32_t)(bb / n);
+            }
+    }
+    const uint32_t *o = kept[at].px;
+    ui_touched(&m_cv, x0, y0, x1, y1);
     for (int py = y0; py < y1; py++)
-        for (int px = x0; px < x1; px++) {
-            int n = 0, rr = 0, gg = 0, bb = 0;
-            for (int sy = 0; sy < 4; sy++)
-                for (int sx = 0; sx < 4; sx++) {
-                    float u = ((float)px + ((float)sx + 0.5f) / 4.0f - X) / R, v = ((float)py + ((float)sy + 0.5f) / 4.0f - Y) / R;
-                    if (u * u + v * v > 1.0f) continue;
-                    uint32_t c = flag_rgb(k, u, v);
-                    rr += (int)(c >> 16 & 255); gg += (int)(c >> 8 & 255); bb += (int)(c & 255);
-                    n++;
-                }
-            if (n) ui_blend(&m_cv.px[(size_t)py * (size_t)m_cv.stride + (size_t)px],
-                            (uint32_t)(rr / n) << 16 | (uint32_t)(gg / n) << 8 | (uint32_t)(bb / n), 255 * n / 16);
-        }
+        for (int px = x0; px < x1; px++, o++)
+            if (*o >> 24 && px >= m_cv.x0 && px < m_cv.x1 && py >= m_cv.y0 && py < m_cv.y1)
+                ui_blend(&m_cv.px[(size_t)py * (size_t)m_cv.stride + (size_t)px], *o & 0xFFFFFF, (int)(*o >> 24));
 }
 
 /* the list of languages, under the flag: each with its flag and its own name; the one in use marked; under them, what
@@ -8636,6 +8773,32 @@ static float launch_switch(float x0, float cy, const char *const lab[2], int on,
 #define LAUNCH_MARK_W 33.0f                      /* units wide */
 #define LAUNCH_MARK_EDGE 6.0f                    /* ... this far in from the right and the bottom */
 
+/* the party under the launcher's switches: whole screen pixels to a game pixel, so the art stays even; walking in place, one
+ * now and then turning to the one beside them (launch_glancer) */
+static SDL_Rect launch_party_at;                 /* the pixels they were drawn in */
+static void draw_launch_party(const LaunchLayout *L) {
+    static const int STEP[4] = {0, 1, 0, 2};
+    int ids[5], n = L->side && m_ttf ? launch_party(ids) : 0;
+    launch_party_shown = 0;
+    if (!n || !launch_sprites_ready()) return;
+    launch_party_shown = 1;
+    float k = fmaxf(1.0f, floorf(m_S + 0.25f)) / m_S, sw = 16.0f * k, sh = 32.0f * k, gap = 22.0f;
+    uint64_t now = SDL_GetTicks();
+    int step = STEP[now / LAUNCH_STEP_MS % 4], right = 0, who = launch_glancer(n, now, &right);
+    float feet = L->switch_y + 13.0f + sh, x = L->logo_cx - gap * (float)(n - 1) / 2.0f;
+    float half = fmaxf(sw / 2.0f, 6.5f);
+    launch_party_at.x = (int)floorf((x - half) * m_S) - 2;
+    launch_party_at.y = (int)floorf((feet - sh) * m_S) - 2;
+    launch_party_at.w = (int)ceilf((x + gap * (float)(n - 1) + half) * m_S) + 2 - launch_party_at.x;
+    launch_party_at.h = (int)ceilf((feet + 1.4f) * m_S) + 2 - launch_party_at.y;
+    for (int i = 0; i < n; i++, x += gap) {
+        int f = i == who ? 3 + right : step;
+        const UiImage *im = launch_spr[ids[i]][f].rgba ? &launch_spr[ids[i]][f] : &launch_spr[ids[i]][0];
+        m_box(x - 6.5f, feet - 2.2f, x + 6.5f, feet + 1.4f, 1.8f, 0x000000, 0x000000, 70);   /* a shadow */
+        ui_sprite(&m_cv, im, (x - sw / 2.0f) * m_S, (feet - sh) * m_S, sw * m_S, sh * m_S, 255);
+    }
+}
+
 /* the launcher: the logo, a line under it, the two switches, the party; the choices, what the highlighted one means;
  * the version in a corner (PsiLok's mark in the other: launcher_backdrop). No keys named: the overhaul of 2026-12-04 */
 static void draw_launcher(float W, float H, const char *hint) {
@@ -8646,24 +8809,7 @@ static void draw_launcher(float W, float H, const char *hint) {
         seq_in(1);
         m_text(L.logo_cx, L.title_y, 4.2f, "A native port of Phantasy Star IV", C_SOFT, 2);
         seq_end();
-        int ids[5], n = L.side && m_ttf ? launch_party(ids) : 0;
-        launch_party_shown = 0;
-        if (n && launch_sprites_ready()) {
-            /* whole screen pixels to a game pixel, so the art stays even; walking in place, one now and then
-             * turning to the one beside them (launch_glancer) */
-            launch_party_shown = 1;
-            float k = fmaxf(1.0f, floorf(m_S + 0.25f)) / m_S, sw = 16.0f * k, sh = 32.0f * k, gap = 22.0f;
-            static const int STEP[4] = {0, 1, 0, 2};
-            uint64_t now = SDL_GetTicks();
-            int step = STEP[now / LAUNCH_STEP_MS % 4], right = 0, who = launch_glancer(n, now, &right);
-            float feet = L.switch_y + 13.0f + sh, x = L.logo_cx - gap * (float)(n - 1) / 2.0f;
-            for (int i = 0; i < n; i++, x += gap) {
-                int f = i == who ? 3 + right : step;
-                const UiImage *im = launch_spr[ids[i]][f].rgba ? &launch_spr[ids[i]][f] : &launch_spr[ids[i]][0];
-                m_box(x - 6.5f, feet - 2.2f, x + 6.5f, feet + 1.4f, 1.8f, 0x000000, 0x000000, 70);   /* a shadow */
-                ui_sprite(&m_cv, im, (x - sw / 2.0f) * m_S, (feet - sh) * m_S, sw * m_S, sh * m_S, 255);
-            }
-        }
+        draw_launch_party(&L);
     } else {                                         /* no logo (it did not load): the port's name under the star */
         m_text(L.logo_cx, L.title_y, 12.5f, "PSIV Recomp", C_GOLD, 2);
         seq_in(1);
@@ -8893,6 +9039,7 @@ static void draw_arena_pic(const ArenaPic *pic, float x0, float y0, float w, flo
     static int16_t from[8192];                           /* the picture's column in each of ours */
     int Xa = X0 < m_cv.x0 ? m_cv.x0 : X0, Xb = X1 > m_cv.x1 ? m_cv.x1 : X1;
     if (Xb > Xa + 8192) Xb = Xa + 8192;
+    ui_touched(&m_cv, Xa, Y0, Xb, Y1);
     for (int X = Xa; X < Xb; X++) {
         int u = cx + (int)((float)(X - X0) * (float)cw / (float)(X1 - X0));
         from[X - Xa] = (int16_t)(u >= cx + cw ? cx + cw - 1 : u);
@@ -10290,6 +10437,88 @@ static uint64_t prep_sig(void) {
 }
 
 /* what's on the panel: when this changes, it's drawn again */
+#define MENU_PIECES 6                                /* (each has its price: Direct3D and Vulkan make a passing copy for it) */
+typedef struct { const uint32_t *now, *was; const uint8_t *in, *in_was; uint8_t *changed; int w, h, cols; } MenuTiles;
+static void menu_tile_rows(void *ctx, int a, int b) {
+    const MenuTiles *q = ctx;
+    for (int r = a; r < b; r++)
+        for (int c = 0; c < q->cols; c++) {
+            size_t i = (size_t)r * (size_t)q->cols + (size_t)c, n = (size_t)(q->w - c * TRACK_W < TRACK_W ? q->w - c * TRACK_W : TRACK_W) * 4;
+            q->changed[i] = 0;
+            for (int y = r * TRACK_H; (q->in[i] || q->in_was[i]) && !q->changed[i] && y < q->h && y < (r + 1) * TRACK_H; y++) {
+                size_t at = (size_t)y * (size_t)q->w + (size_t)c * TRACK_W;
+                q->changed[i] = memcmp(q->now + at, q->was + at, n) != 0;
+            }
+        }
+}
+static SDL_Rect rect_both(SDL_Rect a, SDL_Rect b) {
+    SDL_Rect u;
+    SDL_GetRectUnion(&a, &b, &u);
+    return u;
+}
+/* menu_buf, the other place's picture before it (was), into menu_tex: the tiles that differ */
+static void menu_send(const uint32_t *was, int w, int h) {
+    int cols = (w + TRACK_W - 1) / TRACK_W, rows = (h + TRACK_H - 1) / TRACK_H, n = 0, which = menu_buf == menu_place[1];
+    uint8_t *changed = menu_on_card ? malloc((size_t)cols * (size_t)rows) : NULL;
+    if (!changed) {
+        SDL_UpdateTexture(menu_tex, NULL, menu_buf, w * 4);
+        menu_on_card = 1;
+        return;
+    }
+    MenuTiles q = {menu_buf, was, menu_tiles[which], menu_tiles[!which], changed, w, h, cols};
+    if (rows * cols > 400) par_rows(menu_tile_rows, &q, rows);
+    else menu_tile_rows(&q, 0, rows);
+    SDL_Rect p[40];                                  /* the pieces, in tiles: a row's runs, each joined to what is over it */
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++) {
+            if (!changed[r * cols + c]) continue;
+            int end = c + 1;
+            for (int k = end; k < cols && k < end + 3; k++) if (changed[r * cols + k]) end = k + 1;
+            SDL_Rect run = {c, r, end - c, 1};
+            c = end;
+            int at = -1;
+            for (int i = 0; i < n; i++) {
+                SDL_Rect u = rect_both(p[i], run);
+                if (p[i].y + p[i].h >= r && u.w * u.h - p[i].w * p[i].h - run.w <= 12) { at = i; break; }
+            }
+            if (at < 0 && n < (int)SDL_arraysize(p)) p[n++] = run;
+            else { if (at < 0) at = n - 1; p[at] = rect_both(p[at], run); }
+        }
+    while (n > MENU_PIECES) {                        /* too many: the two that lie best together are one */
+        int bi = 0, bj = 1, least = 0x7FFFFFFF;
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++) {
+                SDL_Rect u = rect_both(p[i], p[j]);
+                int more = u.w * u.h - p[i].w * p[i].h - p[j].w * p[j].h;
+                if (more < least) { least = more; bi = i; bj = j; }
+            }
+        p[bi] = rect_both(p[bi], p[bj]);
+        p[bj] = p[--n];
+    }
+    for (int i = 0; i < n; i++) {
+        SDL_Rect px = {p[i].x * TRACK_W, p[i].y * TRACK_H, p[i].w * TRACK_W, p[i].h * TRACK_H};
+        if (px.x + px.w > w) px.w = w - px.x;
+        if (px.y + px.h > h) px.h = h - px.y;
+        SDL_UpdateTexture(menu_tex, &px, menu_buf + (size_t)px.y * (size_t)w + px.x, w * 4);
+    }
+    free(changed);
+}
+/* a new picture begins, all clear, in the other place: what was drawn there is cleared away */
+static void menu_fresh(int w, int h) {
+    int n = menu_buf == menu_place[0], cols = (w + TRACK_W - 1) / TRACK_W, rows = (h + TRACK_H - 1) / TRACK_H;
+    uint8_t *in = menu_tiles[n];
+    menu_buf = menu_place[n];
+    for (int r = 0; r < rows; r++, in += cols)
+        for (int c = 0; c < cols; c++) {
+            if (!in[c]) continue;
+            int end = c;
+            while (end < cols && in[end]) in[end++] = 0;
+            int x0 = c * TRACK_W, x1 = end * TRACK_W < w ? end * TRACK_W : w;
+            for (int y = r * TRACK_H; y < h && y < (r + 1) * TRACK_H; y++) memset(menu_buf + (size_t)y * (size_t)w + x0, 0, (size_t)(x1 - x0) * 4);
+            c = end;
+        }
+}
+
 static uint64_t menu_signature(int ow, int oh) {
     uint64_t parts[] = {(uint64_t)menu_screen, (uint64_t)(menu_sel + 1), (uint64_t)menu_page, (uint64_t)ow,
                         (uint64_t)oh, (uint64_t)touch_visible(), (uint64_t)(menu_last_pad && pad),
@@ -10305,7 +10534,7 @@ static uint64_t menu_signature(int ow, int oh) {
                         (uint64_t)jukebox_files, jukebox_pack_marquee_signature(), seq_sig(), (uint64_t)logo_from,
                         (uint64_t)settings_top, (uint64_t)launcher_song(), previews_sig(),
                         (uint64_t)rw_n, rw_n ? rw_pts[0] : 0, film_sig(), (uint64_t)set_back, (uint64_t)mods_cat,
-                        launch_party_sig(), bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
+                        bind_sig(), (uint64_t)lang_open, (uint64_t)lang_sel, (uint64_t)ui_lang_lines,
                         (uint64_t)welcome_step, (uint64_t)ui_lang, mt_sig()};
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) h = (h ^ parts[i]) * 1099511628211ull;
@@ -10391,8 +10620,14 @@ static void menu_draw(void) {
     m_ttf = ui_ready() && !force_8x8;
     if (m_ttf && (!menu_tex || tw != menu_tex_w || th != menu_tex_h)) {
         if (menu_tex) SDL_DestroyTexture(menu_tex);
-        free(menu_buf);
-        menu_buf = malloc((size_t)tw * (size_t)th * 4);
+        for (int i = 0; i < 2; i++) {
+            free(menu_place[i]);
+            free(menu_tiles[i]);
+            menu_place[i] = calloc((size_t)tw * (size_t)th, 4);
+            menu_tiles[i] = calloc((size_t)(tw / TRACK_W + 1) * (size_t)(th / TRACK_H + 1), 1);
+        }
+        menu_buf = menu_place[0] && menu_place[1] && menu_tiles[0] && menu_tiles[1] ? menu_place[0] : NULL;
+        menu_on_card = 0;
         menu_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, tw, th);
         menu_tex_w = tw;
         menu_tex_h = th;
@@ -10410,9 +10645,31 @@ static void menu_draw(void) {
         previews_render();
         return;
     }
-    uint64_t sig = menu_signature(ow, oh);
+    static uint64_t steps_drawn;
+    uint64_t sig = menu_signature(ow, oh), steps = launch_party_sig();
+    if (sig == menu_drawn && steps && steps != steps_drawn && m_seq >= 1.0f) {   /* the party's next step (six a second): them alone */
+        SDL_Rect r = launch_party_at, all = {0, 0, tw, th};
+        if (SDL_GetRectIntersection(&r, &all, &r)) {
+            for (int y = r.y; y < r.y + r.h; y++) memset(menu_buf + (size_t)y * (size_t)tw + r.x, 0, (size_t)r.w * 4);
+            LaunchLayout L = launch_layout(W, H);
+            m_cv.px = menu_buf;
+            m_cv.stride = tw;
+            m_cv.x0 = r.x;
+            m_cv.y0 = r.y;
+            m_cv.x1 = r.x + r.w;
+            m_cv.y1 = r.y + r.h;
+            ui_set_straight_alpha(1);
+            hdtext_track(menu_buf, tw, th, menu_tiles[menu_buf == menu_place[1]]);
+            draw_launch_party(&L);
+            hdtext_track(NULL, 0, 0, NULL);
+            ui_set_straight_alpha(0);
+            SDL_UpdateTexture(menu_tex, &r, menu_buf + (size_t)r.y * (size_t)tw + r.x, tw * 4);
+        }
+        steps_drawn = steps;
+    }
     if (sig != menu_drawn) {
-        memset(menu_buf, 0, (size_t)tw * (size_t)th * 4);
+        const uint32_t *was = menu_buf;
+        menu_fresh(tw, th);
         m_cv.px = menu_buf;
         m_cv.stride = tw;
         m_cv.x0 = m_cv.y0 = 0;
@@ -10421,10 +10678,13 @@ static void menu_draw(void) {
         n_menu_hits = 0;
         glow.on = 0;
         ui_set_straight_alpha(1);
+        hdtext_track(menu_buf, tw, th, menu_tiles[menu_buf == menu_place[1]]);
         menu_layout(W, H);
+        hdtext_track(NULL, 0, 0, NULL);
         ui_set_straight_alpha(0);
-        SDL_UpdateTexture(menu_tex, NULL, menu_buf, tw * 4);
+        menu_send(was, tw, th);
         menu_drawn = sig;
+        steps_drawn = launch_party_sig();
     }
     SDL_SetTextureAlphaModFloat(menu_tex, fade);
     SDL_FRect dst = {m_ox, m_oy, (float)tw, (float)th};
@@ -11794,6 +12054,8 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             break;
         case SDL_EVENT_RENDER_TARGETS_RESET:               /* (what the textures hold may be lost) */
             depth_on_card = NULL;
+            menu_on_card = 0;
+            menu_drawn = 0;
             break;
         case SDL_EVENT_RENDER_DEVICE_RESET:                /* every texture lost (phones): made again */
             if (menu_tex) SDL_DestroyTexture(menu_tex);
@@ -13040,7 +13302,7 @@ static void launcher_paint(uint64_t t0, float shade) {
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    launcher_backdrop(ow, oh, S, test_menu_script ? (float)menu_script_passes / 60.0f : (float)(SDL_GetTicks() - t0) / 1000.0f,
+    launcher_backdrop(ow, oh, S, test_menu_script ? (float)menu_script_passes / 60.0f : (float)(((double)scene_now() / 1e6 - (double)t0) / 1000.0),
                       &L, menu_screen != MENU_LAUNCHER && !scene_through);
     if (scene_through != 1) menu_draw();
     if (shade > 0.0f) {
@@ -13055,7 +13317,7 @@ static void launcher_paint(uint64_t t0, float shade) {
 static void launcher_present(uint64_t t0, float shade) {
     launcher_paint(t0, shade);
     test_shots();
-    SDL_RenderPresent(renderer);
+    scene_show();
 }
 
 /* The launcher's music: "Her Last Breath" (the game's song $A4), played from
@@ -13130,8 +13392,14 @@ static void jukebox_apply(int src) {
     }
     if (launcher_music && launcher_song_id) frame_song_request(launcher_song_id);
 }
+static uint64_t launcher_run_at;           /* when it was last run */
+static void launcher_music_go(uint64_t now);
 static void launcher_music_run(void) {
     uint64_t now = SDL_GetTicksNS();
+    launcher_music_go(now);
+    launcher_run_at = now;
+}
+static void launcher_music_go(uint64_t now) {
     int wanted = SDL_strcasecmp(setting("audio.launcher_music"), "off") != 0 || jukebox_song;
     int song = jukebox_song ? jukebox_song : launcher_song();   /* (the Jukebox's, or the launcher's own) */
     jukebox_apply(jukebox_song ? jukebox_src : -1);
@@ -13160,7 +13428,7 @@ static void launcher_music_run(void) {
     if (!wanted && !launcher_song_on && now < launcher_sfx_until) {
         /* the music is off and an effect is sounding: the driver runs on for it */
     } else if (!wanted) {                            /* switched off (its note, M): out over a quarter of a second */
-        launcher_music_level -= 0.05f;
+        launcher_music_level -= fminf((float)(now - launcher_run_at) / 2.7e8f, 0.2f);
         if (launcher_music_level <= 0.0f || !launcher_song_on) { launcher_music_stop(); return; }
         launcher_music_fade(launcher_music_level);
     } else if (launcher_music_level < 1.0f) {        /* and on again before it had gone */
@@ -13307,7 +13575,8 @@ static void film_play(void) {
     }
     film_asked = SDL_GetTicks() + 900;
     film_now = 0.0;
-    uint64_t t0 = SDL_GetTicksNS(), leaving = 0, passes = 0;
+    scene_begin(SCENE_MOST);
+    uint64_t t0 = scene_now(), leaving = 0, passes = 0;
     int word_lines = 0, sayings = filmart_sayings(&word_lines);
     SDL_Log("opening film: %d pictures, %.1f s, %d from the ROM, its words %d times (%d lines)", r.n, (double)r.n / r.fps, arts, sayings, word_lines);
     int over = 0, shown = 0;                           /* the last one shown had some of the game's on it; how often the window was drawn */
@@ -13320,7 +13589,7 @@ static void film_play(void) {
         if (!film_attract) tour_prepare(0);                /* (what comes after it, made ready meanwhile) */
         float out = leaving ? (float)(SDL_GetTicksNS() - leaving) / 4.0e8f : 0.0f;
         double before = film_now;
-        double now = test_menu_script ? (double)passes++ / r.fps : (double)(SDL_GetTicksNS() - t0) / 1e9;
+        double now = test_menu_script ? (double)passes++ / r.fps : (double)(int64_t)(scene_now() - t0) / 1e9;
         film_now = now;
         int at = (int)(now * r.fps + 1e-6);
         if (at >= r.n || out >= 1.0f) break;
@@ -13373,7 +13642,7 @@ static void film_play(void) {
                 }
             }
             float to = SDL_GetAudioStreamQueued(voice) > 0 ? 0.7f : 1.0f;   /* the music under the voice */
-            duck += (to - duck) * 0.06f;
+            duck += (to - duck) * (1.0f - expf((float)(before - now) * 9.0f));
             SDL_SetAudioStreamGain(voice, vol * scenevox_gain() * (1.0f - out));
         }
         if (snd) SDL_SetAudioStreamGain(snd, vol * duck * (1.0f - out));
@@ -13419,8 +13688,8 @@ static void film_play(void) {
             SDL_RenderFillRect(renderer, &all);
         }
         test_shots();
-        SDL_RenderPresent(renderer);
-        SDL_Delay(4);
+        scene_show();
+        scene_wait(4);
         uint64_t n = SDL_GetTicksNS();
         if (shown++ && (double)(n - was) / 1e6 > slow) slow = (double)(n - was) / 1e6;
         was = n;
@@ -13510,14 +13779,7 @@ static void draw_even(Even *e, SDL_Texture *tex, int w, int h, const SDL_FRect *
 }
 static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 static double scene_time(uint64_t t0, uint64_t *passes) {    /* s since t0 (a test's script: by its passes) */
-    return test_menu_script ? (double)(*passes)++ / 60.0 : (double)(SDL_GetTicksNS() - t0) / 1e9;
-}
-
-/* the next picture's turn: soon (the display's own pace, with V-Sync); recording a video (--record), at 60 a second */
-static void scene_wait(uint64_t t0, int shown) {
-    if (!test_record_path) { SDL_Delay(4); return; }
-    uint64_t at = t0 + (uint64_t)shown * 1000000000ull / 60ull, now = SDL_GetTicksNS();
-    if (at > now) SDL_DelayPrecise(at - now);
+    return test_menu_script ? (double)(*passes)++ / 60.0 : (double)(int64_t)(scene_now() - t0) / 1e9;
 }
 
 /* The opening (PsiLok, 12-04), three parts:
@@ -14201,8 +14463,8 @@ static void scene_play(void) {
     n_menu_hits = 0;
     scene_skip = 0;
     float end = (S.globe ? GLOBE_T : START_DIVE) + START_HOLD;
-    uint64_t t0 = SDL_GetTicksNS(), passes = 0;
-    int shown = 0;
+    scene_begin(SCENE_MOST);
+    uint64_t t0 = scene_now(), passes = 0;
     for (;;) {
         handle_events(NULL, 0, 0);
         if (test_menu_script) menu_script_step();
@@ -14216,8 +14478,8 @@ static void scene_play(void) {
         SDL_GetRenderOutputSize(renderer, &ow, &oh);
         start_draw(&S, t, lt0, ow, oh, 0);
         test_shots();
-        SDL_RenderPresent(renderer);
-        scene_wait(t0, ++shown);
+        scene_show();
+        scene_wait(4);
     }
     SDL_Log("menu transitions: the save's dive %s after %.1f s (%s, %d,%d)", scene_skip ? "skipped" : "over",
             (double)(SDL_GetTicksNS() - t0) / 1e9, START_CLIPS[world], sx, sy);
@@ -14270,6 +14532,7 @@ static void dive_watch(void) {
     if (dive_textures(unpacked)) {
         dive_S.ingame = 1;
         scene_play();
+        scene_end();
     }
     dive_wait = 0;
 }
@@ -14415,7 +14678,8 @@ static void tour_play(void) {
             SDL_SetAudioStreamGain(snd, vol);
             SDL_ResumeAudioStreamDevice(snd);
         }
-        uint64_t t0 = SDL_GetTicksNS(), was = t0;
+        scene_begin(SCENE_MOST);
+        uint64_t t0 = scene_now(), was = t0;
         for (;;) {
             handle_events(NULL, 0, 0);
             if (test_menu_script) menu_script_step();
@@ -14433,8 +14697,9 @@ static void tour_play(void) {
                 SDL_RenderFillRect(renderer, NULL);
             }
             test_shots();
-            SDL_RenderPresent(renderer);
-            scene_wait(t0, ++shown);
+            scene_show();
+            shown++;
+            scene_wait(4);
             uint64_t n = SDL_GetTicksNS();
             if (shown > 1 && (double)(n - was) / 1e6 > slow) slow = (double)(n - was) / 1e6;
             was = n;
@@ -14589,7 +14854,8 @@ static int scene_open(void) {
     scene_skip = 0;
     scene_credit = 0.0f;
     scene_credit_named = !mark ? 0 : which == MWLOGO_OVER ? 2 : which == MWLOGO_DUG ? 3 : 1;
-    uint64_t t0 = SDL_GetTicksNS(), passes = 0, lt0 = 0;
+    scene_begin(SCENE_MOST);
+    uint64_t t0 = scene_now(), passes = 0, lt0 = 0;
     int shown = 0;
     for (;;) {
         handle_events(NULL, 0, 0);
@@ -14646,8 +14912,9 @@ static int scene_open(void) {
         }
         if (!words) menu_draw();                     /* the credit's lines */
         test_shots();
-        SDL_RenderPresent(renderer);
-        scene_wait(t0, ++shown);
+        scene_show();
+        shown++;
+        scene_wait(4);
     }
     int through = lt0 && menu && !scene_skip;
     SDL_Log("menu transitions: the opening %s after %.1f s (%d pictures)", scene_skip ? "skipped" : "over",
@@ -14681,7 +14948,7 @@ static void launcher_idle_film(uint64_t t0) {
         launcher_music_fade(1.0f - k);
         launcher_music_run();
         launcher_present(t0, k);
-        SDL_Delay(launcher_music ? 12 : 16);
+        scene_wait(12);
     }
     launcher_music_stop();
     int sel = menu_sel;
@@ -14717,6 +14984,7 @@ static void launcher(void) {
     logo_load();
     uint64_t t0 = SDL_GetTicks();
     if (menu_screen == MENU_LAUNCHER && scene_open()) t0 = open_lt0;   /* Menu transitions: the opening first, the menu out of it (not out of black) */
+    scene_begin(LAUNCHER_MOST);
     uint64_t back_at = 0;                            /* the idle film over: the launcher out of black from then */
     input_at = SDL_GetTicks();
     for (;;) {
@@ -14741,6 +15009,7 @@ static void launcher(void) {
         if (welcome_open && menu_screen == MENU_LAUNCHER) {   /* the first start's ROM in: the opening it couldn't have */
             welcome_open = 0;
             if (scene_open()) t0 = open_lt0;
+            scene_begin(LAUNCHER_MOST);
         }
         if (test_menu_script) menu_script_step();
         if (menu_screen == MENU_WELCOME && welcome_step == 1 && menu_sel >= 0 && menu_sel < N_LANGS && menu_sel != ui_lang)
@@ -14751,6 +15020,7 @@ static void launcher(void) {
         else if (SDL_GetTicks() - input_at >= LAUNCH_IDLE_MS - 8000 && SDL_GetTicks() - input_at < LAUNCH_IDLE_MS) tour_prepare(0);   /* (what the film flies through) */
         else if (SDL_GetTicks() - input_at >= LAUNCH_IDLE_MS && film_there() && rom_ready && !classic_mode()) {
             launcher_idle_film(t0);
+            scene_begin(LAUNCHER_MOST);
             back_at = SDL_GetTicks();
             continue;
         }
@@ -14759,7 +15029,7 @@ static void launcher(void) {
         if (back_at) in = fminf(in, (float)(SDL_GetTicks() - back_at) / 450.0f);
         launcher_present(t0, 1.0f - in);             /* out of black (a test's shots: at once) */
         launcher_music_run();                        /* (after the picture: the first one takes a while to make) */
-        SDL_Delay(launcher_music ? 12 : 16);         /* (with music: a little under a tick, so none comes late) */
+        scene_wait(12);
     }
     /* into black, then the game: a quarter of a second -- or, a save chosen in Load game, as long
      * as its sound lasts (the sound whole, then down with the music over the last quarter second); or, with Menu
@@ -14775,7 +15045,7 @@ static void launcher(void) {
         launcher_music_fade(fminf(1.0f, (out_ms - ms) / 260.0f));   /* the music goes with the picture */
         launcher_music_run();
         launcher_present(t0, k);
-        SDL_Delay(launcher_music ? 12 : 16);
+        scene_wait(12);
     }
     launcher_music_stop();
     if (dive == 2) dive_wait = 1;                    /* the game unseen and unheard till its save asks for its song */
@@ -14783,6 +15053,7 @@ static void launcher(void) {
         film_play();
         tour_play();
     } else tour_let_go();
+    scene_end();
     touch_suspend(0);
     in_launcher = 0;
     menu_screen = MENU_CLOSED;

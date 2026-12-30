@@ -365,6 +365,15 @@ static uint32_t mix(uint32_t a, uint32_t b, float t) {
     return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
 }
 
+/* a box about to be drawn into (hdtext_track) */
+static void touch(const UiCanvas *cv, float x0, float y0, float x1, float y1) {
+    int a = (int)floorf(x0), b = (int)floorf(y0), c = (int)ceilf(x1), d = (int)ceilf(y1);
+    ui_touched(cv, a, b, c, d);
+}
+void ui_touched(const UiCanvas *cv, int x0, int y0, int x1, int y1) {
+    hdtext_touched(cv->px, cv->stride, x0 < cv->x0 ? cv->x0 : x0, y0 < cv->y0 ? cv->y0 : y0, x1 > cv->x1 ? cv->x1 : x1, y1 > cv->y1 ? cv->y1 : y1);
+}
+
 /* the span a rounded rectangle covers on the row through py: [*l, *r], or 0 */
 static int row_span(float x0, float y0, float x1, float y1, float r, float py, float *l, float *rr) {
     if (py < y0 || py > y1) return 0;
@@ -395,8 +404,16 @@ static void fill_span(const UiCanvas *cv, int y, float l, float r, uint32_t c, i
                 for (int i = x + 1; i < x2; i++) row[i] = solid;
                 x = x2 - 1;
             }
-            if (!straight && x + 1 < x2) { row_run(&row[x + 1], x2 - x - 1, c, a); x = x2 - 1; }
-            while (x + 1 < x2) ui_blend(&row[++x], c, a);
+            if (x + 1 >= x2) continue;
+            if (!straight) row_run(&row[x + 1], x2 - x - 1, c, a);
+            else {                                             /* over nothing, or over one colour, mostly: the last one's result again */
+                uint32_t under = row[x + 1], over = hdtext_over(under, c, a);
+                for (int i = x + 1; i < x2; i++) {
+                    if (row[i] != under) { under = row[i]; over = hdtext_over(under, c, a); }
+                    row[i] = over;
+                }
+            }
+            x = x2 - 1;
             continue;
         }
         ui_blend(&row[x], c, (int)((float)a * e));
@@ -433,6 +450,7 @@ void ui_round_rect_v(const UiCanvas *cv, float x0, float y0, float x1, float y1,
     if (iy0 < cv->y0) iy0 = cv->y0;
     if (iy1 > cv->y1) iy1 = cv->y1;
     if (iy1 <= iy0) return;
+    touch(cv, x0, y0, x1, y1);
     BoxRows q = {cv, x0, y0, x1, y1, r, top, bottom, alpha, iy0};
     if (x1 - x0 >= 200.0f) par_rows(box_rows, &q, iy1 - iy0);          /* a large one: in pieces */
     else box_rows(&q, 0, iy1 - iy0);
@@ -445,6 +463,7 @@ void ui_round_frame(const UiCanvas *cv, float x0, float y0, float x1, float y1, 
     if (iy0 < cv->y0) iy0 = cv->y0;
     if (iy1 > cv->y1) iy1 = cv->y1;
     float ri = r - w > 0 ? r - w : 0;
+    touch(cv, x0, y0, x1, y1);
     for (int y = iy0; y < iy1; y++) {
         float py = (float)y + 0.5f, l, rr, il, ir;
         float vc = fminf(fminf(py - y0, y1 - py) + 0.5f, 1.0f);
@@ -598,6 +617,7 @@ void ui_mask(const UiCanvas *cv, const uint8_t *mask, int mw, int mh, float x0, 
     if (iy0 < cv->y0) iy0 = cv->y0;
     if (ix1 > cv->x1) ix1 = cv->x1;
     if (iy1 > cv->y1) iy1 = cv->y1;
+    ui_touched(cv, ix0, iy0, ix1, iy1);
     for (int Y = iy0; Y < iy1; Y++)
         for (int X = ix0; X < ix1; X++) {                /* the mask's four nearest, weighed; nothing outside it */
             float u = ((float)X + 0.5f - x0) / (x1 - x0) * (float)mw - 0.5f;
@@ -725,6 +745,7 @@ void ui_image(const UiCanvas *cv, const UiImage *im, float x0, float y0, float s
     }
     UiImage copy;
     if (!soft && im->w >= 80 && n > 0 && n % im->w) im = image_even(im, n, &copy);   /* (the larger pictures: see image_even) */
+    ui_touched(cv, (int)x0, (int)y0, (int)x0 + n, (int)y0 + n);
     ImageRows q = {cv, im, x0, y0, size, dim, alpha, soft};
     if (n >= 96) par_rows(image_rows, &q, n);                          /* a large one: in pieces */
     else if (n > 0) image_rows(&q, 0, n);
@@ -733,6 +754,7 @@ void ui_image(const UiCanvas *cv, const UiImage *im, float x0, float y0, float s
 void ui_sprite(const UiCanvas *cv, const UiImage *im, float x0, float y0, float w, float h, int alpha) {
     if (!im || !im->rgba || im->w < 1 || im->h < 1 || w < 1.0f || h < 1.0f || alpha <= 0) return;
     int ix0 = (int)floorf(x0 + 0.5f), iy0 = (int)floorf(y0 + 0.5f), nw = (int)(w + 0.5f), nh = (int)(h + 0.5f);
+    ui_touched(cv, ix0, iy0, ix0 + nw, iy0 + nh);
     for (int y = 0; y < nh; y++) {
         int Y = iy0 + y;
         if (Y < cv->y0 || Y >= cv->y1) continue;
@@ -770,6 +792,7 @@ void ui_triangle(const UiCanvas *cv, float cx, float cy, float size, int dir, ui
     /* rasterised with 4x4 supersampling */
     float h = size * 0.5f;
     int x0 = (int)floorf(cx - h), x1 = (int)ceilf(cx + h), y0 = (int)floorf(cy - h), y1 = (int)ceilf(cy + h);
+    ui_touched(cv, x0, y0, x1, y1);
     for (int y = y0; y < y1; y++) {
         if (y < cv->y0 || y >= cv->y1) continue;
         for (int x = x0; x < x1; x++) {

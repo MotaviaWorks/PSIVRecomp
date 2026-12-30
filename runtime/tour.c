@@ -1016,6 +1016,10 @@ static SDL_Texture *up16(const uint16_t *px, int w, int h) {
     return t;
 }
 
+#define TOUR_TEXTURES {&t_world[0][0], &t_world[0][1], &t_world[0][2], &t_world[0][3], &t_world[0][4], &t_world[0][5], \
+                       &t_world[1][0], &t_world[1][1], &t_world[1][2], &t_world[1][3], &t_world[1][4], &t_world[1][5], \
+                       &t_cloud[0][0], &t_cloud[0][1], &t_cloud[0][2], &t_cloud[1][0], &t_cloud[1][1], &t_cloud[1][2], &t_fire[0], &t_fire[1], \
+                       &t_sea, &t_sky, &t_puff[0], &t_puff[1], &t_puff[2], &t_town[0], &t_town[1], &t_glow, &t_arc}
 int tour_begin(SDL_Renderer *r, const TourPics *p) {
     tour_done();
     R = r;
@@ -1044,14 +1048,17 @@ int tour_begin(SDL_Renderer *r, const TourPics *p) {
     t_glow = up32(&g);
     t_arc = up32(&p->arc);
     if (!t_world[0][0] || !t_world[0][1] || !t_world[1][1] || !t_town[0] || !t_sky || !t_glow || !t_arc || !t_fire[0]) { tour_done(); return 0; }
+    /* each drawn once, a dot, before anything is seen: a driver brings a picture into the card's memory when it is first
+     * drawn, and with a planet's map that took a whole picture's time in the middle of the flight */
+    SDL_Texture **all[] = TOUR_TEXTURES;
+    const SDL_FRect dot = {0, 0, 1, 1};
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (*all[i]) SDL_RenderTexture(R, *all[i], NULL, &dot);
+    SDL_FlushRenderer(R);
     stars_make();
     return 1;
 }
 void tour_done(void) {
     if (t_world[1][0] == t_world[1][1]) t_world[1][0] = NULL;
-    SDL_Texture **all[] = {&t_world[0][0], &t_world[0][1], &t_world[0][2], &t_world[0][3], &t_world[0][4], &t_world[0][5],
-                           &t_world[1][0], &t_world[1][1], &t_world[1][2], &t_world[1][3], &t_world[1][4], &t_world[1][5],
-                           &t_cloud[0][0], &t_cloud[0][1], &t_cloud[0][2], &t_cloud[1][0], &t_cloud[1][1], &t_cloud[1][2], &t_fire[0], &t_fire[1],
-                           &t_sea, &t_sky, &t_puff[0], &t_puff[1], &t_puff[2], &t_town[0], &t_town[1], &t_glow, &t_arc};
+    SDL_Texture **all[] = TOUR_TEXTURES;
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) { if (*all[i]) SDL_DestroyTexture(*all[i]); *all[i] = NULL; }
 }

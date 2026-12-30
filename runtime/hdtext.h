@@ -105,6 +105,13 @@ uint32_t hdtext_win_char(int code);
  * of over an opaque image: on while drawing one, off again after. */
 void     hdtext_set_straight_alpha(int on);
 uint32_t hdtext_over(uint32_t dst, uint32_t rgb, int alpha);   /* rgb at alpha over dst, straight alpha */
+/* From here on: tiles[] gets a 1 for each tile (TRACK_W x TRACK_H pixels, row by row) of the picture px (w x h) that is drawn
+ * into, by the strings and headings here and by uikit's shapes and pictures; tiles NULL: no more. hdtext_touched tells of
+ * pixels drawn by hand: x0..x1, y0..y1 of the canvas px (which may begin somewhere in that picture) */
+#define TRACK_W 64
+#define TRACK_H 16
+void hdtext_track(const uint32_t *px, int w, int h, uint8_t *tiles);
+void hdtext_touched(const uint32_t *px, int stride, int x0, int y0, int x1, int y1);
 
 /* nearest-neighbour upscale of a frame (src_stride pixels per row) */
 void hdtext_upscale(const uint32_t *src, int src_stride, int w, int h, uint32_t *out, int out_stride, int scale);

@@ -17,6 +17,8 @@ void  ui_blend(uint32_t *dst, uint32_t rgb, int alpha);
 /* on: draw into a transparent buffer (cleared to 0) for an overlay -- shapes
  * and text keep straight alpha; off (the default): over an opaque image */
 void  ui_set_straight_alpha(int on);
+/* pixels drawn into a canvas by hand (ui_blend, or straight): hdtext_track's note of what was drawn */
+void  ui_touched(const UiCanvas *cv, int x0, int y0, int x1, int y1);
 void  ui_round_rect(const UiCanvas *cv, float x0, float y0, float x1, float y1, float r, uint32_t rgb, int alpha);
 /* a vertical gradient from top to bottom colour */
 void  ui_round_rect_v(const UiCanvas *cv, float x0, float y0, float x1, float y1, float r,

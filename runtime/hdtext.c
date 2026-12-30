@@ -82,12 +82,47 @@ static void build_tables(void) {
     dlg_char[0x3D] = 0x201C; dlg_char[0x3E] = 0x201D; dlg_char[0x3F] = '%';   /* << >> as quotes */
 }
 
+/* What a font says of a character, and of the room between two of them, kept: both are asked for each letter of every word
+ * drawn or measured, and each answer is a search through the font's tables. (All on one thread, as the letters are.) */
+#define SAID 2048
+static struct CharSaid { const unsigned char *font; uint32_t cp; int glyph, adv, lsb; } char_said[SAID];
+static struct { const unsigned char *font; uint32_t a, b; int kern; } pair_said[SAID];
+static void said_forget(void) {              /* (a font let go: another may come to lie where it was) */
+    memset(char_said, 0, sizeof char_said);
+    memset(pair_said, 0, sizeof pair_said);
+}
+static const struct CharSaid *font_char(const stbtt_fontinfo *f, uint32_t cp) {
+    const unsigned char *at = f->data + f->fontstart;
+    struct CharSaid *c = &char_said[((cp * 2654435761u) >> 13 ^ (unsigned)((uintptr_t)at >> 6)) % SAID];
+    if (c->font != at || c->cp != cp) {
+        c->font = at;
+        c->cp = cp;
+        c->glyph = stbtt_FindGlyphIndex(f, (int)cp);
+        stbtt_GetGlyphHMetrics(f, c->glyph, &c->adv, &c->lsb);
+    }
+    return c;
+}
+static int font_has(const stbtt_fontinfo *f, uint32_t cp) { return font_char(f, cp)->glyph; }
+static int font_adv(const stbtt_fontinfo *f, uint32_t cp) { return font_char(f, cp)->adv; }
+static int font_kern(const stbtt_fontinfo *f, uint32_t a, uint32_t b) {
+    const unsigned char *at = f->data + f->fontstart;
+    unsigned k = ((a * 2654435761u ^ b * 2246822519u) >> 12 ^ (unsigned)((uintptr_t)at >> 6)) % SAID;
+    if (pair_said[k].font != at || pair_said[k].a != a || pair_said[k].b != b) {
+        pair_said[k].font = at;
+        pair_said[k].a = a;
+        pair_said[k].b = b;
+        pair_said[k].kern = stbtt_GetCodepointKernAdvance(f, (int)a, (int)b);
+    }
+    return pair_said[k].kern;
+}
+
 int hdtext_init_mem(void *data, size_t size) {
     build_tables();
     if (!data || size < 12) return 0;
     int offset = stbtt_GetFontOffsetForIndex(data, 0);
     if (offset < 0 || !stbtt_InitFont(&font, data, offset)) return 0;
     free(font_data);                    /* a font loaded before (the data is now the font's) */
+    said_forget();
     font_data = data;
     int x0, y0, x1, y1;
     cap_units = stbtt_GetCodepointBox(&font, 'H', &x0, &y0, &x1, &y1) ? (float)(y1 - y0) : 700.0f;
@@ -118,10 +153,10 @@ static int wide(uint32_t c);
 /* the font a character is drawn with, and how tall a capital of it is: a Japanese letter from the Japanese font, if one
  * is loaded (all in one hand); else the first font, else a translation's */
 static const stbtt_fontinfo *font_of(uint32_t cp, float *cap) {
-    if (bold_now && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font_reg, (int)cp)) { *cap = cap_reg; return &font_reg; }
-    if (font3_data && font3_first && wide(cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
-    if (font2_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font2, (int)cp)) { *cap = cap2_units; return &font2; }
-    if (font3_data && !stbtt_FindGlyphIndex(&font, (int)cp) && stbtt_FindGlyphIndex(&font3, (int)cp)) { *cap = cap3_units; return &font3; }
+    if (bold_now && !font_has(&font, cp) && font_has(&font_reg, cp)) { *cap = cap_reg; return &font_reg; }
+    if (font3_data && font3_first && wide(cp) && font_has(&font3, cp)) { *cap = cap3_units; return &font3; }
+    if (font2_data && !font_has(&font, cp) && font_has(&font2, cp)) { *cap = cap2_units; return &font2; }
+    if (font3_data && !font_has(&font, cp) && font_has(&font3, cp)) { *cap = cap3_units; return &font3; }
     *cap = cap_units;
     return &font;
 }
@@ -698,6 +733,7 @@ static Glyph glyphs[GLYPHS];
 static int nglyphs;
 
 static void glyphs_forget(void) {
+    said_forget();
     for (int k = 0; k < GLYPHS; k++) { stbtt_FreeBitmap(glyphs[k].bmp, NULL); glyphs[k].bmp = NULL; }
     nglyphs = 0;
 }
@@ -751,12 +787,36 @@ void hdtext_set_straight_alpha(int on) { straight_alpha = on; }
 uint32_t hdtext_over(uint32_t d, uint32_t c, int a) {
     int da = (int)(d >> 24);
     if (a >= 255 || da == 0) return (uint32_t)(a > 255 ? 255 : a) << 24 | (c & 0xFFFFFF);
+    if (da == 255) {                                              /* (the same, both sides through 255) */
+        unsigned A = (unsigned)a, B = 255u - A;
+        return 0xFF000000u | ((c >> 16 & 255) * A + (d >> 16 & 255) * B) / 255u << 16
+               | ((c >> 8 & 255) * A + (d >> 8 & 255) * B) / 255u << 8 | ((c & 255) * A + (d & 255) * B) / 255u;
+    }
     int oa = a * 255 + da * (255 - a);                            /* the result's opacity, x255 */
     int wd = da * (255 - a);
     int r = ((int)(c >> 16 & 255) * a * 255 + (int)(d >> 16 & 255) * wd) / oa;
     int g = ((int)(c >> 8 & 255) * a * 255 + (int)(d >> 8 & 255) * wd) / oa;
     int b = ((int)(c & 255) * a * 255 + (int)(d & 255) * wd) / oa;
     return (uint32_t)(oa / 255) << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+}
+
+/* The tiles of an overlay that are drawn into (hdtext_track; the shapes tell of theirs too: uikit.c) */
+static struct { const uint32_t *px; size_t w, h; uint8_t *tiles; } into;
+void hdtext_track(const uint32_t *px, int w, int h, uint8_t *tiles) {
+    into.px = tiles ? px : NULL;
+    into.w = (size_t)w;
+    into.h = (size_t)h;
+    into.tiles = tiles;
+}
+void hdtext_touched(const uint32_t *px, int stride, int x0, int y0, int x1, int y1) {
+    if (!into.px || x1 <= x0 || y1 <= y0) return;
+    uintptr_t at = (uintptr_t)(px + (ptrdiff_t)y0 * stride + x0), base = (uintptr_t)into.px;    /* (a canvas may begin some way in) */
+    if (at < base || at >= base + into.w * into.h * 4) return;     /* (another picture) */
+    size_t off = (at - base) / 4, X = off % into.w, Y = off / into.w, row = (into.w + TRACK_W - 1) / TRACK_W;
+    size_t X1 = X + (size_t)(x1 - x0) - 1, Y1 = Y + (size_t)(y1 - y0) - 1;
+    if (X1 >= into.w) X1 = into.w - 1;
+    if (Y1 >= into.h) Y1 = into.h - 1;
+    for (size_t r = Y / TRACK_H; r <= Y1 / TRACK_H; r++) memset(into.tiles + r * row + X / TRACK_W, 1, X1 / TRACK_W - X / TRACK_W + 1);
 }
 
 /* glyph alpha over the image in the text colour, kept inside the clip box
@@ -769,6 +829,7 @@ static void blit(const VdpLine *lines, int h, uint32_t *out, int stride, int sca
     int fa = fg >> 24 ? (int)(fg >> 24) : 255;                   /* top byte: opacity (0 = opaque) */
     if (cx0 < 0) cx0 = 0;                                        /* (the clip box may reach past the picture's edge) */
     if (cy0 < 0) cy0 = 0;
+    if (!lines) hdtext_touched(out, stride, ox < cx0 ? cx0 : ox, oy < cy0 ? cy0 : oy, ox + g->w > cx1 ? cx1 : ox + g->w, oy + g->h > cy1 ? cy1 : oy + g->h);
     for (int y = 0; y < g->h; y++) {
         int Y = oy + y;
         if (Y < cy0 || Y >= cy1 || (lines && Y / scale >= h)) continue;
@@ -804,14 +865,14 @@ static void draw_cells(const VdpLine *lines, int h, uint32_t *out, int stride, i
     if (b <= a) return;
     float width = 0;
     for (int k = a; k < b; k++) {
-        int adv, lsb;
-        stbtt_GetCodepointHMetrics(&font, (int)cells[k].ch, &adv, &lsb);
+        int adv;
+        adv = font_adv(&font, cells[k].ch);
         width += (float)adv * sc;
     }
     float pen = (float)((cells[b - 1].x + 8) * S) - 0.5f * (float)S - width;
     for (int k = a; k < b; k++) {
-        int adv, lsb;
-        stbtt_GetCodepointHMetrics(&font, (int)cells[k].ch, &adv, &lsb);
+        int adv;
+        adv = font_adv(&font, cells[k].ch);
         if (cells[k].ch != ' ') {
             const Glyph *g = glyph(cells[k].ch, sc);
             if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, rx0, ry0, rx1, clip_y1);
@@ -854,17 +915,17 @@ static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, i
     if (!x1) x1 = (cells[b - 1].x + 8) * S;
     float width = 0;
     for (int k = a; k < b; k++) {
-        int adv, lsb;
-        stbtt_GetCodepointHMetrics(&font, (int)cells[k].ch, &adv, &lsb);
+        int adv;
+        adv = font_adv(&font, cells[k].ch);
         width += (float)adv * sc;
-        if (k + 1 < b) width += (float)stbtt_GetCodepointKernAdvance(&font, (int)cells[k].ch, (int)cells[k + 1].ch) * sc;
+        if (k + 1 < b) width += (float)font_kern(&font, cells[k].ch, cells[k + 1].ch) * sc;
     }
     float room = (float)(x1 - x0) - 0.5f * (float)S;
     float squeeze = width > room && width > 0 ? room / width : 1.0f;
     float pen = (float)x0 + 0.5f * (float)S;
     for (int k = a; k < b; k++) {
-        int adv, lsb;
-        stbtt_GetCodepointHMetrics(&font, (int)cells[k].ch, &adv, &lsb);
+        int adv;
+        adv = font_adv(&font, cells[k].ch);
         if (cells[k].ch != ' ') {
             const Glyph *g = glyph(cells[k].ch, sc);
             float u = cells[k].h == 16 ? roll_of(&cells[k]) : 1.0f;       /* (the dialogue's: rolling in) */
@@ -875,7 +936,7 @@ static void draw_words(const VdpLine *lines, int h, uint32_t *out, int stride, i
             } else if (g) blit(lines, h, out, stride, S, g, pen, base_y, fg, x0 - S, ry0, x1 + S, clip_y1);
         }
         float step = (float)adv * sc;
-        if (k + 1 < b) step += (float)stbtt_GetCodepointKernAdvance(&font, (int)cells[k].ch, (int)cells[k + 1].ch) * sc;
+        if (k + 1 < b) step += (float)font_kern(&font, cells[k].ch, cells[k + 1].ch) * sc;
         pen += step * squeeze;
     }
 }
@@ -911,8 +972,8 @@ static void draw_cjk(const VdpLine *lines, int h, uint32_t *out, int stride, int
 static float advance(uint32_t cp, float sc) {                /* sc: the first font's, as glyph()'s */
     float cap;
     const stbtt_fontinfo *f = font_of(cp, &cap);
-    int adv, lsb;
-    stbtt_GetCodepointHMetrics(f, (int)cp, &adv, &lsb);
+    int adv;
+    adv = font_adv(f, cp);
     return (float)adv * sc * cap_units / cap;
 }
 
@@ -1244,7 +1305,7 @@ static uint32_t next_codepoint(const char **p) {
 
 static float string_advance(uint32_t prev, uint32_t cp, float sc) {
     float cap, k = prev && font_of(prev, &cap) == &font && font_of(cp, &cap) == &font
-                 ? (float)stbtt_GetCodepointKernAdvance(&font, (int)prev, (int)cp) * sc : 0.0f;
+                 ? (float)font_kern(&font, prev, cp) * sc : 0.0f;
     return k;
 }
 
@@ -1312,6 +1373,7 @@ static Glyph hglyphs[HGLYPHS];
 static int nhglyphs;
 
 static void hglyphs_forget(void) {
+    said_forget();
     for (int k = 0; k < HGLYPHS; k++) { stbtt_FreeBitmap(hglyphs[k].bmp, NULL); hglyphs[k].bmp = NULL; }
     nhglyphs = 0;
 }
@@ -1574,7 +1636,7 @@ static int heading_whole(const char *text) {
     if (!hfont_data) return 0;
     for (const char *p = text; *p;) {
         uint32_t c = capital(next_codepoint(&p));
-        if (c != ' ' && !stbtt_FindGlyphIndex(&hfont, (int)c)) return 0;
+        if (c != ' ' && !font_has(&hfont, c)) return 0;
     }
     return 1;
 }
@@ -1590,13 +1652,13 @@ static float heading_run(uint32_t *out, int stride, int cx0, int cy0, int cx1, i
         float sc = cap_px / hcap_units;
         for (const char *p = text; *p;) {
             uint32_t c = capital(next_codepoint(&p));
-            if (prev) pen += (float)stbtt_GetCodepointKernAdvance(&hfont, (int)prev, (int)c) * sc + track;
+            if (prev) pen += (float)font_kern(&hfont, prev, c) * sc + track;
             if (c != ' ' && out) {
                 const Glyph *g = hglyph(c, sc);
                 if (g) blit(NULL, 0, out, stride, 1, g, pen, baseline, color, cx0, cy0, cx1, cy1);
             }
-            int adv, lsb;
-            stbtt_GetCodepointHMetrics(&hfont, (int)c, &adv, &lsb);
+            int adv;
+            adv = font_adv(&hfont, c);
             pen += (float)adv * sc;
             prev = c;
         }
