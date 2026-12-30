@@ -2,10 +2,12 @@
  * The app's helper threads for par_rows (par.h).
  *
  * A job is a loop's rows, handed out sixteen at a time from a shared counter:
- * a slow core (a phone's small ones) simply takes fewer pieces. Each helper
- * takes one "go" a job and answers with one "done", and the caller waits for
- * every answer before it returns, so no helper is ever still in a job when
- * the next one is set up.
+ * a slow core (a phone's small ones) simply takes fewer pieces. The caller
+ * works along, and is done when the rows are: it waits for the helpers that
+ * are still at a piece, never for one that the system hasn't woken yet (that
+ * one finds the job closed and goes back to sleep). A frame has dozens of
+ * jobs, and waking a thread costs as much as drawing a few rows, so the
+ * caller wakes two helpers and those wake more as long as there are rows.
  */
 #include "par.h"
 
@@ -13,9 +15,10 @@
 
 #define MAX_HELPERS 7
 #define PIECE 16
+#define OPEN 0x10000                      /* in `inside`: helpers may still come into the job */
 
 static SDL_Semaphore *go, *done;
-static SDL_AtomicInt next_row;
+static SDL_AtomicInt next_row, inside, to_wake;   /* the row to do next; the helpers at the job; how many more it has a use for */
 static ParFn job_fn;
 static void *job_ctx;
 static int job_rows, helpers;
@@ -28,24 +31,42 @@ static void work(void) {
     }
 }
 
+static void wake(void) {                                     /* one more helper, if the job has a use for it */
+    if (SDL_GetAtomicInt(&to_wake) > 0 && SDL_AddAtomicInt(&to_wake, -1) > 0) SDL_SignalSemaphore(go);
+}
+
 static int SDLCALL helper(void *arg) {
     (void)arg;
     for (;;) {
         SDL_WaitSemaphore(go);
+        int n = SDL_GetAtomicInt(&inside);
+        while ((n & OPEN) && !SDL_CompareAndSwapAtomicInt(&inside, n, n + 1)) n = SDL_GetAtomicInt(&inside);
+        if (!(n & OPEN)) continue;                           /* too late: it was done without this one */
+        wake();
         work();
-        SDL_SignalSemaphore(done);
+        if (SDL_AddAtomicInt(&inside, -1) == 1) SDL_SignalSemaphore(done);   /* the last one out of a closed job */
     }
     return 0;
 }
 
 static void run(ParFn fn, void *ctx, int rows) {
+    int n = (rows - 1) / PIECE;                              /* (a piece for the caller) */
     job_fn = fn;
     job_ctx = ctx;
     job_rows = rows;
     SDL_SetAtomicInt(&next_row, 0);
-    for (int i = 0; i < helpers; i++) SDL_SignalSemaphore(go);
+    SDL_SetAtomicInt(&to_wake, n < helpers ? n : helpers);
+    SDL_SetAtomicInt(&inside, OPEN);
+    wake();
+    wake();
     work();
-    for (int i = 0; i < helpers; i++) SDL_WaitSemaphore(done);
+    SDL_SetAtomicInt(&to_wake, 0);
+    if (SDL_AddAtomicInt(&inside, -OPEN) == OPEN) return;    /* nobody else in it */
+    for (int i = 0; i < 200; i++) {                          /* they finish their pieces: a moment, usually */
+        if (SDL_TryWaitSemaphore(done)) return;
+        for (int k = 0; k < 8; k++) SDL_CPUPauseInstruction();
+    }
+    SDL_WaitSemaphore(done);
 }
 
 /* The worker for par_async: jobs wait in a short line and run one at a time;

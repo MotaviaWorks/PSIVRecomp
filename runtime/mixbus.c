@@ -25,6 +25,7 @@ static float delay[LOOKAHEAD][2];         /* the audio, LOOKAHEAD samples late *
 static float need[LOOKAHEAD + 1];         /* the gain each sample in the window needs */
 static float smooth[LOOKAHEAD];           /* the held, released gains averaged */
 static int dpos, npos;
+static int needing, sloping;              /* how many in need[] and in smooth[] aren't 1: none of them, nearly always */
 static double held = 1.0, release_k;   /* double: in float the last steps to 1 round away */
 static uint64_t n_limited, n_total;
 static float lowest = 1.0f;
@@ -34,6 +35,7 @@ static void reset(void) {
     for (int i = 0; i <= LOOKAHEAD; i++) need[i] = 1.0f;
     for (int i = 0; i < LOOKAHEAD; i++) smooth[i] = 1.0f;
     dpos = npos = 0;
+    needing = sloping = 0;
     held = 1.0;
     release_k = 1.0 - exp(-1.0 / (RELEASE * SOUND_RATE));
 }
@@ -60,17 +62,24 @@ void mixbus_finish(const float *in, int16_t *out, int frames) {
     }
     for (int n = 0; n < frames; n++) {
         float l = in[n * 2], r = in[n * 2 + 1];
-        float peak = fmaxf(fabsf(l), fabsf(r));
+        float al = fabsf(l), ar = fabsf(r), peak = al > ar ? al : ar;
+        needing -= need[npos] != 1.0f;
         need[npos] = peak > CEILING ? CEILING / peak : 1.0f;
+        needing += need[npos] != 1.0f;
         if (++npos > LOOKAHEAD) npos = 0;
         float hold = 1.0f;
-        for (int i = 0; i <= LOOKAHEAD; i++) hold = fminf(hold, need[i]);
+        for (int i = 0; needing && i <= LOOKAHEAD; i++) if (need[i] < hold) hold = need[i];
         held = hold < held ? hold : held + (hold - held) * release_k;
         if (hold == 1.0f && held > 0.99999) held = 1.0;               /* back to exactly 1: untouched again */
+        sloping -= smooth[dpos] != 1.0f;
         smooth[dpos] = (float)held;
-        float sum = 0.0f;
-        for (int i = 0; i < LOOKAHEAD; i++) sum += smooth[i];
-        float g = sum / (float)LOOKAHEAD;
+        sloping += smooth[dpos] != 1.0f;
+        float g = 1.0f;
+        if (sloping) {
+            float sum = 0.0f;
+            for (int i = 0; i < LOOKAHEAD; i++) sum += smooth[i];
+            g = sum / (float)LOOKAHEAD;
+        }
         float dl = delay[dpos][0], dr = delay[dpos][1];
         delay[dpos][0] = l;
         delay[dpos][1] = r;
