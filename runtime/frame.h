@@ -10,6 +10,9 @@ extern uint64_t frame_count;
 /* Frames that ended with the game's VInt (logical frames, as movies and
  * reference traces count them), up to and including the one being shown. */
 extern uint64_t frame_logical;
+/* How many frames the picture being drawn stands for: 1, and more after some whose picture was left out (the front end, on a
+ * machine that cannot draw them all). What moves by the picture steps on by as many. */
+extern int frame_passed;
 /* The same frame as separate layers, line by line (for enhancements that
  * recompose it, and for layer dumps). Valid inside platform_frame. */
 extern VdpLine frame_lines[VDP_MAX_H];

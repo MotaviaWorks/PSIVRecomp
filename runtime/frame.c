@@ -49,6 +49,7 @@
 uint32_t frame_pixels[VDP_MAX_W * VDP_MAX_H];
 uint64_t frame_count;
 uint64_t frame_logical;
+int frame_passed = 1;
 int frame_pending_lag;
 VdpLine frame_lines[VDP_MAX_H];
 int frame_wide_margin;

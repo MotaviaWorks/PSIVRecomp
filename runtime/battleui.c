@@ -1086,7 +1086,7 @@ static void draw_aura(int k, uint32_t glow_rgb, uint32_t rim_rgb, float strength
 
     if (!with_motes) return;
     /* motes: born just outside the figure (above the dock) */
-    mote_due += 12.0f * strength / 60.0f;
+    mote_due += 12.0f * strength / 60.0f * (float)frame_passed;
     while (mote_due >= 1.0f && nmotes < MAX_MOTES) {
         mote_due -= 1.0f;
         for (int tries = 0; tries < 24; tries++) {
@@ -1109,7 +1109,7 @@ static void draw_aura(int k, uint32_t glow_rgb, uint32_t rim_rgb, float strength
 
 /* the motes drift up and fade, whoever they came from */
 static void draw_motes(uint32_t rgb) {
-    const float dt = 1.0f / 60.0f;
+    const float dt = (float)frame_passed / 60.0f;
     float s, bx, by;
     party_xform(&s, &bx, &by);
     for (int i = 0; i < nmotes;) {
@@ -2161,11 +2161,17 @@ static void draw_vehicle(int menu, int frame, float alpha) {
 /* ------------------------------------------------------------------ the frame */
 static void draw_popups(void);
 
+/* v on its way to goal, a part k of what is left each frame */
+static float toward(float v, float goal, float k) {
+    for (int i = 0; i < frame_passed; i++) v += (goal - v) * k;
+    return v;
+}
+
 void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) {
     static int frame, last_key = -1;
     nhits = 0;
     if (!active) return;
-    frame++;
+    frame += frame_passed;
     cv.px = out; cv.stride = out_stride; cv.x0 = 0; cv.y0 = 0; cv.x1 = view_w * scale; cv.y1 = h * scale;
     S = (float)scale;
     OX = (float)-vx0;
@@ -2206,7 +2212,7 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
 
     /* the party bar fades in once the game has set up the fighters */
     static float hud_in;
-    hud_in = ncards ? fminf(1.0f, hud_in + 0.1f) : 0.0f;
+    hud_in = ncards ? fminf(1.0f, hud_in + 0.1f * (float)frame_passed) : 0.0f;
 
     /* the aura: gold on the member choosing, cyan on an ally being targeted
      * (not in a first-person battle: the party is not in the picture) */
@@ -2220,8 +2226,8 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
         for (int k = 0; k < 5; k++) {
             /* while an ally is picked, the one choosing steps back a little */
             float goal = k == target_k ? 1.0f : k == actor_k ? (target_k >= 0 ? 0.45f : 1.0f) : 0.0f;
-            aura_level[k] += (goal - aura_level[k]) * 0.16f;
-            if (goal > 0.0f) aura_mix[k] += ((k == target_k ? 1.0f : 0.0f) - aura_mix[k]) * 0.25f;
+            aura_level[k] = toward(aura_level[k], goal, 0.16f);
+            if (goal > 0.0f) aura_mix[k] = toward(aura_mix[k], k == target_k ? 1.0f : 0.0f, 0.25f);
             if (aura_level[k] < 0.004f) continue;
             float mx = aura_mix[k];
             uint32_t glow = mix_rgb(0xF0A040, 0x3FA8F0, mx), rim = mix_rgb(0xFFE08A, 0x9FEAFF, mx);
@@ -2234,8 +2240,8 @@ void battleui_draw(uint32_t *out, int out_stride, int scale, int view_w, int h) 
     /* the commands chosen this round, in the members' windows: not over the results */
     int tags = !((r2 >= 0x1E && r2 <= 0x26) || r2 == 0x2D || r2 == 0x2F);
     int bar_up = menu == M_MAIN || (acting >= 0 && choosing(menu));
-    strip_in += ((bar_up ? 1.0f : 0.0f) - strip_in) * 0.22f;
-    if (face_mix >= 0.0f) face_mix += ((float)face_want - face_mix) * 0.10f;   /* (about a third of a second) */
+    strip_in = toward(strip_in, bar_up ? 1.0f : 0.0f, 0.22f);
+    if (face_mix >= 0.0f) face_mix = toward(face_mix, (float)face_want, 0.10f);   /* (about a third of a second) */
     if (ncards) draw_hud(menu == M_MAIN ? -1 : acting, target_id, tags, frame, hud_in);
 
     /* other windows: enemy names, messages, results (an edition's are its own, as it draws them) */

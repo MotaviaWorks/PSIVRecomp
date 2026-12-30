@@ -2329,20 +2329,6 @@ static void clock_restart(void) {
     beat_hurry = 300;
 }
 
-/* After a hitch the game catches up, a frame every few milliseconds, so that it and its sound are where they should be. Pictures
- * that wait for the display cannot be hurried like that: they would queue up there, and every later one, and the answer to every
- * button, would come that much later for good. So with V-Sync (or where showing one is slow by itself), as long as the game is
- * behind by most of a frame, up to three pictures are not shown. */
-static int show_skip(void) {
-    static int skipped;
-    if (tick_at && work_start > tick_at + frame_ns * 6 / 10 && (vsync_now || present_ns > 2000000ull) && skipped < 3 && !test_record_path && !test_capture_path) {
-        skipped++;
-        return 1;
-    }
-    skipped = 0;
-    return 0;
-}
-
 /* the wait for the next tick */
 static void tick_wait(void) {
     uint64_t len = frame_ns;
@@ -12218,6 +12204,18 @@ static void player_turn(const uint32_t *pixels, int w, int h) {
     }
 }
 
+/* Is this frame's picture left out? The game, its sound and its answer to a button come first: where the machine cannot draw
+ * every picture (picture detail at its lowest, and still more than a frame's time), it shows fewer, and nothing slows down.
+ * Up to three in a row, and only once the game is a whole frame behind.
+ * After a hitch the game catches up the same way. With V-Sync (or where showing a picture is slow by itself) it must: pictures
+ * that wait for the display cannot be hurried, they would queue up there, and every later one would come that much later for
+ * good. So there a picture is left out as soon as the game is behind by most of a frame. */
+static int leave_out(void) {
+    if (!tick_at || frame_passed > 3 || test_record_path || test_capture_path || test_shot || enc_grab) return 0;
+    int waits = vsync_now || present_ns > 2000000ull;
+    return work_start > tick_at + (waits ? frame_ns * 6 / 10 : frame_ns);
+}
+
 void platform_frame(const uint32_t *pixels, int w, int h) {
     if (headless_mode) { headless_platform_frame(pixels, w, h); return; }
     if (test_menu_frame && frame_count == test_menu_frame) {
@@ -12269,16 +12267,19 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     enc_watch();                                         /* a random battle struck: its way in */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
-    if (!show_skip()) present(pixels, w, h, 1);
-    else ready_at = SDL_GetTicksNS();
+    int drawn = !leave_out();
+    if (drawn) present(pixels, w, h, 1);
+    frame_passed = drawn ? 1 : frame_passed + 1;
     {   /* PSIV_PERF=1: where the frame's time went, about once a second */
         const char *line = perf_frame_done((m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]) / 4);
         if (line) SDL_Log("%s", line);
     }
 
-    if (work_start && !held(IN_FF) && ready_at > work_start)   /* too much to draw in a frame's time? */
-        detail_watch(ready_at - work_start + (vsync_now ? 0 : present_ns));   /* (the wait for the display is not work) */
-    else detail_used = 0;
+    if (drawn) {
+        if (work_start && !held(IN_FF) && ready_at > work_start)   /* too much to draw in a frame's time? */
+            detail_watch(ready_at - work_start + (vsync_now ? 0 : present_ns));   /* (the wait for the display is not work) */
+        else detail_used = 0;
+    }
     /* the time till the next tick is nobody's: files are looked at and written now */
     uint64_t now = SDL_GetTicksNS();
     if (now - last_sram_flush > 1000000000ull) {

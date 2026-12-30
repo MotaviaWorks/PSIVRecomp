@@ -3102,7 +3102,7 @@ static void mv_figures(const Rows *r, float s_en, float s_pa) {
 }
 
 int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_stride, int scale) {
-    const float dt = 1.0f / 59.92f;
+    const float dt = (float)frame_passed / 59.92f;
     cam_valid = 0;
     uint16_t mode = (uint16_t)(m68k_ram[GAME_MODE_INDEX] << 8 | m68k_ram[GAME_MODE_INDEX + 1]);
 
