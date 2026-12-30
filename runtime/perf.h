@@ -26,5 +26,8 @@ void perf_end(int part);
  * game's mode number. Returns a line to log about once a second, else NULL. */
 const char *perf_frame_done(int mode);
 void perf_frame_start(void);       /* after the wait */
+/* a wait inside a frame (its picture is ready, and shown a little later) is no work of it */
+void perf_wait_begin(void);
+void perf_wait_end(void);
 
 #endif

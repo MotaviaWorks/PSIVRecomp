@@ -2284,6 +2284,45 @@ static void arena_scan_screen(void) {
  * twenty seconds one picture stays for two refreshes. Not while fast-forwarding or passing the
  * title unseen (they would be held to the display's rate), and not on a display slower than the
  * game (it would slow the game down, and its sound with it). The launcher is not synced. */
+/* When a picture is shown. The game's clock ticks 59.92 times a second (platform_frame): a tick begins with the player's
+ * buttons, the game's own frame follows, then its picture is drawn, and shown. How long that takes changes from frame to
+ * frame, three milliseconds on one map, nine as lightning strikes in a battle, and a scroll whose pictures come
+ * some milliseconds early or late does not look smooth, however many there are a second. So a picture that is ready waits:
+ * each is shown the same time after its tick, as long as the slowest of the last seconds needed (but for two: a rare
+ * long one is late by itself, and does not make the others wait) */
+#define SHOW_SPARE  300000ull                     /* ns: ready this long before it is shown */
+#define SHOW_LATEST (NTSC_FRAME_NS - 1200000ull)
+#define SHOW_KEPT   256
+static uint64_t tick_at;                          /* this frame's tick (0: a frame shown as soon as it is ready) */
+static uint64_t work_start;                       /* when its work began: the end of the wait for the tick */
+static uint64_t ready_at;                         /* when its picture was ready */
+
+static void show_wait(void) {
+    static uint32_t need[SHOW_KEPT];
+    static unsigned n;
+    static uint64_t after = 5000000ull;
+    ready_at = SDL_GetTicksNS();
+    if (!tick_at || !work_start) return;
+    if (work_start < tick_at + 2000000ull && ready_at - tick_at < 1000000000ull) {     /* (not one that began late) */
+        need[n++ % SHOW_KEPT] = (uint32_t)(ready_at - tick_at + SHOW_SPARE);
+        uint32_t top[3] = {0, 0, 0};
+        for (unsigned i = 0; i < n && i < SHOW_KEPT; i++) {
+            uint32_t v = need[i];
+            if (v > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = v; }
+            else if (v > top[1]) { top[2] = top[1]; top[1] = v; }
+            else if (v > top[2]) top[2] = v;
+        }
+        uint64_t goal = top[2] > SHOW_LATEST ? SHOW_LATEST : top[2];
+        if (after < goal) after = goal - after > 500000ull ? after + 500000ull : goal;       /* later: in a few pictures */
+        else after = after - goal > 10000ull ? after - 10000ull : goal;                      /* sooner: too slowly to be seen */
+    }
+    if (tick_at + after > ready_at) {
+        perf_wait_begin();
+        SDL_DelayPrecise(tick_at + after - ready_at);
+        perf_wait_end();
+    }
+}
+
 static int vsync_now;                 /* what the renderer was last told */
 static uint64_t present_ns;           /* how long the last picture took to show: with V-Sync, mostly the wait */
 
@@ -2726,6 +2765,10 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
                                                           * loading till the field is up; a place's, dissolving into it) */
     scene_flash_draw(ow, oh);                            /* (Menu transitions: the game out of a save's dive, in a flash) */
     test_shots();
+    SDL_FlushRenderer(renderer);                         /* (the graphics card can begin) */
+    perf_end(PERF_PRESENT);
+    show_wait();
+    perf_begin(PERF_PRESENT);
     {
         uint64_t t0 = SDL_GetTicksNS();
         SDL_RenderPresent(renderer);
@@ -11778,8 +11821,6 @@ static void script_do(const char *tok) {
     }
 }
 
-static uint64_t work_start;           /* when this frame's work began: the end of the wait before it */
-
 /* the Boss Arena's fight: its save in the cartridge's place (in memory only), through the title
  * unseen, then the fight (arena.c) */
 static void arena_load(int i) {
@@ -11910,57 +11951,44 @@ static void wave_watch(void) {
 }
 
 static void back_to_launcher(void);
-void platform_frame(const uint32_t *pixels, int w, int h) {
-    if (headless_mode) { headless_platform_frame(pixels, w, h); return; }
-    handle_events(pixels, w, h);
-    if (rw_hold_since && SDL_GetTicks() - rw_hold_since >= RW_HOLD_MS) rewind_menu_open();   /* held: the rewind menu */
-    if (test_menu_frame && frame_count == test_menu_frame) {
-        menu_open();
-        menu_opened = 0;                                 /* no fade: a capture shows it at once */
-        if (test_menu_journal) {
-            journal_enter();
-            j_tab = test_menu_page > 0 ? test_menu_page : 0;
-        } else if (test_menu_settings) {
-            menu_screen = MENU_SETTINGS;
-            menu_page = test_menu_page >= 0 && test_menu_page < N_PAGES ? test_menu_page : 0;
-            menu_sel = test_menu_row >= -1 && test_menu_row < page_now()->n ? test_menu_row : page_now()->n ? 0 : -1;
-        }
-    }
-    if (test_map_frame && frame_count == test_map_frame && !map_open) {   /* testing: --map */
-        map_show(1);
-        if (map_open && test_map_zoom >= 0) {
-            map_cursor = 1;                            /* testing: so a shot shows the cross */
-            map_zi = test_map_zoom;
-            map_cx = map_tx = test_map_x;
-            map_cy = map_ty = test_map_y;
-            map_clamp();
-        }
-        if (map_open && test_map_go) { map_walk(map_tx, map_ty); SDL_Log("map: %s", map_open ? map_note : "walking"); }
-        test_map_frame = 0;
-    }
-    fieldmenu_set_templates(templates_on() ? templates_key_name() : NULL);   /* the Macros screen's Templates button */
-    if (fieldmenu_templates_asked() && templates_ready()) macro_menu_open();
-    if (test_macros_frame && frame_count == test_macros_frame) { macro_menu_open(); menu_opened = 0; }   /* testing: --macros */
+
+/* the game held, by F10 or by the menu: the window is kept alive here till it goes on. 1: the player went to the launcher
+ * instead, and the console starts over */
+static int held_here(const uint32_t *pixels, int w, int h) {
     if (menu_is_open()) game_prep_apply();               /* Your macros: a change there is the game's at once */
     if ((paused || menu_is_open()) && !menu_live()) {    /* the game holds: so do the rumble and the sound */
         rumble_off();
         audio_rest();
-    }
-    while ((paused || menu_is_open()) && !menu_live()) { /* F10 or the menu: hold here, keep the window alive */
-        holding = 1;                                     /* (the watchdog knows it's on purpose) */
-        present(pixels, w, h, 0);
-        rumble_output();                                 /* the Rumble setting's sample */
-        SDL_Delay(16);
-        handle_events(pixels, w, h);
-        if (test_menu_script && menu_is_open()) menu_script_step();
-        next_deadline = SDL_GetTicksNS();
+        uint64_t next = SDL_GetTicksNS();
+        while ((paused || menu_is_open()) && !menu_live()) {
+            holding = 1;                                 /* (the watchdog knows it's on purpose) */
+            tick_at = 0;
+            present(pixels, w, h, 0);
+            rumble_output();                             /* the Rumble setting's sample */
+            next += NTSC_FRAME_NS;
+            uint64_t now = SDL_GetTicksNS();
+            if (next > now) SDL_DelayPrecise(next - now);
+            else next = now;
+            handle_events(pixels, w, h);
+            if (test_menu_script && menu_is_open()) menu_script_step();
+        }
+        next_deadline = tick_at = SDL_GetTicksNS();
         work_start = 0;                                  /* a held frame is not a slow one (detail_watch) */
     }
     holding = 0;
-    if (to_launcher) {                                   /* Return to menu: the launcher, then the console over */
-        back_to_launcher();
-        return;                                          /* (this frame's picture is the old game's: not shown) */
-    }
+    if (!to_launcher) return 0;
+    back_to_launcher();                                  /* Return to menu: the launcher, then the console over */
+    return 1;
+}
+
+/* the player's side of a frame, right before the game reads the buttons (its VInt comes next): what the window was told,
+ * the menus, and what is held */
+static void player_turn(const uint32_t *pixels, int w, int h) {
+    handle_events(pixels, w, h);
+    if (rw_hold_since && SDL_GetTicks() - rw_hold_since >= RW_HOLD_MS) rewind_menu_open();   /* held: the rewind menu */
+    fieldmenu_set_templates(templates_on() ? templates_key_name() : NULL);   /* the Macros screen's Templates button */
+    if (fieldmenu_templates_asked() && templates_ready()) macro_menu_open();
+    if (held_here(pixels, w, h)) return;
     scenevox_wait(menu_live());
     if (menu_live() && test_menu_script) menu_script_step();   /* (testing: the menu's script, a step a frame) */
     if (map_open) {                                      /* the world map: the game runs on under it */
@@ -11971,9 +11999,6 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         SDL_snprintf(rewind_msg, sizeof rewind_msg, "Journal updated");
         rewind_msg_until = SDL_GetTicks() + 2600;
     }
-    translation_watch();
-    mods_watch();
-    takes_watch();
     save_dungeons_watch();
     if (test_rumble_frame && frame_count == test_rumble_frame) rumble_test();
     if (test_rewind_frame && frame_count == test_rewind_frame) rewind_now();   /* testing: Backspace then */
@@ -12040,6 +12065,63 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         if (bus_pad[0]) bus_pad[0] = 0;
         else input_hold = 0;
     }
+    macros_suspend(arena_mode || wave_mode);             /* (their parties are their own) */
+    if (!continuing_now && macros_frame()) {             /* the party changed: so did they */
+        SDL_snprintf(macro_note, sizeof macro_note, "Macros follow the party");
+        macro_note_until = SDL_GetTicks() + 2600;
+    }
+    if (!continuing_now && ui_ram16(0xEF00) == 0x0C && !ui_ram16(0xEC20) && SDL_GetTicks() >= macro_note_until && templates_on()) {
+        unsigned v = macros_found_news();                /* a combination came off for the first time: told once the party walks on */
+        int n = 0, last = 0;
+        for (int c = 0; c < MACROS_COMBOS; c++) if (v >> c & 1) { n++; last = c; }
+        if (n == 1) SDL_snprintf(macro_note, sizeof macro_note, "%s is in the macro templates now", TR(macros_name(MP_COMBO + last)));
+        else if (n) SDL_snprintf(macro_note, sizeof macro_note, "%d combinations are in the macro templates now", n);
+        if (n) macro_note_until = SDL_GetTicks() + 4500;
+    }
+    if (continuing_now) {
+        bus_pad[0] = savepages_pad();                    /* Start, to pass the title; nothing of the player's */
+        input_hold = 1;                                  /* (a button still held when it ends isn't the game's) */
+    } else if (arena_scanning || arena_behind_card()) {  /* the bosses wait at their menus, untouched;
+                                                         * the party waits on the field, unseen */
+        bus_pad[0] = 0;
+        input_hold = 1;
+        static int armed;                                /* a fight over and the list closed: a new press opens it */
+        int over = wave_mode ? wave_state() == WAVE_CLEARED || wave_state() == WAVE_LOST
+                             : arena_mode && (arena_state() == ARENA_WON || arena_state() == ARENA_LOST);
+        if (!over || menu_is_open()) armed = 0;
+        else if (!user_raw) armed = 1;                   /* (the press that closed it let go first) */
+        else if (armed) { armed = 0; if (wave_mode) wave_result_enter(); else arena_enter(); }
+    }
+}
+
+void platform_frame(const uint32_t *pixels, int w, int h) {
+    if (headless_mode) { headless_platform_frame(pixels, w, h); return; }
+    if (test_menu_frame && frame_count == test_menu_frame) {
+        menu_open();
+        menu_opened = 0;                                 /* no fade: a capture shows it at once */
+        if (test_menu_journal) {
+            journal_enter();
+            j_tab = test_menu_page > 0 ? test_menu_page : 0;
+        } else if (test_menu_settings) {
+            menu_screen = MENU_SETTINGS;
+            menu_page = test_menu_page >= 0 && test_menu_page < N_PAGES ? test_menu_page : 0;
+            menu_sel = test_menu_row >= -1 && test_menu_row < page_now()->n ? test_menu_row : page_now()->n ? 0 : -1;
+        }
+    }
+    if (test_map_frame && frame_count == test_map_frame && !map_open) {   /* testing: --map */
+        map_show(1);
+        if (map_open && test_map_zoom >= 0) {
+            map_cursor = 1;                            /* testing: so a shot shows the cross */
+            map_zi = test_map_zoom;
+            map_cx = map_tx = test_map_x;
+            map_cy = map_ty = test_map_y;
+            map_clamp();
+        }
+        if (map_open && test_map_go) { map_walk(map_tx, map_ty); SDL_Log("map: %s", map_open ? map_note : "walking"); }
+        test_map_frame = 0;
+    }
+    if (test_macros_frame && frame_count == test_macros_frame) { macro_menu_open(); menu_opened = 0; }   /* testing: --macros */
+    if (held_here(pixels, w, h)) return;                 /* (one of those) */
     {   /* the launcher's Continue, on its way to the save */
         static uint64_t since, frames;
         int was = continuing_now;
@@ -12063,50 +12145,17 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     enc_watch();                                         /* a random battle struck: its way in */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
-    macros_suspend(arena_mode || wave_mode);             /* (their parties are their own) */
-    if (!continuing_now && macros_frame()) {             /* the party changed: so did they */
-        SDL_snprintf(macro_note, sizeof macro_note, "Macros follow the party");
-        macro_note_until = SDL_GetTicks() + 2600;
-    }
-    if (!continuing_now && ui_ram16(0xEF00) == 0x0C && !ui_ram16(0xEC20) && SDL_GetTicks() >= macro_note_until && templates_on()) {
-        unsigned v = macros_found_news();                /* a combination came off for the first time: told once the party walks on */
-        int n = 0, last = 0;
-        for (int c = 0; c < MACROS_COMBOS; c++) if (v >> c & 1) { n++; last = c; }
-        if (n == 1) SDL_snprintf(macro_note, sizeof macro_note, "%s is in the macro templates now", TR(macros_name(MP_COMBO + last)));
-        else if (n) SDL_snprintf(macro_note, sizeof macro_note, "%d combinations are in the macro templates now", n);
-        if (n) macro_note_until = SDL_GetTicks() + 4500;
-    }
-    if (!continuing_now && !auto_loading && !arena_mode) {   /* the auto save, when one is due and can be made */
-        static uint8_t made[AUTOSAVE_SIZE];
-        if (autosave_frame(made)) auto_write(made);
-    }
-    if (continuing_now) {
-        bus_pad[0] = savepages_pad();                    /* Start, to pass the title; nothing of the player's */
-        input_hold = 1;                                  /* (a button still held when it ends isn't the game's) */
-    } else if (arena_scanning || arena_behind_card()) {  /* the bosses wait at their menus, untouched;
-                                                         * the party waits on the field, unseen */
-        bus_pad[0] = 0;
-        input_hold = 1;
-        static int armed;                                /* a fight over and the list closed: a new press opens it */
-        int over = wave_mode ? wave_state() == WAVE_CLEARED || wave_state() == WAVE_LOST
-                             : arena_mode && (arena_state() == ARENA_WON || arena_state() == ARENA_LOST);
-        if (!over || menu_is_open()) armed = 0;
-        else if (!user_raw) armed = 1;                   /* (the press that closed it let go first) */
-        else if (armed) { armed = 0; if (wave_mode) wave_result_enter(); else arena_enter(); }
-    }
     present(pixels, w, h, 1);
     {   /* PSIV_PERF=1: where the frame's time went, about once a second */
         const char *line = perf_frame_done((m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]) / 4);
         if (line) SDL_Log("%s", line);
     }
 
-    uint64_t now = SDL_GetTicksNS();
-    if (work_start && !held(IN_FF)) {                    /* too much to draw in a frame's time? */
-        uint64_t work = now - work_start;
-        if (vsync_now) work = work > present_ns ? work - present_ns : 0;   /* (the wait for the display is not work) */
-        detail_watch(work);
-    }
+    if (work_start && !held(IN_FF) && ready_at > work_start)   /* too much to draw in a frame's time? */
+        detail_watch(ready_at - work_start + (vsync_now ? 0 : present_ns));   /* (the wait for the display is not work) */
     else detail_used = 0;
+    /* the time till the next tick is nobody's: files are looked at and written now */
+    uint64_t now = SDL_GetTicksNS();
     if (now - last_sram_flush > 1000000000ull) {
         sram_flush();
         last_sram_flush = now;
@@ -12115,18 +12164,27 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
             if (now - last > 8000000000ull) { explored_store(); last = now; }
         }
     }
+    translation_watch();
+    mods_watch();
+    takes_watch();
+    if (!continuing_now && !auto_loading && !arena_mode) {   /* the auto save, when one is due and can be made */
+        static uint8_t made[AUTOSAVE_SIZE];
+        if (autosave_frame(made)) auto_write(made);
+    }
     if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning || frame_count < test_fast_until) {   /* fast
                                                       * forward (or Continue's way in): no pacing */
-        next_deadline = now;
-        work_start = SDL_GetTicksNS();
-        perf_frame_start();
-        return;
+        next_deadline = SDL_GetTicksNS();
+        tick_at = 0;
+    } else {
+        next_deadline += NTSC_FRAME_NS;
+        now = SDL_GetTicksNS();
+        if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
+        else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
+        tick_at = next_deadline;
     }
-    next_deadline += NTSC_FRAME_NS;
-    if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
-    else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
     work_start = SDL_GetTicksNS();
     perf_frame_start();
+    player_turn(pixels, w, h);
 }
 
 /* ------------------------------------------------------------------ modern text's font */

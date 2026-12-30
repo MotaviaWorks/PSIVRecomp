@@ -22,7 +22,7 @@ static double now_ms(void) {
 #define REPORT_FRAMES 60
 
 static int on;
-static double t0[PERF_PARTS], part[PERF_PARTS], frame_t0, sum, longest;
+static double t0[PERF_PARTS], part[PERF_PARTS], frame_t0, wait_t0, sum, longest;
 static int frames, over;
 
 void perf_enable(int v) { on = v; frame_t0 = now_ms(); }
@@ -30,6 +30,8 @@ int  perf_enabled(void) { return on; }
 void perf_begin(int p) { if (on) t0[p] = now_ms(); }
 void perf_end(int p) { if (on) part[p] += now_ms() - t0[p]; }
 void perf_frame_start(void) { if (on) frame_t0 = now_ms(); }
+void perf_wait_begin(void) { if (on) wait_t0 = now_ms(); }
+void perf_wait_end(void) { if (on) frame_t0 += now_ms() - wait_t0; }
 
 const char *perf_frame_done(int mode) {
     static char line[240];
