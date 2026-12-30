@@ -187,7 +187,7 @@ static void struggle_shot(float t) {
             V3 d = spin(any_way(k, 2141), ax, w * (0.10f + 0.16f * rnd(k, 2143)));
             float out = 0.35f + 0.72f * sqrtf(rnd(k, 2144)), pr = r * (0.34f + 0.30f * rnd(k, 2145));
             V3 at = add(mid_[j], mul(v3(d.x, d.y * 0.86f, d.z), r * out));
-            float face_ = 0.5f + 0.5f * dot(d, to), far = len(at), fall = 1.0f / (1.0f + far * far / (380.0f * 380.0f)), hue = rnd(k, 2146);
+            float face_ = fmaxf(0.0f, 0.5f + 0.5f * dot(d, to)), far = len(at), fall = 1.0f / (1.0f + far * far / (380.0f * 380.0f)), hue = rnd(k, 2146);
             Rgb c = gloom(0.05f + 0.15f * out * (0.5f + 0.5f * d.y) + 1.12f * powf(face_, 2.6f) * ss(0.35f, 1.0f, out) * fall * fminf(lit, 1.15f) + 0.02f * (hue - 0.5f));
             for (int q = 0; q < 2; q++) if (I[q] > 0.01f) { V3 o = sub(at, fl[q]); float m = I[q] * expf(-dot(o, o) / (118.0f * 118.0f)) * (1.25f - 0.6f * out); c.r += 0.62f * m; c.g += 0.42f * m; c.b += 1.05f * m; }
             float a = 0.97f, solid = 1.0f;

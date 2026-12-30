@@ -23,7 +23,7 @@ static V3 cross(V3 a, V3 b) { return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x *
 static float len(V3 a) { return sqrtf(dot(a, a)); }
 static V3 unit(V3 a) { float l = len(a); return l > 1e-9f ? mul(a, 1.0f / l) : v3(0, 0, 1); }
 static V3 blend(V3 a, V3 b, float u) { return add(mul(a, 1.0f - u), mul(b, u)); }
-static float c01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+static float c01(float v) { return v > 0.0f ? v < 1.0f ? v : 1.0f : 0.0f; }   /* (0 for what is no number: colours are looked up by it) */
 static float mix(float a, float b, float u) { return a + (b - a) * u; }
 static float ss(float a, float b, float v) { v = c01((v - a) / (b - a)); return v * v * (3.0f - 2.0f * v); }
 static float ss5(float u) { u = c01(u); return u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f); }
