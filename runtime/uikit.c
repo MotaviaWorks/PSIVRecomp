@@ -23,6 +23,7 @@
 #define RT_LOC_2AC0DE 0u
 #endif
 #include "romart.h"
+#include "four.h"
 #include "par.h"
 #include "scalex.h"
 #include "spritemod.h"
@@ -394,6 +395,7 @@ static void fill_span(const UiCanvas *cv, int y, float l, float r, uint32_t c, i
                 for (int i = x + 1; i < x2; i++) row[i] = solid;
                 x = x2 - 1;
             }
+            if (!straight && x + 1 < x2) { row_run(&row[x + 1], x2 - x - 1, c, a); x = x2 - 1; }
             while (x + 1 < x2) ui_blend(&row[++x], c, a);
             continue;
         }
@@ -509,6 +511,41 @@ static void image_rows(void *ctx, int a, int b) {
     float size = q->size;
     int ix0 = (int)q->x0, iy0 = (int)q->y0, n = (int)size, dim = q->dim, alpha = q->alpha;
     float r = size * 0.16f;
+#define IMAGE_ACROSS 1280
+    if (!q->soft && !straight && n <= IMAGE_ACROSS) {        /* a row's colours, each with its opacity, then all of them down */
+        uint32_t line[IMAGE_ACROSS];
+        int16_t from[IMAGE_ACROSS];                          /* the image's column in each of ours */
+        uint8_t much[256];                                   /* a pixel's opacity there */
+        int xa = cv->x0 > ix0 ? cv->x0 - ix0 : 0, xb = cv->x1 - ix0 < n ? cv->x1 - ix0 : n;
+        for (int x = 0; x < n; x++) {
+            int uu = (int)(((float)x + 0.5f) / size * (float)im->w);
+            from[x] = (int16_t)(uu >= im->w ? im->w - 1 : uu);
+        }
+        for (int i = 0; i < 256; i++) { float al = (float)i / 255.0f * (float)alpha; much[i] = (uint8_t)(al > 255.0f ? 255.0f : al < 0.0f ? 0.0f : al); }
+        for (int y = a; y < b; y++) {
+            int Y = iy0 + y;
+            if (Y < cv->y0 || Y >= cv->y1 || xa >= xb) continue;
+            float py = (float)y + 0.5f, dy = py < r ? r - py : py > size - r ? py - (size - r) : 0;
+            int vv = (int)(py / size * (float)im->h);
+            const uint8_t *src = &im->rgba[(size_t)(vv >= im->h ? im->h - 1 : vv) * (size_t)im->w * 4];
+            for (int x = xa; x < xb; x++) {
+                const uint8_t *p = src + (size_t)from[x] * 4;
+                uint32_t c = (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | (uint32_t)p[2];
+                if (dim) { uint32_t l = (uint32_t)(((float)p[0] * 0.3f + (float)p[1] * 0.59f + (float)p[2] * 0.11f) * 0.55f); c = l << 16 | l << 8 | l; }
+                line[x] = (uint32_t)much[p[3]] << 24 | c;
+            }
+            for (int x = xa; dy > 0 && x < xb; x++) {        /* the rounded corners */
+                float px = (float)x + 0.5f, dx = px < r ? r - px : px > size - r ? px - (size - r) : 0;
+                if (dx <= 0) continue;
+                float cover = r + 0.5f - sqrtf(dx * dx + dy * dy);
+                if (cover >= 1.0f) continue;
+                float al = cover <= 0 ? 0 : (float)src[(size_t)from[x] * 4 + 3] / 255.0f * cover * (float)alpha;
+                line[x] = (uint32_t)(int)al << 24 | (line[x] & 0xFFFFFF);
+            }
+            row_over(&cv->px[(size_t)Y * (size_t)cv->stride + (size_t)(ix0 + xa)], line + xa, xb - xa);
+        }
+        return;
+    }
     for (int y = a; y < b; y++)
         for (int x = 0; x < n; x++) {
             int X = ix0 + x, Y = iy0 + y;

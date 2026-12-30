@@ -8693,16 +8693,20 @@ static void draw_arena_pic(const ArenaPic *pic, float x0, float y0, float w, flo
         rgb[c] = r << 16 | g << 8 | bl;
     }
     int X0 = (int)(x0 * m_S), Y0 = (int)(y0 * m_S), X1 = (int)((x0 + w) * m_S), Y1 = (int)((y0 + h) * m_S);
+    static int16_t from[8192];                           /* the picture's column in each of ours */
+    int Xa = X0 < m_cv.x0 ? m_cv.x0 : X0, Xb = X1 > m_cv.x1 ? m_cv.x1 : X1;
+    if (Xb > Xa + 8192) Xb = Xa + 8192;
+    for (int X = Xa; X < Xb; X++) {
+        int u = cx + (int)((float)(X - X0) * (float)cw / (float)(X1 - X0));
+        from[X - Xa] = (int16_t)(u >= cx + cw ? cx + cw - 1 : u);
+    }
     for (int Y = Y0; Y < Y1; Y++) {
         if (Y < m_cv.y0 || Y >= m_cv.y1) continue;
         int v = cy + (int)((float)(Y - Y0) * (float)ch / (float)(Y1 - Y0));
         if (v >= cy + ch) v = cy + ch - 1;
-        for (int X = X0; X < X1; X++) {
-            if (X < m_cv.x0 || X >= m_cv.x1) continue;
-            int u = cx + (int)((float)(X - X0) * (float)cw / (float)(X1 - X0));
-            if (u >= cx + cw) u = cx + cw - 1;
-            ui_blend(&m_cv.px[(size_t)Y * (size_t)m_cv.stride + (size_t)X], rgb[src[v * pic->w + u]], 255);
-        }
+        const uint8_t *row = &src[v * pic->w];
+        uint32_t *dst = &m_cv.px[(size_t)Y * (size_t)m_cv.stride];
+        for (int X = Xa; X < Xb; X++) dst[X] = 0xFF000000u | rgb[row[from[X - Xa]]];
     }
 }
 /* The Boss Arena's card: over the game while a fight's save loads and the party waits on the field

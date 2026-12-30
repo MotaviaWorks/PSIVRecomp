@@ -6,6 +6,7 @@
 #include "bus.h"
 #include "fpview.h"
 #include "depth.h"
+#include "four.h"
 #include "frame.h"
 #include "hdtext.h"
 #include "m68k.h"
@@ -766,7 +767,7 @@ static void text_edge(float X, float Y, const char *s, float alpha) {
     for (int y = k->y0 < cv.y0 ? cv.y0 : k->y0; y < k->y0 + k->h && y < cv.y1; y++) {
         const uint8_t *c = &k->cover[(size_t)(y - k->y0) * (size_t)k->w];
         uint32_t *row = &cv.px[(size_t)y * (size_t)cv.stride];
-        for (int x = xa; x < xb; x++) if (c[x - k->x0]) ui_blend(&row[x], edge_rgb, c[x - k->x0] * al / 255);
+        if (xb > xa) row_cover(&row[xa], c + (xa - k->x0), xb - xa, edge_rgb, al);
     }
 }
 static float text(float gx, float base, const char *s, uint32_t c, float alpha) {

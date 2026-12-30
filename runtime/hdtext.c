@@ -6,6 +6,8 @@
 #include "cart.h"
 #include "jp_text_data.h"
 #include "romaddr_jp_only.h"
+#include "eight.h"
+#include "four.h"
 
 #include "par.h"
 #include "romart.h"
@@ -373,7 +375,10 @@ static void find_cells(const VdpLine *lines, int w, int h) {
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
         for (int x = 0; x < w && ncells < MAX_CELLS; x++) {
-            if (l->plane_a_txy[x] || l->win_in[x]) continue;      /* a tile's top-left pixel only */
+            if (l->plane_a_txy[x] || l->win_in[x]) {              /* a tile's top-left pixel only (in most rows there is none) */
+                if (!(x & 7) && some8(get8(l->plane_a_txy + x)) == EACH8) x += 7;
+                continue;
+            }
             uint16_t e = l->plane_a_tile[x];
             if (!(e & 0x8000) || (e & 0x1800)) continue;         /* text: high priority, not flipped */
             int t = e & 0x7FF;
@@ -768,6 +773,12 @@ static void blit(const VdpLine *lines, int h, uint32_t *out, int stride, int sca
         int Y = oy + y;
         if (Y < cy0 || Y >= cy1 || (lines && Y / scale >= h)) continue;
         const VdpLine *l = lines ? &lines[Y / scale] : NULL;
+        int Xa = ox < cx0 ? cx0 : ox, Xb = ox + g->w > cx1 ? cx1 : ox + g->w, whole = !straight_alpha && !behind;
+        for (int x = Xa / scale; l && whole && x * scale < Xb; x++) whole = !(l->sprite[x] & 0x80);
+        if (whole) {                                             /* (nothing before it in this row, nearly always) */
+            if (Xb > Xa) row_cover(&out[(size_t)Y * (size_t)stride + (size_t)Xa], &g->bmp[y * g->w + Xa - ox], Xb - Xa, fg & 0xFFFFFF, fa);
+            continue;
+        }
         for (int x = 0; x < g->w; x++) {
             int X = ox + x, a = g->bmp[y * g->w + x] * fa / 255;
             if (!a || X < cx0 || X >= cx1 || (l && (l->sprite[X / scale] & 0x80))) continue;

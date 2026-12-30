@@ -119,9 +119,19 @@ static inline W8 w8_mul(W8 a, W8 b) { return _mm_mullo_epi16(a, b); }         /*
 static inline W8 w8_keep(W8 a, I4 lo, I4 hi) { return _mm_and_si128(a, _mm_packs_epi32(lo, hi)); }   /* those where lo, then hi, is all ones, else 0 */
 #define w8_shl(a, n) _mm_slli_epi16(a, n)
 #define w8_shr(a, n) _mm_srli_epi16(a, n)
+static inline W8 w8_part(W8 a) { return _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(a, w8(1)), _mm_srli_epi16(a, 8)), 8); }   /* a / 255 (a up to 255 * 255) */
 /* p4_toward by the first four of k, by the last four */
 static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { k = _mm_slli_epi16(k, 4); return p4_toward2(a, b, _mm_unpacklo_epi16(k, k)); }
 static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { k = _mm_slli_epi16(k, 4); return p4_toward2(a, b, _mm_unpackhi_epi16(k, k)); }
+static inline P4 p4_over2(P4 a, P4 b, __m128i w) {                              /* w: each k twice */
+    __m128i z = _mm_setzero_si128(), up = _mm_subs_epu8(b, a), apart = _mm_or_si128(up, _mm_subs_epu8(a, b)), down = _mm_cmpeq_epi8(up, z);
+    __m128i lo = _mm_mullo_epi16(_mm_unpacklo_epi8(apart, z), _mm_unpacklo_epi32(w, w)), hi = _mm_mullo_epi16(_mm_unpackhi_epi8(apart, z), _mm_unpackhi_epi32(w, w));
+    __m128i by = _mm_packus_epi16(w8_part(lo), w8_part(hi));
+    return _mm_sub_epi8(_mm_add_epi8(a, _mm_andnot_si128(down, by)), _mm_and_si128(down, by));
+}
+static inline P4 p4_over_lo(P4 a, P4 b, W8 k) { return p4_over2(a, b, _mm_unpacklo_epi16(k, k)); }
+static inline P4 p4_over_hi(P4 a, P4 b, W8 k) { return p4_over2(a, b, _mm_unpackhi_epi16(k, k)); }
+static inline W8 p4_tops(P4 a, P4 b) { return _mm_packs_epi32(_mm_srli_epi32(a, 24), _mm_srli_epi32(b, 24)); }   /* their highest bytes */
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
 
@@ -235,6 +245,16 @@ static inline W8 w8_keep(W8 a, I4 lo, I4 hi) { return vandq_u16(a, vcombine_u16(
 #define w8_shr(a, n) vshrq_n_u16(a, n)
 static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { return p4_toward2(a, b, vreinterpretq_s32_u16(vzip1q_u16(k, k))); }
 static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { return p4_toward2(a, b, vreinterpretq_s32_u16(vzip2q_u16(k, k))); }
+static inline W8 w8_part(W8 a) { return vshrq_n_u16(vaddq_u16(vaddq_u16(a, w8(1)), vshrq_n_u16(a, 8)), 8); }
+static inline P4 p4_over2(P4 a, P4 b, uint32x4_t m) {
+    uint8x16_t apart = vabdq_u8(a, b), down = vcgeq_u8(a, b);
+    uint16x8_t lo = vmulq_u16(vmovl_u8(vget_low_u8(apart)), vreinterpretq_u16_u32(vzip1q_u32(m, m))), hi = vmulq_u16(vmovl_high_u8(apart), vreinterpretq_u16_u32(vzip2q_u32(m, m)));
+    uint8x16_t by = vcombine_u8(vmovn_u16(w8_part(lo)), vmovn_u16(w8_part(hi)));
+    return vbslq_u8(down, vsubq_u8(a, by), vaddq_u8(a, by));
+}
+static inline P4 p4_over_lo(P4 a, P4 b, W8 k) { return p4_over2(a, b, vreinterpretq_u32_u16(vzip1q_u16(k, k))); }
+static inline P4 p4_over_hi(P4 a, P4 b, W8 k) { return p4_over2(a, b, vreinterpretq_u32_u16(vzip2q_u16(k, k))); }
+static inline W8 p4_tops(P4 a, P4 b) { return vcombine_u16(vmovn_u32(vshrq_n_u32(vreinterpretq_u32_u8(a), 24)), vmovn_u32(vshrq_n_u32(vreinterpretq_u32_u8(b), 24))); }
 
 #else
 
@@ -298,6 +318,7 @@ static inline P4 p4_add(P4 a, P4 b) { P4_EACH(x + y > 255 ? 255 : x + y); }
 static inline P4 p4_keep(P4 a, I4 m) { FOUR_EACH(P4, a.v[i] & (uint32_t)m.v[i]); }
 static inline P4 p4_mix(P4 a, P4 b, I4 k) { P4_EACH((x * (256 - k.v[i]) + y * k.v[i]) >> 8); }
 static inline P4 p4_toward(P4 a, P4 b, I4 k) { P4_EACH(x + (((y - x) * k.v[i]) >> 8)); }
+static inline P4 p4_over(P4 a, P4 b, I4 k) { P4_EACH(x + (y - x) * k.v[i] / 255); }
 #undef P4_EACH
 
 typedef struct { uint16_t v[8]; } W8;
@@ -315,15 +336,63 @@ static inline W8 w8_shr_(W8 a, int n) { EIGHT_EACH(a.v[i] >> n); }
 #define w8_shr(a, n) w8_shr_(a, n)
 static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i]; return p4_toward(a, b, n); }
 static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i + 4]; return p4_toward(a, b, n); }
+static inline W8 w8_part(W8 a) { EIGHT_EACH(a.v[i] / 255); }
+static inline P4 p4_over_lo(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i]; return p4_over(a, b, n); }
+static inline P4 p4_over_hi(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i + 4]; return p4_over(a, b, n); }
+static inline W8 p4_tops(P4 a, P4 b) { EIGHT_EACH(i < 4 ? a.v[i] >> 24 : b.v[i - 4] >> 24); }
 #undef EIGHT_EACH
 #undef FOUR_EACH
 
 #endif
 
-/* The two ways colours are mixed here, each pixel by its own k (0 to 256):
- *   p4_mix(a, b, k)     each channel (a * (256 - k) + b * k) / 256, the rest dropped
+/* The ways colours are mixed here, each pixel by its own k:
+ *   p4_mix(a, b, k)     each channel (a * (256 - k) + b * k) / 256, the rest dropped (k at most 256)
  *   p4_toward(a, b, k)  each channel a + (b - a) * k / 256, rounded down (k at most 255)
- * They differ by one step in half of the cases, so what was once drawn with the one stays with it. */
+ *   p4_over_lo, _hi     each channel a + (b - a) * k / 255, rounded toward a (k at most 255; the first four of k, the last)
+ * They differ by one step here and there, so what was once drawn with the one stays with it. */
+
+/* Rows of pixels under something see-through, in an opaque picture: ui_blend's results, eight at a time.
+ *   row_run    n pixels toward one colour, all by a (1 to 255, of 255)
+ *   row_cover  ... each by cover[] * a / 255
+ *   row_over   ... each toward its own colour, by its top byte */
+static inline void row_one(uint32_t *d, uint32_t c, int a) {
+    int r = (int)(*d >> 16 & 255), g = (int)(*d >> 8 & 255), b = (int)(*d & 255);
+    if (a <= 0) return;
+    r += ((int)(c >> 16 & 255) - r) * a / 255; g += ((int)(c >> 8 & 255) - g) * a / 255; b += ((int)(c & 255) - b) * a / 255;
+    *d = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+}
+static inline void row_run(uint32_t *d, int n, uint32_t c, int a) {
+    const P4 to = p4(0xFF000000u | c);
+    const W8 k = w8(a);
+    int i = 0;
+    for (; i + 4 <= n; i += 4) p4_store(d + i, p4_over_lo(p4_load(d + i), to, k));
+    for (; i < n; i++) row_one(d + i, c, a);
+}
+static inline void row_cover(uint32_t *d, const uint8_t *cover, int n, uint32_t c, int a) {
+    const P4 to = p4(0xFF000000u | c);
+    const W8 most = w8(a);
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+        uint64_t some;
+        memcpy(&some, cover + i, 8);
+        if (!some) continue;
+        W8 k = w8_part(w8_mul(w8_bytes(cover + i), most));
+        p4_store(d + i, p4_over_lo(p4_load(d + i), to, k));
+        p4_store(d + i + 4, p4_over_hi(p4_load(d + i + 4), to, k));
+    }
+    for (; i < n; i++) row_one(d + i, c, cover[i] * a / 255);
+}
+static inline void row_over(uint32_t *d, const uint32_t *c, int n) {
+    const P4 full = p4(0xFF000000u);
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+        P4 a = p4_load(c + i), b = p4_load(c + i + 4);
+        W8 k = p4_tops(a, b);
+        p4_store(d + i, p4_over_lo(p4_load(d + i), p4_or(a, full), k));
+        p4_store(d + i + 4, p4_over_hi(p4_load(d + i + 4), p4_or(b, full), k));
+    }
+    for (; i < n; i++) row_one(d + i, c[i], (int)(c[i] >> 24));
+}
 
 /* e to the a, for a of 0 and below: right to about 1 in 5,000 */
 static inline F4 f4_exp(F4 a) {
