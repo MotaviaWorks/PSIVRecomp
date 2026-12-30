@@ -534,6 +534,9 @@ Launcher and Settings|P77DF6BB3|Scale2x
 Launcher and Settings|P459A9328|Off keeps every pixel sharp. Soft blends them where the picture is scaled. Scale2x smooths the whole picture, its edges, curves and outlines, and stays crisp, with no blur.
 Launcher and Settings|PB17ED60F|V-Sync
 Launcher and Settings|P2063D3FA|On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
+Launcher and Settings|PD13A1B31|Map motion
+Launcher and Settings|P4A02D9CF|Smooth
+Launcher and Settings|P60CA3936|Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
 Launcher and Settings|PD63556B0|Water
 Launcher and Settings|P7EC4C3D0|The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.
 Launcher and Settings|PBDDF52F2|Trees

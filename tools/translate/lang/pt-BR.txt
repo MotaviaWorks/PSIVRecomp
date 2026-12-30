@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 Ligado: cada quadro espera a tela, então nunca rasga. Desligado: o jogo segue seu próprio tempo.
 
+[PD13A1B31]
+# Map motion
+Movimento do mapa
+
+[P4A02D9CF]
+# Smooth
+Fluido
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+Fluido: numa tela com mais de 60 Hz, o mapa continua deslizando entre os quadros do próprio jogo enquanto o grupo anda. Um experimento.
+
 [PD63556B0]
 # Water
 Água

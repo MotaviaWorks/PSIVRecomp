@@ -523,6 +523,32 @@ benefit owners." He does not own one.
   - **Next:** xBRZ and hq2x / hq3x. Both exist as free code (the port is GPLv3, so the licences fit), but
     bringing it in is a download that needs PsiLok's word; xBRZ is C++. 2xSaI would go the same way.
 
+### Speed and an even pace (PsiLok, 2026-12-29: "optimize the ports performance or looks at ways the recomp could play more smoothly") -- done
+Measured with the app itself on two cores of a Ryzen 5 5600X, 3440 x 1440, detail 4x; milliseconds of work a frame (a frame has 16.7), 0.9.2 -> now:
+Motavia 8.1 -> 3.9, Dezolis 4.4 -> 1.8, Piata 4.5 -> 1.6, the field menu 10.0 -> 4.5, a menu over the field 10.5 -> 4.8, battles 9.5 to 12.0 -> 4.0 to 5.9.
+Ordinary play (walking, talking, fighting; nine saves): frames that took too long or came late, 25 a minute -> under 2. On an Apple M1 Max, one core: Motavia 8.2 -> 2.5,
+Zio 14.0 -> 3.5.
+Every frame is the same picture as 0.9.2's: 171,090 frames of 74 scenes compared, with threads and without, on both processor branches and with MSVC. On a real
+ARM processor (the M1) a few pixels in some frames are one step of 255 apart: clang joins a multiplication and an addition there, and now in other places than
+before; built with -ffp-contract=off, all 87,790 frames compared there are the same too.
+- **What it was:** `vdp_render_line` a pixel at a time (now a tile); the living water and trees found and drawn afresh each frame (now only what
+  moves, eight pixels at a time: `eight.h`); battles' rows gathered pixel by pixel through all layers (now layer by layer); fog and light in
+  single floats; the whole composed picture sent to the card each frame (now the rows that changed); a menu cleared, drawn and sent whole
+  for each blink of its highlight (now the tiles that changed, `hdtext_track`); a letter's place in the font looked up each time.
+- **The pace** (`show_wait`, `tick_wait`): a picture used to be shown when it was ready, so its moment moved with the work. Now each is shown a constant
+  time after its frame began (what the slowest of the last 256 needed, and a little), and the buttons are read after that wait, right before the
+  game asks: more even and less delay at once (press to picture at 60 Hz: 52 -> 35 ms, with V-Sync 53 -> 44).
+- **V-Sync** locks to the display where its refresh is a whole number of the game's frames; the sound follows (at most 0.4 %).
+- **Too slow a machine** leaves up to three pictures out rather than slowing the game (and its music) down.
+- **The launcher, the openings, the film and the flights** run on the display's own pace (`scene_begin` .. `scene_wait`), each picture for the moment it is shown.
+- **Found on the way: the opening film could end the game** (0.9.2, with the film pack): a cloud exactly opposite the star gave `powf` a number a
+  hair below 0, and what came out was used to look up a color. Two lines (`legend.c`, `tour.c`).
+- **Pictures between the game's** (Settings > Display > Map motion; `video.between`, `runtime/between.c`): an experiment, off by default. On a display faster
+  than the game the map glides at the display's rate while the party walks. The frame's own picture is moved back along the map's way; figures that did not
+  go with the map are cut out and put back, the map behind them is taken from the frame before. Checked by moving frames back all the way:
+  they must be the frame before (0 wrong pixels where no figure is). Not done: battles (their layers would have to be put together anew for each picture),
+  the weather's own way (a flake is up to a pixel off its path). Its words in the menus' languages are drafts.
+
 ### World map (PsiLok, 2026-11-15) -- v1 done (`runtime/worldmap.c`; the UI in `main_sdl.c`)
 "Would it be possible to build a map feature for the world maps?" His picks: both a corner
 minimap and the whole map on a button; names for towns and dungeons, click to walk there,

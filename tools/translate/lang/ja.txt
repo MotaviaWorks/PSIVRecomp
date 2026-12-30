@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 オン：画面の更新を待って描くので、映像が裂けません。オフ：ゲームが自分のタイミングで進みます。
 
+[PD13A1B31]
+# Map motion
+マップの動き
+
+[P4A02D9CF]
+# Smooth
+なめらか
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+なめらか：60Hzより速い画面では、歩くとき、ゲーム本来のコマとコマの間もマップが動き続けます。実験的な機能です。
+
 [PD63556B0]
 # Water
 水面

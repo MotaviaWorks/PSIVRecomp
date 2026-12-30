@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 Вкл.: кадр ждёт дисплея, и картинка не рвётся. Выкл.: игра держит свой темп.
 
+[PD13A1B31]
+# Map motion
+Движение карты
+
+[P4A02D9CF]
+# Smooth
+Плавное
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+Плавное: на дисплее быстрее 60 Гц карта скользит и между кадрами самой игры, пока отряд идёт. Эксперимент.
+
 [PD63556B0]
 # Water
 Вода

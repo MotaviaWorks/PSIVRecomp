@@ -789,11 +789,22 @@ unknown one goes in that section):
   box comes up. The port's own text, menus and panels stay crisp either way.
 
 - **V-Sync** (Display; off / on, `video.vsync`): on, each picture waits for
-  the display's refresh, so it never tears. The game still keeps its own
-  time (59.92 pictures a second): on a 60 Hz display about one picture in
-  twenty seconds stays for two refreshes. It is left off while fast
-  forwarding and on a display slower than the game; `psiv.log` says
-  `v-sync: on` when it takes.
+  the display's refresh, so it never tears. Where the display refreshes a
+  whole number of times for each of the game's pictures (60, 120, 180 or 240
+  times a second, within 0.4 %), the game takes its pace from the display,
+  and each picture stays exactly as long as the next. On any other (75, 144,
+  165) the game keeps its own time, 59.92 pictures a second. It is left off
+  while fast forwarding and on a display slower than the game; `psiv.log`
+  says `v-sync: on` when it takes, and the pace it found.
+
+- **Map motion** (Settings > Display; an experiment, Original by default):
+  for a display faster than the game. The game moves the map two of its
+  pixels 60 times a second; with Smooth the map glides at the display's own
+  rate (120, 144, 240 a second) while the party walks (`video.between`,
+  `runtime/between.c`). Nothing is guessed: the pictures in between
+  are the frame's own, moved back along the way it came, with the figures
+  that went another way put back in their places. Battles, menus and text
+  stay as they are. V-Sync is then on by itself.
 
 - **16:9 widescreen** (on / off; 400 pixels wide, 424 with the 4:3 TV
   shape): the field and battles show more to the left and right. The game
@@ -1005,6 +1016,14 @@ game's size.
 - **Several cores**: those passes run on up to eight threads (`runtime/par.h`,
   `par_sdl.c`); the game stays on one. `PSIV_THREADS=N` in the environment
   sets the number (1: none).
+- **Only what changes**: the water, the trees, the menus and the film's words
+  are drawn, and sent to the graphics card, only where they changed.
+- **An even pace**: each picture is shown the same time after its frame
+  began, whether it was quick to draw or not, and the buttons are read after
+  that, just before the game asks for them. A frame that took too long is
+  made up for at once.
+- **A machine that is too slow even so** shows fewer pictures (up to three in
+  a row are left out), and the game and its music keep their speed.
 - **Picture detail** (`video.detail` in `psiv.ini`: `auto` / `full`): with
   `auto`, a machine that cannot draw that picture in a frame's 16.7 ms gets
   it at three or two times the game's size instead (the graphics card scales

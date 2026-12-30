@@ -66,6 +66,7 @@
 #include "romart.h"
 #include "weather.h"
 #include "fieldfx.h"
+#include "between.h"
 #include "battlevox.h"
 #include "scenevox.h"
 #include "cheats.h"
@@ -660,6 +661,7 @@ static Setting settings[] = {
     {"video.aspect", "square", "square = square pixels; 4:3 = the console's TV shape (pixels a bit narrower)"},
     {"video.filter", "nearest", "nearest = sharp pixels; linear = smoothed; scale2x = the Scale2x / Scale3x filter: stair-steps rounded off, nothing blurred"},
     {"video.vsync", "off", "on = each picture waits for the display's refresh, so it never tears (on a display that refreshes 60 times a second or more); off = the game keeps its own time"},
+    {"video.between", "off", "an experiment, for a display that refreshes more often than the game's 60 times a second (120, 144, 240): on = as the party walks, the map glides at the display's own rate: pictures between the game's are drawn (V-Sync is then on, whatever video.vsync says); off = the game's own 60 a second"},
     {"audio.volume", "100", "0-200 percent: everything"},
     {"audio.launcher_song", "A4", "the song the launcher plays, by its ID ($81-$B4; A4 = Her Last Breath): chosen in Bonus Modes > Jukebox"},
     {"audio.launcher_music", "on", "the launcher plays its song (Her Last Breath, or the one chosen in the Jukebox) from your ROM (the game's own sound, before the game starts; or your own file for song A4 in the music folder): on / off -- the note at the launcher's top right, M or the pad's north button switch it"},
@@ -2296,6 +2298,9 @@ static uint64_t ready_at;                         /* when its picture was ready 
 static uint64_t present_ns;                       /* how long the last picture took to show: with V-Sync, mostly the wait */
 static int vsync_now;                             /* what the renderer was last told */
 static int beat, beat_edge, beat_hurry;           /* (V-Sync's: beat_set) */
+static int mid_on;                                /* this frame has pictures between it and the one before (video.between: below) */
+static uint64_t mid_open;                         /* its own is not shown before this */
+static void mid_show(void);
 
 static unsigned show_n;                           /* pictures looked at */
 static uint64_t show_after = 5000000ull;          /* how long after its tick each is shown */
@@ -2317,9 +2322,11 @@ static void show_wait(void) {
         if (show_after < goal) show_after = goal - show_after > 500000ull ? show_after + 500000ull : goal;       /* later: in a few pictures */
         else show_after = show_after - goal > 10000ull ? show_after - 10000ull : goal;                      /* sooner: too slowly to be seen */
     }
-    if (tick_at + show_after > ready_at) {
+    uint64_t at = tick_at + show_after;
+    if (mid_on && mid_open > at) at = mid_open;
+    if (at > ready_at) {
         perf_wait_begin();
-        SDL_DelayPrecise(tick_at + show_after - ready_at);
+        SDL_DelayPrecise(at - ready_at);
         perf_wait_end();
     }
 }
@@ -2338,6 +2345,7 @@ static void tick_wait(void) {
         if (beat_hurry > 0) beat_hurry--;
     }
     next_deadline += len;
+    if (mid_on) mid_show();
     uint64_t now = SDL_GetTicksNS();
     if (next_deadline > now) SDL_DelayNS(next_deadline - now);   /* (some late: no harm, the picture is shown on time) */
     else if (now - next_deadline > 4 * frame_ns) clock_restart();        /* fell behind */
@@ -2379,12 +2387,16 @@ static int beat_is(uint64_t ns, int each) {
     if (show_after > SHOW_LATEST) show_after = SHOW_LATEST;
     return 1;
 }
+static uint64_t mid_refresh;                      /* (video.between) how long the display's refresh is; 0: it is no faster than the game */
+static int mid_each;                              /* how many a frame has; 0: no whole number */
 static void beat_set(const SDL_DisplayMode *dm) {
     const double game = 1e9 / (double)NTSC_FRAME_NS;
     double hz = display_hz(dm);
     int n = (int)(hz / game + 0.5);
     double each = n > 0 ? hz / n : 0;                    /* pictures a second, n refreshes each */
     int fits = each > game * 0.996 && each < game * 1.004;    /* (the sound is stretched by a two-hundredth at most) */
+    mid_refresh = hz > 62.0 && hz < 1000.0 ? (uint64_t)(1e9 / hz + 0.5) : 0;
+    mid_each = fits ? n : 0;
     if (beat_is(fits ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS, fits ? n : 0) && fits)
         SDL_Log("v-sync: the display refreshes %.3f times a second, %d for each picture", hz, n);
 }
@@ -2417,10 +2429,14 @@ static void beat_follow(void) {
     beat_hurry = 0;
 }
 
+static int classic_mode(void);
+static int mid_wanted(void) { return !classic_mode() && !SDL_strcasecmp(setting("video.between"), "on"); }
+
 static uint64_t beat_checked;                            /* when the display was last asked (0: ask) */
 static void vsync_update(void) {
     static int slow = -1;
-    int want = !SDL_strcasecmp(setting("video.vsync"), "on") && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning;
+    int asked = !SDL_strcasecmp(setting("video.vsync"), "on"), between = mid_wanted();
+    int want = (asked || between) && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning;
     if (want) {
         uint64_t now = SDL_GetTicksNS();
         if (slow < 0 || !beat_checked || now - beat_checked > 2000000000ull) {     /* (the window may have moved to another display) */
@@ -2431,13 +2447,14 @@ static void vsync_update(void) {
                 SDL_Log("v-sync: this display refreshes %.1f times a second, fewer than the game's 59.92: left off",
                         (double)dm->refresh_rate);
             if (!slow) beat_set(dm);
+            else mid_refresh = 0;
             beat_checked = now;
         }
-        if (slow) want = 0;
+        if (slow || (!asked && !mid_refresh)) want = 0;      /* (only for the pictures between, and this display has no time for any) */
     }
     static int refused;                                      /* the renderer cannot: not asked again each frame */
     static int said;                                         /* the log has it (once each time the setting goes on) */
-    if (SDL_strcasecmp(setting("video.vsync"), "on")) refused = said = 0;
+    if (!asked && !between) refused = said = 0;
     else if (refused) want = 0;
     if (want && want == vsync_now && !said) { SDL_Log("v-sync: on"); said = 1; }    /* (it was, for the launcher) */
     if (want == vsync_now) return;
@@ -2447,7 +2464,7 @@ static void vsync_update(void) {
         return;
     }
     vsync_now = want;
-    if (!want) { beat_is(NTSC_FRAME_NS, 0); beat_checked = 0; }     /* the console's own time */
+    if (!want) { beat_is(NTSC_FRAME_NS, 0); beat_checked = 0; mid_refresh = 0; }     /* the console's own time */
     if (want && !said) { SDL_Log("v-sync: on"); said = 1; }
 }
 
@@ -2783,8 +2800,219 @@ static void enc_watch(void) {
     }
 }
 
+/* ------------------------------------------------------------------ pictures between the game's (video.between; between.h)
+ * On a display that refreshes more often than the game draws, the map is moved on at each refresh while the party walks.
+ * The frame's own picture is then drawn a part of its step short of its place, and more follow in the time that is otherwise
+ * spent waiting for the next frame, one for each refresh: V-Sync is on, so each waits for one of its own. Where a frame is
+ * a whole number of refreshes (120, 180, 240 a second) the steps are equal, and the last picture is the frame as it is;
+ * elsewhere (144, 165) each has the map where it is at that refresh.
+ *
+ * When the display refreshes is found out by asking for more than it has: a second picture right behind the first is held
+ * up till the first has gone on. A picture is given to the display right after a refresh, for the next one: never sooner,
+ * so it is sure which one it goes on with. By the same the game's clock is moved until a frame's picture is ready a little
+ * before a refresh. That leaves the frame's work, in which nothing can be shown, all the time there is: nearly two
+ * refreshes, the one before having been given its picture as the work began. Where the work takes longer still, only every
+ * second refresh has a picture of its own (or every third). */
+static Between mid;                                      /* this frame's: what moved, and the pieces */
+static SDL_Texture *mid_tex, *mid_shown;                 /* the pieces' sheet; the picture they belong to */
+static int mid_ds, mid_tex_ds;                           /* a game pixel of theirs is so many */
+static int mid_step;                                     /* refreshes a picture */
+static uint64_t mid_first, mid_from;                     /* the refresh the frame's own picture is for; where the map's way from the last frame begins */
+static uint64_t mid_seen, mid_handed;                    /* a moment the display refreshed (0: not known); when the frame's own picture was handed over */
+static uint64_t mid_need;                                /* so long before a refresh a picture must be there to go on with it (mid_learn) */
+static uint64_t mid_cost;                                /* handing a picture over takes so long by itself, with no wait for the display (mid_handing) */
+#define MID_SPARE (mid_refresh / 5 < 800000 ? mid_refresh / 5 : 800000)      /* and so much earlier it should be */
+#define MID_LEAD (mid_need + MID_SPARE)
+#define MID_LEAST (mid_need + MID_SPARE / 2)             /* (nearer than this before a refresh, it is for the one after) */
+#define MID_ROOM (mid_refresh / 8 < 500000 ? mid_refresh / 8 : 500000)       /* after a refresh, before the next one's picture is given */
+
+/* can this frame have some? Only the field as the player walks it, with nothing over it */
+static int mid_may(void) {
+    return mid_wanted() && mid_refresh && vsync_now && tick_at && !arena_mode && !scene_hold && !enc_kind && !enc_grab && !map_open && !menu_is_open()
+        && ui_ram16(0xEF00) == 0x0C && !fpview_active() && !battleui_active() && !fieldmenu_active()
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+        && SDL_strcasecmp(setting("video.filter"), "crt-gdv-mini")      /* (its shader draws the picture whole) */
+#endif
+        && !test_record_path && !test_capture_path && !test_shot;
+}
+
+/* The frame's own picture was handed over in so long. The display never holds it up (it has taken the one before by then), so
+ * that is what handing one over takes here: some hundredths of a millisecond, or a few whole ones with a slow driver. */
+static void mid_handing(uint64_t took) {
+    if (!mid_cost || took < mid_cost + 1000000) mid_cost = !mid_cost ? took : (mid_cost * 31 + took) / 32;
+    else mid_cost += 1000000 / 32;                       /* (a rare long one says little) */
+}
+
+/* The frame's own picture went on `took` after it was given. How late is too late differs from system to system (a compositor
+ * wants a picture some milliseconds ahead): where it is given a little sooner than was thought to be enough, and goes on with
+ * the refresh after all the same, time and again, it takes more. (If more does not help, the display is just one behind.) */
+static void mid_learn(uint64_t took) {
+    static uint64_t of;
+    static int missed, one_behind;
+    uint64_t r = mid_refresh, lead = took % r;
+    if (of != r || !mid_need) { of = r; mid_need = 400000; missed = one_behind = 0; return; }
+    if (one_behind || lead < mid_need || lead > mid_need + 2 * MID_SPARE) return;
+    if (took < r) { if (missed) missed--; return; }
+    if (++missed < 3) return;
+    missed = 0;
+    mid_need += 400000;
+    if (mid_need > r * 3 / 4) { mid_need = 400000; one_behind = 1; }
+}
+
+/* the frame's own picture went on (at): when the display refreshes; and the clock is set by it */
+static void mid_went_on(uint64_t at) {
+    static int astray, off;                              /* how often in a row the display, or the frame's picture, was not where it was thought to be */
+    static int64_t may;                                  /* the clock may be moved by so much: a refresh at first, then a hair for each frame */
+    int64_t r = (int64_t)mid_refresh, by = mid_seen ? (int64_t)(at - mid_seen) % r : 0;
+    if (by > r / 2) by -= r;
+    if (by < -r / 2) by += r;
+    if (!mid_seen || ((by > r / 8 || by < -r / 8) && ++astray > 4)) { mid_seen = at; astray = 0; }
+    else if (by <= r / 8 && by >= -r / 8) { mid_seen = at - (uint64_t)(by - by / 4); astray = 0; }
+    mid_learn(at - mid_handed);
+    static int64_t of;
+    if (of != r) { of = r; may = r; }
+    else if ((may += 50000) > r) may = r;
+    if (!mid_each) return;
+    by = (int64_t)((at - mid_from) % mid_refresh) - (int64_t)MID_LEAD;       /* (more than 0: it could be given too soon) */
+    if (by > r / 2) by -= r;
+    if (by < r / 6 && by > -r / 6) {                     /* a little at a time */
+        off = 0;
+        by /= 8;
+        by = by > 50000 ? 50000 : by < -50000 ? -50000 : by;
+    } else if (++off < 3) by = 0;                        /* (once or twice: a wrong measure) */
+    else off = 0;                                        /* at once: a frame's work has become longer */
+    by = by > may ? may : by < -may ? -may : by;         /* (all in all the game's pace stays within 0.3 % of its own, whatever is measured) */
+    may -= by < 0 ? -by : by;
+    next_deadline += (uint64_t)by;
+}
+
+/* the frame is composed (px, a row `stride`, `ds` pixels for each of the game's; was: the one before, the same way): what moved? */
+static void mid_frame(SDL_Texture *shown, const uint32_t *px, const uint32_t *was, int stride, int ds, int w, int h) {
+    mid_on = between_frame(frame_lines, w, h, px, was, stride, ds, &mid);
+    if (!mid_on) return;
+    if (!mid_need) mid_learn(0);
+    static int fewer;                                    /* (how long a smaller step has been enough) */
+    int step = 1;                                        /* the last picture must be given before the next frame's work begins, and there must be time for all */
+    const uint64_t busy = show_after + 1000000, last = show_after + mid_cost + MID_LEAD + MID_ROOM;
+    while (step < mid_each && (mid_each % step || last > (uint64_t)(step + 1) * mid_refresh || busy + mid_cost * (uint64_t)(mid_each / step) > frame_ns)) step++;
+    if (step >= mid_step || mid_step >= mid_each || ++fewer > 120) { mid_step = step; fewer = 0; }     /* (elsewhere, now and then one is left out) */
+    if (mid_each ? mid_step >= mid_each : busy + mid_cost * (frame_ns / mid_refresh + 1) > frame_ns) { mid_on = 0; return; }
+    if (!mid_tex || mid_tex_ds != ds) {
+        if (mid_tex) SDL_DestroyTexture(mid_tex);
+        mid_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, BETWEEN_W * ds, BETWEEN_H * ds);
+        if (!mid_tex) { mid_on = 0; return; }
+        SDL_SetTextureBlendMode(mid_tex, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        mid_tex_ds = ds;
+    }
+    int row = BETWEEN_W * ds;
+    if (mid.used_h) SDL_UpdateTexture(mid_tex, &(SDL_Rect){0, 0, mid.used_w * ds, mid.used_h * ds}, between_sheet(), row * 4);
+    if (mid.strip_w) SDL_UpdateTexture(mid_tex, &(SDL_Rect){BETWEEN_STRIP * ds, 0, mid.strip_w * ds, BETWEEN_H * ds}, between_sheet() + BETWEEN_STRIP * ds, row * 4);
+    mid_shown = shown;
+    mid_ds = ds;
+    mid_from = tick_at + show_after;                     /* (when it can be given) */
+    uint64_t r = mid_refresh, at = mid_from + MID_LEAST;
+    mid_first = !mid_seen ? mid_from + MID_LEAD : mid_seen > at ? mid_seen - (mid_seen - at) / r * r : mid_seen + ((at - mid_seen) / r + 1) * r;
+    mid_open = mid_seen ? mid_first - r + MID_ROOM : 0;
+}
+
+/* how much of the way is still to go in the picture for the i-th refresh of the frame (0: its first) */
+static float mid_left(int i) {
+    i -= i % mid_step;
+    float t = mid_each ? (float)(i + mid_step) / (float)mid_each : (float)((double)(int64_t)(mid_first + (uint64_t)i * mid_refresh - mid_from) / (double)frame_ns);
+    return t >= 1.0f ? 0.0f : t <= 0.0f ? 1.0f : 1.0f - t;
+}
+
+/* the game's picture with that much of the way to go, over the picture as it is */
+static SDL_FPoint mid_moved(float left, int mx, int my) {     /* (whole pixels of the display: every game pixel keeps its size) */
+    return (SDL_FPoint){-roundf(left * (float)mx * pic_dst.w / (float)pic_fw), -roundf(left * (float)my * pic_dst.h / (float)pic_h)};
+}
+static void mid_draw(float left) {
+    float kx = pic_dst.w / (float)pic_fw, ky = pic_dst.h / (float)pic_h, ds = (float)mid_ds;
+    SDL_FRect field = {pic_dst.x + (float)pic_pm * kx, pic_dst.y, (float)pic_w * kx, pic_dst.h};      /* (side panels stay where they are) */
+    int x0 = (int)lrintf(field.x), y0 = (int)lrintf(field.y);
+    SDL_SetRenderClipRect(renderer, &(SDL_Rect){x0, y0, (int)lrintf(field.x + field.w) - x0, (int)lrintf(field.y + field.h) - y0});
+    SDL_FPoint go = mid_moved(left, mid.mx, mid.my);
+    if (go.x != 0 || go.y != 0) {
+        SDL_FRect of = {(float)pic_pm * ds, 0, (float)pic_w * ds, (float)pic_h * ds}, to = {field.x + go.x, field.y + go.y, field.w, field.h};
+        SDL_RenderTexture(renderer, mid_shown, &of, &to);
+    }
+    SDL_ScaleMode sm = SDL_SCALEMODE_NEAREST;
+    SDL_GetTextureScaleMode(mid_shown, &sm);
+    SDL_SetTextureScaleMode(mid_tex, sm);
+    for (int i = 0; i < mid.n; i++) {
+        const BetweenPiece *p = &mid.piece[i];
+        SDL_FPoint g = mid_moved(left, p->mx, p->my);
+        SDL_FRect of = {(float)p->sx * ds, (float)p->sy * ds, (float)p->w * ds, (float)p->h * ds};
+        SDL_FRect to = {field.x + (float)p->x * kx + g.x, field.y + (float)p->y * ky + g.y, (float)p->w * kx, (float)p->h * ky};
+        SDL_RenderTexture(renderer, mid_tex, &of, &to);
+    }
+    SDL_SetRenderClipRect(renderer, NULL);
+}
+
+/* the picture as composed, and what goes over it */
+static void picture_draw(SDL_Texture *shown, int ow, int oh, float left) {
+    /* round a picture that doesn't fill the window: the backdrop colour, as a
+     * TV's border shows it -- the SEGA screen's blue reaches the window's edges
+     * and fades with it */
+    uint32_t bd = vdp_color(vdp.reg[7] & 63);
+    SDL_SetRenderDrawColor(renderer, (Uint8)(bd >> 16), (Uint8)(bd >> 8), (Uint8)bd, 255);
+    SDL_RenderClear(renderer);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : pic_w, depth_shown ? depth_tex_h : pic_h, pic_w, pic_h, &pic_dst, 0);
+#endif
+    SDL_RenderTexture(renderer, shown, NULL, &pic_dst);
+#ifdef PSIV_HAVE_CRT_GDV_MINI
+    if (crt_active) crt_gdv_mini_end();
+#endif
+    SDL_FRect dst = pic_dst;
+    if (left > 0.0f) {
+        mid_draw(left);
+        SDL_FPoint go = mid_moved(left, mid.mx, mid.my);
+        dst.x += go.x;                                   /* (the mark where a click sends the party: on the map) */
+        dst.y += go.y;
+    }
+    draw_walk_marker(&dst, pic_fw, pic_pm, pic_w, pic_h);
+    enc_draw(shown, &pic_dst, ow, oh, bd);               /* (a random battle's way in, over the game's own) */
+    map_draw_mini();                                     /* the world map, small, in the corner */
+    if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
+    float card = arena_card_alpha();                     /* the Boss Arena: no map, its card */
+    if (card > 0.0f) arena_card(ow, oh, card);
+    if (wave_mode) wave_hud(ow, oh, card);               /* Wave Mode: the battle and the clock */
+    rewind_draw(ow, oh);                                 /* a rewind's fade to white, and its note */
+    savepages_draw(ow, oh);                             /* which page of saves the game's window shows */
+    if (map_open) map_draw_full(ow, oh);                 /* the whole world map */
+    if (menu_is_open()) menu_draw();
+    scene_hold_draw(ow, oh);                             /* (Menu transitions: a save's dive's last picture over the map's
+                                                          * loading till the field is up; a place's, dissolving into it) */
+    scene_flash_draw(ow, oh);                            /* (Menu transitions: the game out of a save's dive, in a flash) */
+}
+
+/* the time till the next frame begins (next_deadline): the rest of its pictures */
+static void mid_show(void) {
+    uint64_t r = mid_refresh;
+    int ow, oh;
+    mid_on = 0;
+    SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    for (int i = 1; mid_each ? i < mid_each : mid_first + (uint64_t)i * r <= mid_from + MID_LEAST + frame_ns; i++) {
+        uint64_t on = mid_first + (uint64_t)i * r, from = on - r + MID_ROOM, now = SDL_GetTicksNS();       /* its refresh; the one before is over */
+        if (i > 1) {
+            if (i % mid_step || now + mid_need > on) continue;     /* (the same picture; too late for this one) */
+            if (from > next_deadline + 300000) break;
+            if (from > now) SDL_DelayNS(from - now);
+        }
+        picture_draw(mid_shown, ow, oh, mid_left(i));
+        SDL_FlushRenderer(renderer);
+        uint64_t t0 = SDL_GetTicksNS();
+        SDL_RenderPresent(renderer);
+        uint64_t t1 = SDL_GetTicksNS();
+        if (i > 1 || t1 - t0 < mid_cost + mid_cost / 2 + 200000) continue;
+        mid_went_on(t1);                                 /* held up: the frame's own picture went on just now */
+    }
+}
+
 static void present(const uint32_t *pixels, int w, int h, int compose) {
     vsync_update();
+    mid_on = 0;
     if (arena_scanning) {                                /* (unseen: a bar now and then) */
         static unsigned skipped;
         if ((skipped++ & 15) == 0) arena_scan_screen();
@@ -2827,6 +3055,8 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     pic_h = h;
     pic_pm = pm;
 
+    int between = compose && mid_may(), words = 0, ds_was = depth_shown ? depth_tex_w / pic_fw : 0;
+    const uint32_t *was = depth_shown && fw * ds_was == depth_tex_w ? depth_on_card : NULL;    /* (the frame before, as composed) */
     perf_begin(PERF_COMPOSE);
     if (compose) {
         if (depth_pixels == depth_on_card) depth_pixels = depth_store[depth_pixels == depth_store[0]];
@@ -2854,7 +3084,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
             if (fieldfx_prepare(frame_lines, w, h)) fieldfx_draw(pixels, VDP_MAX_W, w, h, mid, stride, ds);
             if (soft) smooth_soften(mid, stride, w * ds, h * ds, ds);
             if (spritemod_fine()) spritemod_draw(frame_lines, w, h, mid, stride, ds);   /* a mod's finer sprites: their detail */
-            if (hdtext_showing() && hdtext_has_text(frame_lines, w, h)) hdtext_draw(frame_lines, w, h, mid, stride, ds);
+            if (hdtext_showing() && hdtext_has_text(frame_lines, w, h)) { hdtext_draw(frame_lines, w, h, mid, stride, ds); words = 1; }
             panels_draw(depth_pixels, stride, ds, pm, w, h);
             depth_shown = 1;
         } else {
@@ -2880,7 +3110,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
             if (hdtext_showing() && depth_intro() <= 0.4f && hdtext_has_text(frame_lines, w, h)) {
                 if (!depth_shown) game_picture(pixels, w, h, stride, ds, look);
                 hdtext_draw(frame_lines, w, h, depth_pixels, stride, ds);
-                depth_shown = 1;
+                depth_shown = words = 1;
             }
             if (battleui_active()) {                     /* modern battle menus */
                 if (!depth_shown) game_picture(pixels, w, h, stride, ds, look);
@@ -2908,6 +3138,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
                 depth_tex_h = h * ds;
             }
             detail_used = ds;
+            if (ds != ds_was) was = NULL;
             perf_end(PERF_COMPOSE);
             perf_begin(PERF_UPLOAD);
             depth_send(fw * ds, h * ds);
@@ -2927,51 +3158,39 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
         SDL_UpdateTexture(texture, NULL, pixels, VDP_MAX_W * 4);
         perf_end(PERF_UPLOAD);
     }
+    SDL_Texture *shown = depth_shown ? depth_texture : texture;
+    /* (the composed picture, drawn at a scale that is not whole: linear, for even pixels -- see `blend`) */
+    SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
+                                   ? SDL_SCALEMODE_LINEAR : scale_mode());
+    {                                                    /* pictures between this frame and the last (between.h) */
+        static uint32_t plain[VDP_MAX_W * VDP_MAX_H];    /* the last one, where it was not composed */
+        static int plain_ok;
+        perf_begin(PERF_COMPOSE);
+        if (!between || words) between_forget();
+        else if (depth_shown) {
+            int ds = depth_tex_w / fw;
+            mid_frame(shown, depth_pixels + (size_t)pm * (size_t)ds, was ? was + (size_t)pm * (size_t)ds : NULL, depth_tex_w, ds, w, h);
+        } else mid_frame(shown, pixels, plain_ok ? plain : NULL, VDP_MAX_W, 1, w, h);
+        plain_ok = between && !words && !depth_shown;
+        if (plain_ok) memcpy(plain, pixels, (size_t)h * VDP_MAX_W * 4);
+        perf_end(PERF_COMPOSE);
+    }
     if (rw_wanted && compose) {                          /* a rewind state was kept: its picture (the rewind menu) */
         if (depth_shown) rw_thumb_take(depth_pixels, depth_tex_w, depth_tex_h, depth_tex_w);
         else rw_thumb_take(pixels, w, h, VDP_MAX_W);
     }
     perf_begin(PERF_PRESENT);
-    /* round a picture that doesn't fill the window: the backdrop colour, as a
-     * TV's border shows it -- the SEGA screen's blue reaches the window's edges
-     * and fades with it */
-    uint32_t bd = vdp_color(vdp.reg[7] & 63);
-    SDL_SetRenderDrawColor(renderer, (Uint8)(bd >> 16), (Uint8)(bd >> 8), (Uint8)bd, 255);
-    SDL_RenderClear(renderer);
-    SDL_Texture *shown = depth_shown ? depth_texture : texture;
-    /* (the composed picture, drawn at a scale that is not whole: linear, for even pixels -- see `blend`) */
-    SDL_SetTextureScaleMode(shown, depth_shown && frac && s * (float)fw < 1.5f * (float)depth_tex_w
-                                   ? SDL_SCALEMODE_LINEAR : scale_mode());
-#ifdef PSIV_HAVE_CRT_GDV_MINI
-    int crt_active = crt_gdv_mini_begin(depth_shown ? depth_tex_w : w, depth_shown ? depth_tex_h : h, w, h, &dst, 0);
-#endif
-    SDL_RenderTexture(renderer, shown, NULL, &dst);
-#ifdef PSIV_HAVE_CRT_GDV_MINI
-    if (crt_active) crt_gdv_mini_end();
-#endif
-    draw_walk_marker(&dst, fw, pm, w, h);
-    enc_draw(shown, &dst, ow, oh, bd);                   /* (a random battle's way in, over the game's own) */
-    map_draw_mini();                                     /* the world map, small, in the corner */
-    if (!touch_editing()) touch_draw(renderer, ow, oh);  /* the on-screen pad, when touch is in use (arranged: menu_draw) */
-    float card = arena_card_alpha();                     /* the Boss Arena: no map, its card */
-    if (card > 0.0f) arena_card(ow, oh, card);
-    if (wave_mode) wave_hud(ow, oh, card);               /* Wave Mode: the battle and the clock */
-    rewind_draw(ow, oh);                                 /* a rewind's fade to white, and its note */
-    savepages_draw(ow, oh);                             /* which page of saves the game's window shows */
-    if (map_open) map_draw_full(ow, oh);                 /* the whole world map */
-    if (menu_is_open()) menu_draw();
-    scene_hold_draw(ow, oh);                             /* (Menu transitions: a save's dive's last picture over the map's
-                                                          * loading till the field is up; a place's, dissolving into it) */
-    scene_flash_draw(ow, oh);                            /* (Menu transitions: the game out of a save's dive, in a flash) */
+    picture_draw(shown, ow, oh, mid_on ? mid_left(0) : 0.0f);
     test_shots();
     SDL_FlushRenderer(renderer);                         /* (the graphics card can begin) */
     perf_end(PERF_PRESENT);
     show_wait();
     perf_begin(PERF_PRESENT);
     {
-        uint64_t t0 = SDL_GetTicksNS();
+        uint64_t t0 = mid_handed = SDL_GetTicksNS();
         SDL_RenderPresent(renderer);
         present_ns = SDL_GetTicksNS() - t0;
+        if (mid_refresh && tick_at) mid_handing(present_ns);
     }
     perf_end(PERF_PRESENT);
     beat_follow();
@@ -3281,6 +3500,10 @@ static MenuItem DISPLAY_ITEMS[] = {
      "whole picture, its edges, curves and outlines, and stays crisp, with no blur.", apply_video},
     {"V-Sync", "video.vsync", {"off", "on"}, {"Off", "On"}, 0, 0, 0, 0,
      "On: each picture waits for the display, so it never tears. Off: the game keeps its own time.", NULL},
+    /* (an experiment, 2026-12-30: pictures between the game's own, on a display faster than it -- between.h) */
+    {"Map motion", "video.between", {"off", "on"}, {"Original", "Smooth"}, 0, 0, 0, 1,
+     "Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. "
+     "An experiment.", NULL},
     {"Water", "enhance.water", {"on", "off"}, {"On", "Off"}, 0, 0, 0, 1,
      "The sea, rivers and pools come alive as you walk: ripples, moving light, glints and foam on the shore.",
      apply_enhancements},
@@ -12069,12 +12292,13 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             if (menu_tex) SDL_DestroyTexture(menu_tex);
             if (texture) SDL_DestroyTexture(texture);
             if (depth_texture) SDL_DestroyTexture(depth_texture);
+            if (mid_tex) SDL_DestroyTexture(mid_tex);
             if (emblem_tex) SDL_DestroyTexture(emblem_tex);
             if (halo_tex) SDL_DestroyTexture(halo_tex);
             if (logo_tex) SDL_DestroyTexture(logo_tex);
             if (logo_glow_tex) SDL_DestroyTexture(logo_glow_tex);
             if (mote_tex) SDL_DestroyTexture(mote_tex);
-            menu_tex = texture = depth_texture = emblem_tex = halo_tex = logo_tex = logo_glow_tex = mote_tex = NULL;
+            menu_tex = texture = depth_texture = mid_tex = emblem_tex = halo_tex = logo_tex = logo_glow_tex = mote_tex = NULL;
             menu_tex_w = tex_w = depth_tex_w = emblem_n = logo_tw = 0;
             map_textures_lost();
             note_lost();

@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 Activé : chaque image attend l'écran, sans jamais de déchirure. Désactivé : le jeu garde son propre rythme.
 
+[PD13A1B31]
+# Map motion
+Défilement de la carte
+
+[P4A02D9CF]
+# Smooth
+Fluide
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+Fluide : sur un écran à plus de 60 Hz, la carte continue de glisser entre les images du jeu pendant que l'équipe marche. Expérimental.
+
 [PD63556B0]
 # Water
 Eau

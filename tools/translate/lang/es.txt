@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 Sí: cada imagen espera a la pantalla, así nunca se corta. No: el juego lleva su propio tiempo.
 
+[PD13A1B31]
+# Map motion
+Movimiento del mapa
+
+[P4A02D9CF]
+# Smooth
+Fluido
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+Fluido: en una pantalla de más de 60 Hz, el mapa sigue deslizándose entre las imágenes del propio juego mientras el grupo camina. Un experimento.
+
 [PD63556B0]
 # Water
 Agua

@@ -108,7 +108,7 @@ drag, zoom, read the places' names, and click a spot to have the party walk ther
 **Smoothing** (Display page) has three choices: Off, Soft (it now looks the same with a text box
 or a menu up as without, and in battles) and Scale2x, which rounds off the pixels' stair-steps
 without blurring, in battles too; **V-Sync** (Display page; off unless you turn it on) makes each picture wait for the
-display, for a screen that shows tearing.
+display: no tearing, and on a 60, 120 or 240 Hz screen every picture stays equally long.
 **Mode: Classic** (on the Game page) switches every
 addition off and gives you the original game. The Sound page has a slider
 each for the volume of everything, the music, the effects and the voices;

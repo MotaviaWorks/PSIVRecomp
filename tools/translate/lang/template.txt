@@ -1778,6 +1778,18 @@ language = (the language)
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 
 
+[PD13A1B31]
+# Map motion
+
+
+[P4A02D9CF]
+# Smooth
+
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+
+
 [PD63556B0]
 # Water
 

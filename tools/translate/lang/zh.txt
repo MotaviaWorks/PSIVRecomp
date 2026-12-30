@@ -1809,6 +1809,18 @@ V-Sync
 # On: each picture waits for the display, so it never tears. Off: the game keeps its own time.
 开：每帧等待显示器刷新，画面绝不撕裂。关：游戏按自己的节奏运行。
 
+[PD13A1B31]
+# Map motion
+地图移动
+
+[P4A02D9CF]
+# Smooth
+流畅
+
+[P60CA3936]
+# Smooth: on a display faster than 60 Hz the map glides on between the game's own pictures as the party walks. An experiment.
+流畅：在高于60 Hz的显示器上，队伍行走时，地图会在游戏原有的画面之间继续平滑移动。实验功能。
+
 [PD63556B0]
 # Water
 水面
