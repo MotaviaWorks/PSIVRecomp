@@ -188,7 +188,8 @@ static SDL_Texture *texture;
 static int tex_w, tex_h;
 static SDL_Gamepad *pad;
 static SDL_AudioStream *audio;
-static uint64_t next_deadline, last_sram_flush;
+static uint64_t last_sram_flush;
+static void clock_restart(void);
 static int paused;
 static char home[1024];               /* written to: settings, ROM, saves, logs */
 static char base_dir[1024];           /* shipped with the program, read-only: fonts (Android: the APK's assets) */
@@ -1191,7 +1192,7 @@ static bool SDLCALL app_events(void *ud, SDL_Event *e) {
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         backgrounded = 0;
-        next_deadline = SDL_GetTicksNS();                /* no catching up on the time away */
+        clock_restart();                                 /* no catching up on the time away */
         break;
     default:
         break;
@@ -2277,33 +2278,32 @@ static void arena_scan_screen(void) {
     SDL_RenderPresent(renderer);
 }
 
-/* V-Sync (video.vsync, GitHub issue 5). The game keeps its own time, 59.92 pictures a second, and
- * shows each when it is ready: on a display with no compositor in between, part of one picture and
- * part of the next can then show at once (tearing). With V-Sync on, each waits for the display's
- * refresh. The game's own pace stays: on a 60 Hz display it runs with the display, and about every
- * twenty seconds one picture stays for two refreshes. Not while fast-forwarding or passing the
- * title unseen (they would be held to the display's rate), and not on a display slower than the
- * game (it would slow the game down, and its sound with it). The launcher is not synced. */
-/* When a picture is shown. The game's clock ticks 59.92 times a second (platform_frame): a tick begins with the player's
- * buttons, the game's own frame follows, then its picture is drawn, and shown. How long that takes changes from frame to
- * frame, three milliseconds on one map, nine as lightning strikes in a battle, and a scroll whose pictures come
- * some milliseconds early or late does not look smooth, however many there are a second. So a picture that is ready waits:
- * each is shown the same time after its tick, as long as the slowest of the last seconds needed (but for two: a rare
- * long one is late by itself, and does not make the others wait) */
+/* ------------------------------------------------------------------ the frame's clock */
+/* The game's clock ticks 59.92 times a second (with V-Sync, as the display does: below). A tick begins with the player's
+ * buttons; the game's own frame follows; then its picture is drawn, and shown. How long that takes changes from frame to
+ * frame, three milliseconds on one map, nine as lightning strikes in a battle, and a scroll whose pictures come some
+ * milliseconds early or late does not look smooth, however many there are a second. So a picture that is ready waits: each
+ * is shown the same time after its tick, as long as the slowest of the last seconds needed (but for two: a rare long one
+ * is late by itself, and does not make the others wait). */
 #define SHOW_SPARE  300000ull                     /* ns: ready this long before it is shown */
 #define SHOW_LATEST (NTSC_FRAME_NS - 1200000ull)
 #define SHOW_KEPT   256
-static uint64_t tick_at;                          /* this frame's tick (0: a frame shown as soon as it is ready) */
+static uint64_t frame_ns = NTSC_FRAME_NS;         /* a frame's length */
+static uint64_t next_deadline;                    /* the last tick, and what the next is counted from */
+static uint64_t tick_at;                          /* the same, for a frame that keeps the pace (0: one shown as soon as it is ready) */
 static uint64_t work_start;                       /* when its work began: the end of the wait for the tick */
 static uint64_t ready_at;                         /* when its picture was ready */
+static uint64_t present_ns;                       /* how long the last picture took to show: with V-Sync, mostly the wait */
+static int vsync_now;                             /* what the renderer was last told */
+static int beat, beat_edge, beat_hurry;           /* (V-Sync's: beat_set) */
 
 static void show_wait(void) {
     static uint32_t need[SHOW_KEPT];
     static unsigned n;
     static uint64_t after = 5000000ull;
     ready_at = SDL_GetTicksNS();
-    if (!tick_at || !work_start) return;
-    if (work_start < tick_at + 2000000ull && ready_at - tick_at < 1000000000ull) {     /* (not one that began late) */
+    if (!tick_at || ready_at < tick_at || ready_at - tick_at > 1000000000ull) return;
+    if (work_start && work_start < tick_at + 2000000ull) {                               /* (not one that began late) */
         need[n++ % SHOW_KEPT] = (uint32_t)(ready_at - tick_at + SHOW_SPARE);
         uint32_t top[3] = {0, 0, 0};
         for (unsigned i = 0; i < n && i < SHOW_KEPT; i++) {
@@ -2323,8 +2323,96 @@ static void show_wait(void) {
     }
 }
 
-static int vsync_now;                 /* what the renderer was last told */
-static uint64_t present_ns;           /* how long the last picture took to show: with V-Sync, mostly the wait */
+/* the clock starts again, now (after a stop, or at a frame that keeps no pace) */
+static void clock_restart(void) {
+    next_deadline = SDL_GetTicksNS();
+    beat_hurry = 300;
+}
+
+/* After a hitch the game catches up, a frame every few milliseconds, so that it and its sound are where they should be. Pictures
+ * that wait for the display cannot be hurried like that: they would queue up there, and every later one, and the answer to every
+ * button, would come that much later for good. So with V-Sync (or where showing one is slow by itself), as long as the game is
+ * behind by most of a frame, up to three pictures are not shown. */
+static int show_skip(void) {
+    static int skipped;
+    if (tick_at && work_start > tick_at + frame_ns * 6 / 10 && (vsync_now || present_ns > 2000000ull) && skipped < 3 && !test_record_path && !test_capture_path) {
+        skipped++;
+        return 1;
+    }
+    skipped = 0;
+    return 0;
+}
+
+/* the wait for the next tick */
+static void tick_wait(void) {
+    uint64_t len = frame_ns;
+    if (beat_edge) {                                     /* (a little faster than the display: see beat_follow) */
+        len -= frame_ns / (beat_hurry > 0 ? 250 : 5000);
+        if (beat_hurry > 0) beat_hurry--;
+    }
+    next_deadline += len;
+    uint64_t now = SDL_GetTicksNS();
+    if (next_deadline > now) SDL_DelayNS(next_deadline - now);   /* (some late: no harm, the picture is shown on time) */
+    else if (now - next_deadline > 4 * frame_ns) clock_restart();        /* fell behind */
+    tick_at = next_deadline;
+    work_start = SDL_GetTicksNS();
+}
+
+/* V-Sync (video.vsync, GitHub issue 5). Without it the game shows each picture at its own time: on a display with no
+ * compositor in between, part of one picture and part of the next can then show at once (tearing). With V-Sync on, each
+ * waits for the display's refresh.
+ *
+ * A display that refreshes 60 times a second would then show one of the game's 59.92 pictures a second for two refreshes
+ * every quarter of a minute, and hold those around it a refresh too long or too short as well, by chance. So with V-Sync
+ * on, where the display's rate is nearly the game's, or twice it, or four times, the game keeps the display's beat: a frame
+ * is one refresh long (or two, or four), a thousandth faster than the console, which nobody hears, and no picture stays
+ * longer than another.
+ *
+ * Two clocks that are to run alike drift apart all the same, by some millionths. Where the display holds back a picture
+ * that comes before it has taken the one before (Direct3D 11, told to keep only one waiting), the game's clock runs a
+ * little faster than the display's, comes to that edge, and is set back to it each time it is held up (beat_follow): then
+ * a picture always waits for its refresh, and one that is late by less than a frame is not late on the display.
+ *
+ * Not while fast-forwarding or passing the title unseen (they would be held to the display's rate), and not on a display
+ * slower than the game (it would slow the game down, and its sound with it). The launcher is not synced. */
+
+static void beat_set(const SDL_DisplayMode *dm) {
+    const double game = 1e9 / (double)NTSC_FRAME_NS;
+    double hz = !dm ? 0 : dm->refresh_rate_numerator > 0 && dm->refresh_rate_denominator > 0
+                    ? (double)dm->refresh_rate_numerator / (double)dm->refresh_rate_denominator : (double)dm->refresh_rate;
+    int n = (int)(hz / game + 0.5);
+    double each = n > 0 ? hz / n : 0;                    /* pictures a second, n refreshes each */
+    int fits = each > game * 0.996 && each < game * 1.004;    /* (the sound is stretched by a two-hundredth at most) */
+    uint64_t ns = fits ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS;
+    const char *name = SDL_GetRendererName(renderer);
+    int edge = fits && n == 1 && name && !strcmp(name, "direct3d11");
+    if (ns == frame_ns && edge == beat_edge && beat == (fits && n == 1)) return;
+    frame_ns = ns;
+    beat = fits && n == 1;
+    beat_edge = edge;
+    beat_hurry = 300;                                    /* (four seconds of a quicker way to the edge, from wherever it is) */
+    if (fits) SDL_Log("v-sync: the display refreshes %.3f times a second, %d for each picture", hz, n);
+}
+
+/* a picture was shown: did the display hold it up? All of the last eight, by more than the least of the last some hundred:
+ * they came too early, and the clock is set back by as much */
+static void beat_follow(void) {
+    static uint32_t last[8], least[2];
+    static unsigned n;
+    if (!beat || !vsync_now || !tick_at) { n = 0; return; }
+    uint32_t v = present_ns > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)present_ns;
+    if (!n) least[0] = least[1] = 0xFFFFFFFFu;
+    if (n % 256 == 0) { least[1] = least[0]; least[0] = 0xFFFFFFFFu; }
+    if (v < least[0]) least[0] = v;
+    last[n++ % 8] = v;
+    if (n < 16) return;
+    uint32_t usual = least[0] < least[1] ? least[0] : least[1], held_up = last[0];
+    for (int i = 1; i < 8; i++) if (last[i] < held_up) held_up = last[i];
+    if (held_up < usual + 300000u) return;
+    next_deadline += held_up - usual + (beat_edge ? 100000u : frame_ns / 2);    /* (a deeper queue: half a frame clear of it) */
+    beat_hurry = 0;
+    for (int i = 0; i < 8; i++) last[i] = 0;             /* (eight more, before it is set again) */
+}
 
 static void vsync_update(void) {
     static uint64_t checked;
@@ -2339,6 +2427,7 @@ static void vsync_update(void) {
             if (slow && was != 1)
                 SDL_Log("v-sync: this display refreshes %.1f times a second, fewer than the game's 59.92: left off",
                         (double)dm->refresh_rate);
+            if (!slow) beat_set(dm);
             checked = now;
         }
         if (slow) want = 0;
@@ -2354,6 +2443,7 @@ static void vsync_update(void) {
         return;
     }
     vsync_now = want;
+    if (!want) { frame_ns = NTSC_FRAME_NS; beat = beat_edge = 0; checked = 0; }     /* the console's own time */
     if (want && !said) { SDL_Log("v-sync: on"); said = 1; }
 }
 
@@ -2775,6 +2865,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
         present_ns = SDL_GetTicksNS() - t0;
     }
     perf_end(PERF_PRESENT);
+    beat_follow();
 }
 
 /* store a changed setting and save psiv.ini */
@@ -7332,7 +7423,7 @@ static SDL_AtomicInt previews_made;                  /* bumped as the maker fini
 static SDL_AtomicInt previews_busy;                  /* the maker at work */
 static int previews_failed;                          /* (it gave up: the clip it couldn't make) */
 static Clip prev_clip[N_PREVIEWS];
-static int prev_state[N_PREVIEWS];                   /* 0 not looked for, 1 loaded, -1 not made yet */
+static int prev_state[N_PREVIEWS];                   /* 0 not looked for, 1 loaded, 2 being read, -1 not made yet */
 static uint64_t prev_used[N_PREVIEWS];
 static int prev_seen_made = -1;
 static SDL_Texture *prev_tex[2];
@@ -7494,7 +7585,36 @@ static void previews_start(void) {
     else SDL_SetAtomicInt(&previews_busy, 0);
 }
 
-/* a clip, read when first shown; three kept at most */
+/* a clip is unpacked beside the game: it takes three frames and more, and moving down the settings would falter */
+typedef struct { char *path; Clip clip; uint64_t t0; int ok, done; } PreviewJob;
+static PreviewJob prev_job[N_PREVIEWS];
+static int prev_reading;                             /* how many are on their way */
+static unsigned prev_arrived;                        /* bumped as each is there (the page is drawn again) */
+
+static void preview_read(void *ctx) {
+    PreviewJob *j = ctx;
+    j->ok = clip_load(j->path, &j->clip);
+}
+
+static void previews_collect(void) {
+    for (int k = 0; k < N_PREVIEWS && prev_reading; k++) {
+        PreviewJob *j = &prev_job[k];
+        if (prev_state[k] != 2 || !par_async_done(&j->done)) continue;
+        prev_clip[k] = j->clip;
+        prev_state[k] = j->ok ? 1 : -1;
+        prev_used[k] = SDL_GetTicks();
+        prev_reading--;
+        prev_arrived++;
+        if (j->ok) SDL_Log("previews: %s read in %.0f ms", PREVIEWS[k].name, (double)(SDL_GetTicksNS() - j->t0) / 1e6);
+        SDL_free(j->path);
+        j->path = NULL;
+    }
+}
+
+/* on its way, or waiting for its turn? */
+static int preview_coming(int i) { return i >= 0 && (prev_state[i] == 2 || (!prev_state[i] && prev_reading)); }
+
+/* a clip, read when first shown (NULL: not there, or not yet); three kept at most */
 static const Clip *preview_clip(int i) {
     int made = SDL_GetAtomicInt(&previews_made);
     if (made != prev_seen_made) {                    /* (new ones made: look again for those missing) */
@@ -7503,26 +7623,31 @@ static const Clip *preview_clip(int i) {
             if (prev_state[k] < 0) prev_state[k] = 0;
     }
     if (i < 0) return NULL;
-    if (!prev_state[i]) {
-        char p[1200];
-        preview_path(i, p, sizeof p, 0);
+    if (!prev_state[i] && prev_reading < 2) {
         int loaded = 0;
-        for (int k = 0; k < N_PREVIEWS; k++) loaded += prev_state[k] > 0;
+        for (int k = 0; k < N_PREVIEWS; k++) loaded += prev_state[k] == 1;
         while (loaded >= 3) {                        /* the one shown longest ago goes */
             int old = -1;
             for (int k = 0; k < N_PREVIEWS; k++)
-                if (prev_state[k] > 0 && (old < 0 || prev_used[k] < prev_used[old])) old = k;
+                if (prev_state[k] == 1 && (old < 0 || prev_used[k] < prev_used[old])) old = k;
             clip_free(&prev_clip[old]);
             prev_state[old] = 0;
             loaded--;
         }
-        uint64_t t = SDL_GetTicksNS();
-        prev_state[i] = clip_load(p, &prev_clip[i]) ? 1 : -1;
-        if (prev_state[i] > 0)
-            SDL_Log("previews: %s read in %.0f ms", PREVIEWS[i].name, (double)(SDL_GetTicksNS() - t) / 1e6);
+        char p[1200];
+        preview_path(i, p, sizeof p, 0);
+        PreviewJob *j = &prev_job[i];
+        memset(j, 0, sizeof *j);
+        if ((j->path = SDL_strdup(p)) != NULL) {
+            j->t0 = SDL_GetTicksNS();
+            prev_state[i] = 2;
+            prev_reading++;
+            par_async(preview_read, j, &j->done);
+            previews_collect();                      /* (with no helper, it is there already) */
+        }
     }
     prev_used[i] = SDL_GetTicks();
-    return prev_state[i] > 0 ? &prev_clip[i] : NULL;
+    return prev_state[i] == 1 ? &prev_clip[i] : NULL;
 }
 
 /* what the panel shows for the highlighted setting (draw_settings), drawn over it each frame
@@ -7571,7 +7696,8 @@ static int page_has_previews(const MenuPage *pg) {
     return 0;
 }
 static uint64_t previews_sig(void) {                 /* for menu_signature: the clips made so far */
-    return (uint64_t)SDL_GetAtomicInt(&previews_made) * 2 + (uint64_t)SDL_GetAtomicInt(&previews_busy);
+    previews_collect();
+    return (uint64_t)prev_arrived << 32 | (uint64_t)((unsigned)SDL_GetAtomicInt(&previews_made) * 2u + (unsigned)SDL_GetAtomicInt(&previews_busy));
 }
 
 /* the preview area, x0..x1 from y0 (units): the highlighted setting off, and as chosen */
@@ -7596,7 +7722,10 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
     const Clip *ca = preview_clip(a), *cb = preview_clip(b);
     float gw, gh;
     preview_game_size(&gw, &gh);
-    float ar = ca ? (float)ca->h / (float)ca->w : cb ? (float)cb->h / (float)cb->w : 164.0f / 320.0f;   /* the boxes' shape */
+    static float shape = 164.0f / 320.0f;            /* the boxes' shape (the last ones', till these are read) */
+    int coming = preview_coming(a) || preview_coming(b);
+    if (ca || cb || !coming) shape = ca ? (float)ca->h / (float)ca->w : cb ? (float)cb->h / (float)cb->w : 164.0f / 320.0f;
+    float ar = shape;
     if (kind == PK_FIT) ar = fminf(ar, cb ? (float)cb->h / (float)cb->w : 224.0f / 400.0f);   /* (as wide as the widest) */
     if (po->smooth) ar = 0.75f;                      /* (Smoothing: close up, 4:3) */
     if (kind == PK_SCREEN) ar = 0.68f;               /* a monitor on its stand */
@@ -7663,7 +7792,7 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         prev_show.cx = po->cx;
         prev_show.cy = po->cy;
         prev_show.cw = po->cw;
-    } else {                                         /* not made yet */
+    } else if (!coming) {                            /* not made yet */
         int wanted = 0;
         for (int i = 0; i < N_PREVIEWS; i++) wanted += preview_wanted(i);
         int made = wanted - previews_missing();
@@ -11959,21 +12088,16 @@ static int held_here(const uint32_t *pixels, int w, int h) {
     if ((paused || menu_is_open()) && !menu_live()) {    /* the game holds: so do the rumble and the sound */
         rumble_off();
         audio_rest();
-        uint64_t next = SDL_GetTicksNS();
         while ((paused || menu_is_open()) && !menu_live()) {
             holding = 1;                                 /* (the watchdog knows it's on purpose) */
-            tick_at = 0;
             present(pixels, w, h, 0);
             rumble_output();                             /* the Rumble setting's sample */
-            next += NTSC_FRAME_NS;
-            uint64_t now = SDL_GetTicksNS();
-            if (next > now) SDL_DelayPrecise(next - now);
-            else next = now;
+            tick_wait();
             handle_events(pixels, w, h);
             if (test_menu_script && menu_is_open()) menu_script_step();
         }
-        next_deadline = tick_at = SDL_GetTicksNS();
         work_start = 0;                                  /* a held frame is not a slow one (detail_watch) */
+        perf_frame_start();
     }
     holding = 0;
     if (!to_launcher) return 0;
@@ -12145,7 +12269,8 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
     enc_watch();                                         /* a random battle struck: its way in */
     if (arena_mode) arena_watch();                       /* the Boss Arena: a fight over, another chosen */
     if (arena_mode) wave_watch();                        /* Wave Mode: a map to load, a run over, one chosen */
-    present(pixels, w, h, 1);
+    if (!show_skip()) present(pixels, w, h, 1);
+    else ready_at = SDL_GetTicksNS();
     {   /* PSIV_PERF=1: where the frame's time went, about once a second */
         const char *line = perf_frame_done((m68k_ram[0xEF00] << 8 | m68k_ram[0xEF01]) / 4);
         if (line) SDL_Log("%s", line);
@@ -12171,18 +12296,11 @@ void platform_frame(const uint32_t *pixels, int w, int h) {
         static uint8_t made[AUTOSAVE_SIZE];
         if (autosave_frame(made)) auto_write(made);
     }
-    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning || frame_count < test_fast_until) {   /* fast
-                                                      * forward (or Continue's way in): no pacing */
-        next_deadline = SDL_GetTicksNS();
+    if (held(IN_FF) || continuing_now || dive_wait == 1 || arena_scanning || frame_count < test_fast_until) {
+        clock_restart();                                 /* fast forward (or Continue's way in): no pace */
         tick_at = 0;
-    } else {
-        next_deadline += NTSC_FRAME_NS;
-        now = SDL_GetTicksNS();
-        if (next_deadline > now) SDL_DelayPrecise(next_deadline - now);
-        else if (now - next_deadline > 4 * NTSC_FRAME_NS) next_deadline = now;   /* fell behind: resync */
-        tick_at = next_deadline;
-    }
-    work_start = SDL_GetTicksNS();
+        work_start = SDL_GetTicksNS();
+    } else tick_wait();
     perf_frame_start();
     player_turn(pixels, w, h);
 }
@@ -15028,7 +15146,7 @@ int main(int argc, char **argv) {
     previews_start();                                  /* (a ROM chosen just now: its previews) */
     game_setup();
     SDL_Log("side panels: %d portraits from the ROM", panels_init());
-    next_deadline = SDL_GetTicksNS();
+    clock_restart();
     par_sdl_start();                                   /* the picture's helper threads (par.h) */
     SDL_Log("drawing on %d thread%s", par_sdl_threads(), par_sdl_threads() == 1 ? "" : "s");
     {   /* PSIV_PERF=1: time each frame's parts into the log (perf.h) */
@@ -15119,6 +15237,6 @@ static void back_to_launcher(void) {
     game_setup();
     apply_enhancements();                              /* (Go back on again, out of the Arena; the launcher's Settings) */
     apply_cheats();
-    next_deadline = SDL_GetTicksNS();
+    clock_restart();
     work_start = 0;
 }
