@@ -2390,23 +2390,31 @@ static void beat_set(const SDL_DisplayMode *dm) {
 }
 
 /* a picture was shown: did the display hold it up? All of the last eight, by more than the least of the last some hundred:
- * they came too early, and the clock is set back by as much */
+ * they came too early, and the clock is set back by as much. (Where that does not help, it wasn't the display: showing one
+ * takes that long now, on a graphics card that is busy, or saves power.) */
 static void beat_follow(void) {
-    static uint32_t last[8], least[2];
-    static unsigned n;
+    static uint32_t last[8], least[2], tried;            /* tried: they took so long as the clock was set back the last time */
+    static unsigned n, since;
     if (!beat || !vsync_now || !tick_at) { n = 0; return; }
     uint32_t v = present_ns > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)present_ns;
-    if (!n) least[0] = least[1] = 0xFFFFFFFFu;
+    if (!n) { least[0] = least[1] = 0xFFFFFFFFu; tried = 0; since = 8; }
     if (n % 256 == 0) { least[1] = least[0]; least[0] = 0xFFFFFFFFu; }
     if (v < least[0]) least[0] = v;
     last[n++ % 8] = v;
-    if (n < 16) return;
+    if (since < 8) since++;
+    if (n < 16 || since < 8) return;                     /* (eight more, before it is set again) */
     uint32_t usual = least[0] < least[1] ? least[0] : least[1], held_up = last[0];
     for (int i = 1; i < 8; i++) if (last[i] < held_up) held_up = last[i];
-    if (held_up < usual + 300000u) return;
+    if (held_up < usual + 300000u) { tried = 0; return; }
+    if (tried && held_up + 300000u > tried) {
+        least[0] = least[1] = held_up;
+        tried = 0;
+        return;
+    }
+    tried = held_up;
+    since = 0;
     next_deadline += held_up - usual + (beat_edge ? 100000u : frame_ns / 2);    /* (a deeper queue: half a frame clear of it) */
     beat_hurry = 0;
-    for (int i = 0; i < 8; i++) last[i] = 0;             /* (eight more, before it is set again) */
 }
 
 static uint64_t beat_checked;                            /* when the display was last asked (0: ask) */
