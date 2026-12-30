@@ -8,7 +8,7 @@
  * four in turn: the same picture, only slower.
  *
  * And four pixels at a time (P4, at the end): the few things that are done to colours everywhere, on all four channels
- * of all four at once.
+ * of all four at once; with W8, eight small numbers (0 to 65535), for how much of it each pixel gets.
  */
 #ifndef PSIV_FOUR_H
 #define PSIV_FOUR_H
@@ -94,18 +94,34 @@ static inline P4 p4_load(const uint32_t *p) { return _mm_loadu_si128((const __m1
 static inline void p4_store(uint32_t *p, P4 a) { _mm_storeu_si128((__m128i *)(void *)p, a); }
 static inline P4 p4_or(P4 a, P4 b) { return _mm_or_si128(a, b); }
 static inline P4 p4_add(P4 a, P4 b) { return _mm_adds_epu8(a, b); }           /* each channel at most 255 */
+static inline P4 p4_keep(P4 a, I4 m) { return _mm_and_si128(a, m); }          /* those where m is all ones, else 0 */
 static inline P4 p4_mix(P4 a, P4 b, I4 k) {
     __m128i z = _mm_setzero_si128(), w = _mm_or_si128(k, _mm_slli_epi32(k, 16)), n = _mm_sub_epi16(_mm_set1_epi16(256), w);
     __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(a, z), _mm_unpacklo_epi32(n, n)), _mm_mullo_epi16(_mm_unpacklo_epi8(b, z), _mm_unpacklo_epi32(w, w)));
     __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(a, z), _mm_unpackhi_epi32(n, n)), _mm_mullo_epi16(_mm_unpackhi_epi8(b, z), _mm_unpackhi_epi32(w, w)));
     return _mm_packus_epi16(_mm_srli_epi16(lo, 8), _mm_srli_epi16(hi, 8));
 }
-static inline P4 p4_toward(P4 a, P4 b, I4 k) {
-    __m128i z = _mm_setzero_si128(), w = _mm_slli_epi16(_mm_or_si128(k, _mm_slli_epi32(k, 16)), 4);
+static inline P4 p4_toward2(P4 a, P4 b, __m128i w) {                            /* w: each k twice, times 16 */
+    __m128i z = _mm_setzero_si128();
     __m128i al = _mm_unpacklo_epi8(a, z), ah = _mm_unpackhi_epi8(a, z);
     __m128i dl = _mm_slli_epi16(_mm_sub_epi16(_mm_unpacklo_epi8(b, z), al), 4), dh = _mm_slli_epi16(_mm_sub_epi16(_mm_unpackhi_epi8(b, z), ah), 4);
     return _mm_packus_epi16(_mm_add_epi16(al, _mm_mulhi_epi16(dl, _mm_unpacklo_epi32(w, w))), _mm_add_epi16(ah, _mm_mulhi_epi16(dh, _mm_unpackhi_epi32(w, w))));
 }
+static inline P4 p4_toward(P4 a, P4 b, I4 k) { return p4_toward2(a, b, _mm_slli_epi16(_mm_or_si128(k, _mm_slli_epi32(k, 16)), 4)); }
+
+typedef __m128i W8;                      /* eight numbers of 16 bits */
+static inline W8 w8(int v) { return _mm_set1_epi16((short)v); }
+static inline W8 w8_bytes(const uint8_t *p) { return _mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i *)(const void *)p), _mm_setzero_si128()); }
+static inline W8 w8_add(W8 a, W8 b) { return _mm_add_epi16(a, b); }
+static inline W8 w8_less(W8 a, W8 b) { return _mm_subs_epu16(a, b); }         /* a - b, never under 0 */
+static inline W8 w8_most(W8 a, int b) { return _mm_min_epi16(a, w8(b)); }     /* the smaller one (both under 32768) */
+static inline W8 w8_mul(W8 a, W8 b) { return _mm_mullo_epi16(a, b); }         /* (the product's lower 16 bits) */
+static inline W8 w8_keep(W8 a, I4 lo, I4 hi) { return _mm_and_si128(a, _mm_packs_epi32(lo, hi)); }   /* those where lo, then hi, is all ones, else 0 */
+#define w8_shl(a, n) _mm_slli_epi16(a, n)
+#define w8_shr(a, n) _mm_srli_epi16(a, n)
+/* p4_toward by the first four of k, by the last four */
+static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { k = _mm_slli_epi16(k, 4); return p4_toward2(a, b, _mm_unpacklo_epi16(k, k)); }
+static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { k = _mm_slli_epi16(k, 4); return p4_toward2(a, b, _mm_unpackhi_epi16(k, k)); }
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
 
@@ -191,6 +207,7 @@ static inline P4 p4_load(const uint32_t *p) { return vld1q_u8((const uint8_t *)p
 static inline void p4_store(uint32_t *p, P4 a) { vst1q_u8((uint8_t *)p, a); }
 static inline P4 p4_or(P4 a, P4 b) { return vorrq_u8(a, b); }
 static inline P4 p4_add(P4 a, P4 b) { return vqaddq_u8(a, b); }
+static inline P4 p4_keep(P4 a, I4 m) { return vandq_u8(a, vreinterpretq_u8_s32(m)); }
 static inline P4 p4_mix(P4 a, P4 b, I4 k) {
     uint32x4_t m = vreinterpretq_u32_s32(vorrq_s32(k, vshlq_n_s32(k, 16)));
     uint16x8_t w0 = vreinterpretq_u16_u32(vzip1q_u32(m, m)), w1 = vreinterpretq_u16_u32(vzip2q_u32(m, m)), one = vdupq_n_u16(256);
@@ -198,13 +215,26 @@ static inline P4 p4_mix(P4 a, P4 b, I4 k) {
     uint16x8_t hi = vmlaq_u16(vmulq_u16(vmovl_high_u8(a), vsubq_u16(one, w1)), vmovl_high_u8(b), w1);
     return vcombine_u8(vshrn_n_u16(lo, 8), vshrn_n_u16(hi, 8));
 }
-static inline P4 p4_toward(P4 a, P4 b, I4 k) {
-    int32x4_t m = vorrq_s32(k, vshlq_n_s32(k, 16));
+static inline P4 p4_toward2(P4 a, P4 b, int32x4_t m) {                          /* m: each k twice */
     int16x8_t w0 = vshlq_n_s16(vreinterpretq_s16_s32(vzip1q_s32(m, m)), 3), w1 = vshlq_n_s16(vreinterpretq_s16_s32(vzip2q_s32(m, m)), 3);
     int16x8_t al = vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(a))), ah = vreinterpretq_s16_u16(vmovl_high_u8(a));
     int16x8_t dl = vshlq_n_s16(vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(b))), al), 4), dh = vshlq_n_s16(vsubq_s16(vreinterpretq_s16_u16(vmovl_high_u8(b)), ah), 4);
     return vcombine_u8(vqmovun_s16(vaddq_s16(al, vqdmulhq_s16(dl, w0))), vqmovun_s16(vaddq_s16(ah, vqdmulhq_s16(dh, w1))));   /* (twice the product, its upper half) */
 }
+static inline P4 p4_toward(P4 a, P4 b, I4 k) { return p4_toward2(a, b, vorrq_s32(k, vshlq_n_s32(k, 16))); }
+
+typedef uint16x8_t W8;
+static inline W8 w8(int v) { return vdupq_n_u16((uint16_t)v); }
+static inline W8 w8_bytes(const uint8_t *p) { return vmovl_u8(vld1_u8(p)); }
+static inline W8 w8_add(W8 a, W8 b) { return vaddq_u16(a, b); }
+static inline W8 w8_less(W8 a, W8 b) { return vqsubq_u16(a, b); }
+static inline W8 w8_most(W8 a, int b) { return vminq_u16(a, w8(b)); }
+static inline W8 w8_mul(W8 a, W8 b) { return vmulq_u16(a, b); }
+static inline W8 w8_keep(W8 a, I4 lo, I4 hi) { return vandq_u16(a, vcombine_u16(vmovn_u32(vreinterpretq_u32_s32(lo)), vmovn_u32(vreinterpretq_u32_s32(hi)))); }
+#define w8_shl(a, n) vshlq_n_u16(a, n)
+#define w8_shr(a, n) vshrq_n_u16(a, n)
+static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { return p4_toward2(a, b, vreinterpretq_s32_u16(vzip1q_u16(k, k))); }
+static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { return p4_toward2(a, b, vreinterpretq_s32_u16(vzip2q_u16(k, k))); }
 
 #else
 
@@ -265,9 +295,27 @@ static inline P4 p4_load(const uint32_t *p) { FOUR_EACH(P4, p[i]); }
 static inline void p4_store(uint32_t *p, P4 a) { for (int i = 0; i < 4; i++) p[i] = a.v[i]; }
 static inline P4 p4_or(P4 a, P4 b) { FOUR_EACH(P4, a.v[i] | b.v[i]); }
 static inline P4 p4_add(P4 a, P4 b) { P4_EACH(x + y > 255 ? 255 : x + y); }
+static inline P4 p4_keep(P4 a, I4 m) { FOUR_EACH(P4, a.v[i] & (uint32_t)m.v[i]); }
 static inline P4 p4_mix(P4 a, P4 b, I4 k) { P4_EACH((x * (256 - k.v[i]) + y * k.v[i]) >> 8); }
 static inline P4 p4_toward(P4 a, P4 b, I4 k) { P4_EACH(x + (((y - x) * k.v[i]) >> 8)); }
 #undef P4_EACH
+
+typedef struct { uint16_t v[8]; } W8;
+#define EIGHT_EACH(sum) do { W8 r; for (int i = 0; i < 8; i++) r.v[i] = (uint16_t)(sum); return r; } while (0)
+static inline W8 w8(int v) { EIGHT_EACH(v); }
+static inline W8 w8_bytes(const uint8_t *p) { EIGHT_EACH(p[i]); }
+static inline W8 w8_add(W8 a, W8 b) { EIGHT_EACH(a.v[i] + b.v[i]); }
+static inline W8 w8_less(W8 a, W8 b) { EIGHT_EACH(a.v[i] > b.v[i] ? a.v[i] - b.v[i] : 0); }
+static inline W8 w8_most(W8 a, int b) { EIGHT_EACH(a.v[i] < b ? a.v[i] : b); }
+static inline W8 w8_mul(W8 a, W8 b) { EIGHT_EACH((uint32_t)a.v[i] * b.v[i]); }
+static inline W8 w8_keep(W8 a, I4 lo, I4 hi) { EIGHT_EACH(a.v[i] & (i < 4 ? lo.v[i] : hi.v[i - 4])); }
+static inline W8 w8_shl_(W8 a, int n) { EIGHT_EACH(a.v[i] << n); }
+static inline W8 w8_shr_(W8 a, int n) { EIGHT_EACH(a.v[i] >> n); }
+#define w8_shl(a, n) w8_shl_(a, n)
+#define w8_shr(a, n) w8_shr_(a, n)
+static inline P4 p4_toward_lo(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i]; return p4_toward(a, b, n); }
+static inline P4 p4_toward_hi(P4 a, P4 b, W8 k) { I4 n; for (int i = 0; i < 4; i++) n.v[i] = k.v[i + 4]; return p4_toward(a, b, n); }
+#undef EIGHT_EACH
 #undef FOUR_EACH
 
 #endif
