@@ -1866,13 +1866,6 @@ static inline int s3_at(const S3Row *r, int X, int *ground) {
     }
     return 0;
 }
-/* ... the colour to draw; (ve, ue) the enemies' picture there, or -1 */
-static inline uint32_t s3_pixel(const S3Row *r, int X, int ve, int ue) {
-    int ground, c = s3_at(r, X, &ground);
-    if (!c) return 0xFF000000u;
-    uint32_t m = ground && r->gloss && ve >= 0 && ue >= 0 ? s3_refl[ve][ue] : 0;
-    return m ? s3_glossy(s3_pal[c], m) : s3_pal[c];
-}
 
 /* Most of a layer is empty: the columns between which each of its rows has something (eights of them; the windows, the
  * pointer, the action, the enemies, the party, and the pan's picture of the others), and where the output shows them */

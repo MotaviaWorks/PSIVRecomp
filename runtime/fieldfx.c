@@ -56,13 +56,8 @@ static inline F4 fsin_at4(F4 x, int at) {
 static inline F4 fsin4(F4 x) { return fsin_at4(x, 0); }
 static inline F4 fcos4(F4 x) { return fsin_at4(x, TAB / 4); }
 static inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-/* smoothstep from e0, over 1/inv */
-static inline float smooth(float e0, float inv, float x) {
-    float t = clampf((x - e0) * inv, 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 static inline F4 clamp4(F4 v, float lo, float hi) { return f4_min(f4_max(v, f4(lo)), f4(hi)); }
+/* smoothstep from e0, over 1/inv */
 static inline F4 smooth4(float e0, float inv, F4 x) {
     F4 t = clamp4(f4_mul(f4_sub(x, f4(e0)), f4(inv)), 0.0f, 1.0f);
     return f4_mul(f4_mul(t, t), f4_sub(f4(3.0f), f4_mul(f4(2.0f), t)));
