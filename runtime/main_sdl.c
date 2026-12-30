@@ -660,7 +660,7 @@ static Setting settings[] = {
     {"video.wide_shape", "16:9", "the widescreen's shape: 16:9, or 21:9 for an ultrawide monitor (more of the world on either side; with side panels, wider cards)"},
     {"video.aspect", "square", "square = square pixels; 4:3 = the console's TV shape (pixels a bit narrower)"},
     {"video.filter", "nearest", "nearest = sharp pixels; linear = smoothed; scale2x = the Scale2x / Scale3x filter: stair-steps rounded off, nothing blurred"},
-    {"video.vsync", "off", "on = each picture waits for the display's refresh, so it never tears (on a display that refreshes 60 times a second or more); off = the game keeps its own time"},
+    {"video.vsync", "on", "on (the default) = each picture waits for the display's refresh: it never tears, and on a display of 60, 120, 180 or 240 Hz each stays equally long (left off by itself on one slower than the game); off = the game keeps its own time, which on a 60 Hz display answers a button a hundredth of a second sooner"},
     {"video.between", "off", "an experiment, for a display that refreshes more often than the game's 60 times a second (120, 144, 240): on = as the party walks, the map glides at the display's own rate: pictures between the game's are drawn (V-Sync is then on, whatever video.vsync says); off = the game's own 60 a second"},
     {"audio.volume", "100", "0-200 percent: everything"},
     {"audio.launcher_song", "A4", "the song the launcher plays, by its ID ($81-$B4; A4 = Her Last Breath): chosen in Bonus Modes > Jukebox"},
@@ -799,7 +799,7 @@ static const char *setting_default(const char *key) {
 
 static void load_settings(void) {
     char path[1100], line[600], section[32] = "";
-    int has_sfx_modern = 0;
+    int has_sfx_modern = 0, has_between = 0;
     for (int i = 0; i < NSETTINGS; i++) if (!settings_def[i]) settings_def[i] = SDL_strdup(settings[i].value);
     path_in_home(path, sizeof path, "psiv.ini");
     FILE *f = fopen(path, "r");
@@ -820,6 +820,7 @@ static void load_settings(void) {
         trim(val);
         snprintf(key, sizeof key, "%s.%s", section, line);
         if (!SDL_strcasecmp(key, "enhance.sfx_modern")) has_sfx_modern = 1;
+        if (!SDL_strcasecmp(key, "video.between")) has_between = 1;
         for (int i = 0; i < NSETTINGS; i++)
             if (!SDL_strcasecmp(settings[i].key, key)) snprintf(settings[i].value, sizeof settings[i].value, "%s", val);
     }
@@ -834,6 +835,17 @@ static void load_settings(void) {
             for (int k = 0; k < NSETTINGS; k++)
                 if (!strcmp(settings[k].key, "enhance.sfx_modern"))
                     snprintf(settings[k].value, sizeof settings[k].value, "%s", was_modern ? "on" : "off");
+    }
+    /* V-Sync was off by default until the game took its pace from the display (0.9.4; video.between came with it). A file
+     * from before says off because every setting was written down at the first start, not because anybody chose it: it is
+     * turned on, this once. The file is written anew, so an off in it from here on is the player's own */
+    if (!has_between) {
+        for (int i = 0; i < NSETTINGS; i++) {
+            if (strcmp(settings[i].key, "video.vsync") || !SDL_strcasecmp(settings[i].value, "on")) continue;
+            snprintf(settings[i].value, sizeof settings[i].value, "on");
+            SDL_Log("settings: from before V-Sync was on by default: turned on (Settings > Display has it)");
+        }
+        write_settings(path);
     }
 }
 
@@ -2304,6 +2316,7 @@ static void mid_show(void);
 static uint64_t mid_refresh;                      /* how long the display's refresh is (0: it is no faster than the game, or V-Sync is off) */
 static int mid_each;                              /* how many a frame has; 0: no whole number */
 static int64_t beat_may;                          /* the clock may be moved by so much (beat_by) */
+static int beat_loose;                            /* the display refreshes when a picture comes (G-Sync, FreeSync): there is no beat to keep */
 static void beat_look(void);
 static int beat_many(void) { return vsync_now && mid_refresh && mid_each > 1; }      /* a frame is two refreshes, three, four .. */
 
@@ -2369,15 +2382,16 @@ static void tick_wait(void) {
  * every quarter of a minute, and hold those around it a refresh too long or too short as well, by chance. So with V-Sync
  * on, where the display's rate is nearly the game's, or twice it, or four times, the game keeps the display's beat: a frame
  * is one refresh long (or two, or four), a thousandth faster than the console, which nobody hears, and no picture stays
- * longer than another.
+ * longer than another. (A display with a variable rate has no beat, it goes by the pictures: beat_by.)
  *
  * Two clocks that are to run alike drift apart all the same, by some millionths. Where the display holds back a picture
  * that comes before it has taken the one before (Direct3D 11, told to keep only one waiting), the game's clock runs a
  * little faster than the display's, comes to that edge, and is set back to it each time it is held up (beat_follow): then
  * a picture always waits for its refresh, and one that is late by less than a frame is not late on the display.
  *
- * Not while fast-forwarding or passing the title unseen (they would be held to the display's rate), and not on a display
- * slower than the game (it would slow the game down, and its sound with it). */
+ * Not while fast-forwarding or passing the title unseen (they would be held to the display's rate), not on a display
+ * slower than the game (it would slow the game down, and its sound with it), and not while nobody sees the window: some
+ * desktops take a picture of a hidden one only now and then, or never. */
 
 static double display_hz(const SDL_DisplayMode *dm) {    /* how often it refreshes a second; 0: not known */
     return !dm ? 0 : dm->refresh_rate_numerator > 0 && dm->refresh_rate_denominator > 0
@@ -2400,11 +2414,15 @@ static void beat_set(const SDL_DisplayMode *dm) {
     double hz = display_hz(dm);
     int n = (int)(hz / game + 0.5);
     double each = n > 0 ? hz / n : 0;                    /* pictures a second, n refreshes each */
-    int fits = each > game * 0.996 && each < game * 1.004;    /* (the sound is stretched by a two-hundredth at most) */
+    int fits = each > game * 0.996 && each < game * 1.004, keep;    /* (the sound is stretched by a two-hundredth at most) */
     mid_refresh = hz > 62.0 && hz < 1000.0 ? (uint64_t)(1e9 / hz + 0.5) : 0;
     mid_each = fits ? n : 0;
-    if (beat_is(fits ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS, fits ? n : 0) && fits)
+    keep = fits && !(beat_loose && n > 1);
+    static double told;
+    if (beat_is(keep ? (uint64_t)(1e9 / each + 0.5) : NTSC_FRAME_NS, keep ? n : 0) && keep && (hz < told || hz > told)) {
+        told = hz;
         SDL_Log("v-sync: the display refreshes %.3f times a second, %d for each picture", hz, n);
+    }
 }
 
 /* a picture was shown: did the display hold it up? All of the last eight, by more than the least of the last some hundred:
@@ -2442,7 +2460,8 @@ static uint64_t beat_checked;                            /* when the display was
 static void vsync_update(void) {
     static int slow = -1;
     int asked = !SDL_strcasecmp(setting("video.vsync"), "on"), between = mid_wanted();
-    int want = (asked || between) && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning;
+    int want = (asked || between) && !held(IN_FF) && !continuing_now && dive_wait != 1 && !arena_scanning && frame_count >= test_fast_until &&
+               !(SDL_GetWindowFlags(window) & (SDL_WINDOW_OCCLUDED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
     if (want) {
         uint64_t now = SDL_GetTicksNS();
         if (slow < 0 || !beat_checked || now - beat_checked > 2000000000ull) {     /* (the window may have moved to another display) */
@@ -2866,16 +2885,48 @@ static void mid_learn(uint64_t took) {
 }
 
 /* The display refreshed (at), and a frame's picture, given from `from` on, is to be there `lead` before that: the clock is set
- * by it (since: so many frames after the last time). 1: it was about right. */
+ * by it (since: so many frames after the last time). 1: it was about right.
+ *
+ * A display with a variable rate refreshes when a picture comes: that is always right, and wherever the clock is set, the next
+ * look finds the same. After two big moves that changed nothing it is taken for one, and the game keeps its own time
+ * (beat_loose). A display with a beat goes past that time little by little: if what the looks find moves on and on, there is
+ * one after all (a window and the whole screen may differ in that). */
+static int64_t beat_near(int64_t t, int64_t r) {         /* t as a distance from the nearest refresh */
+    t %= r;
+    return t > r / 2 ? t - r : t < -r / 2 ? t + r : t;
+}
 static int beat_by(uint64_t at, uint64_t from, uint64_t lead, int since) {
     static int off;                                      /* how often in a row it was not */
-    static int64_t of;
-    const int64_t r = (int64_t)mid_refresh, most = since < 4 ? 50000 : 400000;
-    if (of != r) { of = r; beat_may = r; }               /* it may be moved by so much: a refresh at first, then a hair for each frame */
+    static int odd, said;                                /* how often it was not as on the kind of display it is taken for */
+    static int64_t of, was, moved;                       /* what was found before, and how the clock was moved then */
+    static int ago;                                      /* so many frames before (beat_loose) */
+    const int64_t r = (int64_t)mid_refresh, most = since < 4 ? 50000 : 400000, is = (int64_t)((at - from) % mid_refresh);
+    if (of != r) { of = r; beat_may = r; beat_loose = odd = 0; moved = 0; }      /* it may be moved by so much: a refresh at first, then a hair for each frame */
     else if ((beat_may += 50000 * (int64_t)since) > r) beat_may = r;
-    int64_t by = (int64_t)((at - from) % mid_refresh) - (int64_t)lead;       /* (more than 0: it could be given too soon) */
-    if (by > r / 2) by -= r;
-    else if (by < -r / 2) by += r;
+    int64_t by = beat_near(is - was, r);
+    if (beat_loose) {
+        int on = by > r / 6 || by < -r / 6;
+        if ((ago += since) < 3600 && !on) return 1;      /* (a minute: whatever was before that was chance) */
+        odd = on ? odd + 1 : 0;
+        was = is;
+        ago = 0;
+        if (odd < 4) return 1;
+        beat_loose = odd = 0;
+        beat_checked = 0;                                /* (vsync_update asks the display again) */
+        return 0;
+    }
+    if (moved > r / 5 || moved < -r / 5) odd = by < r / 10 && by > -r / 10 ? odd + 1 : 0;
+    was = is;
+    moved = 0;
+    if (odd > 1) {
+        if (!said) SDL_Log("v-sync: this display's rate goes by the game's pictures: it keeps its own time");
+        said = 1;
+        beat_loose = 1;
+        beat_checked = 0;
+        odd = ago = 0;
+        return 1;
+    }
+    by = beat_near(is - (int64_t)lead, r);               /* (more than 0: it could be given too soon) */
     int near = by < r / 6 && by > -r / 6;
     if (near) {                                          /* a little at a time */
         off = 0;
@@ -2886,6 +2937,7 @@ static int beat_by(uint64_t at, uint64_t from, uint64_t lead, int since) {
     by = by > beat_may ? beat_may : by < -beat_may ? -beat_may : by;         /* (all in all the game's pace stays within 0.3 % of its own, whatever is measured) */
     beat_may -= by < 0 ? -by : by;
     next_deadline += (uint64_t)by;
+    moved = by;
     return near;
 }
 

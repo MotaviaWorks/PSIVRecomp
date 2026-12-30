@@ -107,7 +107,7 @@ M, R3 or a tap on it opens the whole map (the game and its music run on under it
 drag, zoom, read the places' names, and click a spot to have the party walk there. *Explored* shows only where you have been.
 **Smoothing** (Display page) has three choices: Off, Soft (it now looks the same with a text box
 or a menu up as without, and in battles) and Scale2x, which rounds off the pixels' stair-steps
-without blurring, in battles too; **V-Sync** (Display page; off unless you turn it on) makes each picture wait for the
+without blurring, in battles too; **V-Sync** (Display page; on unless you turn it off) makes each picture wait for the
 display: no tearing, and on a 60, 120 or 240 Hz screen every picture stays equally long.
 **Mode: Classic** (on the Game page) switches every
 addition off and gives you the original game. The Sound page has a slider

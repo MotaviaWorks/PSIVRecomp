@@ -488,7 +488,8 @@ benefit owners." He does not own one.
   port's text, menus and panels are drawn. On pixels that hold still, a text-box frame and a plain frame
   now differ by at most one colour level at window scales 2, 3 and 4 (they differed by 35 on average).
   Cost at 4 times: about 0.8 ms a frame on eight cores, 3.8 ms on one.
-- **Issue 5** (V-Sync): `video.vsync`, off by default. The game's own 59.92 Hz pacing stays; the wait for
+- **Issue 5** (V-Sync): `video.vsync`, off by default (on since 2026-12-30: PsiLok, once it took its pace from the
+  display, below). The game's own 59.92 Hz pacing stays; the wait for
   the display is kept out of the frame time `detail_watch` measures. Off while fast forwarding, while the
   title goes by unseen, and on a display under 59 Hz. Not tried on a real display yet (Hermes runs the app
   off-screen): only that the renderer accepts it and the log says so.
@@ -538,10 +539,14 @@ before; built with -ffp-contract=off, all 87,790 frames compared there are the s
 - **The pace** (`show_wait`, `tick_wait`): a picture used to be shown when it was ready, so its moment moved with the work. Now each is shown a constant
   time after its frame began (what the slowest of the last 256 needed, and a little), and the buttons are read after that wait, right before the
   game asks: more even and less delay at once (press to picture at 60 Hz: 52 -> 35 ms, with V-Sync 53 -> 44).
-- **V-Sync** locks to the display where its refresh is a whole number of the game's frames; the sound follows (at most 0.4 %).
+- **V-Sync** locks to the display where its refresh is a whole number of the game's frames; the sound follows (at most 0.4 %). On by default since
+  2026-12-30 (PsiLok). A settings file from before says off only because every setting is written down at the first start: one without `video.between`
+  is switched on, once. A display with a variable rate (G-Sync, FreeSync) refreshes when a picture comes, so there is no beat to find: after two big
+  moves of the clock that changed nothing the game keeps its own time (`beat_loose`), and looks once a second whether that has changed. A hidden
+  window gets no V-Sync: SDL holds each of its pictures for 50 ms on Wayland. All this on a stand-in display (Hermes has none); not yet on a real one.
 - **Too slow a machine** leaves up to three pictures out rather than slowing the game (and its music) down.
 - **The launcher, the openings, the film and the flights** run on the display's own pace (`scene_begin` .. `scene_wait`), each picture for the moment it is shown.
-- **Found on the way: the opening film could end the game** (0.9.2, with the film pack): a cloud exactly opposite the star gave `powf` a number a
+- **Found on the way: the opening film could end the game** (0.9.2, with the film pack; mended in 0.9.3): a cloud exactly opposite the star gave `powf` a number a
   hair below 0, and what came out was used to look up a color. Two lines (`legend.c`, `tour.c`).
 - **Pictures between the game's** (Settings > Display > Map motion; `video.between`, `runtime/between.c`): an experiment, off by default. On a display faster
   than the game the map glides at the display's rate while the party walks. The frame's own picture is moved back along the map's way; figures that did not

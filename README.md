@@ -788,14 +788,18 @@ unknown one goes in that section):
   (`runtime/smooth.c`), so the picture no longer turns sharp whenever a text
   box comes up. The port's own text, menus and panels stay crisp either way.
 
-- **V-Sync** (Display; off / on, `video.vsync`): on, each picture waits for
+- **V-Sync** (Display; on by default, `video.vsync`): each picture waits for
   the display's refresh, so it never tears. Where the display refreshes a
   whole number of times for each of the game's pictures (60, 120, 180 or 240
   times a second, within 0.4 %), the game takes its pace from the display,
   and each picture stays exactly as long as the next. On any other (75, 144,
-  165) the game keeps its own time, 59.92 pictures a second. It is left off
-  while fast forwarding and on a display slower than the game; `psiv.log`
-  says `v-sync: on` when it takes, and the pace it found.
+  165), and on one whose rate goes by the pictures (G-Sync, FreeSync), the
+  game keeps its own time, 59.92 pictures a second. V-Sync is left off while
+  fast forwarding, while the window is hidden, and on a display slower than
+  the game; `psiv.log` says `v-sync: on` when it takes, and the pace it
+  found. Off, a button is answered about a hundredth of a second sooner on a
+  60 Hz display, and just as soon at 120 or 240 Hz. Until 0.9.3 it was off by
+  default: a `psiv.ini` from then is switched on once.
 
 - **Map motion** (Settings > Display; an experiment, Original by default):
   for a display faster than the game. The game moves the map two of its
