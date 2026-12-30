@@ -3173,12 +3173,22 @@ int depth_compose(const VdpLine *lines, int w, int h, uint32_t *out, int out_str
     memset(pop_ysum, 0, sizeof pop_ysum);
     for (int y = 0; y < h; y++) {
         const VdpLine *l = &lines[y];
+        for (int n = 1; n < NLAYERS; n++) memset(layer[n][y], 0, (size_t)w);
+        memset(party_under[y], 0, (size_t)w);
         for (int x = 0; x < w; x++) {
+            if (!(x & 7) && x + 8 <= w && !get8(l->sprite + x)) {   /* eight with the background alone, or with the window: most are */
+                uint64_t in = some8(get8(l->win_in + x)), over = in ? get8(l->window + x) : get8(l->plane_a + x);
+                if (in == EACH8 || !(in | over)) {
+                    uint64_t under = get8(l->plane_b + x);
+                    put8(&layer[L_BG][y][x], pick8(some8(under), under, EACH8 * (uint8_t)(l->backdrop | 0x40)));
+                    put8(&layer[L_UI][y][x], over);
+                    x += 7;
+                    continue;
+                }
+            }
             uint8_t b = l->plane_b[x], s = l->sprite[x];
             uint8_t a = l->win_in[x] ? l->window[x] : l->plane_a[x];
             uint16_t tile = l->plane_a_tile[x] & 0x7FF;
-            for (int n = 1; n < NLAYERS; n++) layer[n][y][x] = 0;
-            party_under[y][x] = 0;
             layer[L_BG][y][x] = b ? b : (uint8_t)(l->backdrop | 0x40);   /* never transparent */
             if (a) {
                 /* (one of the party at low priority: the game draws the one an enemy's technique lands

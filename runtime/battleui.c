@@ -895,7 +895,7 @@ static float mrand(void) {                                     /* xorshift: 0..1
     return (float)(mote_rng & 0xFFFFFF) / 16777216.0f;
 }
 
-/* a box blur of radius r, in place (tmp: scratch of the same size) */
+/* a box blur of radius r, in place (tmp: scratch of the same size; w at most AURA_W) */
 static void box_blur(float *f, float *tmp, int w, int h, int r) {
     float inv = 1.0f / (float)(2 * r + 1);
     for (int y = 0; y < h; y++) {
@@ -908,29 +908,15 @@ static void box_blur(float *f, float *tmp, int w, int h, int r) {
             if (x - r >= 0) acc -= s[x - r];
         }
     }
-    for (int x = 0; x < w; x++) {
-        float acc = 0;
-        for (int y = 0; y <= r && y < h; y++) acc += tmp[y * w + x];
-        for (int y = 0; y < h; y++) {
-            f[y * w + x] = acc * inv;
-            if (y + r + 1 < h) acc += tmp[(y + r + 1) * w + x];
-            if (y - r >= 0) acc -= tmp[(y - r) * w + x];
-        }
+    float down[AURA_W] = {0};                          /* (the columns side by side) */
+    for (int y = 0; y <= r && y < h; y++)
+        for (int x = 0; x < w; x++) down[x] += tmp[y * w + x];
+    for (int y = 0; y < h; y++) {
+        float *d = f + y * w;
+        for (int x = 0; x < w; x++) d[x] = down[x] * inv;
+        if (y + r + 1 < h) for (int x = 0; x < w; x++) down[x] += tmp[(y + r + 1) * w + x];
+        if (y - r >= 0) for (int x = 0; x < w; x++) down[x] -= tmp[(y - r) * w + x];
     }
-}
-
-static float field_at(const float *f, int w, int h, int x, int y) {
-    return x < 0 || y < 0 || x >= w || y >= h ? 0.0f : f[y * w + x];
-}
-
-static float bilinear(const float *f, int w, int h, float x, float y) {
-    x -= 0.5f; y -= 0.5f;
-    int x0 = (int)floorf(x), y0 = (int)floorf(y);
-    float fx = x - (float)x0, fy = y - (float)y0;
-    float a = field_at(f, w, h, x0, y0), b = field_at(f, w, h, x0 + 1, y0);
-    float c = field_at(f, w, h, x0, y0 + 1), d = field_at(f, w, h, x0 + 1, y0 + 1);
-    float top = a + (b - a) * fx;
-    return top + (c + (d - c) * fx - top) * fy;
 }
 
 static uint32_t mix_rgb(uint32_t a, uint32_t b, float t) {
@@ -967,36 +953,77 @@ static int party_px(const VdpLine *l, int x) {
 }
 
 /* the aura's light on the picture, a row at a time (in pieces on several
- * cores, par.h): the halo and the rim, sampled from their blurred fields */
+ * cores, par.h): the halo and the rim, sampled from their blurred fields. A
+ * row of a field is stretched to the picture's columns once; a pixel is then
+ * a step from one such row toward the next */
+#define AURA_ACROSS 640                                        /* (4 times the size, at the closest camera: 576) */
 static float aura_glow[AURA_W * AURA_H], aura_rim[AURA_W * AURA_H];
 static uint8_t aura_occ[AURA_W * AURA_H];
 typedef struct {
-    int X0, X1, Y0, rw, rh, fx0, fy0;
-    float s, bx, by, a;
+    int X0, n, Y0, rw, rh, fy0;
+    float s, by, a;
     uint32_t glow_rgb, rim_rgb;
+    int16_t on[AURA_ACROSS], col[AURA_ACROSS];                 /* a picture's column: the field's it is on; the one before its middle ... */
+    float frac[AURA_ACROSS];                                   /* ... and how far it is toward the next */
 } AuraRows;
+
+/* row y of a field across the picture (outside of the field: nothing) */
+static void aura_across(const AuraRows *q, const float *f, int y, float *out) {
+    float line[AURA_W + 4] = {0};
+    if (y >= 0 && y < q->rh) memcpy(line + 2, f + y * q->rw, (size_t)q->rw * sizeof *line);
+    for (int i = 0; i < q->n; i++) {
+        float a = line[q->col[i] + 2], b = line[q->col[i] + 3];
+        out[i] = a + (b - a) * q->frac[i];
+    }
+}
+
+/* a light's colour, k of it, in each of four pixels */
+static P4 light4(uint32_t rgb, F4 k) {
+    I4 r = f4_int(f4_mul(f4((float)(rgb >> 16 & 255)), k)), g = f4_int(f4_mul(f4((float)(rgb >> 8 & 255)), k)), b = f4_int(f4_mul(f4((float)(rgb & 255)), k));
+    return p4_of(i4_or(i4_or(i4_shl(r, 16), i4_shl(g, 8)), b));
+}
 
 static void aura_rows(void *ctx, int r0, int r1) {
     const AuraRows *q = ctx;
-    const float *glow = aura_glow, *rim = aura_rim;
-    const uint8_t *occ = aura_occ;
-    int X0 = q->X0, X1 = q->X1, rw = q->rw, rh = q->rh, fx0 = q->fx0, fy0 = q->fy0;
-    float s = q->s, bx = q->bx, by = q->by, a = q->a;
-    uint32_t glow_rgb = q->glow_rgb, rim_rgb = q->rim_rgb;
+    float rows[4][AURA_ACROSS] = {{0}}, *g0 = rows[0], *g1 = rows[1], *e0 = rows[2], *e1 = rows[3];   /* glow, rim: the row above, the row below */
+    uint32_t bare[AURA_ACROSS] = {0};                          /* all ones where none of the party stands */
+    int n = q->n, above = -1000, on = -1000;
+    const F4 none = f4(0.0f), full = f4(1.0f), least = f4(0.002f), more = f4(2.4f), glow_k = f4(q->a * 0.6f), rim_k = f4(q->a * 0.4f);
     for (int Y = q->Y0 + r0; Y < q->Y0 + r1; Y++) {
-        float ly = (((float)Y + 0.5f) / S - by) / s - (float)fy0;
-        int iy = (int)floorf(ly);
-        uint32_t *row = cv.px + (size_t)Y * (size_t)cv.stride;
-        for (int X = X0; X < X1; X++) {
-            float lx = (((float)X + 0.5f) / S - bx) / s - (float)fx0;
-            int ix = (int)floorf(lx);
-            if (ix >= 0 && iy >= 0 && ix < rw && iy < rh && occ[iy * rw + ix]) continue;
-            float g = bilinear(glow, rw, rh, lx, ly), e = bilinear(rim, rw, rh, lx, ly);
-            if (g <= 0.002f && e <= 0.002f) continue;
-            g = fminf(1.0f, g * 2.4f);
-            e = fminf(1.0f, e * 2.4f);
-            add_light(&row[X], glow_rgb, a * 0.6f * g * sqrtf(g));
-            add_light(&row[X], rim_rgb, a * 0.4f * e);
+        float ly = (((float)Y + 0.5f) / S - q->by) / q->s - (float)q->fy0;
+        int iy = (int)floorf(ly), y0 = (int)floorf(ly - 0.5f);
+        if (y0 != above) {
+            if (y0 == above + 1) {
+                float *t = g0; g0 = g1; g1 = t;
+                t = e0; e0 = e1; e1 = t;
+            } else {
+                aura_across(q, aura_glow, y0, g0);
+                aura_across(q, aura_rim, y0, e0);
+            }
+            aura_across(q, aura_glow, y0 + 1, g1);
+            aura_across(q, aura_rim, y0 + 1, e1);
+            above = y0;
+        }
+        if (iy != on) {
+            const uint8_t *occ = iy >= 0 && iy < q->rh ? aura_occ + iy * q->rw : NULL;
+            for (int i = 0; i < n; i++) bare[i] = occ && q->on[i] >= 0 && q->on[i] < q->rw && occ[q->on[i]] ? 0 : 0xFFFFFFFFu;
+            on = iy;
+        }
+        const F4 down = f4(ly - 0.5f - (float)y0);
+        uint32_t *row = cv.px + (size_t)Y * (size_t)cv.stride + (size_t)q->X0, tail[4] = {0};
+        for (int i = 0; i < n; i += 4) {
+            F4 g = f4_load(g0 + i), e = f4_load(e0 + i);
+            g = f4_add(g, f4_mul(f4_sub(f4_load(g1 + i), g), down));
+            e = f4_add(e, f4_mul(f4_sub(f4_load(e1 + i), e), down));
+            I4 some = i4_and(i4_or(f4_less(least, g), f4_less(least, e)), i4_load(bare + i));
+            if (!i4_which(some)) continue;
+            g = f4_min(full, f4_mul(f4_max(g, none), more));
+            e = f4_min(full, f4_mul(f4_max(e, none), more));
+            P4 halo = p4_keep(light4(q->glow_rgb, f4_mul(f4_mul(glow_k, g), f4_sqrt(g))), some), edge = p4_keep(light4(q->rim_rgb, f4_mul(rim_k, e)), some);
+            uint32_t *d = row + i;
+            if (i + 4 > n) { memcpy(tail, d, (size_t)(n - i) * sizeof *d); d = tail; }
+            p4_store(d, p4_or(p4_add(p4_add(p4_load(d), halo), edge), p4_keep(p4(0xFF000000u), some)));
+            if (d == tail) memcpy(row + i, tail, (size_t)(n - i) * sizeof *d);
         }
     }
 }
@@ -1030,11 +1057,10 @@ static void draw_aura(int k, uint32_t glow_rgb, uint32_t rim_rgb, float strength
     for (int i = 0; i < 3; i++) box_blur(glow, tmp, rw, rh, 4);
     box_blur(rim, tmp, rw, rh, 1);
     /* the halo shimmers, a slow pattern flowing upward */
+    float sway[AURA_W];
+    for (int x = 0; x < rw; x++) sway[x] = 1.7f * sinf((float)x * 0.35f + t * 1.3f);
     for (int y = 0; y < rh; y++)
-        for (int x = 0; x < rw; x++) {
-            float w = sinf((float)x * 0.35f + t * 1.3f);
-            glow[y * rw + x] *= 0.78f + 0.22f * sinf((float)y * 0.45f + t * 5.0f + 1.7f * w);
-        }
+        for (int x = 0; x < rw; x++) glow[y * rw + x] *= 0.78f + 0.22f * sinf((float)y * 0.45f + t * 5.0f + sway[x]);
 
     float s, bx, by;
     party_xform(&s, &bx, &by);
@@ -1044,8 +1070,19 @@ static void draw_aura(int k, uint32_t glow_rgb, uint32_t rim_rgb, float strength
     if (Y0 < cv.y0) Y0 = cv.y0;
     if (X1 > cv.x1) X1 = cv.x1;
     if (Y1 > cv.y1) Y1 = cv.y1;
-    AuraRows q = {X0, X1, Y0, rw, rh, fx0, fy0, s, bx, by, strength * fade, glow_rgb, rim_rgb};
-    par_rows(aura_rows, &q, Y1 - Y0);
+    if (X1 > X0 + AURA_ACROSS) X1 = X0 + AURA_ACROSS;
+    static AuraRows q;
+    q.X0 = X0; q.n = X1 - X0; q.Y0 = Y0; q.rw = rw; q.rh = rh; q.fy0 = fy0;
+    q.s = s; q.by = by; q.a = strength * fade;
+    q.glow_rgb = glow_rgb; q.rim_rgb = rim_rgb;
+    for (int i = 0; i < q.n; i++) {
+        float lx = (((float)(X0 + i) + 0.5f) / S - bx) / s - (float)fx0, x = lx - 0.5f;
+        int c = (int)floorf(x);
+        q.on[i] = (int16_t)floorf(lx);
+        q.col[i] = (int16_t)(c < -2 ? -2 : c > rw ? rw : c);
+        q.frac[i] = x - (float)c;
+    }
+    if (q.n > 0) par_rows(aura_rows, &q, Y1 - Y0);
 
     if (!with_motes) return;
     /* motes: born just outside the figure (above the dock) */

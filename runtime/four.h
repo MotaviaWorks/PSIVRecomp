@@ -90,6 +90,7 @@ static inline I4 i4_bytes(const uint8_t *p) {
 
 typedef __m128i P4;                      /* four 0xAARRGGBB pixels */
 static inline P4 p4(uint32_t c) { return _mm_set1_epi32((int)c); }
+static inline P4 p4_of(I4 a) { return a; }                                    /* four whole numbers as four pixels */
 static inline P4 p4_load(const uint32_t *p) { return _mm_loadu_si128((const __m128i *)(const void *)p); }
 static inline void p4_store(uint32_t *p, P4 a) { _mm_storeu_si128((__m128i *)(void *)p, a); }
 static inline P4 p4_or(P4 a, P4 b) { return _mm_or_si128(a, b); }
@@ -213,6 +214,7 @@ static inline I4 i4_bytes(const uint8_t *p) {
 
 typedef uint8x16_t P4;
 static inline P4 p4(uint32_t c) { return vreinterpretq_u8_u32(vdupq_n_u32(c)); }
+static inline P4 p4_of(I4 a) { return vreinterpretq_u8_s32(a); }
 static inline P4 p4_load(const uint32_t *p) { return vld1q_u8((const uint8_t *)p); }
 static inline void p4_store(uint32_t *p, P4 a) { vst1q_u8((uint8_t *)p, a); }
 static inline P4 p4_or(P4 a, P4 b) { return vorrq_u8(a, b); }
@@ -311,6 +313,7 @@ static inline I4 i4_bytes(const uint8_t *p) { FOUR_EACH(I4, p[i]); }
 typedef struct { uint32_t v[4]; } P4;
 #define P4_EACH(sum) do { P4 r; for (int i = 0; i < 4; i++) { r.v[i] = 0; for (int s = 0; s < 32; s += 8) { int x = (int)(a.v[i] >> s & 255), y = (int)(b.v[i] >> s & 255); r.v[i] |= (uint32_t)(sum) << s; } } return r; } while (0)
 static inline P4 p4(uint32_t c) { FOUR_EACH(P4, c); }
+static inline P4 p4_of(I4 a) { FOUR_EACH(P4, (uint32_t)a.v[i]); }
 static inline P4 p4_load(const uint32_t *p) { FOUR_EACH(P4, p[i]); }
 static inline void p4_store(uint32_t *p, P4 a) { for (int i = 0; i < 4; i++) p[i] = a.v[i]; }
 static inline P4 p4_or(P4 a, P4 b) { FOUR_EACH(P4, a.v[i] | b.v[i]); }
