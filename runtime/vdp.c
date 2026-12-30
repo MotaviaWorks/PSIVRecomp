@@ -3,6 +3,7 @@
  * observing a transfer in progress (it waits on nothing but VInt_Flag).
  */
 #include "vdp.h"
+#include "eight.h"
 #include "frame.h"
 #include "m68k.h"
 
@@ -22,7 +23,6 @@ void vdp_reset(void) {
     vdp.reg[15] = 2;
 }
 
-int vdp_width(void) { return (vdp.reg[12] & 0x81) ? 320 : 256; }
 int vdp_height(void) { return (vdp.reg[1] & 0x08) ? 240 : 224; }
 int vdp_hint_enabled(void) { return (vdp.reg[0] & 0x10) != 0; }
 int vdp_vint_enabled(void) { return (vdp.reg[1] & 0x20) != 0; }
@@ -244,18 +244,20 @@ void vdp_plane_xy(int plane, int x, int y, int *px, int *py) {
     *py = (y + plane_vscroll(plane, x, vdp_width())) & (ph - 1);
 }
 
-/* pixel of a tile in `vram`: entry = name-table word, tx/ty = pixel inside the 8x8 cell */
-static uint8_t tile_pixel_in(const uint8_t *vram, uint16_t entry, int tx, int ty) {
-    if (entry & 0x0800) tx = 7 - tx;
+/* Everything about a pixel but its colour (whose tile it is, that tile's palette line, its place in the plane) is the same
+ * for all of its tile's row: worked out once for those eight (eight.h), a line is a fifth of the work. */
+/* a row (ty) of the 8 x 8 tile a name-table word names, its pixels in `vram`: colour 1-15 with the word's palette line << 4
+ * and its priority ($80), 0 where the tile has none; the word's flips done */
+static inline uint64_t tile_row(const uint8_t *vram, uint16_t entry, int ty) {
     if (entry & 0x1000) ty = 7 - ty;
-    uint32_t a = (uint32_t)(entry & 0x07FF) * 32 + (uint32_t)ty * 4 + (uint32_t)(tx >> 1);
-    uint8_t b = vram[a & 0xFFFF];
-    uint8_t px = (tx & 1) ? (b & 0x0F) : (b >> 4);
-    if (!px) return 0;
-    return (uint8_t)((entry >> 13 & 3) << 4 | px | (entry & 0x8000 ? 0x80 : 0));
+    const uint8_t *t = &vram[(uint32_t)(entry & 0x07FF) * 32 + (uint32_t)ty * 4];
+    uint64_t v = (uint32_t)t[0] | (uint32_t)t[1] << 8 | (uint32_t)t[2] << 16 | (uint32_t)t[3] << 24;
+    v = (v | v << 16) & 0x0000FFFF0000FFFFull;                /* a byte in every two ... */
+    v = (v | v << 8) & 0x00FF00FF00FF00FFull;
+    v = (v >> 4 & 0x000F000F000F000Full) | (v & 0x000F000F000F000Full) << 8;   /* ... its two pixels, a byte each */
+    if (entry & 0x0800) v = turn8(v);
+    return v | some8(v) * (uint64_t)((entry >> 13 & 3) << 4 | (entry >> 8 & 0x80));
 }
-
-static uint8_t tile_pixel(uint16_t entry, int tx, int ty) { return tile_pixel_in(vdp.vram, entry, tx, ty); }
 
 static uint16_t nt_entry(uint32_t base, int cx, int cy, int wcells) {
     uint32_t a = (base + ((uint32_t)cy * (uint32_t)wcells + (uint32_t)cx) * 2) & 0xFFFF;
@@ -267,68 +269,92 @@ uint16_t vdp_plane_entry(int plane, int px, int py) {
     return nt_entry(plane_base(plane), px >> 3, py >> 3, wcells);
 }
 
+/* n (1-8) of eight into a line of ours; the eight bytes whole where there is room for them (what is over is under the
+ * next tile's, or past the line's end) */
+static inline void lay8(uint8_t *line, int at, int n, uint64_t v) {
+    if (at + 8 <= VDP_MAX_W) put8(line + at, v);
+    else for (int k = 0; k < n; k++) line[at + k] = (uint8_t)(v >> (k * 8));
+}
+static inline void lay8_words(uint16_t *line, int at, int n, uint16_t v) {
+    if (at + 8 <= VDP_MAX_W) n = 8;
+    for (int k = 0; k < n; k++) line[at + k] = v;
+}
+
 /* each renderer draws screen columns x0 .. x0+width-1 into out[0..width-1];
  * mode_w is the mode's own width (320 or 256): widescreen draws beyond it */
-static void render_plane(int y, int plane, uint8_t *out, uint16_t *entries, uint8_t *txy, uint8_t *under,
-                         uint16_t *cells_out, int x0, int width, int mode_w) {
+static inline void render_plane(int y, int plane, uint8_t *out, VdpLine *l, int x0, int width, int mode_w) {
     int wcells = plane_cells(vdp.reg[16] & 3), hcells = plane_cells(vdp.reg[16] >> 4 & 3);
     uint32_t base = plane_base(plane);
     int hscroll = plane_hscroll(plane, y);
     int pw = wcells * 8, ph = hcells * 8;
-    for (int i = 0; i < width; i++) {
-        int x = x0 + i;
-        int vscroll = plane_vscroll(plane, x, mode_w);
-        int px = (x - hscroll) & (pw - 1);
-        int py = (y + vscroll) & (ph - 1);
+    int columns = vdp.reg[11] >> 2 & 1;                       /* (every two cells with a vertical scroll of their own) */
+    int vscroll = plane_vscroll(plane, 0, mode_w);
+    const VdpCellArt *art = plane == 0 ? vdp_plane_a_art : vdp_plane_b_art;
+    for (int i = 0, n; i < width; i += n) {                   /* a tile at a time: n of its columns, from the one at i */
+        int x = x0 + i, px = (x - hscroll) & (pw - 1), margin = (unsigned)x >= (unsigned)mode_w;
+        n = 8 - (px & 7);
+        if (x < 0) { if (x + n > 0) n = -x; }                 /* (not across the edges of the mode's own picture) */
+        else if (x < mode_w && x + n > mode_w) n = mode_w - x;
+        if (columns) {
+            vscroll = plane_vscroll(plane, x, mode_w);
+            if (!margin && (x & 15) + n > 16) n = 16 - (x & 15);
+        }
+        if (n > width - i) n = width - i;
+        int py = (y + vscroll) & (ph - 1), row = py & 7, drop = (px & 7) * 8;
+        int cell = (py >> 3) * 64 + (px >> 3), known = wcells == 64 && py < 256;   /* (one of the 64 x 32 a hook knows) */
+        uint64_t txy = (0x0706050403020100ull + EACH8 * (uint64_t)(row << 3)) >> drop;
         uint16_t e = nt_entry(base, px >> 3, py >> 3, wcells);
-        if ((unsigned)x >= (unsigned)mode_w && vdp_margin_entry) {   /* widescreen margins (widemap.c) */
+        if (margin && vdp_margin_entry) {                     /* widescreen margins (widemap.c) */
             int m = vdp_margin_entry(plane, x, y, px, py);
             if (m == -2) {
-                out[i] = 0;
-                if (entries) entries[i] = 0;
-                if (txy) txy[i] = (uint8_t)((px & 7) | (py & 7) << 3);
-                if (under) under[i] = 0;
-                if (cells_out) cells_out[i] = 0xFFFF;
+                lay8(out, i, n, 0);
+                if (plane == 0) {
+                    lay8_words(l->plane_a_tile, i, n, 0);
+                    lay8(l->plane_a_txy, i, n, txy);
+                    lay8(l->plane_a_under, i, n, 0);
+                    lay8_words(l->plane_a_cell, i, n, 0xFFFF);
+                }
                 continue;
             }
             if (m >= 0) e = (uint16_t)m;
         }
         const uint8_t *src = vdp.vram;
-        uint8_t below = 0;
+        uint64_t below = 0, behind = 0;
         uint16_t back = 0xFFFF;
-        if (plane == 0 && vdp_plane_a_override && wcells == 64 && py < 256) {
-            int cell = (py >> 3) * 64 + (px >> 3);
+        if (plane == 0 && vdp_plane_a_override && known) {
             uint16_t o = vdp_plane_a_override[cell];
             if (o != 0xFFFF) {
                 e = o;
                 if (vdp_plane_a_flags) {
-                    below = vdp_plane_a_flags[cell] & 1;
+                    if (vdp_plane_a_flags[cell] & 1) below = EACH8;
                     if ((vdp_plane_a_flags[cell] & 2) && vdp_tile_shadow) src = vdp_tile_shadow;
                 }
             }
             if (vdp_plane_a_back && vdp_tile_shadow) back = vdp_plane_a_back[cell];
         }
-        out[i] = tile_pixel_in(src, e, px & 7, py & 7);
-        if (back != 0xFFFF) {                     /* someone behind (or in front of a low cell) */
-            uint8_t p = tile_pixel_in(vdp_tile_shadow, back, px & 7, py & 7);
-            if (p && (!out[i] || ((back & 0x8000) && !(e & 0x8000)))) {
-                out[i] = p;
-                e = back;
-                below = 1;
+        uint64_t v = tile_row(src, e, row) >> drop;
+        if (back != 0xFFFF) {                                 /* someone behind (or in front of a low cell) */
+            uint64_t p = tile_row(vdp_tile_shadow, back, row) >> drop;
+            behind = some8(p);
+            if (!((back & 0x8000) && !(e & 0x8000))) behind &= ~some8(v);
+            v = pick8(behind, p, v);
+            below |= behind;
+        }
+        if (art && known && art[cell].px) {                   /* a mod's picture for this cell */
+            const VdpCellArt *ca = &art[cell];
+            for (int k = 0; k < n; k++) {
+                uint8_t c = ca->px[row * 8 + (px & 7) + k];
+                if (c != 0xFF) v = (v & ~(0xFFull << (k * 8))) | (uint64_t)((c & 15) ? (c & 15) | ca->attr : 0) << (k * 8);
             }
         }
-        const VdpCellArt *art = plane == 0 ? vdp_plane_a_art : plane == 1 ? vdp_plane_b_art : NULL;
-        if (art && wcells == 64 && py < 256) {                                 /* a mod's picture for this cell */
-            const VdpCellArt *ca = &art[(py >> 3) * 64 + (px >> 3)];
-            if (ca->px) {
-                uint8_t v = ca->px[(py & 7) * 8 + (px & 7)];
-                if (v != 0xFF) out[i] = (v & 15) ? (uint8_t)((v & 15) | ca->attr) : 0;
-            }
+        lay8(out, i, n, v);
+        if (plane == 0) {
+            lay8_words(l->plane_a_tile, i, n, e);
+            for (int k = 0; behind && k < n; k++) if (behind >> (k * 8) & 1) l->plane_a_tile[i + k] = back;
+            lay8(l->plane_a_txy, i, n, txy);
+            lay8(l->plane_a_under, i, n, below);
+            lay8_words(l->plane_a_cell, i, n, known ? (uint16_t)cell : 0xFFFF);
         }
-        if (entries) entries[i] = e;
-        if (txy) txy[i] = (uint8_t)((px & 7) | (py & 7) << 3);
-        if (under) under[i] = below;
-        if (cells_out) cells_out[i] = wcells == 64 && py < 256 ? (uint16_t)((py >> 3) * 64 + (px >> 3)) : 0xFFFF;
     }
 }
 
@@ -339,13 +365,19 @@ static void render_window(int y, uint8_t *out, uint8_t *in_out, int x0, int widt
     int hpos = (vdp.reg[17] & 0x1F) * 16, right = vdp.reg[17] & 0x80;
     int vpos = (vdp.reg[18] & 0x1F) * 8, down = vdp.reg[18] & 0x80;
     int line_in = down ? y >= vpos : y < vpos;
-    for (int i = 0; i < width; i++) {
-        int x = x0 + i;                           /* widescreen margins: never window */
-        int in = x >= 0 && x < mode_w && (line_in || (right ? x >= hpos : x < hpos));
-        in_out[i] = (uint8_t)in;
-        if (!in) { out[i] = 0; continue; }
-        uint16_t e = nt_entry(base, x >> 3, y >> 3, wcells);
-        out[i] = tile_pixel(e, x & 7, y & 7);
+    int a = !line_in && right ? hpos : 0, b = line_in || right ? mode_w : hpos;   /* the columns it has */
+    if (b > mode_w) b = mode_w;                               /* widescreen margins: never window */
+    if (a < x0) a = x0;
+    if (b > x0 + width) b = x0 + width;
+    memset(in_out, 0, (size_t)width);
+    memset(out, 0, (size_t)width);
+    if (a >= b) return;
+    memset(in_out + (a - x0), 1, (size_t)(b - a));
+    for (int x = a, n; x < b; x += n) {
+        uint64_t v = tile_row(vdp.vram, nt_entry(base, x >> 3, y >> 3, wcells), y & 7) >> ((x & 7) * 8);
+        n = 8 - (x & 7) < b - x ? 8 - (x & 7) : b - x;
+        if (n == 8) put8(out + (x - x0), v);
+        else for (int k = 0; k < n; k++) out[x - x0 + k] = (uint8_t)(v >> (k * 8));
     }
 }
 
@@ -354,8 +386,15 @@ static void render_window(int y, uint8_t *out, uint8_t *in_out, int x0, int widt
  * set the collision flag, and the game stores that flag (VDP_Status_Reg). */
 #define SPRITE_MARGIN 32
 
-static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint16_t *tile_at, uint8_t *txy_at,
-                           int x0, int width, int mode_w) {
+/* what a mod's picture shows where the game's own pixel p would be: v, its pixel there (0xFF: the game's own) */
+static uint8_t art_pixel(uint8_t v, uint8_t p, uint16_t attr) {
+    if (v == 0xFF) return p;                                  /* (a file keeps only what was changed) */
+    v &= 15;
+    return v ? (uint8_t)(v | (attr >> 13 & 3) << 4 | (attr & 0x8000 ? 0x80 : 0)) : 0;
+}
+
+static void render_sprites(int y, VdpLine *l, int x0, int width, int mode_w) {
+    uint8_t *out = l->sprite, *who = l->sprite_no;
     int h40 = mode_w == 320;
     uint32_t base = (uint32_t)(vdp.reg[5] & (h40 ? 0x7E : 0x7F)) << 9;
     int max_sprites = h40 ? 80 : 64, per_line = h40 ? 20 : 16, max_px = h40 ? 320 : 256;
@@ -364,8 +403,9 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint
         max_px = width + 2 * SPRITE_MARGIN;
     }
     int link = 0, count = 0, drawn = 0, pixels = 0, masked = 0, prev_on_line = 0;
-    uint8_t seen[VDP_MAX_W + 2 * SPRITE_MARGIN];
-    memset(seen, 0, sizeof seen);
+    int mods = vdp_sprite_art || vdp_tile_art, whole = width + 2 * SPRITE_MARGIN;
+    uint8_t seen_at[VDP_MAX_W + 2 * SPRITE_MARGIN + 16], *seen = seen_at + 8;   /* (the 8 more at each end: a tile that begins or ends there) */
+    memset(seen_at, 0, (size_t)whole + 16);
     memset(out, 0, (size_t)width);
     do {
         int me = link;
@@ -384,55 +424,49 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint
             prev_on_line = 1;
             int ty = y - sy;
             if (attr & 0x1000) ty = vs * 8 - 1 - ty;
-            for (int cx = 0; cx < hs * 8; cx++) {
-                if (pixels++ >= max_px) { vdp.sprite_status |= 0x40; break; }
-                int x = sx + cx;
-                if (masked || x < x0 - SPRITE_MARGIN || x >= x0 + width + SPRITE_MARGIN) continue;
-                int tx = (attr & 0x0800) ? hs * 8 - 1 - cx : cx;
+            int have = hs * 8;                                /* its columns the line still has room for */
+            if (have > max_px - pixels) { have = max_px - pixels; vdp.sprite_status |= 0x40; }
+            pixels += have;
+            for (int cx = 0; cx < have && !masked; cx += 8) {
+                int at = sx + cx - x0 + SPRITE_MARGIN;        /* where these eight begin, in `seen` */
+                if (at <= -8 || at >= whole) continue;
                 /* sprite cells are stored column by column */
-                uint16_t tile = (uint16_t)((attr & 0x07FF) + (tx >> 3) * vs + (ty >> 3));
-                uint16_t e = (uint16_t)((attr & 0xE000) | (tile & 0x07FF));   /* flips already applied */
-                uint8_t p = tile_pixel(e, tx & 7, ty & 7);
-                if (vdp_sprite_art || vdp_tile_art) {
+                uint16_t tile = (uint16_t)((attr & 0x07FF) + ((attr & 0x0800) ? hs - 1 - (cx >> 3) : cx >> 3) * vs + (ty >> 3));
+                uint64_t v = tile_row(vdp.vram, (uint16_t)((attr & 0xE800) | (tile & 0x07FF)), ty & 7), there = ~0ull;
+                if (at < 0) there <<= -at * 8;                /* (those past the margins, or past the room: not there) */
+                if (at + 8 > whole) there &= ~0ull >> ((at + 8 - whole) * 8);
+                if (cx + 8 > have) there &= ~0ull >> ((cx + 8 - have) * 8);
+                uint64_t p = some8(v & there), before = get8(seen + at), first = p & ~before;
+                if (p & before) vdp.sprite_status |= 0x20;    /* two opaque sprite pixels: collision */
+                put8(seen + at, before | p);
+                int i = at - SPRITE_MARGIN;                   /* ... and in the picture */
+                if (mods) {
                     /* a mod's pictures are about: what the game can read (the collision flag) goes by its
                      * own pixels as ever; what is shown goes by the pictures, the first drawn in front */
-                    if (p) {
-                        if (seen[x - x0 + SPRITE_MARGIN]) vdp.sprite_status |= 0x20;
-                        else seen[x - x0 + SPRITE_MARGIN] = 1;
+                    const uint8_t *ta = !art && vdp_tile_art ? vdp_tile_art[tile & 0x07FF] : NULL;
+                    for (int k = 0; k < 8; k++) {
+                        if (i + k < 0 || i + k >= width || !(there >> (k * 8) & 1) || out[i + k]) continue;
+                        int tx = (attr & 0x0800) ? 7 - k : k;
+                        uint8_t own = (uint8_t)(v >> (k * 8)), q = own;
+                        if (art) {
+                            int ax = x0 + i + k - art->x0, ay = y - art->y0;
+                            q = art_pixel(ax >= 0 && ax < art->w && ay >= 0 && ay < art->h ? art->px[ay * art->w + ax] : 0, own, attr);
+                        } else if (ta) q = art_pixel(ta[(ty & 7) * 8 + tx], own, attr);
+                        if (!q) continue;
+                        out[i + k] = q;
+                        who[i + k] = (uint8_t)me;
+                        l->sprite_own[i + k] = own;
+                        l->sprite_tile[i + k] = art ? 0xFFFF : (uint16_t)(tile & 0x07FF);   /* (a mod's own colours: spritemod_draw) */
+                        l->sprite_txy[i + k] = (uint8_t)(tx | (ty & 7) << 3);
                     }
-                    uint8_t q = p;
-                    const uint8_t *ta;
-                    if (art) {
-                        int ax = x - art->x0, ay = y - art->y0;
-                        uint8_t v = ax >= 0 && ax < art->w && ay >= 0 && ay < art->h ? art->px[ay * art->w + ax] : 0;
-                        if (v == 0xFF) q = p;                         /* "the game's own pixel here": a file keeps only what was changed */
-                        else {
-                            q = (uint8_t)(v & 15);
-                            if (q) q = (uint8_t)(q | (attr >> 13 & 3) << 4 | (attr & 0x8000 ? 0x80 : 0));
-                        }
-                    } else if (vdp_tile_art && (ta = vdp_tile_art[tile & 0x07FF]) != NULL) {
-                        uint8_t v = ta[(ty & 7) * 8 + (tx & 7)];
-                        if (v != 0xFF) {
-                            q = (uint8_t)(v & 15);
-                            if (q) q = (uint8_t)(q | (attr >> 13 & 3) << 4 | (attr & 0x8000 ? 0x80 : 0));
-                        }
-                    }
-                    if (q && x >= x0 && x < x0 + width && !out[x - x0]) {
-                        out[x - x0] = q;
-                        who[x - x0] = (uint8_t)me;
-                        own[x - x0] = p;
-                        tile_at[x - x0] = art ? 0xFFFF : (uint16_t)(tile & 0x07FF);   /* (a mod's own colours: spritemod_draw) */
-                        txy_at[x - x0] = (uint8_t)((tx & 7) | (ty & 7) << 3);
-                    }
-                    continue;
+                } else if (first) {
+                    if (i >= 0 && i + 8 <= width) {
+                        put8(out + i, get8(out + i) | (v & first * 0xFF));
+                        put8(who + i, pick8(first, EACH8 * (uint64_t)me, get8(who + i)));
+                    } else
+                        for (int k = 0; k < 8; k++)
+                            if ((first >> (k * 8) & 1) && i + k >= 0 && i + k < width) { out[i + k] = (uint8_t)(v >> (k * 8)); who[i + k] = (uint8_t)me; }
                 }
-                if (!p) continue;
-                if (seen[x - x0 + SPRITE_MARGIN]) {              /* two opaque sprite pixels: collision */
-                    vdp.sprite_status |= 0x20;
-                    continue;
-                }
-                seen[x - x0 + SPRITE_MARGIN] = 1;
-                if (x >= x0 && x < x0 + width) { out[x - x0] = p; who[x - x0] = (uint8_t)me; }
             }
         }
         if (art && art->around && y >= art->y0 && y < art->y0 + art->h)       /* a mod's picture past the game's pieces */
@@ -440,11 +474,11 @@ static void render_sprites(int y, uint8_t *out, uint8_t *who, uint8_t *own, uint
                 int x = art->x0 + ax;
                 uint8_t v = art->px[(y - art->y0) * art->w + ax];
                 if (v == 0xFF || !(v & 15) || x < x0 || x >= x0 + width || out[x - x0]) continue;
-                out[x - x0] = (uint8_t)((v & 15) | (attr >> 13 & 3) << 4 | (attr & 0x8000 ? 0x80 : 0));
+                out[x - x0] = art_pixel(v, 0, attr);
                 who[x - x0] = (uint8_t)me;
-                own[x - x0] = 0;
-                tile_at[x - x0] = 0xFFFF;
-                txy_at[x - x0] = 0;
+                l->sprite_own[x - x0] = 0;
+                l->sprite_tile[x - x0] = 0xFFFF;
+                l->sprite_txy[x - x0] = 0;
             }
     } while (link && ++count < max_sprites);
 }
@@ -461,10 +495,10 @@ void vdp_render_line(int y, VdpLine *l) {
         memset(l->sprite, 0, (size_t)w);
         return;
     }
-    render_plane(y, 1, l->plane_b, NULL, NULL, NULL, NULL, x0, w, mw);
-    render_plane(y, 0, l->plane_a, l->plane_a_tile, l->plane_a_txy, l->plane_a_under, l->plane_a_cell, x0, w, mw);
+    render_plane(y, 1, l->plane_b, l, x0, w, mw);
+    render_plane(y, 0, l->plane_a, l, x0, w, mw);
     render_window(y, l->window, l->win_in, x0, w, mw);
-    render_sprites(y, l->sprite, l->sprite_no, l->sprite_own, l->sprite_tile, l->sprite_txy, x0, w, mw);
+    render_sprites(y, l, x0, w, mw);
     if (vdp_sprite_hidden)
         for (int i = 0; i < w; i++)
             if (l->sprite[i] && vdp_sprite_hidden[l->sprite_no[i] & 0x7F]) l->sprite[i] = 0;
@@ -487,18 +521,31 @@ void vdp_line_codes(const VdpLine *l, int x, uint8_t *shown, uint8_t *under) {
     *under = u;
 }
 
+/* CRAM's colours as the screen has them (it seldom changes from one line to the next) */
+static const uint32_t *line_colors(void) {
+    static uint16_t from[64];
+    static uint32_t rgb[64];
+    if (!rgb[0] || memcmp(from, vdp.cram, sizeof from)) {
+        memcpy(from, vdp.cram, sizeof from);
+        for (int i = 0; i < 64; i++) rgb[i] = vdp_color(i);
+    }
+    return rgb;
+}
+
 void vdp_compose_line(const VdpLine *l, uint32_t *dst, int width) {
-    for (int x = 0; x < width; x++) {
-        uint8_t b = l->plane_b[x], a = l->win_in[x] ? l->window[x] : l->plane_a[x], s = l->sprite[x];
-        uint8_t c = l->backdrop;
+    const uint32_t *rgb = line_colors();
+    for (int x = 0; x < width; x += 8) {                      /* (a line's arrays are whole eights) */
+        uint64_t win = get8(l->win_in + x), b = get8(l->plane_b + x), s = get8(l->sprite + x);
+        uint64_t a = pick8(win, get8(l->window + x), get8(l->plane_a + x));
         /* back to front: B low, A low, sprite low, B high, A high, sprite high */
-        if (b && !(b & 0x80)) c = b;
-        if (a && !(a & 0x80)) c = a;
-        if (s && !(s & 0x80)) c = s;
-        if (b & 0x80) c = b;
+        uint64_t c = pick8(some8(b), b, EACH8 * l->backdrop);
+        c = pick8(some8(a), a, c);
+        c = pick8(some8(s), s, c);
+        c = pick8(high8(b), b, c);
         /* a picture put back by the port goes behind the game's low sprites */
-        if ((a & 0x80) && !(!l->win_in[x] && l->plane_a_under[x] && s && !(s & 0x80))) c = a;
-        if (s & 0x80) c = s;
-        dst[x] = vdp_color(c & 0x3F);
+        c = pick8(high8(a) & ~(get8(l->plane_a_under + x) & some8(s) & ~high8(s) & ~win), a, c);
+        c = pick8(high8(s), s, c);
+        if (x + 8 <= width) for (int k = 0; k < 8; k++) dst[x + k] = rgb[c >> (k * 8) & 0x3F];
+        else for (int k = 0; x + k < width; k++) dst[x + k] = rgb[c >> (k * 8) & 0x3F];
     }
 }

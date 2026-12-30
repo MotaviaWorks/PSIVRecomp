@@ -79,7 +79,7 @@ uint16_t vdp_read_hv(void);
  * previous feed went unread (negative: reads beyond them). */
 int vdp_hv_feed(const uint16_t *values, int n);
 
-int vdp_width(void);             /* 320 (H40) or 256 (H32) */
+static inline int vdp_width(void) { return (vdp.reg[12] & 0x81) ? 320 : 256; }   /* H40 or H32 */
 int vdp_height(void);            /* 224 (V28) or 240 (V30) */
 int vdp_hint_enabled(void);
 int vdp_vint_enabled(void);
@@ -143,9 +143,10 @@ extern const uint8_t *vdp_tile_shadow;
  * pixels stay behind low-priority sprites, like the port's own (bit 0 above).
  * NULL = off. */
 extern const uint16_t *vdp_plane_a_back;
-/* Widescreen margins: for each plane pixel drawn beyond the mode's width,
+/* Widescreen margins: for each of a plane's tiles drawn beyond the mode's width,
  * the name-table word to draw there instead of the plane's own (plane 0 = A,
- * 1 = B; x, y on the screen, px, py the pixel in the plane it falls on).
+ * 1 = B; x, y on the screen, px, py the pixel in the plane it falls on: of the
+ * first of the tile's columns that is drawn, and once for them all, line by line).
  * Returns -1 for the plane's own word, -2 for nothing (transparent).
  * NULL = off. */
 extern int (*vdp_margin_entry)(int plane, int x, int y, int px, int py);

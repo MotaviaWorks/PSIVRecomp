@@ -6,6 +6,9 @@
  * are taken one by one. Here are the steps of such a sum for four points at once, by the processor's own
  * instructions: SSE2, which every 64-bit PC has, or NEON, which every 64-bit ARM has. Any other processor takes the
  * four in turn: the same picture, only slower.
+ *
+ * And four pixels at a time (P4, at the end): the few things that are done to colours everywhere, on all four channels
+ * of all four at once.
  */
 #ifndef PSIV_FOUR_H
 #define PSIV_FOUR_H
@@ -71,6 +74,38 @@ static inline void f4_look2(const float *t, I4 at, F4 *a, F4 *b) {
     *b = _mm_shuffle_ps(p, q, 0xDD);
 }
 static inline void f4_store2(float *p, F4 a, F4 b) { _mm_storeu_ps(p, _mm_unpacklo_ps(a, b)); _mm_storeu_ps(p + 4, _mm_unpackhi_ps(a, b)); }
+static inline F4 f4_abs(F4 a) { return _mm_and_ps(a, _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF))); }
+static inline I4 i4_bits(F4 a) { return _mm_castps_si128(a); }                /* its bits as whole numbers */
+static inline I4 f4_less(F4 a, F4 b) { return _mm_castps_si128(_mm_cmplt_ps(a, b)); }
+static inline F4 f4_twice(const float *p) { __m128 v = _mm_castsi128_ps(_mm_loadl_epi64((const __m128i *)(const void *)p)); return _mm_unpacklo_ps(v, v); }   /* p[0], p[0], p[1], p[1] */
+/* four rows of four turned into four columns */
+static inline void f4_turn(F4 *a, F4 *b, F4 *c, F4 *d) { _MM_TRANSPOSE4_PS(*a, *b, *c, *d); }
+/* the four 16-bit numbers in v (the lowest first), and the four bytes at p */
+static inline I4 i4_words(uint64_t v) { return _mm_unpacklo_epi16(_mm_cvtsi64_si128((long long)v), _mm_setzero_si128()); }
+static inline I4 i4_bytes(const uint8_t *p) {
+    int v;
+    memcpy(&v, p, 4);
+    return _mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128(v), _mm_setzero_si128()), _mm_setzero_si128());
+}
+
+typedef __m128i P4;                      /* four 0xAARRGGBB pixels */
+static inline P4 p4(uint32_t c) { return _mm_set1_epi32((int)c); }
+static inline P4 p4_load(const uint32_t *p) { return _mm_loadu_si128((const __m128i *)(const void *)p); }
+static inline void p4_store(uint32_t *p, P4 a) { _mm_storeu_si128((__m128i *)(void *)p, a); }
+static inline P4 p4_or(P4 a, P4 b) { return _mm_or_si128(a, b); }
+static inline P4 p4_add(P4 a, P4 b) { return _mm_adds_epu8(a, b); }           /* each channel at most 255 */
+static inline P4 p4_mix(P4 a, P4 b, I4 k) {
+    __m128i z = _mm_setzero_si128(), w = _mm_or_si128(k, _mm_slli_epi32(k, 16)), n = _mm_sub_epi16(_mm_set1_epi16(256), w);
+    __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(a, z), _mm_unpacklo_epi32(n, n)), _mm_mullo_epi16(_mm_unpacklo_epi8(b, z), _mm_unpacklo_epi32(w, w)));
+    __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(a, z), _mm_unpackhi_epi32(n, n)), _mm_mullo_epi16(_mm_unpackhi_epi8(b, z), _mm_unpackhi_epi32(w, w)));
+    return _mm_packus_epi16(_mm_srli_epi16(lo, 8), _mm_srli_epi16(hi, 8));
+}
+static inline P4 p4_toward(P4 a, P4 b, I4 k) {
+    __m128i z = _mm_setzero_si128(), w = _mm_slli_epi16(_mm_or_si128(k, _mm_slli_epi32(k, 16)), 4);
+    __m128i al = _mm_unpacklo_epi8(a, z), ah = _mm_unpackhi_epi8(a, z);
+    __m128i dl = _mm_slli_epi16(_mm_sub_epi16(_mm_unpacklo_epi8(b, z), al), 4), dh = _mm_slli_epi16(_mm_sub_epi16(_mm_unpackhi_epi8(b, z), ah), 4);
+    return _mm_packus_epi16(_mm_add_epi16(al, _mm_mulhi_epi16(dl, _mm_unpacklo_epi32(w, w))), _mm_add_epi16(ah, _mm_mulhi_epi16(dh, _mm_unpackhi_epi32(w, w))));
+}
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
 
@@ -132,6 +167,44 @@ static inline void f4_look2(const float *t, I4 at, F4 *a, F4 *b) {
     *b = vuzp2q_f32(p, q);
 }
 static inline void f4_store2(float *p, F4 a, F4 b) { vst1q_f32(p, vzip1q_f32(a, b)); vst1q_f32(p + 4, vzip2q_f32(a, b)); }
+static inline F4 f4_abs(F4 a) { return vabsq_f32(a); }
+static inline I4 i4_bits(F4 a) { return vreinterpretq_s32_f32(a); }
+static inline I4 f4_less(F4 a, F4 b) { return vreinterpretq_s32_u32(vcltq_f32(a, b)); }
+static inline F4 f4_twice(const float *p) { float32x4_t v = vcombine_f32(vld1_f32(p), vdup_n_f32(0.0f)); return vzip1q_f32(v, v); }
+static inline void f4_turn(F4 *a, F4 *b, F4 *c, F4 *d) {
+    float32x4x2_t p = vtrnq_f32(*a, *b), q = vtrnq_f32(*c, *d);
+    *a = vcombine_f32(vget_low_f32(p.val[0]), vget_low_f32(q.val[0]));
+    *b = vcombine_f32(vget_low_f32(p.val[1]), vget_low_f32(q.val[1]));
+    *c = vcombine_f32(vget_high_f32(p.val[0]), vget_high_f32(q.val[0]));
+    *d = vcombine_f32(vget_high_f32(p.val[1]), vget_high_f32(q.val[1]));
+}
+static inline I4 i4_words(uint64_t v) { return vreinterpretq_s32_u32(vmovl_u16(vcreate_u16(v))); }
+static inline I4 i4_bytes(const uint8_t *p) {
+    uint32_t v;
+    memcpy(&v, p, 4);
+    return vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(v))))));
+}
+
+typedef uint8x16_t P4;
+static inline P4 p4(uint32_t c) { return vreinterpretq_u8_u32(vdupq_n_u32(c)); }
+static inline P4 p4_load(const uint32_t *p) { return vld1q_u8((const uint8_t *)p); }
+static inline void p4_store(uint32_t *p, P4 a) { vst1q_u8((uint8_t *)p, a); }
+static inline P4 p4_or(P4 a, P4 b) { return vorrq_u8(a, b); }
+static inline P4 p4_add(P4 a, P4 b) { return vqaddq_u8(a, b); }
+static inline P4 p4_mix(P4 a, P4 b, I4 k) {
+    uint32x4_t m = vreinterpretq_u32_s32(vorrq_s32(k, vshlq_n_s32(k, 16)));
+    uint16x8_t w0 = vreinterpretq_u16_u32(vzip1q_u32(m, m)), w1 = vreinterpretq_u16_u32(vzip2q_u32(m, m)), one = vdupq_n_u16(256);
+    uint16x8_t lo = vmlaq_u16(vmulq_u16(vmovl_u8(vget_low_u8(a)), vsubq_u16(one, w0)), vmovl_u8(vget_low_u8(b)), w0);
+    uint16x8_t hi = vmlaq_u16(vmulq_u16(vmovl_high_u8(a), vsubq_u16(one, w1)), vmovl_high_u8(b), w1);
+    return vcombine_u8(vshrn_n_u16(lo, 8), vshrn_n_u16(hi, 8));
+}
+static inline P4 p4_toward(P4 a, P4 b, I4 k) {
+    int32x4_t m = vorrq_s32(k, vshlq_n_s32(k, 16));
+    int16x8_t w0 = vshlq_n_s16(vreinterpretq_s16_s32(vzip1q_s32(m, m)), 3), w1 = vshlq_n_s16(vreinterpretq_s16_s32(vzip2q_s32(m, m)), 3);
+    int16x8_t al = vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(a))), ah = vreinterpretq_s16_u16(vmovl_high_u8(a));
+    int16x8_t dl = vshlq_n_s16(vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(b))), al), 4), dh = vshlq_n_s16(vsubq_s16(vreinterpretq_s16_u16(vmovl_high_u8(b)), ah), 4);
+    return vcombine_u8(vqmovun_s16(vaddq_s16(al, vqdmulhq_s16(dl, w0))), vqmovun_s16(vaddq_s16(ah, vqdmulhq_s16(dh, w1))));   /* (twice the product, its upper half) */
+}
 
 #else
 
@@ -174,9 +247,35 @@ static inline void f4_look2(const float *t, I4 at, F4 *a, F4 *b) {
     for (int i = 0; i < 4; i++) { a->v[i] = t[(size_t)(uint32_t)at.v[i] * 2]; b->v[i] = t[(size_t)(uint32_t)at.v[i] * 2 + 1]; }
 }
 static inline void f4_store2(float *p, F4 a, F4 b) { for (int i = 0; i < 4; i++) { p[i * 2] = a.v[i]; p[i * 2 + 1] = b.v[i]; } }
+static inline F4 f4_abs(F4 a) { FOUR_EACH(F4, fabsf(a.v[i])); }
+static inline I4 i4_bits(F4 a) { I4 r; memcpy(&r, &a, sizeof r); return r; }
+static inline I4 f4_less(F4 a, F4 b) { FOUR_EACH(I4, -(a.v[i] < b.v[i])); }
+static inline F4 f4_twice(const float *p) { FOUR_EACH(F4, p[i >> 1]); }
+static inline void f4_turn(F4 *a, F4 *b, F4 *c, F4 *d) {
+    F4 m[4] = {*a, *b, *c, *d}, *t[4] = {a, b, c, d};
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) t[i]->v[j] = m[j].v[i];
+}
+static inline I4 i4_words(uint64_t v) { FOUR_EACH(I4, (int32_t)(v >> (16 * i) & 0xFFFF)); }
+static inline I4 i4_bytes(const uint8_t *p) { FOUR_EACH(I4, p[i]); }
+
+typedef struct { uint32_t v[4]; } P4;
+#define P4_EACH(sum) do { P4 r; for (int i = 0; i < 4; i++) { r.v[i] = 0; for (int s = 0; s < 32; s += 8) { int x = (int)(a.v[i] >> s & 255), y = (int)(b.v[i] >> s & 255); r.v[i] |= (uint32_t)(sum) << s; } } return r; } while (0)
+static inline P4 p4(uint32_t c) { FOUR_EACH(P4, c); }
+static inline P4 p4_load(const uint32_t *p) { FOUR_EACH(P4, p[i]); }
+static inline void p4_store(uint32_t *p, P4 a) { for (int i = 0; i < 4; i++) p[i] = a.v[i]; }
+static inline P4 p4_or(P4 a, P4 b) { FOUR_EACH(P4, a.v[i] | b.v[i]); }
+static inline P4 p4_add(P4 a, P4 b) { P4_EACH(x + y > 255 ? 255 : x + y); }
+static inline P4 p4_mix(P4 a, P4 b, I4 k) { P4_EACH((x * (256 - k.v[i]) + y * k.v[i]) >> 8); }
+static inline P4 p4_toward(P4 a, P4 b, I4 k) { P4_EACH(x + (((y - x) * k.v[i]) >> 8)); }
+#undef P4_EACH
 #undef FOUR_EACH
 
 #endif
+
+/* The two ways colours are mixed here, each pixel by its own k (0 to 256):
+ *   p4_mix(a, b, k)     each channel (a * (256 - k) + b * k) / 256, the rest dropped
+ *   p4_toward(a, b, k)  each channel a + (b - a) * k / 256, rounded down (k at most 255)
+ * They differ by one step in half of the cases, so what was once drawn with the one stays with it. */
 
 /* e to the a, for a of 0 and below: right to about 1 in 5,000 */
 static inline F4 f4_exp(F4 a) {
