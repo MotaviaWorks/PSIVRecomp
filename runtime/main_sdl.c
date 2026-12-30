@@ -1693,7 +1693,44 @@ static int classic_mode(void);
 /* battle depth: the frame recomposed at a multiple of the game's resolution */
 static SDL_Texture *depth_texture;
 static int depth_tex_w, depth_tex_h, depth_shown;
-static uint32_t depth_pixels[VDP_MAX_W * 4 * VDP_MAX_H * 4];
+/* The composed picture is up to six megabytes, and sending it to the graphics card is among the dearest things in a
+ * frame (Direct3D makes itself a passing copy each time). As long as nothing scrolls, most of a picture is what it was
+ * a frame ago: only the rows that changed are sent. So the picture is composed in two places by turns, and the other
+ * one is what the card has */
+static uint32_t depth_store[2][VDP_MAX_W * 4 * VDP_MAX_H * 4];
+static uint32_t *depth_pixels = depth_store[0];
+static const uint32_t *depth_on_card;                /* what depth_texture holds (NULL: not known) */
+
+typedef struct { const uint32_t *now, *was; int w; uint8_t *changed; } SendRows;
+static void send_rows(void *ctx, int r0, int r1) {
+    const SendRows *q = ctx;
+    for (int r = r0; r < r1; r++) q->changed[r] = memcmp(q->now + (size_t)r * (size_t)q->w, q->was + (size_t)r * (size_t)q->w, (size_t)q->w * 4) != 0;
+}
+
+/* depth_pixels (w x h) into depth_texture */
+static void depth_send(int w, int h) {
+    static uint8_t changed[VDP_MAX_H * 4];
+    static unsigned turn;
+    const uint32_t *was = depth_on_card;
+    depth_on_card = depth_pixels;
+    int whole = !was || (++turn & 63) == 0;              /* (all of it once a second even so) */
+    if (!whole) {
+        int seen = 0, same = 0;
+        for (int r = 7; r < h; r += 32, seen++) same += !memcmp(depth_pixels + (size_t)r * (size_t)w, was + (size_t)r * (size_t)w, (size_t)w * 4);
+        whole = same * 8 < seen;                         /* (it scrolls: no use in looking further) */
+    }
+    if (whole) { SDL_UpdateTexture(depth_texture, NULL, depth_pixels, w * 4); return; }
+    SendRows q = {depth_pixels, was, w, changed};
+    par_rows(send_rows, &q, h);
+    for (int r = 0; r < h; r++) {
+        if (!changed[r]) continue;
+        int end = r + 1;                                 /* one piece as far as the next 24 rows without a change */
+        for (int k = end; k < h && k < end + 24; k++) if (changed[k]) end = k + 1;
+        SDL_Rect piece = {0, r, w, end - r};
+        SDL_UpdateTexture(depth_texture, &piece, depth_pixels + (size_t)r * (size_t)w, w * 4);
+        r = end;
+    }
+}
 
 /* Smoothing (video.filter): how the game's picture is enlarged */
 enum { LOOK_SHARP, LOOK_SOFT, LOOK_SCALEX };
@@ -2554,6 +2591,7 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
 
     perf_begin(PERF_COMPOSE);
     if (compose) {
+        if (depth_pixels == depth_on_card) depth_pixels = depth_store[depth_pixels == depth_store[0]];
         int ds = (int)ceilf(s);                          /* compose at about the display scale */
         if (ds < 1) ds = 1;
         if (ds > detail_cap) ds = detail_cap;            /* (at most 4: see detail_watch) */
@@ -2627,13 +2665,14 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
                 depth_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
                                                   fw * ds, h * ds);
                 SDL_SetTextureScaleMode(depth_texture, scale_mode());
+                depth_on_card = NULL;
                 depth_tex_w = fw * ds;
                 depth_tex_h = h * ds;
             }
             detail_used = ds;
             perf_end(PERF_COMPOSE);
             perf_begin(PERF_UPLOAD);
-            SDL_UpdateTexture(depth_texture, NULL, depth_pixels, stride * 4);
+            depth_send(fw * ds, h * ds);
             perf_end(PERF_UPLOAD);
         }
     }
@@ -11594,6 +11633,9 @@ static void handle_events(const uint32_t *pixels, int w, int h) {
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (e.button.button == SDL_BUTTON_LEFT) slider_drag = -1;
+            break;
+        case SDL_EVENT_RENDER_TARGETS_RESET:               /* (what the textures hold may be lost) */
+            depth_on_card = NULL;
             break;
         case SDL_EVENT_RENDER_DEVICE_RESET:                /* every texture lost (phones): made again */
             if (menu_tex) SDL_DestroyTexture(menu_tex);
