@@ -2301,6 +2301,11 @@ static int beat, beat_edge, beat_hurry;           /* (V-Sync's: beat_set) */
 static int mid_on;                                /* this frame has pictures between it and the one before (video.between: below) */
 static uint64_t mid_open;                         /* its own is not shown before this */
 static void mid_show(void);
+static uint64_t mid_refresh;                      /* how long the display's refresh is (0: it is no faster than the game, or V-Sync is off) */
+static int mid_each;                              /* how many a frame has; 0: no whole number */
+static int64_t beat_may;                          /* the clock may be moved by so much (beat_by) */
+static void beat_look(void);
+static int beat_many(void) { return vsync_now && mid_refresh && mid_each > 1; }      /* a frame is two refreshes, three, four .. */
 
 static unsigned show_n;                           /* pictures looked at */
 static uint64_t show_after = 5000000ull;          /* how long after its tick each is shown */
@@ -2318,9 +2323,10 @@ static void show_wait(void) {
             else if (v > top[1]) { top[2] = top[1]; top[1] = v; }
             else if (v > top[2]) top[2] = v;
         }
-        uint64_t goal = top[2] > SHOW_LATEST ? SHOW_LATEST : top[2];
+        uint64_t goal = top[2] > SHOW_LATEST ? SHOW_LATEST : top[2], was = show_after;
         if (show_after < goal) show_after = goal - show_after > 500000ull ? show_after + 500000ull : goal;       /* later: in a few pictures */
         else show_after = show_after - goal > 10000ull ? show_after - 10000ull : goal;                      /* sooner: too slowly to be seen */
+        if (beat_many()) next_deadline += was - show_after;      /* (its place between two refreshes stays the same: the tick moves) */
     }
     uint64_t at = tick_at + show_after;
     if (mid_on && mid_open > at) at = mid_open;
@@ -2335,6 +2341,7 @@ static void show_wait(void) {
 static void clock_restart(void) {
     next_deadline = SDL_GetTicksNS();
     beat_hurry = 300;
+    beat_may = (int64_t)mid_refresh;
 }
 
 /* the wait for the next tick */
@@ -2346,6 +2353,7 @@ static void tick_wait(void) {
     }
     next_deadline += len;
     if (mid_on) mid_show();
+    else beat_look();
     uint64_t now = SDL_GetTicksNS();
     if (next_deadline > now) SDL_DelayNS(next_deadline - now);   /* (some late: no harm, the picture is shown on time) */
     else if (now - next_deadline > 4 * frame_ns) clock_restart();        /* fell behind */
@@ -2387,8 +2395,6 @@ static int beat_is(uint64_t ns, int each) {
     if (show_after > SHOW_LATEST) show_after = SHOW_LATEST;
     return 1;
 }
-static uint64_t mid_refresh;                      /* (video.between) how long the display's refresh is; 0: it is no faster than the game */
-static int mid_each;                              /* how many a frame has; 0: no whole number */
 static void beat_set(const SDL_DisplayMode *dm) {
     const double game = 1e9 / (double)NTSC_FRAME_NS;
     double hz = display_hz(dm);
@@ -2859,31 +2865,40 @@ static void mid_learn(uint64_t took) {
     if (mid_need > r * 3 / 4) { mid_need = 400000; one_behind = 1; }
 }
 
+/* The display refreshed (at), and a frame's picture, given from `from` on, is to be there `lead` before that: the clock is set
+ * by it (since: so many frames after the last time). 1: it was about right. */
+static int beat_by(uint64_t at, uint64_t from, uint64_t lead, int since) {
+    static int off;                                      /* how often in a row it was not */
+    static int64_t of;
+    const int64_t r = (int64_t)mid_refresh, most = since < 4 ? 50000 : 400000;
+    if (of != r) { of = r; beat_may = r; }               /* it may be moved by so much: a refresh at first, then a hair for each frame */
+    else if ((beat_may += 50000 * (int64_t)since) > r) beat_may = r;
+    int64_t by = (int64_t)((at - from) % mid_refresh) - (int64_t)lead;       /* (more than 0: it could be given too soon) */
+    if (by > r / 2) by -= r;
+    else if (by < -r / 2) by += r;
+    int near = by < r / 6 && by > -r / 6;
+    if (near) {                                          /* a little at a time */
+        off = 0;
+        by /= since < 4 ? 8 : 2;
+        by = by > most ? most : by < -most ? -most : by;
+    } else if (++off < (since < 4 ? 3 : 2)) by = 0;      /* (once or twice: a wrong measure) */
+    else off = 0;                                        /* at once: a frame's work has become longer */
+    by = by > beat_may ? beat_may : by < -beat_may ? -beat_may : by;         /* (all in all the game's pace stays within 0.3 % of its own, whatever is measured) */
+    beat_may -= by < 0 ? -by : by;
+    next_deadline += (uint64_t)by;
+    return near;
+}
+
 /* the frame's own picture went on (at): when the display refreshes; and the clock is set by it */
-static void mid_went_on(uint64_t at) {
-    static int astray, off;                              /* how often in a row the display, or the frame's picture, was not where it was thought to be */
-    static int64_t may;                                  /* the clock may be moved by so much: a refresh at first, then a hair for each frame */
+static int mid_went_on(uint64_t at, int since) {
+    static int astray;                                   /* how often in a row the display was not where it was thought to be */
     int64_t r = (int64_t)mid_refresh, by = mid_seen ? (int64_t)(at - mid_seen) % r : 0;
     if (by > r / 2) by -= r;
     if (by < -r / 2) by += r;
     if (!mid_seen || ((by > r / 8 || by < -r / 8) && ++astray > 4)) { mid_seen = at; astray = 0; }
     else if (by <= r / 8 && by >= -r / 8) { mid_seen = at - (uint64_t)(by - by / 4); astray = 0; }
     mid_learn(at - mid_handed);
-    static int64_t of;
-    if (of != r) { of = r; may = r; }
-    else if ((may += 50000) > r) may = r;
-    if (!mid_each) return;
-    by = (int64_t)((at - mid_from) % mid_refresh) - (int64_t)MID_LEAD;       /* (more than 0: it could be given too soon) */
-    if (by > r / 2) by -= r;
-    if (by < r / 6 && by > -r / 6) {                     /* a little at a time */
-        off = 0;
-        by /= 8;
-        by = by > 50000 ? 50000 : by < -50000 ? -50000 : by;
-    } else if (++off < 3) by = 0;                        /* (once or twice: a wrong measure) */
-    else off = 0;                                        /* at once: a frame's work has become longer */
-    by = by > may ? may : by < -may ? -may : by;         /* (all in all the game's pace stays within 0.3 % of its own, whatever is measured) */
-    may -= by < 0 ? -by : by;
-    next_deadline += (uint64_t)by;
+    return !mid_each || beat_by(at, mid_from, MID_LEAD, since);
 }
 
 /* the frame is composed (px, a row `stride`, `ds` pixels for each of the game's; was: the one before, the same way): what moved? */
@@ -3006,13 +3021,76 @@ static void mid_show(void) {
         SDL_RenderPresent(renderer);
         uint64_t t1 = SDL_GetTicksNS();
         if (i > 1 || t1 - t0 < mid_cost + mid_cost / 2 + 200000) continue;
-        mid_went_on(t1);                                 /* held up: the frame's own picture went on just now */
+        mid_went_on(t1, 1);                              /* held up: the frame's own picture went on just now */
+    }
+}
+
+/* V-Sync on a display that refreshes two, three, four times a frame, and no pictures between. A frame's picture goes on with
+ * the next refresh there, whenever it comes, and is never held up: so nobody knows when that is, and each time the two clocks
+ * have drifted so far that a picture comes just as the display refreshes, for some seconds one stays a refresh too long and
+ * another one too short. So now and then, in the time that is otherwise spent waiting, the same picture is given again: that
+ * one is held up till the first has gone on (or, where two or three may wait, the next one is), and the clock is set by it, so
+ * that a frame's picture comes half way between two refreshes, as far from either as can be.
+ *
+ * A compositor takes a picture for a refresh only if it is there some milliseconds before, and that moment may lie just half
+ * way: then some go on with this refresh and some with the next. So at first, and every half a minute, it is tried a sixth of
+ * a refresh sooner and a sixth later. If they do not go on with the same one, the clock is set half a refresh further. */
+static SDL_Texture *look_shown;                          /* the frame's picture, where drawn again it is the same (present) */
+static void beat_look(void) {
+    enum { SOONER, LATER, THERE };
+    static int wait, calm, blind, side, where, with;
+    static uint64_t took;                                /* from being given to going on, the last time */
+    SDL_Texture *shown = look_shown;
+    look_shown = NULL;
+    if (scene_at || !beat_many() || !tick_at) { wait = calm = blind = where = 0; return; }
+    if (++wait < (blind >= 4 ? 60 << (blind - 4) : calm < 8 ? 4 : 60) || !shown) return;
+    const uint64_t r = mid_refresh, from = tick_at + show_after, now = SDL_GetTicksNS();
+    uint64_t lead = mid_cost + 200000 + (side ? r : r / 2);      /* (it is there once it is handed over) */
+    if (mid_wanted()) lead = MID_LEAD;
+    else if (where != THERE) lead += where == SOONER ? r / 6 : r - r / 6;
+    lead %= r;
+    if (mid_handed > from + 200000) return;              /* (a late one says nothing) */
+    if ((calm ? from + took : now + r) + 2 * mid_cost + 1000000 > next_deadline + (calm ? 0 : 1500000)) return;      /* (no time for it) */
+    int ow, oh, i, since = wait;
+    uint64_t on = 0;
+    wait = 0;
+    SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    for (i = 1; i < mid_each && !on; i++) {              /* (never as many as would keep the next frame's waiting) */
+        picture_draw(shown, ow, oh, 0.0f);
+        SDL_FlushRenderer(renderer);
+        uint64_t t0 = SDL_GetTicksNS();
+        SDL_RenderPresent(renderer);
+        uint64_t t1 = SDL_GetTicksNS();
+        if (t1 - t0 >= mid_cost + mid_cost / 2 + 200000) on = t1;
+    }
+    if (!on) {                                           /* not held up: the first had just gone on, and there was time for no more; or more may wait here than were given */
+        calm = 0;
+        if (blind < 8 && ++blind < 4 && blind % 2) next_deadline += r / 2;      /* (elsewhere it will be, if it is the first) */
+        return;
+    }
+    blind = 0;
+    took = on - mid_handed;
+    if (mid_wanted()) {
+        mid_from = from;
+        calm = mid_went_on(on, since) ? calm + 1 : 0;
+        return;
+    }
+    calm = beat_by(on, from, lead, since) ? calm + 1 : 0;
+    if (where == THERE) {
+        if (calm > 40) where = SOONER, calm = 0;
+    } else if (calm > 3) {
+        int k = (int)((took + (side ? r / 2 : 0)) / r);         /* how many refreshes went by without it */
+        if (where == LATER && k != with) side = !side;
+        with = k;
+        where++;
+        calm = 0;
     }
 }
 
 static void present(const uint32_t *pixels, int w, int h, int compose) {
     vsync_update();
     mid_on = 0;
+    look_shown = NULL;
     if (arena_scanning) {                                /* (unseen: a bar now and then) */
         static unsigned skipped;
         if ((skipped++ & 15) == 0) arena_scan_screen();
@@ -3193,6 +3271,8 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
         if (mid_refresh && tick_at) mid_handing(present_ns);
     }
     perf_end(PERF_PRESENT);
+    if (arena_card_alpha() <= 0.0f && !scene_hold && !enc_kind && !enc_grab && !map_open && !menu_is_open() && !test_record_path && !test_capture_path && !test_shot)
+        look_shown = shown;                              /* (beat_look) */
     beat_follow();
 }
 
