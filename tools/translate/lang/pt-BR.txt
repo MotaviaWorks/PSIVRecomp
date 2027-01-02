@@ -1749,9 +1749,9 @@ Natural: mais do mundo dos dois lados. Painéis laterais: as fichas do grupo nas
 # Wide shape
 Formato largo
 
-[P5DD83A89]
-# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-16:9 serve na maioria das telas. 21:9 é para monitor ultrawide: ainda mais do mundo dos dois lados, e batalhas mais largas.
+[PDB591F44]
+# 16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 serve na maioria das telas. 16:10 preenche a tela do Steam Deck e de muitos outros portáteis e notebooks. 21:9 é para monitor ultrawide: ainda mais do mundo dos dois lados, e batalhas mais largas.
 
 [PFB75EBA2]
 # Towns

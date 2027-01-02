@@ -1412,7 +1412,7 @@ static void draw_hud(int acting, int target_id, int show_commands, int frame, fl
             float brief = portrait_side(fminf(CARD_Y1 - CARD_Y0_BAR - 8.0f, room_w));
             for (int i = 0; i < 2 && !bk; i++) {              /* room round the figures in the meter, if that leaves them a picture */
                 float *p = i ? &brief : &tall, less = *p > room_w - 3.0f ? portrait_side(room_w - 3.0f) : 0.0f;
-                if (less > 0.0f) *p = less;
+                if (less > 0.0f) *p = less < 0.7f * *p ? room_w - 3.0f : less;   /* (half the picture for want of a pixel: no) */
             }
             if (bk) {                                         /* its frame left out, it fills the window's height */
                 float k = 1.0f - 2.0f * (float)bk->frame / (float)own->w;

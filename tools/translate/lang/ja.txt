@@ -1749,9 +1749,9 @@ Backspace か左ショルダーで約10秒巻き戻します（白くフェー�
 # Wide shape
 ワイドの比率
 
-[P5DD83A89]
-# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-16:9 はたいていの画面に合います。21:9 はウルトラワイドモニター用で、左右にさらに世界が見え、戦闘もさらに広くなります。
+[PDB591F44]
+# 16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 はたいていの画面に合います。16:10 は Steam Deck をはじめ、多くの携帯ゲーム機やノートパソコンの画面いっぱいに表示されます。21:9 はウルトラワイドモニター用で、左右にさらに世界が見え、戦闘もさらに広くなります。
 
 [PFB75EBA2]
 # Towns

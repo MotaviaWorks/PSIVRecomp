@@ -1749,9 +1749,9 @@ Naturel : davantage du monde de chaque côté. Panneaux latéraux : les fiches d
 # Wide shape
 Format large
 
-[P5DD83A89]
-# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-16:9 convient à la plupart des écrans. 21:9 est pour un écran ultra-large : encore plus du monde de chaque côté, et des combats plus larges.
+[PDB591F44]
+# 16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 convient à la plupart des écrans. 16:10 remplit celui d'un Steam Deck, et de bien d'autres consoles et PC portables. 21:9 est pour un écran ultra-large : encore plus du monde de chaque côté, et des combats plus larges.
 
 [PFB75EBA2]
 # Towns

@@ -1281,6 +1281,11 @@ static void text_mid(float x, float base, const char *s, uint32_t c) { ui_text_c
 static void bar(float x0, float x1, float base, uint32_t c) {
     ui_round_rect(&cv, x0 * S, (base - 8.6f) * S, x1 * S, (base + 3.2f) * S, 1.5f * S, c, 255);
 }
+/* the same in a list whose rows may stand closer than it is tall: it keeps off the letters of the next */
+static void bar_row(float x0, float x1, float base, float pitch, uint32_t c) {
+    float less = pitch < 11.0f ? (11.0f - pitch) * 0.5f : 0.0f;
+    ui_round_rect(&cv, x0 * S, (base - 8.6f + less) * S, x1 * S, (base + 3.2f - less) * S, 1.5f * S, c, 255);
+}
 /* two lines at the foot of a screen: the first wrapped, the second if there is room */
 static void foot(float x0, float x1, float y1, const char *a, const char *b) {
     win(x0, y1 - 27.0f, x1, y1);
@@ -1846,7 +1851,7 @@ static void draw_arts(float x0, float y0, float x1, float y1, int skills) {
         uint32_t c = cannot ? FAINT : now == r_who ? SOFT : WHITE, sc = cannot ? FAINT : SOFT;
         if (open_now(r_list)) hit(cx0, cx0 + cw, base, r_list, OPTION_3, skills ? i : i % 8, PAD_UP, PAD_DOWN, skills ? 0 : ART_PAGE, i / 8);
         if (i == cursor) {
-            bar(cx0, cx0 + cw, base, now == r_list ? BAR : BAR_OFF);
+            bar_row(cx0, cx0 + cw, base, pitch, now == r_list ? BAR : BAR_OFF);
             if (now == r_list) c = sc = NAVY;
             else c = WHITE;
         }
@@ -1943,7 +1948,8 @@ static void draw_status(float x0, float y0, float x1, float y1) {
     char t[64], a[160] = "", b[120] = "";
 
     if (page <= 1) {                                     /* the profile (before a member is chosen: the one under the cursor) */
-        float lx1 = x0 + w * 0.5f - 1.5f, rx0 = lx1 + 3.0f, P = w >= 260.0f ? 48.0f : 40.0f;
+        /* (beside the large picture its words need what they have at 16:9; the other window does with what it has at 4:3) */
+        float half = w * 0.5f - 1.5f, lx1 = x0 + (w >= 260.0f && half < 150.0f ? 150.0f : half), rx0 = lx1 + 3.0f, P = w >= 260.0f ? 48.0f : 40.0f;
         uint32_t ink = page ? WHITE : SOFT;
         win(x0, by0, lx1, by1);
         ui_portraits_init();
@@ -2214,7 +2220,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
             uint32_t c = item_price(list[i]) ? (selling ? WHITE : SOFT) : FAINT;
             if (selling) hit(cx0, cx0 + cw, base, R_SHOP_SELL, OPTION_3, i % 8, PAD_UP, PAD_DOWN, SELL_PAGE, i / 8);
             if (i == cursor) {
-                bar(cx0, cx0 + cw, base, focus ? BAR : BAR_OFF);
+                bar_row(cx0, cx0 + cw, base, pitch, focus ? BAR : BAR_OFF);
                 c = focus ? NAVY : WHITE;
             }
             text_room(cx0 + 5.0f, base, ui_item_name(list[i]), c, cw - 9.0f);
@@ -2230,7 +2236,7 @@ static void draw_shop(float x0, float y0, float x1, float y1) {
             uint32_t c = dear ? FAINT : buying ? WHITE : SOFT, pc = dear ? FAINT : SOFT;
             if (buying) hit(rx0 + 4.0f, gx1 - 4.0f, base, R_SHOP_BUY, OPTION_3, i, PAD_UP, PAD_DOWN, 0, 0);
             if (i == cursor) {
-                bar(rx0 + 4.0f, gx1 - 4.0f, base, focus ? BAR : BAR_OFF);
+                bar_row(rx0 + 4.0f, gx1 - 4.0f, base, pitch, focus ? BAR : BAR_OFF);
                 if (focus) c = pc = NAVY;
                 else c = WHITE;
             }

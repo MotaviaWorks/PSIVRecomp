@@ -1749,9 +1749,9 @@ Backspace или левый бампер возвращает примерно �
 # Wide shape
 Формат экрана
 
-[P5DD83A89]
-# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-16:9 подходит большинству экранов. 21:9 -- для сверхширокого монитора: ещё больше мира по бокам, и бои шире.
+[PDB591F44]
+# 16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 подходит большинству экранов. 16:10 заполняет экран Steam Deck и многих других портативных консолей и ноутбуков. 21:9 -- для сверхширокого монитора: ещё больше мира по бокам, и бои шире.
 
 [PFB75EBA2]
 # Towns

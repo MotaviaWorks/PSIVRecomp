@@ -657,7 +657,7 @@ static Setting settings[] = {
     {"video.fullscreen", "0", "1 = start fullscreen (F11 toggles)"},
     {"video.integer_scaling", INTEGER_SCALING_DEFAULT, "1 = whole-number scaling only (sharpest) in a window; 0 = fill the window. Fullscreen always fills the screen"},
     {"video.widescreen", "1", "widescreen (other screens keep their shape): 0 off, 1 natural (more map in exploration), 2 side panels with the party in exploration; battles are wide either way"},
-    {"video.wide_shape", "16:9", "the widescreen's shape: 16:9, or 21:9 for an ultrawide monitor (more of the world on either side; with side panels, wider cards)"},
+    {"video.wide_shape", "16:9", "the widescreen's shape: 16:9; 16:10 for a Steam Deck, or another handheld, a tablet or a laptop with such a screen; 21:9 for an ultrawide monitor (more of the world on either side; with side panels, wider cards)"},
     {"video.aspect", "square", "square = square pixels; 4:3 = the console's TV shape (pixels a bit narrower)"},
     {"video.filter", "nearest", "nearest = sharp pixels; linear = smoothed; scale2x = the Scale2x / Scale3x filter: stair-steps rounded off, nothing blurred"},
     {"video.vsync", "on", "on (the default) = each picture waits for the display's refresh: it never tears, and on a display of 60, 120, 180 or 240 Hz each stays equally long (left off by itself on one slower than the game); off = the game keeps its own time, which on a 60 Hz display answers a button a hundredth of a second sooner"},
@@ -1925,6 +1925,29 @@ static void game_picture(const uint32_t *pixels, int w, int h, int stride, int d
 /* compose = 0 when re-showing the same frame (paused): the depth camera
  * doesn't advance and the last image is shown again */
 static int panels_on;                  /* widescreen with side panels in exploration */
+static int wide_1610(void) { return !strcmp(setting("video.wide_shape"), "16:10"); }
+/* the side panels' room, pixels on either side: the widescreen's margins. 16:10's are too narrow for a card that can be
+ * read, so they keep 16:9's there, and the picture is as wide as there while exploring */
+static int wide_margin(void);
+static int panels_margin(void) {
+    return !wide_1610() ? wide_margin() : strcmp(setting("video.aspect"), "4:3") ? 40 : 52;
+}
+
+/* The window is the whole screen, or maximized. Its size is asked too: on gamescope (a Steam Deck's Gaming Mode) it is
+ * made as large as the screen, and SDL never hears that it's fullscreen */
+static int fills_screen(void) {
+    if (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) return 1;
+    SDL_Rect b;
+    int w, h;
+    return SDL_GetWindowSize(window, &w, &h) && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &b) && w >= b.w && h >= b.h;
+}
+
+/* how wide a picture is, in its own lines: its pixels are square, or the 4:3 TV shape's (the mode's 320x224 pixels are
+ * ~0.93 wide), whatever the picture's width */
+static float picture_width(int w, int h, int mode_w) {
+    float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / ((float)mode_w / (float)h);
+    return (float)w * par;
+}
 
 /* where the last picture went in the window (render coordinates), for clicks */
 static SDL_FRect pic_dst;
@@ -3164,21 +3187,21 @@ static void present(const uint32_t *pixels, int w, int h, int compose) {
     int ow, oh;
     SDL_GetRenderOutputSize(renderer, &ow, &oh);
     /* side panels: exploration keeps its 320 view, the margins show the party */
-    int pm = !fpview_active() && panels_on && frame_wide_margin > 0 && w == 320 && panels_field() ? frame_wide_margin : 0;
+    int pm = !fpview_active() && panels_on && frame_wide_margin > 0 && w == 320 && panels_field() ? panels_margin() : 0;
     int fw = w + 2 * pm;                                 /* the picture's width in game pixels */
-    /* pixel aspect: square, or the 4:3 TV shape (the mode's 320x224 pixels
-     * are ~0.93 wide), whatever the picture's width */
-    float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / ((float)vdp_width() / (float)h);
-    float sw = (float)fw * par, sh = (float)h;
+    float sw = picture_width(fw, h, vdp_width()), sh = (float)h;
     float s = fminf((float)ow / sw, (float)oh / sh);
     /* Whole-number scaling (the sharpest) in a window, which the port sizes in whole steps anyway. Fullscreen and a
      * maximized window fill the screen: floored, a 224-line picture on a 1080-line screen came out 896 lines tall
      * with black all round it (GitHub issue 20) */
-    int whole = setting_int("video.integer_scaling")
-             && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED));
-    if (whole && s >= 1.0f) s = floorf(s);
+    int whole = setting_int("video.integer_scaling") && !fills_screen();
+    if (whole && s >= 1.0f) s = floorf(s + 0.004f);      /* (TV pixels: the window made for it may be a fraction of a pixel short) */
     int frac = s > 1.0f && s != floorf(s);               /* not a whole number of screen pixels a game pixel */
     SDL_FRect dst = {((float)ow - sw * s) / 2, ((float)oh - sh * s) / 2, sw * s, sh * s};
+    /* 16:10 is 358.4 pixels by 224, and the picture 358: on a screen of that shape (1280x800) it goes right to the edges,
+     * not most of a pixel short of them on either side */
+    if (!whole && fw > 320 && wide_1610() && dst.w > 0.995f * (float)ow && dst.h > 0.995f * (float)oh)
+        dst = (SDL_FRect){0, 0, (float)ow, (float)oh};
     pic_dst = dst;
     pic_fw = fw;
     pic_w = w;
@@ -3382,22 +3405,29 @@ static void cycle_battle_fog(void) {
 static int classic_mode(void) { return !strcmp(setting("enhance.mode"), "classic"); }
 
 /* widescreen margin for the current settings: 16:9 is 400 pixels wide with
- * square pixels, 424 with the 4:3 TV pixel shape; 21:9 (64:27, the ultrawide
- * monitors' 2560 x 1080 and 3440 x 1440 near enough) is 532, or 568 */
+ * square pixels, 424 with the 4:3 TV pixel shape; 16:10 is 358, or 384; 21:9
+ * (64:27, the ultrawide monitors' 2560 x 1080 and 3440 x 1440 near enough) is
+ * 532, or 568 */
 static int wide_margin(void) {
     if (classic_mode() || !setting_int("video.widescreen")) return 0;
     int tv = !strcmp(setting("video.aspect"), "4:3");
     if (!strcmp(setting("video.wide_shape"), "21:9")) return tv ? 124 : 106;
+    if (wide_1610()) return tv ? 32 : 19;
     return tv ? 52 : 40;
+}
+
+/* the widest picture the window shows, in game pixels */
+static int widest_picture(void) {
+    int m = wide_margin();
+    return 320 + 2 * (m && setting_int("video.widescreen") == 2 ? panels_margin() : m);
 }
 
 /* keep the window's height and give it the frame's shape */
 static void fit_window(void) {
-    if (!window || SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) return;
+    if (!window || fills_screen()) return;
     int ww, wh;
     SDL_GetWindowSize(window, &ww, &wh);
-    float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / (320.0f / 224.0f);
-    float fw = (float)(320 + 2 * wide_margin()) * par;
+    float fw = picture_width(widest_picture(), 224, 320);
     SDL_SetWindowSize(window, (int)lrintf((float)wh * fw / 224.0f), wh);
 }
 
@@ -3427,8 +3457,11 @@ static void apply_enhancements(void) {
      * it draws them (hdtext.c), and the modern menus name things as it does (uikit.c) */
     int ed = psiv_cart == CART_RT;
     int plain = classic_mode();
+    static float fitted = 320.0f;
     int m = wide_margin();
-    if (m != frame_wide_margin) { frame_wide_margin = m; fit_window(); }
+    frame_wide_margin = m;
+    float wide_now = picture_width(widest_picture(), 224, 320);
+    if (wide_now != fitted) { fitted = wide_now; fit_window(); }
     panels_on = m > 0 && setting_int("video.widescreen") == 2 && (!jp || hdtext_has_cjk_font());
     frame_wide_field = !panels_on;
     depth_set_level(plain ? 0 : setting_int("enhance.battle_depth"));
@@ -3622,9 +3655,9 @@ static MenuItem DISPLAY_ITEMS[] = {
     {"Widescreen", "video.widescreen", {"0", "1", "2"}, {"Off", "Natural", "Side panels"}, 0, 0, 0, 1,
      "Natural: more of the world on either side. Side panels: the party's cards in the margins while "
      "exploring. Battles are wide either way.", apply_enhancements},
-    {"Wide shape", "video.wide_shape", {"16:9", "21:9"}, {"16:9", "21:9"}, 0, 0, 0, 1,
-     "16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, "
-     "and wider battles.", apply_enhancements},
+    {"Wide shape", "video.wide_shape", {"16:9", "16:10", "21:9"}, {"16:9", "16:10", "21:9"}, 0, 0, 0, 1,
+     "16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an "
+     "ultrawide monitor: still more of the world on either side, and wider battles.", apply_enhancements},
     {"Pixel shape", "video.aspect", {"square", "4:3"}, {"Square", "4:3 TV"}, 0, 0, 0, 0,
      "4:3 TV: the slightly narrow pixels the console showed on a television.", apply_enhancements},
     {"Smoothing", "video.filter", {"nearest", "linear", "scale2x"}, {"Off", "Soft", "Scale2x"}, 0, 0, 0, 0,
@@ -7856,6 +7889,8 @@ static const PreviewSpec PREVIEWS[] = {
     {"sea0", "sea", "--depth 1:1 --fog 1 --fx 1 --weather 0 --no-backdrops", 1},
     {"fieldw", "field", "--water 1 --wide 40", 0},
     {"fieldp", "field", "--water 1 --wide 40 --panels", 1},
+    {"field10", "field", "--water 1 --wide 19", 0},       /* (the widescreen's other shapes: 16:10, 21:9) */
+    {"field21", "field", "--water 1 --wide 106", 0},
 };
 #define N_PREVIEWS (int)(sizeof PREVIEWS / sizeof PREVIEWS[0])
 #define PREVIEWS_VERSION "2"                         /* in the files' names: a new one makes them again */
@@ -7888,6 +7923,7 @@ static const PreviewOf PREVIEW_OF[] = {
     {"enhance.battle_backdrops", {"sea", "sea0"}, 1, 0, 0},
     {"enhance.battle_backdrops_3d", {"plant0", "plant"}, 0, 1, 0},
     {"video.widescreen", {"field", "fieldw", "fieldp"}, 0, 1, 0, 0, 0, 0, PK_FIT},
+    {"video.wide_shape", {"fieldw", "field10", "field21"}, 0, 1, 0, 0, 0, 0, PK_FIT},
     {"video.vsync", {"field", "field"}, 0, 1, 0, 0, 0, 0, PK_TEAR},
     {"video.fullscreen", {"field", "field"}, 0, 1, 0, 0, 0, 0, PK_SCREEN},
 };
@@ -8138,14 +8174,12 @@ static struct {
 
 /* the game's picture as it is now (exploring: Widescreen and Pixel shape as set), in square pixels */
 static void preview_game_size(float *gw, float *gh) {
-    float par = strcmp(setting("video.aspect"), "4:3") ? 1.0f : (4.0f / 3.0f) / (320.0f / 224.0f);
-    *gw = (float)(320 + 2 * wide_margin()) * par;
+    *gw = picture_width(widest_picture(), 224, 320);
     *gh = 224.0f;
 }
-/* ... and the clip that shows it */
-static const char *preview_field_now(void) {
-    int ws = classic_mode() ? 0 : setting_int("video.widescreen");
-    return ws == 2 ? "fieldp" : ws ? "fieldw" : "field";
+/* ... and the clip that shows it, with Widescreen at ws, in the shape chosen */
+static const char *preview_field(int ws) {
+    return ws == 2 ? "fieldp" : !ws ? "field" : wide_1610() ? "field10" : strcmp(setting("video.wide_shape"), "21:9") ? "fieldw" : "field21";
 }
 /* the biggest rectangle shaped w:h = aspect in (x, y, w, h), centred: out[4] */
 static void fit_rect(float x, float y, float w, float h, float aspect, float *out) {
@@ -8189,8 +8223,8 @@ static void draw_previews(const MenuPage *pg, float x0, float x1, float y0, floa
         if (!SDL_strcasecmp(setting(it->key), it->values[k])) cur = k;
     int right = cur == po->off ? po->on : cur;       /* beside Off: what's chosen (or, Off chosen, the usual) */
     int kind = po->kind, drawn = kind >= PK_TEAR;    /* (drawn: the field as the game shows it now) */
-    int a = preview_index(drawn ? preview_field_now() : po->clip[po->off]);
-    int b = drawn ? a : preview_index(po->clip[right]);
+    int a = preview_index(drawn ? preview_field(classic_mode() ? 0 : setting_int("video.widescreen")) : po->clip[po->off]);
+    int b = drawn ? a : preview_index(strcmp(it->key, "video.widescreen") ? po->clip[right] : preview_field(right));
     const Clip *ca = preview_clip(a), *cb = preview_clip(b);
     float gw, gh;
     preview_game_size(&gw, &gh);
@@ -15643,13 +15677,14 @@ int main(int argc, char **argv) {
     wflags |= SDL_WINDOW_FULLSCREEN;                      /* the whole screen, system bars hidden */
 #endif
     bool renderer_created = false;
+    int first_w = (int)lrintf(picture_width(widest_picture(), 224, 320) * (float)scale);     /* (as fit_window sizes it) */
 
 #ifdef PSIV_HAVE_CRT_GDV_MINI
     /* The compiled shader uses DXIL, so request its Direct3D 12 backend. */
     if (SDL_SetHint(SDL_HINT_GPU_DRIVER, "direct3d12") &&
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu")) {
         renderer_created = SDL_CreateWindowAndRenderer(
-            "Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+            "Phantasy Star IV", first_w, 224 * scale,
             wflags, &window, &renderer);
     }
     SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
@@ -15658,7 +15693,7 @@ int main(int argc, char **argv) {
 
     /* Keep the original renderer as a fallback. */
     if (!renderer_created &&
-        !SDL_CreateWindowAndRenderer("Phantasy Star IV", (320 + 2 * wide_margin()) * scale, 224 * scale,
+        !SDL_CreateWindowAndRenderer("Phantasy Star IV", first_w, 224 * scale,
                                      wflags, &window, &renderer)) {
         message(SDL_MESSAGEBOX_ERROR, SDL_GetError(), NULL);
         return 1;

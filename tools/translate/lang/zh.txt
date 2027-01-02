@@ -1749,9 +1749,9 @@ Phantasy Star IV - 经典模式：附加功能已关闭（Esc > 设置 > 模式�
 # Wide shape
 宽屏比例
 
-[P5DD83A89]
-# 16:9 fits most screens. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
-16:9 适合大多数屏幕。21:9 适用于带鱼屏显示器：两侧显示更多场景，战斗也更宽。
+[PDB591F44]
+# 16:9 fits most screens. 16:10 fills a Steam Deck and many other handhelds and laptops. 21:9 is for an ultrawide monitor: still more of the world on either side, and wider battles.
+16:9 适合大多数屏幕。16:10 可铺满 Steam Deck 以及许多其他掌机和笔记本电脑的屏幕。21:9 适用于带鱼屏显示器：两侧显示更多场景，战斗也更宽。
 
 [PFB75EBA2]
 # Towns

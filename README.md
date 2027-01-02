@@ -810,9 +810,9 @@ unknown one goes in that section):
   that went another way put back in their places. Battles, menus and text
   stay as they are. V-Sync is then on by itself.
 
-- **16:9 widescreen** (on / off; 400 pixels wide, 424 with the 4:3 TV
-  shape): the field and battles show more to the left and right. The game
-  only keeps what a 320-pixel screen needs in video memory, so the field's
+- **Widescreen** (Off / Natural / Side panels; 16:9 is 400 pixels wide, 424
+  with the 4:3 TV shape): the field and battles show more to the left and
+  right. The game only keeps what a 320-pixel screen needs in video memory, so the field's
   margins are drawn from the map it keeps in RAM instead (`runtime/widemap.c`:
   checked against the screen every frame, the planes' own content when they
   disagree, the edge chunks repeated past a map's edge); objects are no
@@ -820,7 +820,12 @@ unknown one goes in that section):
   The title, intro and other screens built for 320 pixels keep their shape.
   `psiv_headless --wide-plain` shows the margins the old way, for comparison;
   `PSIV_WIDEMAP_LOG=1` logs how the screen and the map agree.
-  **Wide shape: 21:9** (`video.wide_shape`) is for ultrawide monitors: 532
+  **Wide shape: 16:10** (`video.wide_shape`) is for a Steam Deck and the other
+  handhelds, tablets and laptops with such a screen: 358 pixels wide, 384 with
+  the TV shape. That fills 1280x800 right to its edges, where 16:9 leaves a
+  black bar above and below. (Side panels keep 16:9's width while exploring: a
+  card any narrower couldn't be read.)
+  **Wide shape: 21:9** is for ultrawide monitors: 532
   pixels wide, 568 with the TV shape. That reaches past the 383 pixels the
   VDP's 9-bit sprite x can address, so while a 21:9 frame is drawn the game's
   sprite builders keep pieces out to its edges and the port reads the x word
